@@ -15,6 +15,11 @@ Pick ONE increment from `openspec/reverse-engineering/FEATURES.md`, study how th
 
 **Goal**: together with the specs of earlier increments, the change must let someone build this increment on any stack, release it, and get identical user-observable behavior. Document what the system does **today** - not what it should do. No new features, no fixes.
 
+**UI-testable, test-first (Testing Trophy + TDD)**: the rebuild is done test-first, with most confidence coming from integration tests that drive the real UI like a user (accessible roles/labels, outcomes asserted on screen), a thin layer of unit tests for pure logic, and static checks. So:
+- Every requirement MUST have at least one scenario observable through the UI (GIVEN some state, WHEN the user does X on screen, THEN the user sees Y). Write scenarios so each one translates directly into a failing UI test before any implementation.
+- Requirements without their own UI (auth boundaries, API contracts for external consumers, background jobs, headers, health) are allowed only as supporting requirements of an increment that has UI scenarios; their scenarios may be API-level, but say which UI scenario makes their effect visible.
+- Prefer on-screen outcomes over persisted-data assertions; mention persisted data only where it is a contract (survives reload, read by another consumer) and then observe it through the UI (e.g. after reload).
+
 **Boundary**: Do not edit application source code or tests. Only write under `openspec/`. Process exactly one increment per run, then stop.
 
 ---
@@ -34,7 +39,8 @@ Pick ONE increment from `openspec/reverse-engineering/FEATURES.md`, study how th
 3. **Research the existing behavior** (read, don't guess)
    - Run `openspec list --specs`; read the current spec of this capability (if `(extend)`) and related specs (`openspec show "<id>" --type spec`) so you only add what is new and reference other capabilities instead of duplicating them.
    - Start from the item's Scope, Tests and Sources, then follow the code: UI (routes, components, templates, form validation, empty/error states, texts users see), API (endpoints, request/response shapes, status codes, auth), persistence (stored fields, constraints, defaults), background jobs, external service calls, configuration.
-   - Every test listed in the item must appear as a scenario. Note behaviors in scope that exist in code but are **untested**.
+   - Every test listed in the item (UI acceptance and Supporting) must appear as a scenario. Note behaviors in scope that exist in code but are **untested**, and existing tests that only assert on the API/database where a UI observation is possible.
+   - If the increment has no UI acceptance journey, stop and tell the user: it must be merged into the increment that makes it visible (fix the backlog with `reverse-engineer-inventory`).
    - Stay inside the Scope. Describe the slice as it would behave when released on top of the increments above it (e.g. if filters come in a later increment, the list simply has no filters yet). Do not pull in later increments' behavior.
    - If the increment turns out too large for one small release, narrow it and split the remainder into new items (next free IDs, placed right after this one).
 
@@ -55,16 +61,26 @@ Pick ONE increment from `openspec/reverse-engineering/FEATURES.md`, study how th
      - Stack-agnostic behavior contract: observable UI behavior (in terms of what users see/do, labels and accessible roles where tests rely on them), API contracts (method, path, payload fields, status codes) where clients or external systems depend on them, persisted data semantics, validation rules, permissions, error cases, external integrations (which service, what is sent/received - at the contract level), timings/schedules, limits and defaults.
      - No class names, framework names (Angular, Spring, JPA...) or library choices.
      - Use SHALL/MUST in requirement text. Every requirement has at least one `#### Scenario:` with **WHEN**/**THEN** (and **GIVEN**/**AND** where helpful). Use concrete example values taken from tests/fixtures.
+     - Phrase UI scenarios in terms of what the user does and sees (button/field labels, headings, dialogs, messages) so they map 1:1 to role/label based UI tests. Mark supporting non-UI scenarios with "(API)" in the scenario title.
 
    - **design.md** - "Current implementation reference": a concise map for building this increment that does not belong in the spec, limited to what the increment introduces or changes: data model (tables/fields), endpoints list, key algorithms (e.g. scheduling formulas), external API details, config/env vars, notable quirks. Plus a section **"Observations"** with: behaviors that are untested, suspected bugs or inconsistencies found (documented as-is, not fixed), open questions for the reviewer, and any behavior seen in the same code that was deliberately left to later increments (with their IDs).
 
-   - **tasks.md** - review checklist (no implementation work), e.g.:
+   - **design.md** additionally contains a **"Test plan (TDD)"** section: the ordered list of UI tests to write first (one per UI scenario, named after it, with the accessible roles/labels it relies on), supporting API tests, and unit tests only for pure logic (algorithms, calculations). Map each to the existing test it mirrors, or mark it "new" when no UI test exists today.
+
+   - **tasks.md** - review checklist plus the TDD order for a rebuild, e.g.:
      ```markdown
      ## 1. Review
      - [ ] 1.1 Review spec requirements against the running application
      - [ ] 1.2 Check the scope: nothing from later increments, nothing missing from this one
-     - [ ] 1.3 Resolve open questions in design.md
-     - [ ] 1.4 Archive the change to add the spec to openspec/specs
+     - [ ] 1.3 Check every requirement has a UI-observable scenario and the test plan covers it
+     - [ ] 1.4 Resolve open questions in design.md
+     - [ ] 1.5 Archive the change to add the spec to openspec/specs
+
+     ## 2. Rebuild order (TDD, only when rebuilding)
+     - [ ] 2.1 Write the failing UI acceptance tests from the test plan (red)
+     - [ ] 2.2 Add supporting API / unit tests for logic without UI (red)
+     - [ ] 2.3 Implement until all tests pass (green)
+     - [ ] 2.4 Refactor with tests green
      ```
 
 5. **Validate**: `openspec validate "<change-id>" --strict`. Fix all issues.
