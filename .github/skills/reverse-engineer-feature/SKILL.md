@@ -23,7 +23,7 @@ Pick ONE increment from `openspec/reverse-engineering/FEATURES.md`, study how th
 
 1. **Sync statuses from previous sessions**
    - Read `openspec/reverse-engineering/FEATURES.md`. If missing, stop and tell the user to run `reverse-engineer-inventory` first.
-   - For every `[~]` item: if its change `<change-id>` is no longer active (`openspec list --json`) and `openspec/specs/<capability-path>/spec.md` exists, mark it `[x]`.
+   - For every `[~]` item: mark it `[x]` only if its change was archived, i.e. `openspec/changes/archive/*-<change-id>/` exists (the spec file alone proves nothing, since several increments share it). If the change is neither active (`openspec list --json`) nor archived, it was deleted or renamed: reset the item to `[ ]`, drop its `Change:` line and tell the user.
    - If any `[~]` item is still an active (unarchived) change, warn the user: increments build on each other, so earlier drafts should be archived before continuing. Continue only if the user agrees, and then treat those drafts as already in place.
 
 2. **Pick the increment**
