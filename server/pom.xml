@@ -333,6 +333,13 @@
             <buildArg>--exclude-config</buildArg>
             <buildArg>.*/openai-java-core-[^/]+\.jar</buildArg>
             <buildArg>META-INF/native-image/.*</buildArg>
+            <!-- The Anthropic SDK has shipped the same kind of metadata since
+                 3.x, mostly its beta surface. AnthropicNativeHints registers
+                 the packages actually used. Its small kotlin-reflect config is
+                 kept. -->
+            <buildArg>--exclude-config</buildArg>
+            <buildArg>.*/anthropic-java-core-[^/]+\.jar</buildArg>
+            <buildArg>META-INF/native-image/com\.anthropic/anthropic-java-core/reflect-config\.json</buildArg>
           </buildArgs>
         </configuration>
       </plugin>

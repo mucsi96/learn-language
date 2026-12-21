@@ -26,10 +26,14 @@ import org.springframework.context.annotation.ImportRuntimeHints;
  * the model failing at request time, with a stack trace naming Kotlin's
  * reflection internals rather than anything that is missing.
  *
- * Neither the Anthropic SDK nor spring-ai-anthropic ships native-image metadata
- * (2.52.0 / 2.0.1), so an application that wants a native image has to register
- * it. {@code com.anthropic.models.beta} is left out deliberately - two thirds of
- * the SDK's classes, and nothing here calls the beta API.
+ * Since 3.x the SDK ships a {@code reflect-config.json}, but it registers its
+ * whole model surface, three quarters of it {@code com.anthropic.models.beta},
+ * which nothing here calls. Together with the other SDKs that pushes the image
+ * builder past the memory a CI runner has, so the build excludes it
+ * ({@code --exclude-config} in {@code pom.xml}) and registers here the
+ * packages this application and Spring AI use: messages, the shared core, and
+ * the API error types directly in {@code com.anthropic.models} that failed
+ * requests are read into.
  *
  * Only the native image needs any of this. The AOT-on-JVM run described in
  * AGENTS.md cannot show the failure - reflection always works there.
@@ -45,6 +49,7 @@ public class AnthropicNativeHints {
       ClassPathReflectionHints.registerPackages(hints, classLoader,
           "com.anthropic.models.messages",
           "com.anthropic.core");
+      ClassPathReflectionHints.registerTopLevelPackage(hints, classLoader, "com.anthropic.models");
     }
   }
 }

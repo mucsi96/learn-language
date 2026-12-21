@@ -215,6 +215,8 @@ Build-time details that live in `server/pom.xml` and are easy to trip over:
   the image. The OpenAI SDK does ship its own agent-recorded metadata, but it
   registers all 25k of its classes and by itself exhausts the builder's heap,
   so the build excludes it (`--exclude-config` in `native-maven-plugin`). The
+  Anthropic SDK's shipped `reflect-config.json` (since 3.x, mostly the beta
+  API) is excluded the same way; its kotlin-reflect config is kept. The
   Google GenAI SDK's metadata is generated per type and complete, so it is
   used as shipped, and Spring AI's own `ElevenLabsRuntimeHints` registers the
   ElevenLabs API types. `ApplicationModelNativeHints` covers this application's
