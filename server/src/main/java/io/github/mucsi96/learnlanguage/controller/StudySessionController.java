@@ -31,7 +31,7 @@ public class StudySessionController {
     private final StudySessionService studySessionService;
     private final StudySessionPdfService studySessionPdfService;
 
-    @GetMapping("/source/{sourceId}/study-session")
+    @GetMapping("/api/source/{sourceId}/study-session")
     @PreAuthorize("hasAuthority('APPROLE_readDecks')")
     public ResponseEntity<StudySessionResponse> getExistingSession(
             @PathVariable String sourceId,
@@ -41,7 +41,7 @@ public class StudySessionController {
                 .orElse(ResponseEntity.noContent().build());
     }
 
-    @PostMapping("/source/{sourceId}/study-session")
+    @PostMapping("/api/source/{sourceId}/study-session")
     @PreAuthorize("hasAuthority('APPROLE_readDecks')")
     public ResponseEntity<StudySessionResponse> createSession(
             @PathVariable String sourceId,
@@ -51,7 +51,7 @@ public class StudySessionController {
                 studySessionService.createSession(sourceId, startOfDayUtc(zone), startOfNextDayUtc(zone)));
     }
 
-    @PostMapping("/source/{sourceId}/study-session/restart")
+    @PostMapping("/api/source/{sourceId}/study-session/restart")
     @PreAuthorize("hasAuthority('APPROLE_readDecks')")
     public ResponseEntity<StudySessionResponse> restartSession(
             @PathVariable String sourceId,
@@ -61,7 +61,7 @@ public class StudySessionController {
                 studySessionService.restartSession(sourceId, startOfDayUtc(zone), startOfNextDayUtc(zone)));
     }
 
-    @GetMapping("/source/{sourceId}/study-session/current-card")
+    @GetMapping("/api/source/{sourceId}/study-session/current-card")
     @PreAuthorize("hasAuthority('APPROLE_readDecks')")
     public ResponseEntity<StudySessionCardResponse> getCurrentCardBySource(
             @PathVariable String sourceId,
@@ -72,7 +72,7 @@ public class StudySessionController {
                 .orElse(ResponseEntity.noContent().build());
     }
 
-    @GetMapping("/source/{sourceId}/study-session/stats")
+    @GetMapping("/api/source/{sourceId}/study-session/stats")
     @PreAuthorize("hasAuthority('APPROLE_readDecks')")
     public ResponseEntity<SessionStatsResponse> getSessionStats(
             @PathVariable String sourceId,
@@ -82,7 +82,7 @@ public class StudySessionController {
                 .orElse(ResponseEntity.noContent().build());
     }
 
-    @GetMapping("/source/{sourceId}/study-session/struggled-cards.pdf")
+    @GetMapping("/api/source/{sourceId}/study-session/struggled-cards.pdf")
     @PreAuthorize("hasAuthority('APPROLE_readDecks')")
     public ResponseEntity<byte[]> getStruggledCardsPdf(
             @PathVariable String sourceId,
@@ -95,7 +95,7 @@ public class StudySessionController {
                 .orElse(ResponseEntity.noContent().build());
     }
 
-    @PostMapping("/source/{sourceId}/study-session/skip-card/{cardId}")
+    @PostMapping("/api/source/{sourceId}/study-session/skip-card/{cardId}")
     @PreAuthorize("hasAuthority('APPROLE_readDecks')")
     public ResponseEntity<Void> skipCard(
             @PathVariable String sourceId,
@@ -105,7 +105,7 @@ public class StudySessionController {
         return ResponseEntity.noContent().build();
     }
 
-    @PostMapping("/study-sessions/add-cards")
+    @PostMapping("/api/study-sessions/add-cards")
     @PreAuthorize("hasAuthority('APPROLE_createDeck')")
     public ResponseEntity<Void> addCardsToSessions(
             @RequestBody AddCardsToSessionRequest request,
@@ -114,7 +114,7 @@ public class StudySessionController {
         return ResponseEntity.noContent().build();
     }
 
-    @DeleteMapping("/study-sessions")
+    @DeleteMapping("/api/study-sessions")
     @PreAuthorize("hasAuthority('APPROLE_createDeck')")
     public ResponseEntity<Void> deleteAllSessions() {
         studySessionService.deleteAllSessions();

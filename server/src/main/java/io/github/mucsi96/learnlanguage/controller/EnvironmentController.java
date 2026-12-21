@@ -41,7 +41,7 @@ public class EnvironmentController {
       new SupportedLanguage("hu", "Hungarian")
   );
 
-  @GetMapping("/environment")
+  @GetMapping("/api/environment")
   public ConfigResponse getConfig() {
     Map<OperationType, List<String>> enabledModelsByOperation = chatModelSettingService.getEnabledModelsByOperation();
     Map<OperationType, String> primaryModelByOperation = chatModelSettingService.getPrimaryModelByOperation();

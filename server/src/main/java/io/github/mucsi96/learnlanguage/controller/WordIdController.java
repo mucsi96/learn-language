@@ -21,7 +21,7 @@ public class WordIdController {
     private final SourceService sourceService;
     private final CardRepository cardRepository;
 
-    @PostMapping("/word-id")
+    @PostMapping("/api/word-id")
     @PreAuthorize("hasAuthority('APPROLE_createDeck')")
     public ResponseEntity<WordIdResponse> generateWordId(@Valid @RequestBody WordIdRequest request) {
         final String id = wordIdService.generateWordId(request.getGermanWord(), request.getHungarianTranslation());

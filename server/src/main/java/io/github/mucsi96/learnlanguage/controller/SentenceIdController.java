@@ -21,7 +21,7 @@ public class SentenceIdController {
     private final SourceService sourceService;
     private final CardRepository cardRepository;
 
-    @PostMapping("/sentence-id")
+    @PostMapping("/api/sentence-id")
     @PreAuthorize("hasAuthority('APPROLE_createDeck')")
     public ResponseEntity<WordIdResponse> generateSentenceId(@Valid @RequestBody SentenceIdRequest request) {
         final String id = sentenceIdService.generateSentenceId(request.getGermanSentence());

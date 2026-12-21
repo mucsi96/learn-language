@@ -15,7 +15,7 @@ public class FileStorageCleanupController {
 
   private final FileStorageCleanupService fileStorageCleanupService;
 
-  @PostMapping("/test/cleanup-storage")
+  @PostMapping("/api/test/cleanup-storage")
   public ResponseEntity<Void> triggerCleanup() {
     fileStorageCleanupService.cleanupUnreferencedFiles();
     return ResponseEntity.noContent().build();

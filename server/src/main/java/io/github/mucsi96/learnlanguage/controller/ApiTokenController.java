@@ -20,7 +20,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
 @RestController
-@RequestMapping("/api-tokens")
+@RequestMapping("/api/api-tokens")
 @RequiredArgsConstructor
 public class ApiTokenController {
 

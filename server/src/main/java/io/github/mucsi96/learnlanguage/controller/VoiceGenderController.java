@@ -19,7 +19,7 @@ public class VoiceGenderController {
     private final VoiceGenderService voiceGenderService;
 
     @PreAuthorize("hasAuthority('APPROLE_createDeck')")
-    @PostMapping("/voice-gender")
+    @PostMapping("/api/voice-gender")
     public VoiceGenderResponse classify(@Valid @RequestBody SentenceTranslationRequest request,
             @RequestParam ChatModel model) {
         return voiceGenderService.classify(request.getSentence(), model);

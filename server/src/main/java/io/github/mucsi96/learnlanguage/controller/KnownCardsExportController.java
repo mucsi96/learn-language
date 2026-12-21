@@ -20,7 +20,7 @@ public class KnownCardsExportController {
     private final ApiTokenService apiTokenService;
     private final KnownWordService knownWordService;
 
-    @GetMapping("/known-cards")
+    @GetMapping("/api/known-cards")
     public KnownCardsExportResponse exportKnownCards(
             @RequestHeader(value = "Authorization", required = false) String authorizationHeader,
             @RequestParam(name = "groupId", required = false) List<String> groupIds) {

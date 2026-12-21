@@ -18,7 +18,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
 @RestController
-@RequestMapping("/known-words")
+@RequestMapping("/api/known-words")
 @RequiredArgsConstructor
 public class KnownWordController {
 

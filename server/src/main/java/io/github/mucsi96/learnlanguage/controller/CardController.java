@@ -51,7 +51,7 @@ public class CardController {
   private final StudySessionService studySessionService;
   private final AudioSettingService audioSettingService;
 
-  @GetMapping("/source/{sourceId}/cards")
+  @GetMapping("/api/source/{sourceId}/cards")
   @PreAuthorize("hasAuthority('APPROLE_readDecks')")
   public ResponseEntity<CardTableResponse> getCards(
       @PathVariable String sourceId,
@@ -81,7 +81,7 @@ public class CardController {
     return ResponseEntity.ok(response);
   }
 
-  @GetMapping("/source/{sourceId}/card-ids")
+  @GetMapping("/api/source/{sourceId}/card-ids")
   @PreAuthorize("hasAuthority('APPROLE_readDecks')")
   public ResponseEntity<List<String>> getFilteredCardIds(
       @PathVariable String sourceId,
@@ -107,7 +107,7 @@ public class CardController {
     return ResponseEntity.ok(ids);
   }
 
-  @PutMapping("/cards/mark-known")
+  @PutMapping("/api/cards/mark-known")
   @PreAuthorize("hasAuthority('APPROLE_createDeck')")
   public ResponseEntity<Map<String, String>> markCardsAsKnown(@RequestBody List<String> cardIds) {
     cardService.markCardsAsKnown(cardIds);
@@ -116,7 +116,7 @@ public class CardController {
         String.format("%d card(s) marked as known", cardIds.size())));
   }
 
-  @DeleteMapping("/cards")
+  @DeleteMapping("/api/cards")
   @PreAuthorize("hasAuthority('APPROLE_createDeck')")
   public ResponseEntity<Map<String, String>> deleteCards(@RequestBody List<String> cardIds) {
     cardService.deleteCardsByIds(cardIds);
@@ -125,7 +125,7 @@ public class CardController {
         String.format("%d card(s) deleted", cardIds.size())));
   }
 
-  @DeleteMapping("/cards/audio")
+  @DeleteMapping("/api/cards/audio")
   @PreAuthorize("hasAuthority('APPROLE_createDeck')")
   public ResponseEntity<Map<String, String>> deleteCardsAudio(@RequestBody List<String> cardIds) {
     cardService.deleteAudioForCards(cardIds);
@@ -134,7 +134,7 @@ public class CardController {
         String.format("Audio deleted for %d card(s)", cardIds.size())));
   }
 
-  @PostMapping("/card")
+  @PostMapping("/api/card")
   @PreAuthorize("hasAuthority('APPROLE_createDeck')")
   @Transactional
   public ResponseEntity<Map<String, String>> createCard(@RequestBody CardCreateRequest request) throws Exception {
@@ -201,7 +201,7 @@ public class CardController {
     return ResponseEntity.ok(new HashMap<>());
   }
 
-  @GetMapping("/card/{cardId}")
+  @GetMapping("/api/card/{cardId}")
   @PreAuthorize("hasAuthority('APPROLE_readDecks')")
   public ResponseEntity<CardResponse> getCard(@PathVariable String cardId) throws Exception {
     final Card card = cardService.getCardById(cardId)
@@ -210,7 +210,7 @@ public class CardController {
     return ResponseEntity.ok(CardResponse.from(card));
   }
 
-  @PutMapping("/card/{cardId}")
+  @PutMapping("/api/card/{cardId}")
   @PreAuthorize("hasAuthority('APPROLE_createDeck')")
   @Transactional
   public ResponseEntity<Map<String, String>> updateCard(@PathVariable String cardId,
@@ -278,7 +278,7 @@ public class CardController {
     return ResponseEntity.ok(response);
   }
 
-  @DeleteMapping("/card/{cardId}")
+  @DeleteMapping("/api/card/{cardId}")
   @PreAuthorize("hasAuthority('APPROLE_createDeck')")
   public ResponseEntity<Map<String, String>> deleteCard(@PathVariable String cardId) throws Exception {
     cardService.deleteCardById(cardId);
@@ -288,7 +288,7 @@ public class CardController {
     return ResponseEntity.ok(response);
   }
 
-  @GetMapping("/cards/readiness/{readiness}")
+  @GetMapping("/api/cards/readiness/{readiness}")
   @PreAuthorize("hasAuthority('APPROLE_createDeck')")
   public ResponseEntity<List<CardResponse>> getCardsByReadiness(@PathVariable CardReadiness readiness) {
     final List<CardResponse> cards = cardService.getCardsByReadiness(readiness).stream()
@@ -297,7 +297,7 @@ public class CardController {
     return ResponseEntity.ok(cards);
   }
 
-  @GetMapping("/cards/flagged")
+  @GetMapping("/api/cards/flagged")
   @PreAuthorize("hasAuthority('APPROLE_createDeck')")
   public ResponseEntity<List<CardResponse>> getFlaggedCards() {
     final List<CardResponse> cards = cardService.getFlaggedCards().stream()
@@ -306,7 +306,7 @@ public class CardController {
     return ResponseEntity.ok(cards);
   }
 
-  @PutMapping("/cards/mark-draft")
+  @PutMapping("/api/cards/mark-draft")
   @PreAuthorize("hasAuthority('APPROLE_createDeck')")
   public ResponseEntity<Map<String, String>> markCardsAsDraft(@RequestBody List<String> cardIds) {
     cardService.markCardsAsDraft(cardIds);
@@ -315,7 +315,7 @@ public class CardController {
         String.format("%d card(s) marked as draft", cardIds.size())));
   }
 
-  @GetMapping("/cards/missing-audio")
+  @GetMapping("/api/cards/missing-audio")
   @PreAuthorize("hasAuthority('APPROLE_createDeck')")
   public ResponseEntity<List<CardResponse>> getCardsMissingAudio() {
     final boolean frontAudioDisabled = audioSettingService.isFrontAudioDisabled();
@@ -325,7 +325,7 @@ public class CardController {
     return ResponseEntity.ok(cards);
   }
 
-  @GetMapping("/cards/sample")
+  @GetMapping("/api/cards/sample")
   @PreAuthorize("hasAuthority('APPROLE_createDeck')")
   public ResponseEntity<List<CardResponse>> getSampleCards() {
     final List<CardResponse> cards = cardService.getVoicePreviewCards(10).stream()
@@ -334,7 +334,7 @@ public class CardController {
     return ResponseEntity.ok(cards);
   }
 
-  @PutMapping("/card/{cardId}/audio/{audioId}/select")
+  @PutMapping("/api/card/{cardId}/audio/{audioId}/select")
   @PreAuthorize("hasAuthority('APPROLE_createDeck')")
   public ResponseEntity<Map<String, String>> selectVoiceForCard(@PathVariable String cardId, @PathVariable String audioId) {
     Card card = cardRepository.findById(cardId)
@@ -357,7 +357,7 @@ public class CardController {
     return ResponseEntity.ok(response);
   }
 
-  @PostMapping("/card/{cardId}/audio")
+  @PostMapping("/api/card/{cardId}/audio")
   @PreAuthorize("hasAuthority('APPROLE_createDeck')")
   public ResponseEntity<Map<String, String>> addAudioToCard(@PathVariable String cardId, @RequestBody AudioData audioData) {
     Card card = cardRepository.findById(cardId)

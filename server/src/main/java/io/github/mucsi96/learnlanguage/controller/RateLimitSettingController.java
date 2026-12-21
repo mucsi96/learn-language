@@ -12,7 +12,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
 @RestController
-@RequestMapping("/rate-limit-settings")
+@RequestMapping("/api/rate-limit-settings")
 @RequiredArgsConstructor
 public class RateLimitSettingController {
 

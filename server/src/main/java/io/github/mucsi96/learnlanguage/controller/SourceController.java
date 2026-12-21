@@ -105,7 +105,7 @@ public class SourceController {
   private final WordImportService wordImportService;
 
   @PreAuthorize("hasAuthority('APPROLE_readDecks')")
-  @GetMapping("/sources")
+  @GetMapping("/api/sources")
   public List<SourceResponse> getSources() {
     final var sources = sourceService.getAllSources();
     final var statsMap = cardService.getSourceStats();
@@ -154,7 +154,7 @@ public class SourceController {
   }
 
   @PreAuthorize("hasAuthority('APPROLE_createDeck')")
-  @GetMapping("/source/{sourceId}/page/{pageNumber}")
+  @GetMapping("/api/source/{sourceId}/page/{pageNumber}")
   public PageResponse getPage(
       @PathVariable String sourceId,
       @PathVariable int pageNumber,
@@ -230,7 +230,7 @@ public class SourceController {
   }
 
   @PreAuthorize("hasAuthority('APPROLE_createDeck')")
-  @PostMapping("/source/{sourceId}/extract/words")
+  @PostMapping("/api/source/{sourceId}/extract/words")
   public WordListResponse extractWords(
       @PathVariable String sourceId,
       @RequestBody RegionExtractionRequest request) throws IOException {
@@ -253,7 +253,7 @@ public class SourceController {
   }
 
   @PreAuthorize("hasAuthority('APPROLE_createDeck')")
-  @PostMapping("/source/{sourceId}/extract/sentences")
+  @PostMapping("/api/source/{sourceId}/extract/sentences")
   public SentenceListResponse extractSentences(
       @PathVariable String sourceId,
       @RequestBody RegionExtractionRequest request) throws IOException {
@@ -272,7 +272,7 @@ public class SourceController {
   }
 
   @PreAuthorize("hasAuthority('APPROLE_createDeck')")
-  @PostMapping("/source/{sourceId}/extract/grammar")
+  @PostMapping("/api/source/{sourceId}/extract/grammar")
   public SentenceListResponse extractGrammarSentences(
       @PathVariable String sourceId,
       @RequestBody RegionExtractionRequest request) throws IOException {
@@ -291,7 +291,7 @@ public class SourceController {
   }
 
   @PreAuthorize("hasAuthority('APPROLE_createDeck')")
-  @PostMapping("/source/{sourceId}/extraction-regions")
+  @PostMapping("/api/source/{sourceId}/extraction-regions")
   public ResponseEntity<Map<String, String>> saveExtractionRegions(
       @PathVariable String sourceId,
       @RequestBody ExtractionRegionCreateRequest request) {
@@ -316,14 +316,14 @@ public class SourceController {
   }
 
   @PreAuthorize("hasAuthority('APPROLE_readDecks')")
-  @GetMapping("/sources/due-cards-count")
+  @GetMapping("/api/sources/due-cards-count")
   public List<SourceDueCardCountResponse> getDueCardsCountBySource(
       @RequestHeader("X-Timezone") String timezone) {
     final ZoneId zone = parseTimezone(timezone);
     return cardService.getDueCardCountsBySource(startOfDayUtc(zone), startOfNextDayUtc(zone));
   }
 
-  @PostMapping("/source")
+  @PostMapping("/api/source")
   @PreAuthorize("hasAuthority('APPROLE_createDeck')")
   public ResponseEntity<Map<String, String>> createSource(@RequestBody SourceRequest request) {
     if (request.getCardTypes() == null || request.getCardTypes().isEmpty()) {
@@ -373,7 +373,7 @@ public class SourceController {
     return ResponseEntity.ok(Map.of());
   }
 
-  @PutMapping("/source/{sourceId}")
+  @PutMapping("/api/source/{sourceId}")
   @PreAuthorize("hasAuthority('APPROLE_createDeck')")
   public ResponseEntity<Map<String, String>> updateSource(
       @PathVariable String sourceId,
@@ -415,7 +415,7 @@ public class SourceController {
     return ResponseEntity.ok(Map.of("detail", "Source updated successfully"));
   }
 
-  @DeleteMapping("/source/{sourceId}")
+  @DeleteMapping("/api/source/{sourceId}")
   @PreAuthorize("hasAuthority('APPROLE_createDeck')")
   public ResponseEntity<Map<String, String>> deleteSource(@PathVariable String sourceId) {
     Source source = sourceService.getSourceById(sourceId)
@@ -426,7 +426,7 @@ public class SourceController {
     return ResponseEntity.ok(Map.of("detail", "Source deleted successfully"));
   }
 
-  @PostMapping("/source/upload")
+  @PostMapping("/api/source/upload")
   @PreAuthorize("hasAuthority('APPROLE_createDeck')")
   public ResponseEntity<Map<String, String>> uploadSourceFile(@RequestParam("file") MultipartFile file) {
     try {
@@ -446,7 +446,7 @@ public class SourceController {
     }
   }
 
-  @PostMapping("/source/{sourceId}/documents")
+  @PostMapping("/api/source/{sourceId}/documents")
   @PreAuthorize("hasAuthority('APPROLE_createDeck')")
   public ResponseEntity<Map<String, Object>> uploadDocument(
       @PathVariable String sourceId,
@@ -509,7 +509,7 @@ public class SourceController {
     }
   }
 
-  @DeleteMapping("/source/{sourceId}/documents/{pageNumber}")
+  @DeleteMapping("/api/source/{sourceId}/documents/{pageNumber}")
   @PreAuthorize("hasAuthority('APPROLE_createDeck')")
   public ResponseEntity<Map<String, String>> deleteDocument(
       @PathVariable String sourceId,
@@ -526,7 +526,7 @@ public class SourceController {
     return ResponseEntity.ok(Map.of("detail", "Document deleted successfully"));
   }
 
-  @GetMapping(value = "/source/{sourceId}/document/{pageNumber}/image")
+  @GetMapping(value = "/api/source/{sourceId}/document/{pageNumber}/image")
   @PreAuthorize("hasAuthority('APPROLE_readDecks')")
   public ResponseEntity<byte[]> getDocumentImage(
       @PathVariable String sourceId,
@@ -551,7 +551,7 @@ public class SourceController {
   }
 
   @PreAuthorize("hasAuthority('APPROLE_createDeck')")
-  @PostMapping("/source/{sourceId}/pending-photo")
+  @PostMapping("/api/source/{sourceId}/pending-photo")
   public ResponseEntity<Map<String, Object>> uploadPendingPhoto(
       @PathVariable String sourceId,
       @RequestParam("file") MultipartFile file,
@@ -582,7 +582,7 @@ public class SourceController {
   }
 
   @PreAuthorize("hasAuthority('APPROLE_readDecks')")
-  @GetMapping("/source/{sourceId}/pending-photo")
+  @GetMapping("/api/source/{sourceId}/pending-photo")
   public PendingPhotoStatusResponse getPendingPhotoStatus(
       @PathVariable String sourceId,
       @AuthenticationPrincipal Jwt jwt) {
@@ -598,7 +598,7 @@ public class SourceController {
   }
 
   @PreAuthorize("hasAuthority('APPROLE_readDecks')")
-  @GetMapping("/source/{sourceId}/pending-photo/image")
+  @GetMapping("/api/source/{sourceId}/pending-photo/image")
   public ResponseEntity<byte[]> getPendingPhotoImage(
       @PathVariable String sourceId,
       @AuthenticationPrincipal Jwt jwt) {
@@ -614,7 +614,7 @@ public class SourceController {
   }
 
   @PreAuthorize("hasAuthority('APPROLE_createDeck')")
-  @PostMapping("/source/{sourceId}/pending-photo/consume")
+  @PostMapping("/api/source/{sourceId}/pending-photo/consume")
   public PhotoGrammarSentencesResponse consumePendingPhoto(
       @PathVariable String sourceId,
       @RequestBody PendingPhotoConsumeRequest request,
@@ -659,7 +659,7 @@ public class SourceController {
   }
 
   @PreAuthorize("hasAuthority('APPROLE_createDeck')")
-  @DeleteMapping("/source/{sourceId}/pending-photo")
+  @DeleteMapping("/api/source/{sourceId}/pending-photo")
   public ResponseEntity<Map<String, String>> discardPendingPhoto(
       @PathVariable String sourceId,
       @AuthenticationPrincipal Jwt jwt) {

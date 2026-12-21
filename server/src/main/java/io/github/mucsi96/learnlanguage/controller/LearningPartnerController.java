@@ -20,7 +20,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
 @RestController
-@RequestMapping("/learning-partners")
+@RequestMapping("/api/learning-partners")
 @RequiredArgsConstructor
 public class LearningPartnerController {
 

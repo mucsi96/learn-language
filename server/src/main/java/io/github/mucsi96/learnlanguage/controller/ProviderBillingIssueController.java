@@ -17,7 +17,7 @@ import io.github.mucsi96.learnlanguage.model.ModelProvider;
 import lombok.RequiredArgsConstructor;
 
 @RestController
-@RequestMapping("/provider-billing-issues")
+@RequestMapping("/api/provider-billing-issues")
 @RequiredArgsConstructor
 public class ProviderBillingIssueController {
     private final ProviderBillingIssueService service;

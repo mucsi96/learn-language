@@ -21,12 +21,12 @@ import lombok.RequiredArgsConstructor;
 public class PomodoroController {
     private final PomodoroService service;
 
-    @GetMapping("/pomodoro")
+    @GetMapping("/api/pomodoro")
     public ResponseEntity<PomodoroState> getState(@AuthenticationPrincipal final Jwt jwt) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.getState(userId(jwt)));
     }
 
-    @PutMapping("/pomodoro")
+    @PutMapping("/api/pomodoro")
     public PomodoroState saveState(@AuthenticationPrincipal final Jwt jwt,
             @Valid @RequestBody final PomodoroState state) {
         return service.saveState(userId(jwt), state);

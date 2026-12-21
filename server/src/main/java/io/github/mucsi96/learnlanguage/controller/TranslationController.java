@@ -20,7 +20,7 @@ public class TranslationController {
     private final TranslationService translationService;
 
     @PreAuthorize("hasAuthority('APPROLE_createDeck')")
-    @PostMapping("/translate/{languageCode}")
+    @PostMapping("/api/translate/{languageCode}")
     public TranslationResponse translate(
             @RequestBody TranslateWordRequest request,
             @PathVariable String languageCode,

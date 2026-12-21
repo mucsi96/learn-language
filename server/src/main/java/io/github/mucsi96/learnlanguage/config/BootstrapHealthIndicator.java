@@ -30,7 +30,7 @@ public class BootstrapHealthIndicator implements HealthIndicator {
   @EventListener
   public void onWebServerInitialized(WebServerInitializedEvent event) {
     endpoint.set(URI.create("http://127.0.0.1:" + event.getWebServer().getPort()
-        + WebConfiguration.API_PREFIX + "/environment"));
+        + "/api/environment"));
   }
 
   @Scheduled(fixedDelay = 15_000)
