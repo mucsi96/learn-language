@@ -34,22 +34,7 @@ public class ChatClientService {
       case GPT_6_ASTRA, GPT_6_SOL, GPT_5_5, GPT_5_6_SOL, GPT_5_6_TERRA, GPT_5_6_LUNA -> ChatClient.builder(openAiChatModel)
           .defaultOptions(OpenAiChatOptions.builder().model(model.getModelName()))
           .build();
-      case CLAUDE_SONNET_4_5 -> ChatClient.builder(anthropicChatModel)
-          .defaultOptions(AnthropicChatOptions.builder()
-              .model(com.anthropic.models.messages.Model.CLAUDE_SONNET_4_5)
-              .maxTokens(ANTHROPIC_MAX_TOKENS))
-          .build();
-      case CLAUDE_SONNET_5 -> ChatClient.builder(anthropicChatModel)
-          .defaultOptions(AnthropicChatOptions.builder()
-              .model(com.anthropic.models.messages.Model.of("claude-sonnet-5"))
-              .maxTokens(ANTHROPIC_MAX_TOKENS))
-          .build();
-      case CLAUDE_HAIKU_4_5 -> ChatClient.builder(anthropicChatModel)
-          .defaultOptions(AnthropicChatOptions.builder()
-              .model(com.anthropic.models.messages.Model.CLAUDE_HAIKU_4_5)
-              .maxTokens(ANTHROPIC_MAX_TOKENS))
-          .build();
-      case CLAUDE_OPUS_4_8, CLAUDE_OPUS_5_5 -> ChatClient.builder(anthropicChatModel)
+      case CLAUDE_SONNET_4_5, CLAUDE_SONNET_5, CLAUDE_HAIKU_4_5, CLAUDE_OPUS_4_8, CLAUDE_OPUS_5_5 -> ChatClient.builder(anthropicChatModel)
           .defaultOptions(AnthropicChatOptions.builder()
               .model(com.anthropic.models.messages.Model.of(model.getModelName()))
               .maxTokens(ANTHROPIC_MAX_TOKENS))
