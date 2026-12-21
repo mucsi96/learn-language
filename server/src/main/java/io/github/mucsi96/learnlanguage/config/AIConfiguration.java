@@ -19,6 +19,8 @@ import com.openai.client.okhttp.OpenAIOkHttpClient;
 
 @Configuration
 public class AIConfiguration {
+  private static final String GEMINI_API_VERSION = "v1beta";
+
   private final String googleAiBaseUrl;
 
   AIConfiguration(@Value("${spring.ai.google.genai.base-url:#{null}}") String googleAiBaseUrl) {
@@ -38,13 +40,15 @@ public class AIConfiguration {
 
   @Bean
   Client googleAiClient(GoogleGenAiConnectionProperties connectionProperties) {
-    Client.Builder clientBuilder = Client.builder().apiKey(connectionProperties.getApiKey());
+    final HttpOptions.Builder httpOptions = HttpOptions.builder().apiVersion(GEMINI_API_VERSION);
+    final HttpOptions resolvedHttpOptions = googleAiBaseUrl != null && !googleAiBaseUrl.isEmpty()
+        ? httpOptions.baseUrl(googleAiBaseUrl).build()
+        : httpOptions.build();
 
-    if (googleAiBaseUrl != null && !googleAiBaseUrl.isEmpty()) {
-      clientBuilder.httpOptions(HttpOptions.builder().baseUrl(googleAiBaseUrl).build());
-    }
-
-    return clientBuilder.build();
+    return Client.builder()
+        .apiKey(connectionProperties.getApiKey())
+        .httpOptions(resolvedHttpOptions)
+        .build();
   }
 
   @Bean
