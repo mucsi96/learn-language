@@ -6,7 +6,7 @@
   <parent>
     <groupId>org.springframework.boot</groupId>
     <artifactId>spring-boot-starter-parent</artifactId>
-    <version>4.2.0</version>
+    <version>4.2.1</version>
     <relativePath /> <!-- lookup parent from repository -->
   </parent>
   <groupId>io.github.mucsi96</groupId>
@@ -182,7 +182,7 @@
       <dependency>
         <groupId>org.springframework.ai</groupId>
         <artifactId>spring-ai-bom</artifactId>
-        <version>2.1.0</version>
+        <version>2.1.1</version>
         <type>pom</type>
         <scope>import</scope>
       </dependency>
@@ -333,6 +333,13 @@
             <buildArg>--exclude-config</buildArg>
             <buildArg>.*/openai-java-core-[^/]+\.jar</buildArg>
             <buildArg>META-INF/native-image/.*</buildArg>
+            <!-- The Anthropic SDK has shipped the same kind of metadata since
+                 3.x, mostly its beta surface. AnthropicNativeHints registers
+                 the packages actually used. Its small kotlin-reflect config is
+                 kept. -->
+            <buildArg>--exclude-config</buildArg>
+            <buildArg>.*/anthropic-java-core-[^/]+\.jar</buildArg>
+            <buildArg>META-INF/native-image/com\.anthropic/anthropic-java-core/reflect-config\.json</buildArg>
           </buildArgs>
         </configuration>
       </plugin>
