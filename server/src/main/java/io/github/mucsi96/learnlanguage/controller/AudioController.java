@@ -39,7 +39,7 @@ public class AudioController {
   private final RateLimitSettingService rateLimitSettingService;
   private final ModelUsageLogRepository modelUsageLogRepository;
 
-  @PostMapping("/audio")
+  @PostMapping("/api/audio")
   @PreAuthorize("hasAuthority('APPROLE_createDeck')")
   public AudioData createAudio(@Valid @RequestBody AudioSourceRequest audioSource) throws IOException {
     final int dailyLimit = rateLimitSettingService.getAudioDailyLimit();
@@ -67,7 +67,7 @@ public class AudioController {
         .build();
   }
 
-  @GetMapping(value = "/audio/{id}", produces = MediaType.APPLICATION_OCTET_STREAM_VALUE)
+  @GetMapping(value = "/api/audio/{id}", produces = MediaType.APPLICATION_OCTET_STREAM_VALUE)
   @PreAuthorize("hasAuthority('APPROLE_readDecks')")
   public ResponseEntity<byte[]> getAudio(@PathVariable String id) {
     String filePath = "audio/%s.mp3".formatted(id);
@@ -79,7 +79,7 @@ public class AudioController {
         .body(audioData);
   }
 
-  @DeleteMapping("/audio/{id}")
+  @DeleteMapping("/api/audio/{id}")
   @PreAuthorize("hasAuthority('APPROLE_createDeck')")
   public ResponseEntity<Void> deleteAudio(@PathVariable String id) {
     String filePath = "audio/%s.mp3".formatted(id);

@@ -18,7 +18,7 @@ final class MutationOriginFilter extends OncePerRequestFilter {
   @Override
   protected boolean shouldNotFilter(HttpServletRequest request) {
     return SAFE_METHODS.contains(request.getMethod())
-        || request.getServletPath().equals("/test/cleanup-storage");
+        || request.getServletPath().equals("/api/test/cleanup-storage");
   }
 
   @Override

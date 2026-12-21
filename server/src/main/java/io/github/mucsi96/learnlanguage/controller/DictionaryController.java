@@ -26,7 +26,7 @@ public class DictionaryController {
     private final DictionaryService dictionaryService;
     private final DraftCardService draftCardService;
 
-    @PostMapping(value = "/dictionary", produces = MediaType.TEXT_PLAIN_VALUE)
+    @PostMapping(value = "/api/dictionary", produces = MediaType.TEXT_PLAIN_VALUE)
     public String translate(
             @RequestHeader(value = "Authorization", required = false) String authorizationHeader,
             @Valid @RequestBody DictionaryRequest request) {

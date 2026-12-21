@@ -24,7 +24,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
 @RestController
-@RequestMapping("/voice-configurations")
+@RequestMapping("/api/voice-configurations")
 @RequiredArgsConstructor
 public class VoiceConfigurationController {
 

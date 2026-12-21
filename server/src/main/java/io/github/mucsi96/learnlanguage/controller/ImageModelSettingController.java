@@ -16,7 +16,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
 @RestController
-@RequestMapping("/image-model-settings")
+@RequestMapping("/api/image-model-settings")
 @RequiredArgsConstructor
 public class ImageModelSettingController {
 

@@ -44,7 +44,7 @@ public class ModelUsageLogController {
             long ratedCalls, BigDecimal averageRating, BigDecimal totalCost) {}
 
     @PreAuthorize("hasAuthority('APPROLE_createDeck')")
-    @GetMapping("/model-usage-logs")
+    @GetMapping("/api/model-usage-logs")
     public ModelUsageLogTableResponse getModelUsageLogs(
             @RequestParam(defaultValue = "0") int startRow,
             @RequestParam(defaultValue = "100") int endRow,
@@ -74,7 +74,7 @@ public class ModelUsageLogController {
     }
 
     @PreAuthorize("hasAuthority('APPROLE_createDeck')")
-    @PatchMapping("/model-usage-logs/{id}/rating")
+    @PatchMapping("/api/model-usage-logs/{id}/rating")
     @Transactional
     public ResponseEntity<Void> updateRating(@PathVariable Long id, @RequestBody RatingRequest request) {
         if (!repository.existsById(id)) {
@@ -88,7 +88,7 @@ public class ModelUsageLogController {
     public record DailyUsageResponse(long imageUsageToday, long audioUsageToday) {}
 
     @PreAuthorize("hasAuthority('APPROLE_readDecks')")
-    @GetMapping("/model-usage-logs/daily-usage")
+    @GetMapping("/api/model-usage-logs/daily-usage")
     public DailyUsageResponse getDailyUsage() {
         final LocalDateTime startOfDay = LocalDate.now(ZoneOffset.UTC).atStartOfDay();
         final java.util.Map<ModelType, Long> counts = repository.countByModelTypesSince(startOfDay).stream()
@@ -103,7 +103,7 @@ public class ModelUsageLogController {
     }
 
     @PreAuthorize("hasAuthority('APPROLE_createDeck')")
-    @GetMapping("/model-usage-logs/summary")
+    @GetMapping("/api/model-usage-logs/summary")
     public List<ModelSummary> getModelSummary() {
         return repository.getModelSummary().stream()
             .map(row -> new ModelSummary(
@@ -118,7 +118,7 @@ public class ModelUsageLogController {
     }
 
     @PreAuthorize("hasAuthority('APPROLE_createDeck')")
-    @DeleteMapping("/model-usage-logs")
+    @DeleteMapping("/api/model-usage-logs")
     @Transactional
     public ResponseEntity<Void> deleteLogs(
             @RequestParam String date,

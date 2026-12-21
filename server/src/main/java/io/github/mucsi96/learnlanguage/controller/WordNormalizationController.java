@@ -19,7 +19,7 @@ public class WordNormalizationController {
 
     private final WordNormalizationService wordNormalizationService;
 
-    @PostMapping("/normalize-word")
+    @PostMapping("/api/normalize-word")
     @PreAuthorize("hasAuthority('APPROLE_createDeck')")
     public ResponseEntity<NormalizeWordResponse> normalizeWord(
             @RequestBody NormalizeWordRequest request,

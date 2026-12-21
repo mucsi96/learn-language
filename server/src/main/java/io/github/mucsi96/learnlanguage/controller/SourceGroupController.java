@@ -20,7 +20,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
 @RestController
-@RequestMapping("/source-groups")
+@RequestMapping("/api/source-groups")
 @RequiredArgsConstructor
 public class SourceGroupController {
 

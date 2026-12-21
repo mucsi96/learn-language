@@ -46,13 +46,13 @@ public class ImageController {
   private static final String IMAGE_WEBP_VALUE = "image/webp";
   private static final MediaType IMAGE_WEBP = MediaType.parseMediaType(IMAGE_WEBP_VALUE);
 
-  @PostMapping("/image/descriptions")
+  @PostMapping("/api/image/descriptions")
   @PreAuthorize("hasAuthority('APPROLE_createDeck')")
   public ImageDescriptionsResponse describeImages(@Valid @RequestBody ImageDescriptionsRequest request) {
     return imageService.describeScenes(request.input(), request.context(), request.count());
   }
 
-  @PostMapping("/image")
+  @PostMapping("/api/image")
   @PreAuthorize("hasAuthority('APPROLE_createDeck')")
   public ImageGenerationResponse createImage(@Valid @RequestBody ImageSourceRequest imageSource) {
     final int dailyLimit = rateLimitSettingService.getImageDailyLimit();
@@ -81,7 +81,7 @@ public class ImageController {
         .build();
   }
 
-  @GetMapping("/image/{id}/status")
+  @GetMapping("/api/image/{id}/status")
   @PreAuthorize("hasAuthority('APPROLE_createDeck')")
   public ImageJobStatusResponse getImageStatus(@PathVariable String id) {
     final var job = imageGenerationJobService.getJob(parseId(id));
@@ -99,7 +99,7 @@ public class ImageController {
     }
   }
 
-  @GetMapping(value = "/image/{id}", produces = IMAGE_WEBP_VALUE)
+  @GetMapping(value = "/api/image/{id}", produces = IMAGE_WEBP_VALUE)
   @PreAuthorize("hasAuthority('APPROLE_readDecks')")
   public ResponseEntity<byte[]> getImage(@PathVariable String id) {
     final String filePath = "images/%s.webp".formatted(id);

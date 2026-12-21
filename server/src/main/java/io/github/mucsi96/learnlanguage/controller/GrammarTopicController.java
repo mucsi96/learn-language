@@ -20,7 +20,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
 @RestController
-@RequestMapping("/grammar-topics")
+@RequestMapping("/api/grammar-topics")
 @RequiredArgsConstructor
 public class GrammarTopicController {
 

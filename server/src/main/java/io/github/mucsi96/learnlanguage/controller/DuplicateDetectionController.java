@@ -22,7 +22,7 @@ public class DuplicateDetectionController {
     private final SourceService sourceService;
 
     @PreAuthorize("hasAuthority('APPROLE_createDeck')")
-    @PostMapping("/duplicate-detection")
+    @PostMapping("/api/duplicate-detection")
     public DuplicateDetectionResponse detect(
             @Valid @RequestBody DuplicateDetectionRequest request,
             @RequestParam ChatModel model) {

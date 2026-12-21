@@ -19,7 +19,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
 @RestController
-@RequestMapping("/source/{sourceId}/word-import")
+@RequestMapping("/api/source/{sourceId}/word-import")
 @RequiredArgsConstructor
 @PreAuthorize("hasAuthority('APPROLE_createDeck')")
 public class WordImportController {

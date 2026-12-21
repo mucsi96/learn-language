@@ -20,7 +20,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
 @RestController
-@RequestMapping("/chat-model-settings")
+@RequestMapping("/api/chat-model-settings")
 @RequiredArgsConstructor
 public class ChatModelSettingController {
 

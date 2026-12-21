@@ -68,11 +68,7 @@ spring:
           output-format: mp3_44100_128
 server:
   forward-headers-strategy: framework
-  servlet:
-    context-path: /api
 management:
-  server:
-    port: ${SPRING_ACTUATOR_PORT}
   endpoints:
     web:
       exposure:

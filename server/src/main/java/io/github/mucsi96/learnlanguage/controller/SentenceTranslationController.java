@@ -21,7 +21,7 @@ public class SentenceTranslationController {
     private final SentenceTranslationService sentenceTranslationService;
 
     @PreAuthorize("hasAuthority('APPROLE_createDeck')")
-    @PostMapping("/translate-sentence/{languageCode}")
+    @PostMapping("/api/translate-sentence/{languageCode}")
     public SentenceTranslationResponse translateSentence(
             @Valid @RequestBody SentenceTranslationRequest request,
             @PathVariable String languageCode,

@@ -15,7 +15,7 @@ public class WordTypeController {
 
     private final WordTypeService wordTypeService;
 
-    @PostMapping("/word-type")
+    @PostMapping("/api/word-type")
     @PreAuthorize("hasAuthority('APPROLE_createDeck')")
     public ResponseEntity<WordTypeResponse> getWordType(
             @RequestBody WordRequest word,

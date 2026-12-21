@@ -32,7 +32,7 @@ public class CardExplanationController {
     private final TranscriptionService transcriptionService;
 
     @PreAuthorize("hasAuthority('APPROLE_readDecks')")
-    @PostMapping("/card/{cardId}/explain")
+    @PostMapping("/api/card/{cardId}/explain")
     public CardExplanationResponse explain(
             @PathVariable String cardId,
             @Valid @RequestBody CardExplanationRequest request,
@@ -46,7 +46,7 @@ public class CardExplanationController {
     }
 
     @PreAuthorize("hasAuthority('APPROLE_readDecks')")
-    @PostMapping("/card/{cardId}/check-answer")
+    @PostMapping("/api/card/{cardId}/check-answer")
     public AnswerCheckResponse checkAnswer(
             @PathVariable String cardId,
             @Valid @RequestBody AnswerCheckRequest request,
@@ -56,7 +56,7 @@ public class CardExplanationController {
     }
 
     @PreAuthorize("hasAuthority('APPROLE_readDecks')")
-    @PostMapping(value = "/transcribe", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PostMapping(value = "/api/transcribe", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public TranscriptionResponse transcribe(@RequestParam("file") MultipartFile file) throws IOException {
         final String text = transcriptionService.transcribe(file.getBytes(), file.getOriginalFilename());
 

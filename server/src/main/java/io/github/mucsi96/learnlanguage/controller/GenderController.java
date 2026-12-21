@@ -18,7 +18,7 @@ public class GenderController {
 
     private final GenderDetectionService genderDetectionService;
 
-    @PostMapping("/gender")
+    @PostMapping("/api/gender")
     public ResponseEntity<GenderResponse> getGender(
             @RequestBody WordRequest word,
             @RequestParam ChatModel model) {
