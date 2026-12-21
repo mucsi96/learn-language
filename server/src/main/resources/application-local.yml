@@ -8,6 +8,3 @@ spring:
     password: postgres
 server:
   port: 8073
-management:
-  server:
-    port: 8172

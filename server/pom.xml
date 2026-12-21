@@ -267,11 +267,6 @@
                    baked into the image, but the conditions they make match
                    are, so each has to make the same conditions match as the
                    real value does at runtime.
-                   The actuator port decides whether the management endpoints
-                   get a context of their own, which hinges on it differing
-                   from the server port - not on either number. It never has to
-                   equal the one test-pod.yaml or the Helm release sets; it only
-                   has to stay different from the server port, as they are.
                    The mock OAuth2 issuer is read by Spring Security's
                    IssuerUriCondition in the test profile; only its presence
                    matters there, the JwtDecoder itself is built at runtime
@@ -283,7 +278,6 @@
                    keys, are resolved at runtime and do not belong here. -->
               <systemPropertyVariables>
                 <spring.cloud.azure.keyvault.secret.property-source-enabled>false</spring.cloud.azure.keyvault.secret.property-source-enabled>
-                <SPRING_ACTUATOR_PORT>8172</SPRING_ACTUATOR_PORT>
                 <MOCK_OAUTH2_SERVER_URI>http://localhost:8079</MOCK_OAUTH2_SERVER_URI>
               </systemPropertyVariables>
             </configuration>

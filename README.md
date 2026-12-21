@@ -63,9 +63,15 @@ the gateway session or static storage resources below.
 - Route exact same-origin telemetry POST/OPTIONS to the Faro collector with
   credential stripping and existing origin/rate controls.
 
-Deployment pins published `spring-app` 37.0.0 and `static-client-app` 5.0.0 and
-uses `--reset-values` to remove old chart configuration. The API image, workload
-identity, persistent volume, resource limits and release names are preserved.
+Deployment pins published `spring-app` 38.0.0 and `static-client-app` 5.0.0 and
+uses `--reset-values` to remove old chart configuration. The `spring-app` chart
+routes `PathPrefix /api` to the single `http` port 8080 without rewriting, so the
+server serves its controllers under `/api` itself (`WebConfiguration`) instead of
+through a servlet context path. Actuator stays on 8080 at `/actuator`, outside
+`/api`, so it is reachable only inside the cluster; the chart's probes call
+`/actuator/health/liveness` and `/actuator/health/readiness`. The API image,
+workload identity, persistent volume, resource limits and release names are
+preserved.
 Coordinate the gateway cutover with the app deployment; older browser bundles
 need a reload and a fresh gateway sign-in. Platform provisioning and production
 rollout are separate from this repository's implementation.
@@ -400,7 +406,7 @@ All host-bound ports use the 70-79 range to avoid conflicts.
 | 8079 | Mock OAuth2 provider | Test pod |
 | 8170 | Traefik HTTP | Test pod |
 | 8171 | Traefik dashboard | Test pod |
-| 8172 | Spring Boot actuator | Test pod / Local dev |
+| 8172 | Spring Boot server (direct, for actuator checks) | Test pod |
 
 ## One image per Spring profile
 

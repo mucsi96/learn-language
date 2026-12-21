@@ -25,7 +25,7 @@ public class SecurityConfiguration {
   SecurityFilterChain dictionaryFilterChain(HttpSecurity http)
       throws Exception {
 
-    http.securityMatcher("/dictionary", "/known-cards");
+    http.securityMatcher("/api/dictionary", "/api/known-cards");
     http.csrf(csrf -> csrf.disable());
     http.authorizeHttpRequests(requests -> requests.anyRequest().permitAll());
 
@@ -47,9 +47,9 @@ public class SecurityConfiguration {
 
     http.authorizeHttpRequests(requests -> requests
         .requestMatchers(
-            "/test/cleanup-storage",
-            "/environment",
-            "/source/*/content/*/media",
+            "/api/test/cleanup-storage",
+            "/api/environment",
+            "/api/source/*/content/*/media",
             "/actuator/**")
         .permitAll()
         .anyRequest().hasAuthority("SCOPE_api-access"));

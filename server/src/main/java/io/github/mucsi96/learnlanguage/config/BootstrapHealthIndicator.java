@@ -29,13 +29,8 @@ public class BootstrapHealthIndicator implements HealthIndicator {
 
   @EventListener
   public void onWebServerInitialized(WebServerInitializedEvent event) {
-    if (event.getApplicationContext().getServerNamespace() != null) {
-      return;
-    }
-    final String contextPath = event.getApplicationContext().getEnvironment()
-        .getProperty("server.servlet.context-path", "");
     endpoint.set(URI.create("http://127.0.0.1:" + event.getWebServer().getPort()
-        + contextPath + "/environment"));
+        + WebConfiguration.API_PREFIX + "/environment"));
   }
 
   @Scheduled(fixedDelay = 15_000)
