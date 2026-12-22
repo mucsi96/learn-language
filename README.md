@@ -74,7 +74,10 @@ the chart's probes call `/actuator/health/liveness` and
 split: `?groupId=<group>&cardType=<type>` (`groupId` repeatable) answers
 `{"lemmas": [...]}`, the match keys of every known word and of the words of the
 cards of that type in those source groups, without a token, for Film Tracker at
-`http://learn-language-server.learn-language.svc.cluster.local:8080/`. Never
+`http://learn-language-server.learn-language.svc.cluster.local:8080/`.
+`GET /internal/word-sources` answers the values it takes:
+`{"sourceGroups": [{"id", "name"}], "cardTypes": [...]}`, every source group
+sorted by name and the card type names. Never
 route `/actuator` or `/internal` publicly. The API image,
 workload identity, persistent volume, resource limits and release names are
 preserved.

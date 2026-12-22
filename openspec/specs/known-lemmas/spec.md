@@ -3,7 +3,8 @@
 ## Purpose
 
 Gives other apps in the cluster the lemmas the owner already knows, so they can show how much of their
-own content is familiar without reading Learn Language's data directly.
+own content is familiar without reading Learn Language's data directly, and the source groups and card
+types they can ask for them by.
 
 ## Requirements
 
@@ -70,4 +71,23 @@ the server from outside the cluster. It SHALL need no sign-in. It SHALL NOT be s
 #### Scenario: Not under the public path
 
 - **WHEN** a signed-in request asks for `GET /api/internal/known-lemmas`
+- **THEN** the request is answered "not found"
+
+### Requirement: Word sources list
+
+The server SHALL answer `GET /internal/word-sources` with a JSON object whose `sourceGroups` field lists
+every source group as its `id` and `name`, sorted by name, and whose `cardTypes` field lists the card
+type names the known lemmas accept, in a fixed order: `VOCABULARY`, `SPEECH`, `GRAMMAR`, `SIMPLE`. It
+SHALL need no sign-in and SHALL NOT be served under `/api`.
+
+#### Scenario: Groups and card types
+
+- **GIVEN** the source groups "Swiss German" (`swiss`) and "German" (`german`)
+- **WHEN** the word sources are requested without credentials
+- **THEN** `sourceGroups` holds "German" (`german`) and then "Swiss German" (`swiss`)
+- **AND** `cardTypes` holds `VOCABULARY`, `SPEECH`, `GRAMMAR` and `SIMPLE`
+
+#### Scenario: Not under the public path
+
+- **WHEN** a signed-in request asks for `GET /api/internal/word-sources`
 - **THEN** the request is answered "not found"
