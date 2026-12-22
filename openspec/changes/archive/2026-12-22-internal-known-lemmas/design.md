@@ -18,7 +18,8 @@
 
 **Non-Goals:**
 
-- Filtering by source group or readiness. Film Tracker counts any card as known.
+- Filtering by readiness. Film Tracker counts any card as known.
+- Filtering known words. They belong to no source, so they always count, as in the known-cards export.
 - A token or any other authentication. The path is not routed publicly, the same trust model as
   actuator.
 
@@ -26,13 +27,24 @@
 
 ### Read both tables with one SQL query, normalize in Java
 
-A `KnownLemmaService` reads `SELECT word FROM known_words UNION SELECT data->>'word' FROM cards WHERE
-type = 'VOCABULARY'` (blank words skipped) through `JdbcClient`, as `ContentCoverageService` does, then
+A `KnownLemmaService` reads `SELECT word FROM known_words UNION SELECT c.data->>'word' FROM cards c
+JOIN sources s ... WHERE s.group_id IN (:groupIds) AND c.type = :cardType` (blank words skipped)
+through `JdbcClient`, as `ContentCoverageService` does, then
 flat-maps `matchingKeys`, drops duplicates and sorts. Normalizing in SQL would duplicate the rules of
 `matchingKeys`.
 
-*Alternative:* reuse `KnownWordService.getExportWords`. Rejected: it filters by group and returns
-words, not match keys, so "(sich) freuen" would not give "freuen".
+*Alternative:* reuse `KnownWordService.getExportWords`. Rejected: it returns words, not match keys,
+so "(sich) freuen" would not give "freuen", and it cannot filter by card type.
+
+### The caller names the groups and the card type
+
+`groupId` (repeatable, at least one) and `cardType` (a `CardType` name, such as `VOCABULARY`) are
+required request parameters. Production has one group, `german`, holding the German sources, while
+the CKAD, VIM and Spring Boot sources carry vocabulary cards but no group. Grammar and speech cards
+hold sentences, not words. Missing parameters or an unknown card type are Spring's 400 responses.
+
+*Alternative:* defaults in Learn Language (all groups, vocabulary only). Rejected: the caller knows
+which cards make sense for its words, and a default would silently count the non-German cards.
 
 ### Controller mapped at `/internal/known-lemmas`
 

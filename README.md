@@ -71,8 +71,9 @@ in its own mapping) instead of through a servlet context path. Actuator stays on
 8080 at `/actuator`, outside `/api`, so it is reachable only inside the cluster;
 the chart's probes call `/actuator/health/liveness` and
 `/actuator/health/readiness`. `GET /internal/known-lemmas` relies on the same
-split: it answers `{"lemmas": [...]}`, the match keys of every known word and
-vocabulary card, without a token, for Film Tracker at
+split: `?groupId=<group>&cardType=<type>` (`groupId` repeatable) answers
+`{"lemmas": [...]}`, the match keys of every known word and of the words of the
+cards of that type in those source groups, without a token, for Film Tracker at
 `http://learn-language-server.learn-language.svc.cluster.local:8080/`. Never
 route `/actuator` or `/internal` publicly. The API image,
 workload identity, persistent volume, resource limits and release names are
