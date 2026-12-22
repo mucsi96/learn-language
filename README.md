@@ -66,10 +66,15 @@ the gateway session or static storage resources below.
 Deployment pins published `spring-app` 38.0.0 and `static-client-app` 5.0.0 and
 uses `--reset-values` to remove old chart configuration. The `spring-app` chart
 routes `PathPrefix /api` to the single `http` port 8080 without rewriting, so the
-server serves its controllers under `/api` itself (`WebConfiguration`) instead of
-through a servlet context path. Actuator stays on 8080 at `/actuator`, outside
-`/api`, so it is reachable only inside the cluster; the chart's probes call
-`/actuator/health/liveness` and `/actuator/health/readiness`. The API image,
+server serves its controllers under `/api` itself (each controller writes `/api`
+in its own mapping) instead of through a servlet context path. Actuator stays on
+8080 at `/actuator`, outside `/api`, so it is reachable only inside the cluster;
+the chart's probes call `/actuator/health/liveness` and
+`/actuator/health/readiness`. `GET /internal/known-lemmas` relies on the same
+split: it answers `{"lemmas": [...]}`, the match keys of every known word and
+vocabulary card, without a token, for Film Tracker at
+`http://learn-language-server.learn-language.svc.cluster.local:8080/`. Never
+route `/actuator` or `/internal` publicly. The API image,
 workload identity, persistent volume, resource limits and release names are
 preserved.
 Coordinate the gateway cutover with the app deployment; older browser bundles
