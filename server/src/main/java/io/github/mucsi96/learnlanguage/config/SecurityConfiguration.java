@@ -50,7 +50,8 @@ public class SecurityConfiguration {
             "/api/test/cleanup-storage",
             "/api/environment",
             "/api/source/*/content/*/media",
-            "/actuator/**")
+            "/actuator/**",
+            "/internal/**")
         .permitAll()
         .anyRequest().hasAuthority("SCOPE_api-access"));
 
