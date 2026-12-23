@@ -10,12 +10,10 @@ and the web app manifest that lets the app be installed.
 
 ### Requirement: App shell is served no-cache
 
-The application's own client server (the test pod's gateway, standing in for the legacy one)
-SHALL answer `GET /index.html` with the application's HTML document and a `Cache-Control` header
-that contains `no-cache`, so a browser revalidates it on every load and picks up a new deployment.
-Production asset publishing is out of this requirement: like legacy, it uploads `index.html` with
-`no-store`, which forbids caching altogether and so also makes every load pick up a new deployment
-(see design.md, Observations).
+The test pod's gateway SHALL answer `GET /index.html` with the application's HTML document
+and a `Cache-Control` header that contains `no-cache`, so a browser picks up a new deployment on
+every load. Production publishing is out of scope: like legacy, it uploads `index.html` with
+`no-store`, which forbids caching and so has the same effect.
 
 #### Scenario: serves index.html with no-cache so new deployments are picked up
 - **WHEN** a client requests `GET /index.html`
