@@ -42,6 +42,9 @@ async function callApi(
 const createSession = (sourceId: string, options?: Parameters<typeof callApi>[1]) =>
   callApi(`/source/${sourceId}/study-session`, { method: "POST", ...options });
 
+const getExistingSession = (sourceId: string, options?: Parameters<typeof callApi>[1]) =>
+  callApi(`/source/${sourceId}/study-session`, options);
+
 const getCurrentCard = (sourceId: string, options?: Parameters<typeof callApi>[1]) =>
   callApi(`/source/${sourceId}/study-session/current-card`, options);
 
@@ -436,6 +439,104 @@ test("Local day boundary", async () => {
   expect(await getStudySessionCardsBySource("goethe-a1")).toEqual([
     { cardId: "before-midnight", position: 0, learningPartnerId: null },
   ]);
+});
+
+/** Moves a session's creation time to a UTC instant (stored as UTC wall clock). */
+async function setCreatedAt(sessionId: string, createdAt: Date): Promise<void> {
+  await query(`UPDATE learn_language.study_sessions SET created_at = $2::timestamp WHERE id = $1`, [
+    sessionId,
+    createdAt.toISOString().replace("Z", ""),
+  ]);
+}
+
+/** The start of today in Tokyo (UTC+9 all year), as a UTC instant. */
+function tokyoStartOfDay(): number {
+  const tokyoOffset = 9 * 60 * MINUTE;
+  const tokyoNow = new Date(Date.now() + tokyoOffset);
+  return Date.UTC(tokyoNow.getUTCFullYear(), tokyoNow.getUTCMonth(), tokyoNow.getUTCDate()) - tokyoOffset;
+}
+
+test("Session of today", async () => {
+  await createDefaultSources();
+  const sessionId = await createStudySession({ sourceId: "goethe-a1", cardIds: [] });
+
+  const response = await getExistingSession("goethe-a1", { timezone: "UTC" });
+
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ sessionId });
+});
+
+test("No session of today", async () => {
+  await createDefaultSources();
+  await createCard({ cardId: "gut-jo", sourceId: "goethe-a1", data: word("gut", "jó") });
+  const oldSessionId = await createStudySession({ sourceId: "goethe-a1", cardIds: ["gut-jo"] });
+  await query(
+    `UPDATE learn_language.study_sessions SET created_at = created_at - interval '1 day' WHERE id = $1`,
+    [oldSessionId],
+  );
+
+  const response = await getExistingSession("goethe-a1", { timezone: "UTC" });
+
+  expect(response.status).toBe(204);
+  expect(await response.text()).toBe("");
+  expect(await query(`SELECT id FROM learn_language.study_sessions`)).toEqual([{ id: oldSessionId }]);
+  expect(await sessionCards(oldSessionId)).toEqual([{ card_id: "gut-jo", position: 0, version: 0 }]);
+});
+
+test("Check of an unknown source", async () => {
+  await createDefaultSources();
+
+  const response = await getExistingSession("nope", { timezone: "UTC" });
+
+  expect(response.status).toBe(204);
+  expect(await response.text()).toBe("");
+});
+
+test("Session check on the local day boundary", async () => {
+  await createDefaultSources();
+  const sessionId = await createStudySession({ sourceId: "goethe-a1", cardIds: [] });
+  await setCreatedAt(sessionId, new Date(tokyoStartOfDay() + MINUTE));
+
+  const response = await getExistingSession("goethe-a1", { timezone: "Asia/Tokyo" });
+
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ sessionId });
+});
+
+test("Session check before the local day", async () => {
+  await createDefaultSources();
+  const sessionId = await createStudySession({ sourceId: "goethe-a1", cardIds: [] });
+  await setCreatedAt(sessionId, new Date(tokyoStartOfDay() - MINUTE));
+
+  const response = await getExistingSession("goethe-a1", { timezone: "Asia/Tokyo" });
+
+  expect(response.status).toBe(204);
+  expect(await query(`SELECT id FROM learn_language.study_sessions`)).toEqual([{ id: sessionId }]);
+});
+
+test("Session check and skip without a token", async () => {
+  await createDefaultSources();
+
+  const check = await getExistingSession("goethe-a1", { timezone: "UTC", token: null });
+
+  expect(check.status).toBe(401);
+});
+
+test("Session check and skip without the readDecks role", async () => {
+  await createDefaultSources();
+  const token = await getAccessToken(withoutReadDecks);
+
+  const check = await getExistingSession("goethe-a1", { timezone: "UTC", token });
+
+  expect(check.status).toBe(403);
+});
+
+test("Session check and skip without a time zone", async () => {
+  await createDefaultSources();
+
+  const check = await getExistingSession("goethe-a1", { timezone: null });
+
+  expect(check.status).toBe(400);
 });
 
 test("Stored values in the legacy precision", async () => {

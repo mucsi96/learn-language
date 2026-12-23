@@ -5,7 +5,7 @@ mod store;
 
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::get;
 use axum::{Json, Router};
 use chrono::{NaiveDateTime, Utc};
 use diesel_async::{AsyncConnection, AsyncPgConnection};
@@ -24,7 +24,10 @@ use store::{Session, SessionCardRow};
 
 pub fn routes() -> Router<AppState> {
     Router::new()
-        .route("/source/{source_id}/study-session", post(create))
+        .route(
+            "/source/{source_id}/study-session",
+            get(existing).post(create),
+        )
         .route(
             "/source/{source_id}/study-session/current-card",
             get(current_card),
@@ -64,6 +67,23 @@ async fn create(
         .transaction(async |conn| create_session(conn, &source_id, day).await)
         .await?;
     Ok(Json(SessionResponse { session_id }))
+}
+
+/// Legacy `getExistingSession`: the source's session of the caller's day, or
+/// `204`. Read-only: no source lookup and no deletion of older sessions.
+async fn existing(
+    _: ReadDecks,
+    day: CallerDay,
+    Path(source_id): Path<String>,
+    DbConn(mut conn): DbConn,
+) -> Result<Response, AppError> {
+    Ok(match session_of_day(&mut conn, &source_id, day).await? {
+        Some(session) => Json(SessionResponse {
+            session_id: session.id,
+        })
+        .into_response(),
+        None => StatusCode::NO_CONTENT.into_response(),
+    })
 }
 
 /// Legacy `createSession`: today's session when there is one, otherwise a new
