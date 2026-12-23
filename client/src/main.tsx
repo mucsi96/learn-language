@@ -18,7 +18,18 @@ console.info(
   })
 )
 
-const queryClient = new QueryClient()
+// Legacy loads each resource once: no retry of a failed request (each failure
+// shows a notification) and no refetch when the window regains focus or the
+// network comes back.
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: false,
+      refetchOnWindowFocus: false,
+      refetchOnReconnect: false,
+    },
+  },
+})
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
