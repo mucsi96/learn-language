@@ -27,8 +27,9 @@ a heading of level 2 with the source name. Without source groups no "Ungrouped" 
 
 ### Requirement: Due count chips
 
-Inside a tile's heading, after the source name, the home page SHALL show one chip per FSRS state
-that has due cards in that source: its `title` is the state name ("New", "Learning", "Review" or
+Inside a tile's heading, after the source name, the home page SHALL show one chip per due count
+entry of that source (one per FSRS state with due cards, except for a source with several study
+sessions today, see "Several study sessions of a source today"): its `title` is the state name ("New", "Learning", "Review" or
 "Relearning"), its text the count, coloured as the state (New blue, Learning green, Review amber,
 Relearning red). A state without due cards SHALL show no chip.
 
@@ -112,6 +113,21 @@ limits; its cards outside the session SHALL NOT count. Each source SHALL be coun
 - **WHEN** a client calls `GET /api/sources/due-cards-count` with `X-Timezone: UTC`
 - **THEN** the only goethe-a1 entry is NEW with count 3
 
+### Requirement: Several study sessions of a source today
+
+Each of a source's study sessions created since the start of the caller's local day SHALL be
+counted on its own, in creation order, as legacy does: the source gets one set of entries per
+session, so its tile can show more than one chip for a state (legacy quirk, kept). The legacy
+unique index allows one session per source and UTC date, so this happens when the caller's local
+day spans a UTC midnight.
+
+#### Scenario: Several sessions of one source today
+- **GIVEN** goethe-a1 has 3 NEW cards due yesterday, `goethe-a1_new_0` in a goethe-a1 session
+  created one minute after the start of the local day in `Etc/GMT-1` (UTC+1), and
+  `goethe-a1_new_1` and `goethe-a1_new_2` in one created just after the following UTC midnight
+- **WHEN** a client calls `GET /api/sources/due-cards-count` with `X-Timezone: Etc/GMT-1`
+- **THEN** goethe-a1 has, in this order, the entries NEW with count 1 and NEW with count 2
+
 ### Requirement: Chip order
 
 The chips of a source without a study session today SHALL be ordered Learning, New, Relearning,
@@ -176,7 +192,7 @@ heading and text without source tiles, with the error notification.
 ### Requirement: Due card count API
 
 `GET /api/sources/due-cards-count` SHALL answer `200` with a JSON array holding, per source and
-state with due cards, an object `{"sourceId": <string>, "state": <"NEW"|"LEARNING"|"REVIEW"|"RELEARNING">, "count": <integer>}`.
+state with due cards (per session and state for a source with study sessions today), an object `{"sourceId": <string>, "state": <"NEW"|"LEARNING"|"REVIEW"|"RELEARNING">, "count": <integer>}`.
 Sources and states without due cards SHALL have no entry.
 
 #### Scenario: Entries in the legacy format

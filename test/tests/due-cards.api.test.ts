@@ -39,6 +39,14 @@ async function setDue(cardId: string, due: Date): Promise<void> {
   ]);
 }
 
+/** Stores a session's creation time as a UTC wall-clock value, as the application does. */
+async function setCreatedAt(sessionId: string, createdAt: Date): Promise<void> {
+  await query(`UPDATE learn_language.study_sessions SET created_at = $2::timestamp WHERE id = $1`, [
+    sessionId,
+    createdAt.toISOString().replace("Z", ""),
+  ]);
+}
+
 const yesterday = () => new Date(Date.now() - DAY);
 
 test("Entries in the legacy format", async () => {
@@ -98,6 +106,25 @@ test("A session of an earlier day is ignored", async () => {
   ]);
 
   expect(await entriesOf("goethe-a1")).toEqual([{ sourceId: "goethe-a1", state: "NEW", count: 3 }]);
+});
+
+test("Several sessions of one source today", async () => {
+  await createDefaultSources();
+  await createCardsWithStates("goethe-a1", [{ state: "NEW", count: 3, due_date: yesterday() }]);
+  // The legacy unique index allows one session per source and UTC date, so two
+  // sessions share a local day only when it spans a UTC midnight: in UTC+1 the
+  // local day runs from 23:00 UTC to 23:00 UTC the next day.
+  const utcPlusOne = HOUR;
+  const localDayStart = new Date(Math.floor((Date.now() + utcPlusOne) / DAY) * DAY - utcPlusOne);
+  const first = await createStudySession({ sourceId: "goethe-a1", cardIds: ["goethe-a1_new_0"] });
+  await setCreatedAt(first, new Date(localDayStart.getTime() + MINUTE));
+  const second = await createStudySession({ sourceId: "goethe-a1", cardIds: ["goethe-a1_new_1", "goethe-a1_new_2"] });
+  await setCreatedAt(second, new Date(localDayStart.getTime() + HOUR + MINUTE));
+
+  expect(await entriesOf("goethe-a1", { timezone: "Etc/GMT-1" })).toEqual([
+    { sourceId: "goethe-a1", state: "NEW", count: 1 },
+    { sourceId: "goethe-a1", state: "NEW", count: 2 },
+  ]);
 });
 
 test("Unknown stored key in a session card", async () => {
