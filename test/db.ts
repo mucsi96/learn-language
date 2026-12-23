@@ -279,6 +279,60 @@ export async function createCard(params: {
   );
 }
 
+interface CardSpec {
+  state: string;
+  count: number;
+  due_date: Date;
+}
+
+/**
+ * Legacy `createCardsWithStates`: per spec `count` cards with ids
+ * `${sourceId}_${state}_${i}`, due one second apart across all specs.
+ */
+export async function createCardsWithStates(
+  sourceId: string,
+  cardsToCreate: CardSpec[],
+  baseTranslations: Record<string, string> = {
+    en: "test",
+    hu: "teszt",
+    ch: "test",
+  },
+): Promise<void> {
+  function getWordData(state: string, index: number): CardData {
+    const stateName = state.toLowerCase();
+    const word = `${stateName}_${index}`;
+    return {
+      word,
+      type: "NOUN",
+      translation: Object.fromEntries(Object.entries(baseTranslations).map(([code, trans]) => [code, `${trans}_${word}`])),
+      forms: [],
+      examples: [],
+    };
+  }
+
+  let cardOffset = 0;
+
+  for (const cardSpec of cardsToCreate) {
+    const { state, count, due_date } = cardSpec;
+
+    for (let i = 0; i < count; i++) {
+      const cardId = `${sourceId}_${state.toLowerCase()}_${i}`;
+      const adjustedDueDate = new Date(due_date.getTime() + cardOffset * 1000);
+
+      await createCard({
+        cardId,
+        sourceId,
+        data: getWordData(state, i),
+        state,
+        learningSteps: ["LEARNING", "RELEARNING"].includes(state) ? 1 : 0,
+        due: adjustedDueDate,
+      });
+
+      cardOffset++;
+    }
+  }
+}
+
 export async function createStudySession(params: {
   sourceId: string;
   cardIds: string[];
