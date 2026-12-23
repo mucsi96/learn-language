@@ -105,12 +105,13 @@ grading (no screen reads them on the study page until the source selector, F07).
 | "card graded with Incorrect reappears after other due cards" | same | as is |
 | "cards with in review readiness not shown on study page" | same | as is (`randomUUID()` from `node:crypto` for legacy's `uuidv4()`) |
 | "study session shows continue button when returning same day" | same | as is (`page.reload()`, `page.url()`) |
-| "skip button moves card to back without grading" | same | as is, including `expect(skippedCard.lapses).toBeUndefined()` (the ported `getCardFromDb` selects no `lapses`, as legacy's) |
+| "skip button moves card to back without grading" | same | as is, including `expect(skippedCard.lapses).toBeUndefined()` (the ported `getCardFromDb` selects no `lapses`, as legacy's); plus one added check: a `getCardSchedulingFromDb` helper in `test/db.ts` reads `state`, `due`, `stability`, `difficulty`, `elapsed_days`, `scheduled_days`, `learning_steps`, `reps`, `lapses` and `last_review` before the skip, and the row read after it must `toEqual` it (stricter than legacy, no legacy assertion changed) |
 
 Target-only tests:
 
 - `test/tests/study.api.test.ts`: "Session of today", "No session of today", "Check of an unknown
-  source", "Skip moves the entry to the back", "Skip without a session", "Skip of a card outside
+  source", "Skip moves the entry to the back" (compares the full `getCardSchedulingFromDb` row
+  before and after the call), "Skip without a session", "Skip of a card outside
   the session", "Session check and skip without a token", "Session check and skip without the
   readDecks role", "Session check and skip without a time zone", "Session check on the local day
   boundary", "Session check before the local day".

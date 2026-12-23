@@ -107,6 +107,9 @@ stays.
 - **THEN** the flashcard shows the heading "várni" and not "átugrani"
 - **AND** `uberspringen-atugrani` has no review logs
 - **AND** the stored `uberspringen-atugrani` has state `NEW` and reps 0
+- **AND** the stored `uberspringen-atugrani` scheduling columns (`state`, `due`, `stability`,
+  `difficulty`, `elapsed_days`, `scheduled_days`, `learning_steps`, `reps`, `lapses`,
+  `last_review`) equal the values read before the skip
 - **WHEN** the user clicks the heading "várni" and activates "Correct"
 - **THEN** the flashcard shows the heading "átugrani"
 
@@ -124,7 +127,10 @@ with no body. Without such a session or entry it SHALL change nothing and still 
   `X-Timezone: UTC`
 - **THEN** the status is `204` with an empty body
 - **AND** `gut-jo` has position 2 and version 1, and `dritte-harmadik` is unchanged
-- **AND** `gut-jo` has no review logs and its stored state, reps and due are unchanged
+- **AND** `gut-jo` has no review logs
+- **AND** the stored `gut-jo` scheduling columns (`state`, `due`, `stability`, `difficulty`,
+  `elapsed_days`, `scheduled_days`, `learning_steps`, `reps`, `lapses`, `last_review`) equal the
+  values read before the call
 
 #### Scenario: Skip without a session
 - **GIVEN** goethe-a1 has no session today
