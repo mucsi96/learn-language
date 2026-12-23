@@ -1003,6 +1003,28 @@ test("queue of two new cards", async ({ page }) => {
   await expect(items.nth(1)).not.toHaveAttribute("aria-current", "step");
 });
 
+test("large study queues keep all dots within a bounded grading area", async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await createCardsWithStates("goethe-a1", [{ state: "NEW", count: 100, due_date: new Date(Date.now() - 86400000) }]);
+
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session" }).click();
+  const progress = page.getByRole("group", { name: "Due cards", exact: true });
+  await expect(progress.getByRole("img", { name: "State: New", exact: true })).toHaveCount(50);
+  const dimensions = await progress.evaluate((element) => ({
+    width: element.clientWidth,
+    height: element.clientHeight,
+    scrollHeight: element.scrollHeight,
+    scrollWidth: element.scrollWidth,
+  }));
+  expect(dimensions.width).toBeGreaterThan(200);
+  expect(dimensions.height).toBeLessThanOrEqual(60);
+  expect(dimensions.height).toBeGreaterThan(8);
+  expect(dimensions.scrollHeight).toBeGreaterThanOrEqual(dimensions.height);
+  expect(dimensions.scrollWidth).toBe(dimensions.width);
+  await expect(page.getByRole("button", { name: "Goethe A1" })).toBeInViewport();
+});
+
 test("only favorite images of the selected example", async ({ page }) => {
   const otherExampleImage = uploadMockImage(blueImage);
   const favorite1 = uploadMockImage(yellowImage);
