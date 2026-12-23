@@ -4,11 +4,13 @@ import type { Page } from "@playwright/test";
 import {
   createCard,
   createCardsWithStates,
+  createReviewLog,
   createStudySession,
   getCardFromDb,
   getCardSchedulingFromDb,
   getReviewLogs,
   getReviewLogsByCardId,
+  query,
 } from "../db.ts";
 import { expectNoSidewaysScrolling, getImageColor, getImageContent } from "../app.ts";
 import { whilePaused } from "../pod.ts";
@@ -1839,4 +1841,157 @@ test("Confetti does not block the page", async ({ page }) => {
 
   await expect(page.getByRole("menu")).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Goethe A2" })).toBeVisible();
+});
+
+test("session stats appear on celebration page after completing all cards", async ({ page }) => {
+  await createCard({
+    cardId: "stats-test-card-1",
+    sourceId: "goethe-a1",
+    sourcePageNumber: 80,
+    data: {
+      word: "Statistik",
+      type: "NOUN",
+      gender: "FEMININE",
+      translation: { en: "statistics", hu: "statisztika", ch: "Statistik" },
+    },
+    state: "REVIEW",
+    stability: 10,
+    difficulty: 5,
+    reps: 3,
+    lastReview: new Date(),
+    elapsedDays: 1,
+    scheduledDays: 10,
+  });
+
+  await createCard({
+    cardId: "stats-test-card-2",
+    sourceId: "goethe-a1",
+    sourcePageNumber: 81,
+    data: {
+      word: "Ergebnis",
+      type: "NOUN",
+      gender: "NEUTER",
+      translation: { en: "result", hu: "eredmény", ch: "Ergebnis" },
+    },
+    state: "REVIEW",
+    stability: 10,
+    difficulty: 5,
+    reps: 3,
+    lastReview: new Date(),
+    elapsedDays: 1,
+    scheduledDays: 10,
+  });
+
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session" }).click();
+
+  const flashcard = page.getByRole("article", { name: "Flashcard" });
+
+  await flashcard.getByRole("heading", { name: "statisztika" }).click();
+  await page.getByRole("button", { name: "Correct", exact: true }).click();
+
+  await flashcard.getByRole("heading", { name: "eredmény" }).click();
+  await page.getByRole("button", { name: "Incorrect" }).click();
+
+  await flashcard.getByRole("heading", { name: "eredmény" }).click();
+  await page.getByRole("button", { name: "Correct", exact: true }).click();
+
+  await expect(page.getByText("All caught up!")).toBeVisible();
+
+  const statsRegion = page.getByRole("region", { name: "Session statistics" });
+  await expect(statsRegion).toBeVisible();
+
+  await expect(statsRegion.getByRole("group", { name: "Total time" }).getByLabel("value")).toHaveText(/\d+s/);
+  await expect(statsRegion.getByRole("group", { name: "Average per card" }).getByLabel("value")).toHaveText(/\d+s/);
+  await expect(statsRegion.getByRole("group", { name: "Good reviews" }).getByLabel("value")).toHaveText("1");
+  await expect(statsRegion.getByRole("group", { name: "Struggled reviews" }).getByLabel("value")).toHaveText("1");
+  await expect(statsRegion.getByRole("group", { name: "Accuracy" })).toContainText("50%");
+});
+
+test("Durations of a minute and more", async ({ page }) => {
+  const words = [
+    { cardId: "minute-perc", word: "Minute", hu: "perc", duration: 83500 },
+    { cardId: "sekunde-masodperc", word: "Sekunde", hu: "másodperc", duration: 0 },
+  ];
+  for (const { cardId, word, hu, duration } of words) {
+    await createCard({
+      cardId,
+      sourceId: "goethe-a1",
+      data: { word, type: "NOUN", gender: "FEMININE", translation: { hu } },
+    });
+    // An earlier review of today: the first log of each card, so its duration counts.
+    const id = await createReviewLog({ cardId, rating: 3 });
+    await query(
+      `UPDATE learn_language.review_logs SET review = $2::timestamp, review_duration = $3 WHERE id = $1`,
+      [id, new Date(Date.now() - 60_000).toISOString().replace("Z", ""), duration],
+    );
+  }
+
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session" }).click();
+
+  const flashcard = page.getByRole("article", { name: "Flashcard" });
+  const caughtUp = page.getByRole("heading", { name: "All caught up!" });
+  // NEW cards come back after their first "Correct"; grade until none is left.
+  for (let graded = 0; graded < 8; graded++) {
+    await expect(flashcard.or(caughtUp)).toBeVisible();
+    if (await caughtUp.isVisible()) break;
+    await flashcard.getByRole("heading", { name: /^(perc|másodperc)$/ }).click();
+    await page.getByRole("button", { name: "Correct", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Correct", exact: true })).not.toBeVisible();
+  }
+
+  await expect(caughtUp).toBeVisible();
+  const statsRegion = page.getByRole("region", { name: "Session statistics" });
+  await expect(statsRegion.getByRole("group", { name: "Total time" }).getByLabel("value")).toHaveText("1m 24s");
+  await expect(statsRegion.getByRole("group", { name: "Average per card" }).getByLabel("value")).toHaveText("42s");
+  await expect(statsRegion.getByRole("group", { name: "Good reviews" }).getByLabel("value")).toHaveText("2");
+  await expect(statsRegion.getByRole("group", { name: "Struggled reviews" }).getByLabel("value")).toHaveText("0");
+  await expect(statsRegion.getByRole("group", { name: "Accuracy" })).toContainText("100%");
+});
+
+test("Stats loading fails", async ({ page }) => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let requested!: () => void;
+  const statsRequested = new Promise<void>((resolve) => (requested = resolve));
+  await page.route("**/api/source/goethe-a1/study-session/stats", async (route) => {
+    requested();
+    await held;
+    // Falls back to the sign-in handler and the real server.
+    await route.fallback();
+  });
+
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session" }).click();
+  await expect(page.getByRole("heading", { name: "All caught up!" })).toBeVisible();
+  await statsRequested;
+
+  await whilePaused("db", async () => {
+    release();
+
+    // The server answers 503 once its database pool gives up waiting (5 s).
+    await expect(page.getByText(/^An error occurred\. Http failure response for .*\/study-session\/stats: 503 /)).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(page.getByRole("region", { name: "Session statistics" })).toHaveCount(0);
+  });
+  await expect(page.getByRole("heading", { name: "All caught up!" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Session statistics" })).toHaveCount(0);
+});
+
+test("Session without reviews", async ({ page }) => {
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session" }).click();
+
+  await expect(page.getByRole("heading", { name: "All caught up!" })).toBeVisible();
+  const statsRegion = page.getByRole("region", { name: "Session statistics" });
+  await expect(statsRegion).toBeVisible();
+  await expect(statsRegion.getByRole("group", { name: "Total time" }).getByLabel("value")).toHaveText("0s");
+  await expect(statsRegion.getByRole("group", { name: "Average per card" }).getByLabel("value")).toHaveText("0s");
+  await expect(statsRegion.getByRole("group", { name: "Good reviews" }).getByLabel("value")).toHaveText("0");
+  await expect(statsRegion.getByRole("group", { name: "Struggled reviews" }).getByLabel("value")).toHaveText("0");
+  await expect(statsRegion.getByRole("group", { name: "Accuracy" })).toContainText("0%");
+  await expect(statsRegion.getByRole("group", { name: "Accuracy" }).getByLabel("value")).toHaveText("0%");
+  await expect(statsRegion.getByRole("progressbar", { name: "Accuracy" })).toHaveAttribute("aria-valuenow", "0");
 });
