@@ -2,7 +2,7 @@
 //! returned so far; the card counts, `pendingWordImportCount` and `pageCount`
 //! arrive with the features that compute them.
 
-mod store;
+pub mod store;
 
 use axum::routing::get;
 use axum::{Json, Router};
@@ -60,7 +60,7 @@ struct SourceResponse {
 
 #[derive(Debug, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all(deserialize = "SCREAMING_SNAKE_CASE", serialize = "camelCase"))]
-enum SourceType {
+pub enum SourceType {
     Pdf,
     Images,
     EbookDictionary,
@@ -71,7 +71,7 @@ enum SourceType {
 
 #[derive(Debug, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all(deserialize = "SCREAMING_SNAKE_CASE", serialize = "camelCase"))]
-enum CardType {
+pub enum CardType {
     Vocabulary,
     Speech,
     Grammar,
@@ -80,7 +80,7 @@ enum CardType {
 
 #[derive(Debug, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all(deserialize = "SCREAMING_SNAKE_CASE", serialize = "camelCase"))]
-enum SourceFormatType {
+pub enum SourceFormatType {
     WordListWithExamples,
     WordListWithFormsAndExamples,
     FlowingText,
@@ -88,14 +88,14 @@ enum SourceFormatType {
 
 #[derive(Debug, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all(deserialize = "SCREAMING_SNAKE_CASE", serialize = "camelCase"))]
-enum AiLanguage {
+pub enum AiLanguage {
     Hungarian,
     English,
 }
 
 /// Stored and written the same way.
 #[derive(Debug, PartialEq, Deserialize, Serialize)]
-enum LanguageLevel {
+pub enum LanguageLevel {
     A1,
     A2,
     B1,
@@ -114,13 +114,13 @@ enum NewCardIntroduction {
 
 /// A stored value outside the legacy set, which legacy JPA also fails on.
 #[derive(Debug, PartialEq, thiserror::Error)]
-#[error("sources.{column} holds an unknown value {value:?}")]
-struct UnknownValue {
+#[error("{column} holds an unknown value {value:?}")]
+pub struct UnknownValue {
     column: &'static str,
     value: String,
 }
 
-fn parse<T: DeserializeOwned>(column: &'static str, value: &str) -> Result<T, UnknownValue> {
+pub fn parse<T: DeserializeOwned>(column: &'static str, value: &str) -> Result<T, UnknownValue> {
     let deserializer: StrDeserializer<'_, ValueError> = value.into_deserializer();
     T::deserialize(deserializer).map_err(|_| UnknownValue {
         column,
@@ -128,7 +128,7 @@ fn parse<T: DeserializeOwned>(column: &'static str, value: &str) -> Result<T, Un
     })
 }
 
-fn parse_optional<T: DeserializeOwned>(
+pub fn parse_optional<T: DeserializeOwned>(
     column: &'static str,
     value: Option<&str>,
 ) -> Result<Option<T>, UnknownValue> {
@@ -137,7 +137,7 @@ fn parse_optional<T: DeserializeOwned>(
 
 /// Legacy `CardTypeListConverter`: blank is no type, otherwise the names
 /// joined by `,`. Java's `split` drops trailing empty parts.
-fn parse_card_types(stored: &str) -> Result<Vec<CardType>, UnknownValue> {
+pub fn parse_card_types(stored: &str) -> Result<Vec<CardType>, UnknownValue> {
     if stored.trim().is_empty() {
         return Ok(Vec::new());
     }

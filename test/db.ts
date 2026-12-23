@@ -1,6 +1,7 @@
 // Node only: direct access to the test pod's PostgreSQL, for arranging and
 // resetting state. Features add their arrangement helpers here, with the SQL
 // of the legacy suite's test/utils.ts.
+import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { pod } from "./pod.ts";
 
@@ -186,4 +187,139 @@ export async function cleanupDbRecords({ withSources }: { withSources?: boolean 
   if (!withSources) {
     await createDefaultSources();
   }
+}
+
+/**
+ * Runs SQL for arrangements and checks no legacy helper covers, such as a
+ * stored value a helper cannot express.
+ */
+export async function query<Row extends pg.QueryResultRow = pg.QueryResultRow>(
+  text: string,
+  values: unknown[] = [],
+): Promise<Row[]> {
+  const result = await pool.query<Row>(text, values);
+  return result.rows;
+}
+
+interface CardData {
+  word?: string;
+  type?: string;
+  translation?: Record<string, string>;
+  forms?: any[];
+  examples?: any[];
+  [key: string]: any;
+}
+
+export async function createCard(params: {
+  cardId: string;
+  sourceId: string;
+  data: CardData;
+  cardType?: string;
+  state?: string;
+  learningSteps?: number;
+  due?: Date;
+  stability?: number;
+  difficulty?: number;
+  sourcePageNumber?: number;
+  lastReview?: Date | null;
+  elapsedDays?: number;
+  scheduledDays?: number;
+  reps?: number;
+  lapses?: number;
+  readiness?: string;
+  flagged?: boolean;
+}): Promise<void> {
+  const {
+    cardId,
+    sourceId,
+    data,
+    cardType = "VOCABULARY",
+    state = "NEW",
+    learningSteps = 0,
+    due = new Date(Date.now() - 86400000), // 1 day ago
+    stability = 0.0,
+    difficulty = 0.0,
+    sourcePageNumber = 1,
+    lastReview = null,
+    elapsedDays = 0,
+    scheduledDays = 0,
+    reps = 0,
+    lapses = 0,
+    readiness = "READY",
+    flagged = false,
+  } = params;
+
+  await pool.query(
+    `INSERT INTO learn_language.cards (
+      id, source_id, source_page_number, data, type, state, learning_steps,
+      stability, difficulty, due, last_review, elapsed_days, scheduled_days,
+      reps, lapses, readiness, flagged
+    ) VALUES (
+      $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17
+    )`,
+    [
+      cardId,
+      sourceId,
+      sourcePageNumber,
+      JSON.stringify(data),
+      cardType,
+      state,
+      learningSteps,
+      stability,
+      difficulty,
+      due,
+      lastReview,
+      elapsedDays,
+      scheduledDays,
+      reps,
+      lapses,
+      readiness,
+      flagged,
+    ],
+  );
+}
+
+export async function createStudySession(params: {
+  sourceId: string;
+  cardIds: string[];
+  studyMode?: string;
+}): Promise<string> {
+  const { sourceId, cardIds, studyMode = "SOLO" } = params;
+  const sessionId = randomUUID();
+
+  await pool.query(
+    `INSERT INTO learn_language.study_sessions (id, source_id, created_at, study_mode)
+     VALUES ($1, $2, NOW(), $3)`,
+    [sessionId, sourceId, studyMode],
+  );
+
+  for (let i = 0; i < cardIds.length; i++) {
+    await pool.query(
+      `INSERT INTO learn_language.study_session_cards (session_id, card_id, position, version)
+       VALUES ($1, $2, $3, 0)`,
+      [sessionId, cardIds[i], i],
+    );
+  }
+
+  return sessionId;
+}
+
+export async function getStudySessionCardsBySource(sourceId: string): Promise<
+  Array<{
+    cardId: string;
+    position: number;
+    learningPartnerId: number | null;
+  }>
+> {
+  const result = await pool.query(
+    `SELECT c.id as "cardId", ssc.position, ssc.learning_partner_id as "learningPartnerId"
+     FROM learn_language.study_session_cards ssc
+     JOIN learn_language.cards c ON ssc.card_id = c.id
+     JOIN learn_language.study_sessions ss ON ssc.session_id = ss.id
+     WHERE ss.source_id = $1
+       AND ss.created_at >= CURRENT_DATE
+     ORDER BY ssc.position`,
+    [sourceId],
+  );
+  return result.rows;
 }
