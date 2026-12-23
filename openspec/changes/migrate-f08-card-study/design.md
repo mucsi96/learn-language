@@ -93,8 +93,14 @@ Target-only tests (spec scenarios without a legacy test), in `test/tests/study.a
 "Card limit below one" (`card_limit` 0 → `500`, no `study_sessions` row for goethe-a1). In
 `test/tests/study-page.ui.test.ts`: "Re-flow on a phone" (390x844, 30 NEW cards via
 `createCardsWithStates`; the group is below the grading buttons, at most 60 px high, no sideways
-scroll). The animation timings ("Last dot leaves") are not asserted by e2e tests (Playwright runs
-them to completion); they are checked in review against legacy's CSS and shown in the screenshots. The merge
+scroll). "Reduced motion" (3 NEW and 2 LEARNING cards via `createCardsWithStates`;
+`page.emulateMedia({ reducedMotion: 'reduce' })` before navigating; an init script records
+`getComputedStyle(event.target).animationDuration` on every `animationstart` inside the group;
+after the dots show and after the first card is graded Correct and its dot leaves, every list item
+and dot of "Study queue" has computed `transition-property` `none`, and at least one enter and one
+leave animation were recorded, each `0.001s`). The normal-motion animation timings ("Last dot
+leaves") are not asserted by e2e tests (Playwright runs them to completion); they are checked in
+review against legacy's CSS and shown in the screenshots. The merge
 helper of the dots is small; it gets a Vitest unit test only if it grows beyond a plain id merge
 (testing skill: unit tests for complex utilities only).
 

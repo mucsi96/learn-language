@@ -120,6 +120,11 @@ colour and highlight changes SHALL be instant and entering and leaving SHALL las
 - **WHEN** the user reveals it and activates "Correct", so it is next due on a later day
 - **THEN** its dot fades and shrinks out and is then removed, leaving the group without dots
 
+#### Scenario: Reduced motion
+- **GIVEN** the user prefers reduced motion and the goethe-a1 session holds 3 NEW and 2 LEARNING ready cards due yesterday
+- **WHEN** the study page shows the session and the user reveals the first card and activates "Correct", so its dot leaves the queue
+- **THEN** no list item of "Study queue" and no dot has a transition, and every enter and leave animation the dots run lasts 1 ms
+
 ### Requirement: Due cards follow the session
 
 The dots SHALL always show the current queue of the source the study page shows: with no current
