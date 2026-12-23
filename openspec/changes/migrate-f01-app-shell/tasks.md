@@ -6,5 +6,5 @@
 
 ## 2. Client telemetry and environment endpoint
 
-- [ ] 2.1 Add the public `GET /api/environment` (`server/src/environment.rs`, merged into the `api` router without the auth extractor, answering `{}`) with `test/tests/environment.api.test.ts` (no token → `200`, no `clientLogUrl`, no `clientId`). Verify: the API test and `cargo test` pass.
+- [x] 2.1 Add the public `GET /api/environment` (`server/src/environment.rs`, merged into the `api` router without the auth extractor, answering `{}`) with `test/tests/environment.api.test.ts` (no token → `200`, no `clientLogUrl`, no `clientId`). Verify: the API test and `cargo test` pass.
 - [ ] 2.2 Start Faro telemetry first in `client/src/main.tsx` via `client/src/lib/telemetry.ts` (`@grafana/faro-web-sdk`, URL `<origin>/_telemetry/collect`, app `learn-language-client` version `1.0.0`, all console levels, page-hide marker logs, `[boot]` info log) and add the legacy telemetry stub (`202 ok`) to `test/fixtures.ts`. Ports `test/tests/gateway-auth.spec.ts` › "Faro uses build-time configuration and the app origin" into `test/tests/gateway-auth.ui.test.ts`. Verify: the ported test and every existing UI test pass.
