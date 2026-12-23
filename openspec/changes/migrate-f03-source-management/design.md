@@ -53,7 +53,7 @@ for the behavior. After F01 and F02 the target has the shell (`client/src/App.ts
 ## Goals / Non-Goals
 
 **Goals:** the Sources page (heading, subtitle, Add Source button, Name/Level table, empty, loading
-and failure states, title), the profile menu "Sources" link, `GET /api/sources` with the legacy
+and failure states without the global error notification, title), the profile menu "Sources" link, `GET /api/sources` with the legacy
 field names and formats for every stored source setting, the four tables, and the four legacy
 tests ported.
 
@@ -61,7 +61,8 @@ tests ported.
 Pages/Cards actions (F15, cards table item), card, state, readiness and attention columns, their
 response fields and the "Needs attention only" toggle (F29), group sections and `h2` headings
 (F34), `pageCount` for image sources (the item that brings image sources), `pendingWordImportCount`
-(word triage), PDF files in storage (F11, F15), the home page source tiles (F05).
+(word triage), PDF files in storage (F11, F15), the home page source tiles (F05), the global
+notification for failed API requests (F99).
 
 ## Target design
 
@@ -81,7 +82,8 @@ response fields and the "Needs attention only" toggle (F29), group sections and 
 - New module `server/src/sources/` merged into the `api` router in `server/src/lib.rs`:
   - `mod.rs`: `routes()` → `GET /sources` → `list(_: ReadDecks, DbConn(mut conn))`, returning
     `Json<Vec<SourceResponse>>`. `SourceResponse` is `#[derive(Serialize)]
-    #[serde(rename_all = "camelCase")]` with exactly the fields of the spec, `Option`s serialized as
+    #[serde(rename_all = "camelCase")]` with the fields the spec lists (the count fields,
+    `pendingWordImportCount` and `pageCount` come with their items), `Option`s serialized as
     `null` (no `skip_serializing_if`).
   - `store.rs`: `all(conn)` selects a `#[derive(Queryable, Selectable)] SourceRow` (every
     `sources` column the response needs) `ORDER BY id`.
@@ -101,10 +103,10 @@ response fields and the "Needs attention only" toggle (F29), group sections and 
   ["sources"], queryFn: () => fetchApi<Source[]>("/api/sources") })` with a `Source` type holding the
   fields the page reads (`id`, `name`, `languageLevel`).
   - pending: only `<Spinner aria-label="Loading sources" />` (role `status`).
-  - error: renders nothing (see Observations).
-  - success: `<h1>Sources</h1>`, `<p>Manage your learning sources</p>` and a disabled shadcn
-    `Button` "Add Source" with a plus icon, laid out as the legacy header row (wraps on phones).
-    With sources: shadcn `Table` with `aria-label="Ungrouped sources"`, header cells "Name" and
+  - settled (success or error): `<h1>Sources</h1>`, `<p>Manage your learning sources</p>` and a
+    disabled shadcn `Button` "Add Source" with a plus icon, laid out as the legacy header row
+    (wraps on phones). On error nothing else is rendered (no table, no empty state), as legacy
+    shows (see Observations). With sources: shadcn `Table` with `aria-label="Ungrouped sources"`, header cells "Name" and
     "Level", one `TableRow` per source keyed by `id`; the level is a small badge rendered only when
     set. Without sources: shadcn `Empty` with an icon, `EmptyTitle` (an `h2`) "No sources yet" and
     `EmptyDescription` "Create your first source to start adding cards.".
@@ -150,11 +152,12 @@ Target-only tests for scenarios no legacy test covers:
   - "a source without a level has an empty level cell": `cleanupDbRecords({ withSources: true })`,
     `createSource({ id: "ohne-niveau", name: "Ohne Niveau", languageLevel: null, ... })`.
   - "add source is shown but disabled".
-  - "a source list that cannot load shows the loader, then nothing" (scenarios "Loading indicator"
-    and "Source list fails"): open `/sources` while the database container is paused with
-    `whilePaused` from `test/pod.ts`; the status "Loading sources" is visible while the server
-    waits for a connection, and after the pool timeout (`503`) neither the heading "Sources", a
-    table nor "No sources yet" is shown, while the link "Learn language" is. The pool may already
+  - "a source list that cannot load shows the loader, then the header only" (scenarios "Loading
+    indicator" and "Source list fails"): open `/sources` while the database container is paused
+    with `whilePaused` from `test/pod.ts`; the status "Loading sources" is visible while the server
+    waits for a connection, and after the pool timeout (`503`) the heading "Sources", the text
+    "Manage your learning sources" and the button "Add Source" are visible, while no table, no
+    "No sources yet" and no "Loading sources" are. The pool may already
     hold idle connections (from `db::migrate()` or earlier requests); the 503 still comes within
     the 5 s because bb8 pings every connection it hands out (`test_on_check_out`, on by default)
     and runs that ping inside `connection_timeout` (bb8 0.9 `Pool::get`), so a checkout against
@@ -206,9 +209,20 @@ Target-only tests for scenarios no legacy test covers:
 - Untested legacy behavior kept: rows are ordered by `id` (not by name); the Level cell is empty
   without a level; `startPage` in the API is the bookmarked page when set; `null` fields are written
   as `null`; an unknown stored enum value fails the request (500).
-- Legacy failure state: the Angular `resource` throws from `value()` once it errors, so the
-  template that reads `sources()` fails to render and the page area stays without the header,
-  table or empty state (only an error in the console). The target keeps an empty page area.
+- Legacy failure state, verified against the running legacy test pod (Playwright, `/sources` with
+  `GET /api/sources` answering `503`, at 1400x900 and 390x844): the page shows the heading
+  "Sources", "Manage your learning sources" and "Add Source", no table, no "No sources yet" and no
+  loader. The `@else` branch's static header is created before the `@if (sources()?.length)`
+  binding reads the errored `resource` and throws (logged as `ERROR` in the console), so the
+  table and the empty state are never rendered. The target renders the same header and nothing
+  below it.
+- Legacy also shows a global notification for every failed API request, from
+  `client/src/app/utils/error.interceptor.ts` (wired in `app.config.ts`): "An error occurred. " +
+  the Angular `HttpErrorResponse` message, here "An error occurred. Http failure response for
+  http://localhost:8170/api/sources: 503 Service Unavailable", with a "Dismiss" button (seen in the
+  same verification). It is cross-cutting (every request of every page), no legacy test asserts
+  it, and it is not part of F03: the new backlog item F99 `app-shell` (extend), placed right after
+  F03, ports it. Until then the F03 failure state has no notification.
 - Legacy loading state shows a bar loader with the label "Loading sources"; the target shows a
   status indicator with the same accessible name.
 - Legacy renders a single "Ungrouped" table without a group heading when no groups exist; its
@@ -220,7 +234,10 @@ Target-only tests for scenarios no legacy test covers:
   call in this test (Arrange change, no assertion affected).
 - The legacy fixture also copies the three Goethe PDFs into storage; nothing in this item reads
   them, so storage population comes with F11/F15.
-- Deliberate deviation: "Add Source" is disabled until F11 (see Decisions).
+- Deliberate deviation: "Add Source" is disabled until F11 (see Decisions). FEATURES.md's F11
+  notes say F11 enables it, and F54's notes say F54 restores `setupTestRateLimits()` in "displays
+  empty state when no sources exist".
 - Left to later items: Add Source dialog (F11), actions menu with Edit/Delete (F12), Pages (F15),
   Cards action and cards table, counts/attention columns and filter (F29), groups (F33, F34),
-  home page source tiles (F05), `pageCount`, `pendingWordImportCount`.
+  home page source tiles (F05), `pageCount`, `pendingWordImportCount`, the global API error
+  notification (F99).

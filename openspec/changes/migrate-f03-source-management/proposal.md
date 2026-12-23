@@ -15,7 +15,10 @@ target database, and the `GET /api/sources` endpoint the page reads.
   "Manage your learning sources", an "Add Source" button, and one table row per source (columns
   Name and Level), ordered by source id. While the list loads, a "Loading sources" indicator is
   shown instead. With no sources, the page shows the heading "No sources yet" and the text
-  "Create your first source to start adding cards." and no table.
+  "Create your first source to start adding cards." and no table. When the list fails to load, the
+  heading, the line and the button are shown without a table or empty state, as in legacy; the
+  legacy global "An error occurred. …" notification for failed requests is ported by the new
+  backlog item F99 `app-shell` (extend), added right after F03.
 - The "Add Source" button is shown (as in legacy) but disabled until the create dialog arrives with
   F11 (recorded deviation, see design.md).
 - The profile menu gets its first link: a "Sources" menu item to `/sources`.

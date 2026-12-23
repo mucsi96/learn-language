@@ -56,8 +56,9 @@ available, the button SHALL be disabled, so activating it does nothing.
 ### Requirement: Sources loading and failure states
 
 While the source list is loading, the Sources page SHALL show only a loading indicator named
-"Loading sources" (no heading, no table, no empty state). When loading the list fails, the page
-area SHALL stay empty: no heading, no table and no empty state.
+"Loading sources" (no heading, no table, no empty state). When loading the list fails, the Sources
+page SHALL show the heading "Sources", the text "Manage your learning sources" and the button
+"Add Source", and SHALL show neither a sources table nor the empty state.
 
 #### Scenario: Loading indicator
 - **WHEN** the user opens `/sources` and the source list has not arrived yet
@@ -65,9 +66,12 @@ area SHALL stay empty: no heading, no table and no empty state.
 - **AND** no heading "Sources" is visible
 
 #### Scenario: Source list fails
-- **WHEN** the user opens `/sources` and the source list request answers with an error
-- **THEN** no heading "Sources", no table and no heading "No sources yet" is visible
-- **AND** the header with the link "Learn language" is still shown
+- **WHEN** the user opens `/sources` and the source list request answers `503`
+- **THEN** a heading of level 1 named "Sources" is visible
+- **AND** the text "Manage your learning sources" is visible
+- **AND** a button named "Add Source" is visible
+- **AND** no table and no heading "No sources yet" is visible
+- **AND** the loading indicator "Loading sources" is gone
 
 ### Requirement: Sources page title
 
@@ -98,11 +102,12 @@ Without a token or with an invalid one it SHALL answer `401`; with a valid token
 
 ### Requirement: Source list API fields
 
-An authorized `GET /api/sources` SHALL answer `200` with a JSON array of one object per source,
-ordered by source id ascending, each with exactly the fields `id`, `name`, `sourceType`,
+An authorized `GET /api/sources` SHALL answer `200` with a JSON array, one object per source
+by id ascending, with at least `id`, `name`, `sourceType`,
 `collectionPath`, `cardTypes`, `startPage`, `languageLevel`, `formatType`, `cardLimit`,
 `newCardLimit`, `newCardIntroduction`, `typingPractice`, `aiLanguage`, `learningPartnerId` and
-`groupId`. Absent stored values SHALL be `null`, never omitted.
+`groupId`; absent values are `null`, never omitted. Later items add the count fields,
+`pendingWordImportCount` and `pageCount`.
 
 #### Scenario: Source list in the legacy JSON format
 - **GIVEN** the default sources
@@ -110,7 +115,7 @@ ordered by source id ascending, each with exactly the fields `id`, `name`, `sour
 - **THEN** the response status is `200`
 - **AND** the body is an array of 5 objects with the ids, in order, `goethe-a1`, `goethe-a2`,
   `goethe-b1`, `grammar-a1`, `speech-a1`
-- **AND** the first object is
+- **AND** the first object has these fields and values
   `{"id":"goethe-a1","name":"Goethe A1","sourceType":"pdf","collectionPath":null,"cardTypes":["vocabulary"],"startPage":9,"languageLevel":"A1","formatType":"wordListWithFormsAndExamples","cardLimit":50,"newCardLimit":null,"newCardIntroduction":"DIRECT","typingPractice":false,"aiLanguage":"hungarian","learningPartnerId":null,"groupId":null}`
 - **AND** the `goethe-b1` object (no bookmarked page, start page 16) has `startPage` 16
 - **AND** the `speech-a1` object has `sourceType` `"images"`, `cardTypes` `["speech"]` and
