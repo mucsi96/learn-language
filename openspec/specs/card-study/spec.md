@@ -1255,8 +1255,9 @@ unknown cards are ignored. A body that is not a JSON array of strings SHALL answ
 
 While the study page is shown, the application SHALL be exactly as high as the dynamic viewport
 and never scroll as a document. The header SHALL stay at the top below the top safe-area inset; the
-page area SHALL take the remaining height, keep clear of the bottom and side insets and be the only
-part that scrolls, without passing its scrolling on to the document. A vocabulary card that fits
+page area SHALL take the remaining height and keep clear of the bottom and side insets. Only the
+page area, or an element inside it such as a long flashcard's scrolling text column, SHALL scroll,
+and none of them SHALL pass its scrolling on to the document. A vocabulary card that fits
 SHALL show without anything in the page area or the flashcard scrolling, on both sides.
 
 #### Scenario: vocabulary study fits the safe viewport at ${width}x${height}
