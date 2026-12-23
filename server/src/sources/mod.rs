@@ -1,7 +1,9 @@
-//! The source list (legacy `GET /api/sources`). Only the stored settings are
-//! returned so far; the card counts, `pendingWordImportCount` and `pageCount`
-//! arrive with the features that compute them.
+//! The source list (legacy `GET /api/sources`) and the due card counts per
+//! source. Only the stored settings are returned in the list so far; the card
+//! counts, `pendingWordImportCount` and `pageCount` arrive with the features
+//! that compute them.
 
+mod due_counts;
 pub mod store;
 
 use axum::routing::get;
@@ -17,7 +19,9 @@ use crate::error::AppError;
 use store::SourceRow;
 
 pub fn routes() -> Router<AppState> {
-    Router::new().route("/sources", get(list))
+    Router::new()
+        .route("/sources", get(list))
+        .route("/sources/due-cards-count", get(due_counts::due_cards_count))
 }
 
 async fn list(
