@@ -23,7 +23,7 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` archived · `[-]` skipped (reas
   - Tests: `test/tests/sources.spec.ts` › "displays sources", "displays empty state when no sources exist"; `test/tests/page-titles.spec.ts` › "sources page title"; `test/tests/profile.spec.ts` › "navigates to sources from popup"
   - Sources: `client/src/app/admin/`, `client/src/app/sources.service.ts`, `server/src/main/java/io/github/mucsi96/learnlanguage/controller/SourceController.java`, `server/src/main/java/io/github/mucsi96/learnlanguage/service/SourceService.java`, `server/src/main/resources/db/changelog/db.changelog-master.yaml`
   - Notes: Depends on: F01. Data: reads `sources`. The test fixture seeds goethe-a1/a2/b1, speech-a1, grammar-a1 by SQL, so the full `sources` table (all columns) must exist from this item on.
-- [ ] **F99 `app-shell` (extend)** - API error notification: every failed API request shows the notification "An error occurred. " followed by the request's error message, with a Dismiss button.
+- [~] **F99 `app-shell` (extend)** - API error notification: every failed API request shows the notification "An error occurred. " followed by the request's error message, with a Dismiss button.
   - Scope: The global HTTP error interceptor and its notification (text "An error occurred. " + the Angular `HttpErrorResponse` message, e.g. "Http failure response for <url>: 503 Service Unavailable"; look and duration of `NotificationsService.error` from `@mucsi96/angular-material-theme`). The 429 retry interceptor stays with F58.
   - Tests: none in the legacy suite (target-only tests, e.g. the F03 Sources page with `GET /api/sources` failing).
   - Sources: `client/src/app/utils/error.interceptor.ts`, `client/src/app/app.config.ts`
