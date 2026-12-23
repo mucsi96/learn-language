@@ -29,3 +29,160 @@ export async function resetState(): Promise<void> {
     await pool.query(`TRUNCATE ${tables} RESTART IDENTITY CASCADE`);
   }
 }
+
+/** Inserts a source with the stored (upper-case) enum names, as the legacy helper does. */
+export async function createSource(params: {
+  id: string;
+  name: string;
+  startPage?: number;
+  languageLevel: string;
+  cardTypes: string[];
+  formatType?: string;
+  sourceType?: string;
+  bookmarkedPage?: number | null;
+  bookmarkedDocumentId?: number | null;
+  cardLimit?: number | null;
+  newCardLimit?: number | null;
+  typingPractice?: boolean;
+  aiLanguage?: string;
+  learningPartnerId?: number | null;
+  groupId?: string | null;
+}): Promise<void> {
+  const {
+    id,
+    name,
+    startPage,
+    languageLevel,
+    cardTypes,
+    formatType = null,
+    sourceType = "PDF",
+    bookmarkedPage = null,
+    bookmarkedDocumentId = null,
+    cardLimit = null,
+    newCardLimit = null,
+    typingPractice = false,
+    aiLanguage = "HUNGARIAN",
+    learningPartnerId = null,
+    groupId = null,
+  } = params;
+
+  await pool.query(
+    `INSERT INTO learn_language.sources (id, name, start_page, language_level, card_types, format_type, source_type, bookmarked_page, bookmarked_document_id, card_limit, new_card_limit, typing_practice, ai_language, learning_partner_id, group_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
+    [
+      id,
+      name,
+      startPage,
+      languageLevel,
+      cardTypes.join(","),
+      formatType,
+      sourceType,
+      bookmarkedPage,
+      bookmarkedDocumentId,
+      cardLimit,
+      newCardLimit,
+      typingPractice,
+      aiLanguage,
+      learningPartnerId,
+      groupId,
+    ],
+  );
+}
+
+export async function createDocument(params: {
+  sourceId: string;
+  fileName: string;
+  pageNumber?: number | null;
+}): Promise<number> {
+  const { sourceId, fileName, pageNumber = null } = params;
+
+  const result = await pool.query<{ id: number }>(
+    `INSERT INTO learn_language.documents (source_id, file_name, page_number)
+     VALUES ($1, $2, $3)
+     RETURNING id`,
+    [sourceId, fileName, pageNumber],
+  );
+  return result.rows[0]!.id;
+}
+
+/** The sources and PDF documents the legacy suite seeds before every UI test. */
+export async function createDefaultSources(): Promise<void> {
+  await createSource({
+    id: "goethe-a1",
+    name: "Goethe A1",
+    startPage: 9,
+    languageLevel: "A1",
+    cardTypes: ["VOCABULARY"],
+    formatType: "WORD_LIST_WITH_FORMS_AND_EXAMPLES",
+    bookmarkedPage: 9,
+    cardLimit: 50,
+  });
+  await createDocument({
+    sourceId: "goethe-a1",
+    fileName: "A1_SD1_Wortliste_02.pdf",
+  });
+
+  await createSource({
+    id: "goethe-a2",
+    name: "Goethe A2",
+    startPage: 8,
+    languageLevel: "A2",
+    cardTypes: ["VOCABULARY"],
+    formatType: "WORD_LIST_WITH_FORMS_AND_EXAMPLES",
+    bookmarkedPage: 8,
+  });
+  await createDocument({
+    sourceId: "goethe-a2",
+    fileName: "Goethe-Zertifikat_A2_Wortliste.pdf",
+  });
+
+  await createSource({
+    id: "goethe-b1",
+    name: "Goethe B1",
+    startPage: 16,
+    languageLevel: "B1",
+    cardTypes: ["VOCABULARY"],
+    formatType: "WORD_LIST_WITH_FORMS_AND_EXAMPLES",
+    bookmarkedPage: null,
+  });
+  await createDocument({
+    sourceId: "goethe-b1",
+    fileName: "Goethe-Zertifikat_B1_Wortliste.pdf",
+  });
+  await createSource({
+    id: "speech-a1",
+    name: "Speech A1",
+    startPage: 1,
+    languageLevel: "A1",
+    cardTypes: ["SPEECH"],
+    formatType: "FLOWING_TEXT",
+    sourceType: "IMAGES",
+  });
+
+  await createSource({
+    id: "grammar-a1",
+    name: "Grammar A1",
+    startPage: 1,
+    languageLevel: "A1",
+    cardTypes: ["GRAMMAR"],
+    formatType: "FLOWING_TEXT",
+    sourceType: "IMAGES",
+  });
+}
+
+/**
+ * Stores a source's `new_card_introduction` (`DIRECT` or `TABLE`). The legacy
+ * suite sets it through `PUT /api/source/{id}`, which a later item brings.
+ */
+export async function setNewCardIntroduction(sourceId: string, value: string): Promise<void> {
+  await pool.query(`UPDATE learn_language.sources SET new_card_introduction = $1 WHERE id = $2`, [value, sourceId]);
+}
+
+/** Legacy `cleanupDbRecords`: empty tables, then the default sources unless `withSources`. */
+export async function cleanupDbRecords({ withSources }: { withSources?: boolean } = {}): Promise<void> {
+  await resetState();
+
+  if (!withSources) {
+    await createDefaultSources();
+  }
+}

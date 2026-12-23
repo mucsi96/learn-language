@@ -1,0 +1,413 @@
+//! The source list (legacy `GET /api/sources`). Only the stored settings are
+//! returned so far; the card counts, `pendingWordImportCount` and `pageCount`
+//! arrive with the features that compute them.
+
+mod store;
+
+use axum::routing::get;
+use axum::{Json, Router};
+use serde::de::value::{Error as ValueError, StrDeserializer};
+use serde::de::{DeserializeOwned, IntoDeserializer};
+use serde::{Deserialize, Serialize};
+
+use crate::AppState;
+use crate::auth::ReadDecks;
+use crate::db::DbConn;
+use crate::error::AppError;
+use store::SourceRow;
+
+pub fn routes() -> Router<AppState> {
+    Router::new().route("/sources", get(list))
+}
+
+async fn list(
+    _: ReadDecks,
+    DbConn(mut conn): DbConn,
+) -> Result<Json<Vec<SourceResponse>>, AppError> {
+    let sources = store::all(&mut conn)
+        .await?
+        .into_iter()
+        .map(SourceResponse::try_from)
+        .collect::<Result<_, _>>()
+        .map_err(AppError::internal)?;
+    Ok(Json(sources))
+}
+
+/// The legacy `SourceResponse` fields, in its order. `None` is written as
+/// `null`, as Jackson does.
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SourceResponse {
+    id: String,
+    name: Option<String>,
+    source_type: Option<SourceType>,
+    collection_path: Option<String>,
+    card_types: Vec<CardType>,
+    start_page: Option<i32>,
+    language_level: Option<LanguageLevel>,
+    format_type: Option<SourceFormatType>,
+    card_limit: Option<i32>,
+    new_card_limit: Option<i32>,
+    new_card_introduction: NewCardIntroduction,
+    typing_practice: bool,
+    ai_language: AiLanguage,
+    learning_partner_id: Option<i32>,
+    group_id: Option<String>,
+}
+
+// The legacy enums: stored as their Java constant names (`@Enumerated(STRING)`,
+// `EBOOK_DICTIONARY`), written as their `@JsonValue` codes (`ebookDictionary`).
+
+#[derive(Debug, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all(deserialize = "SCREAMING_SNAKE_CASE", serialize = "camelCase"))]
+enum SourceType {
+    Pdf,
+    Images,
+    EbookDictionary,
+    Json,
+    WordTriage,
+    AudioCollection,
+}
+
+#[derive(Debug, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all(deserialize = "SCREAMING_SNAKE_CASE", serialize = "camelCase"))]
+enum CardType {
+    Vocabulary,
+    Speech,
+    Grammar,
+    Simple,
+}
+
+#[derive(Debug, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all(deserialize = "SCREAMING_SNAKE_CASE", serialize = "camelCase"))]
+enum SourceFormatType {
+    WordListWithExamples,
+    WordListWithFormsAndExamples,
+    FlowingText,
+}
+
+#[derive(Debug, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all(deserialize = "SCREAMING_SNAKE_CASE", serialize = "camelCase"))]
+enum AiLanguage {
+    Hungarian,
+    English,
+}
+
+/// Stored and written the same way.
+#[derive(Debug, PartialEq, Deserialize, Serialize)]
+enum LanguageLevel {
+    A1,
+    A2,
+    B1,
+    B2,
+    C1,
+    C2,
+}
+
+/// Stored and written the same way.
+#[derive(Debug, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+enum NewCardIntroduction {
+    Direct,
+    Table,
+}
+
+/// A stored value outside the legacy set, which legacy JPA also fails on.
+#[derive(Debug, PartialEq, thiserror::Error)]
+#[error("sources.{column} holds an unknown value {value:?}")]
+struct UnknownValue {
+    column: &'static str,
+    value: String,
+}
+
+fn parse<T: DeserializeOwned>(column: &'static str, value: &str) -> Result<T, UnknownValue> {
+    let deserializer: StrDeserializer<'_, ValueError> = value.into_deserializer();
+    T::deserialize(deserializer).map_err(|_| UnknownValue {
+        column,
+        value: value.to_owned(),
+    })
+}
+
+fn parse_optional<T: DeserializeOwned>(
+    column: &'static str,
+    value: Option<&str>,
+) -> Result<Option<T>, UnknownValue> {
+    value.map(|value| parse(column, value)).transpose()
+}
+
+/// Legacy `CardTypeListConverter`: blank is no type, otherwise the names
+/// joined by `,`. Java's `split` drops trailing empty parts.
+fn parse_card_types(stored: &str) -> Result<Vec<CardType>, UnknownValue> {
+    if stored.trim().is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut names: Vec<&str> = stored.split(',').collect();
+    while names.last() == Some(&"") {
+        names.pop();
+    }
+    names
+        .into_iter()
+        .map(|name| parse("card_types", name))
+        .collect()
+}
+
+impl TryFrom<SourceRow> for SourceResponse {
+    type Error = UnknownValue;
+
+    fn try_from(row: SourceRow) -> Result<Self, UnknownValue> {
+        Ok(Self {
+            source_type: parse_optional("source_type", row.source_type.as_deref())?,
+            card_types: parse_card_types(&row.card_types)?,
+            start_page: row.bookmarked_page.or(row.start_page),
+            language_level: parse_optional("language_level", row.language_level.as_deref())?,
+            format_type: parse_optional("format_type", row.format_type.as_deref())?,
+            new_card_introduction: parse("new_card_introduction", &row.new_card_introduction)?,
+            ai_language: parse("ai_language", &row.ai_language)?,
+            id: row.id,
+            name: row.name,
+            collection_path: row.collection_path,
+            card_limit: row.card_limit,
+            new_card_limit: row.new_card_limit,
+            typing_practice: row.typing_practice,
+            learning_partner_id: row.learning_partner_id,
+            group_id: row.group_id,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row() -> SourceRow {
+        SourceRow {
+            id: "goethe-a1".to_owned(),
+            name: Some("Goethe A1".to_owned()),
+            source_type: Some("PDF".to_owned()),
+            collection_path: None,
+            card_types: "VOCABULARY".to_owned(),
+            start_page: Some(9),
+            bookmarked_page: None,
+            language_level: Some("A1".to_owned()),
+            format_type: Some("WORD_LIST_WITH_FORMS_AND_EXAMPLES".to_owned()),
+            card_limit: Some(50),
+            new_card_limit: None,
+            new_card_introduction: "DIRECT".to_owned(),
+            typing_practice: false,
+            ai_language: "HUNGARIAN".to_owned(),
+            learning_partner_id: None,
+            group_id: None,
+        }
+    }
+
+    fn json(row: SourceRow) -> serde_json::Value {
+        serde_json::to_value(SourceResponse::try_from(row).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn writes_every_field_in_the_legacy_format() {
+        assert_eq!(
+            serde_json::to_string(&SourceResponse::try_from(row()).unwrap()).unwrap(),
+            r#"{"id":"goethe-a1","name":"Goethe A1","sourceType":"pdf","collectionPath":null,"cardTypes":["vocabulary"],"startPage":9,"languageLevel":"A1","formatType":"wordListWithFormsAndExamples","cardLimit":50,"newCardLimit":null,"newCardIntroduction":"DIRECT","typingPractice":false,"aiLanguage":"hungarian","learningPartnerId":null,"groupId":null}"#
+        );
+    }
+
+    #[test]
+    fn start_page_is_the_bookmarked_page_when_stored() {
+        let cases = [
+            (Some(8), Some(12), Some(12)),
+            (Some(16), None, Some(16)),
+            (None, Some(3), Some(3)),
+            (None, None, None),
+        ];
+        for (start_page, bookmarked_page, expected) in cases {
+            let response = SourceResponse::try_from(SourceRow {
+                start_page,
+                bookmarked_page,
+                ..row()
+            })
+            .unwrap();
+            assert_eq!(response.start_page, expected);
+        }
+    }
+
+    #[test]
+    fn source_types() {
+        let cases = [
+            ("PDF", "pdf"),
+            ("IMAGES", "images"),
+            ("EBOOK_DICTIONARY", "ebookDictionary"),
+            ("JSON", "json"),
+            ("WORD_TRIAGE", "wordTriage"),
+            ("AUDIO_COLLECTION", "audioCollection"),
+        ];
+        for (stored, code) in cases {
+            let source = json(SourceRow {
+                source_type: Some(stored.to_owned()),
+                ..row()
+            });
+            assert_eq!(source["sourceType"], code);
+        }
+    }
+
+    #[test]
+    fn format_types() {
+        let cases = [
+            ("WORD_LIST_WITH_EXAMPLES", "wordListWithExamples"),
+            (
+                "WORD_LIST_WITH_FORMS_AND_EXAMPLES",
+                "wordListWithFormsAndExamples",
+            ),
+            ("FLOWING_TEXT", "flowingText"),
+        ];
+        for (stored, code) in cases {
+            let source = json(SourceRow {
+                format_type: Some(stored.to_owned()),
+                ..row()
+            });
+            assert_eq!(source["formatType"], code);
+        }
+    }
+
+    #[test]
+    fn language_levels_and_new_card_introductions_stay_as_stored() {
+        for level in ["A1", "A2", "B1", "B2", "C1", "C2"] {
+            let source = json(SourceRow {
+                language_level: Some(level.to_owned()),
+                ..row()
+            });
+            assert_eq!(source["languageLevel"], level);
+        }
+        for introduction in ["DIRECT", "TABLE"] {
+            let source = json(SourceRow {
+                new_card_introduction: introduction.to_owned(),
+                ..row()
+            });
+            assert_eq!(source["newCardIntroduction"], introduction);
+        }
+    }
+
+    #[test]
+    fn ai_languages() {
+        for (stored, code) in [("HUNGARIAN", "hungarian"), ("ENGLISH", "english")] {
+            let source = json(SourceRow {
+                ai_language: stored.to_owned(),
+                ..row()
+            });
+            assert_eq!(source["aiLanguage"], code);
+        }
+    }
+
+    #[test]
+    fn missing_optional_values_are_null() {
+        let source = json(SourceRow {
+            name: None,
+            source_type: None,
+            language_level: None,
+            format_type: None,
+            ..row()
+        });
+        assert!(source["name"].is_null());
+        assert!(source["sourceType"].is_null());
+        assert!(source["languageLevel"].is_null());
+        assert!(source["formatType"].is_null());
+    }
+
+    #[test]
+    fn card_types_keep_the_stored_order() {
+        let cases: [(&str, &[&str]); 6] = [
+            ("", &[]),
+            ("  ", &[]),
+            ("VOCABULARY,SPEECH", &["vocabulary", "speech"]),
+            ("GRAMMAR,SIMPLE", &["grammar", "simple"]),
+            ("SPEECH,", &["speech"]),
+            ("SIMPLE,VOCABULARY,,", &["simple", "vocabulary"]),
+        ];
+        for (stored, codes) in cases {
+            let source = json(SourceRow {
+                card_types: stored.to_owned(),
+                ..row()
+            });
+            assert_eq!(source["cardTypes"], serde_json::json!(codes), "{stored:?}");
+        }
+    }
+
+    #[test]
+    fn unknown_stored_values_fail() {
+        let cases = [
+            (
+                SourceRow {
+                    source_type: Some("EXTENSION".to_owned()),
+                    ..row()
+                },
+                "source_type",
+                "EXTENSION",
+            ),
+            (
+                SourceRow {
+                    source_type: Some("pdf".to_owned()),
+                    ..row()
+                },
+                "source_type",
+                "pdf",
+            ),
+            (
+                SourceRow {
+                    card_types: "VOCABULARY,,SPEECH".to_owned(),
+                    ..row()
+                },
+                "card_types",
+                "",
+            ),
+            (
+                SourceRow {
+                    card_types: "VOCABULARY, SPEECH".to_owned(),
+                    ..row()
+                },
+                "card_types",
+                " SPEECH",
+            ),
+            (
+                SourceRow {
+                    language_level: Some("D1".to_owned()),
+                    ..row()
+                },
+                "language_level",
+                "D1",
+            ),
+            (
+                SourceRow {
+                    format_type: Some("TEXT".to_owned()),
+                    ..row()
+                },
+                "format_type",
+                "TEXT",
+            ),
+            (
+                SourceRow {
+                    new_card_introduction: "Direct".to_owned(),
+                    ..row()
+                },
+                "new_card_introduction",
+                "Direct",
+            ),
+            (
+                SourceRow {
+                    ai_language: "GERMAN".to_owned(),
+                    ..row()
+                },
+                "ai_language",
+                "GERMAN",
+            ),
+        ];
+        for (row, column, value) in cases {
+            assert_eq!(
+                SourceResponse::try_from(row),
+                Err(UnknownValue {
+                    column,
+                    value: value.to_owned()
+                })
+            );
+        }
+    }
+}
