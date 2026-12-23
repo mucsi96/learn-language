@@ -56,10 +56,11 @@ dots' reaction to a source change (F08); audio shortcuts or audio playback (F64)
   guard, case-insensitive letters, `Enter` on a button/link/input vs. on the body, `j`/`k`/`Red`/
   `Green` revealed and unrevealed, `Yellow`/`Blue` → `null`.
 - `client/src/study/StudyPage.tsx`: one `useEffect` adds a `keydown` listener on `document` (removed
-  on unmount) that, when a card is shown and neither `isLoading` nor `grade.isPending` is true,
-  calls `studyShortcut(event, isRevealed)`; on `"toggle"` → `event.preventDefault()` and
+  on unmount) that, when a card is shown and none of `isLoading`, `grade.isPending` and
+  `skip.isPending` is true, calls `studyShortcut(event, isRevealed)`; on `"toggle"` → `event.preventDefault()` and
   `toggleReveal()`; on a grade → `event.preventDefault()` and the same `grade.mutate({ card, grade })`
-  the buttons call (ignored while `grade.isPending`, as `gradeCard` is). The listener reads the
+  the buttons call (ignored while `grade.isPending`, as `gradeCard` is, and while
+  `skip.isPending`, as `toggleReveal()` already is since F06). The listener reads the
   latest state through a ref (or is re-subscribed on state change) so it never acts on a stale card.
   `startSession()` and `onCardProcessed()` also invalidate `["sources"]` (legacy `refreshSession()`).
 - `client/src/sources/SourceSelector.tsx` (`{ sourceId }`): `useSources()` and `useDueCounts()`;
@@ -119,6 +120,11 @@ Target-only tests (spec scenarios without a legacy test):
   reloads, so the button briefly becomes the placeholder after start, grading and skip. Kept for
   parity (see Observations). Alternative: `isPending` (first load only) - rejected as a visible
   deviation.
+- **Shortcuts ignored while a skip is pending**: F06 already made `toggleReveal()` do nothing
+  while a skip is pending; the listener applies the same guard to the grading keys, so a key pressed
+  after "Skip Card" can't write a review for the skipped card or race the session position update
+  (see Observations). Alternative: legacy's unguarded listener - rejected, it races two writes on
+  the same card and the target already guards the reveal path.
 - **Selector placement through `App.tsx`'s route match**: the target has no router outlets; the one
   place that matches the path also decides the header's selector, so F16 and F23 add their modes
   there. A `mode` prop is not added until a second mode exists (YAGNI).
@@ -143,6 +149,11 @@ Target-only tests (spec scenarios without a legacy test):
   keys also work while the card actions menu is open, unless the menu already handled the key;
   `Yellow` and `Blue` remote keys do nothing; a handled shortcut calls `preventDefault()`; keys do
   nothing on the start, welcome back and "All caught up!" states and while a card loads.
+- Deviation from legacy: legacy's listener checks only loading and grading, so a shortcut pressed
+  while a skip request is in flight could grade the card being skipped (a review log for a skipped
+  card, racing the session position update). The target ignores shortcuts while a skip is pending,
+  matching F06's `toggleReveal()` guard. No legacy test covers the window; nothing a user relies on
+  changes.
 - The legacy test "all color keys map to correct grades" only presses `Red` and `Green`; its title
   is kept as is.
 - Suspected legacy quirks kept: the selector shows the placeholder instead of the button every time

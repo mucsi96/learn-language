@@ -101,9 +101,10 @@ nothing.
 ### Requirement: Ignored key presses
 
 The study shortcuts SHALL ignore a key press when no card is shown (start state, welcome back,
-loading, "All caught up!"), while a grade is being saved, when Ctrl, Alt or Meta is held, when the
-key is held down (repeat), during text composition, when another handler already handled it, or
-when it is typed into an input, select, text area, text box or editable content. A handled
+loading, "All caught up!"), while a grade is being saved or a skip is pending, when Ctrl, Alt or
+Meta is held, when the key is held down (repeat), during text composition, when another handler
+already handled it, or when it is typed into an input, select, text area, text box or editable
+content. A handled
 shortcut SHALL suppress the key's default action.
 
 #### Scenario: Shortcuts before the session starts
