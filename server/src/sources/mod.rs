@@ -1,7 +1,7 @@
 //! The source list (legacy `GET /api/sources`) and the due card counts per
-//! source. Only the stored settings are returned in the list so far; the card
-//! counts, `pendingWordImportCount` and `pageCount` arrive with the features
-//! that compute them.
+//! source. The list holds the stored settings and the suggested-known card
+//! count so far; the other card counts, `pendingWordImportCount` and
+//! `pageCount` arrive with the features that compute them.
 
 mod due_counts;
 pub mod store;
@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::AppState;
 use crate::auth::ReadDecks;
+use crate::cards;
 use crate::db::DbConn;
 use crate::error::AppError;
 use store::SourceRow;
@@ -28,10 +29,18 @@ async fn list(
     _: ReadDecks,
     DbConn(mut conn): DbConn,
 ) -> Result<Json<Vec<SourceResponse>>, AppError> {
+    let suggested_known_counts = cards::view::suggested_known_counts(&mut conn).await?;
     let sources = store::all(&mut conn)
         .await?
         .into_iter()
-        .map(SourceResponse::try_from)
+        .map(|row| {
+            let suggested_known_card_count =
+                suggested_known_counts.get(&row.id).copied().unwrap_or(0);
+            SourceResponse::try_from(row).map(|source| SourceResponse {
+                suggested_known_card_count,
+                ..source
+            })
+        })
         .collect::<Result<_, _>>()
         .map_err(AppError::internal)?;
     Ok(Json(sources))
@@ -48,6 +57,8 @@ struct SourceResponse {
     collection_path: Option<String>,
     card_types: Vec<CardType>,
     start_page: Option<i32>,
+    /// Legacy `Integer`; 0 for a source without cards.
+    suggested_known_card_count: i64,
     language_level: Option<LanguageLevel>,
     format_type: Option<SourceFormatType>,
     card_limit: Option<i32>,
@@ -163,6 +174,7 @@ impl TryFrom<SourceRow> for SourceResponse {
             source_type: parse_optional("source_type", row.source_type.as_deref())?,
             card_types: parse_card_types(&row.card_types)?,
             start_page: row.bookmarked_page.or(row.start_page),
+            suggested_known_card_count: 0,
             language_level: parse_optional("language_level", row.language_level.as_deref())?,
             format_type: parse_optional("format_type", row.format_type.as_deref())?,
             new_card_introduction: parse("new_card_introduction", &row.new_card_introduction)?,
@@ -212,7 +224,7 @@ mod tests {
     fn writes_every_field_in_the_legacy_format() {
         assert_eq!(
             serde_json::to_string(&SourceResponse::try_from(row()).unwrap()).unwrap(),
-            r#"{"id":"goethe-a1","name":"Goethe A1","sourceType":"pdf","collectionPath":null,"cardTypes":["vocabulary"],"startPage":9,"languageLevel":"A1","formatType":"wordListWithFormsAndExamples","cardLimit":50,"newCardLimit":null,"newCardIntroduction":"DIRECT","typingPractice":false,"aiLanguage":"hungarian","learningPartnerId":null,"groupId":null}"#
+            r#"{"id":"goethe-a1","name":"Goethe A1","sourceType":"pdf","collectionPath":null,"cardTypes":["vocabulary"],"startPage":9,"suggestedKnownCardCount":0,"languageLevel":"A1","formatType":"wordListWithFormsAndExamples","cardLimit":50,"newCardLimit":null,"newCardIntroduction":"DIRECT","typingPractice":false,"aiLanguage":"hungarian","learningPartnerId":null,"groupId":null}"#
         );
     }
 

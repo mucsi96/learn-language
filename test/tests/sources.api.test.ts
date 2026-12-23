@@ -3,7 +3,7 @@
 // contract is checked here.
 import { expect, test } from "vitest";
 import { getAccessToken, withoutReadDecks } from "../auth.ts";
-import { createDefaultSources, createSource, setNewCardIntroduction } from "../db.ts";
+import { createCard, createDefaultSources, createSource, setNewCardIntroduction } from "../db.ts";
 import { pod } from "../pod.ts";
 
 const url = `${pod.baseUrl}/api/sources`;
@@ -68,6 +68,7 @@ test("source list returns the default sources in the legacy JSON format", async 
       collectionPath: null,
       cardTypes: ["vocabulary"],
       startPage: 9,
+      suggestedKnownCardCount: 0,
       languageLevel: "A1",
       formatType: "wordListWithFormsAndExamples",
       cardLimit: 50,
@@ -85,6 +86,7 @@ test("source list returns the default sources in the legacy JSON format", async 
       collectionPath: null,
       cardTypes: ["vocabulary"],
       startPage: 8,
+      suggestedKnownCardCount: 0,
       languageLevel: "A2",
       formatType: "wordListWithFormsAndExamples",
       cardLimit: null,
@@ -102,6 +104,7 @@ test("source list returns the default sources in the legacy JSON format", async 
       collectionPath: null,
       cardTypes: ["vocabulary"],
       startPage: 16,
+      suggestedKnownCardCount: 0,
       languageLevel: "B1",
       formatType: "wordListWithFormsAndExamples",
       cardLimit: null,
@@ -119,6 +122,7 @@ test("source list returns the default sources in the legacy JSON format", async 
       collectionPath: null,
       cardTypes: ["grammar"],
       startPage: 1,
+      suggestedKnownCardCount: 0,
       languageLevel: "A1",
       formatType: "flowingText",
       cardLimit: null,
@@ -136,6 +140,7 @@ test("source list returns the default sources in the legacy JSON format", async 
       collectionPath: null,
       cardTypes: ["speech"],
       startPage: 1,
+      suggestedKnownCardCount: 0,
       languageLevel: "A1",
       formatType: "flowingText",
       cardLimit: null,
@@ -259,4 +264,61 @@ test("source list fails on an unknown stored source type", async () => {
 
   expect(response.status).toBe(500);
   expect(await response.json()).toEqual({ error: "Internal server error" });
+});
+
+/** A REVIEW card with the given readiness and scheduling. */
+async function createReviewCard(
+  cardId: string,
+  sourceId: string,
+  { readiness = "READY", stability, reps, lapses = 0 }: {
+    readiness?: string;
+    stability: number;
+    reps: number;
+    lapses?: number;
+  },
+): Promise<void> {
+  await createCard({
+    cardId,
+    sourceId,
+    data: { word: cardId, type: "VERB", translation: { hu: cardId }, forms: [], examples: [] },
+    readiness,
+    state: "REVIEW",
+    stability,
+    reps,
+    lapses,
+  });
+}
+
+async function markKnown(cardIds: string[]): Promise<void> {
+  const token = await getAccessToken();
+  const response = await fetch(`${pod.baseUrl}/api/cards/mark-known`, {
+    method: "PUT",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify(cardIds),
+  });
+  expect(response.status).toBe(200);
+}
+
+test("Suggested known count per source", async () => {
+  await createDefaultSources();
+  await createReviewCard("hund", "goethe-a1", { stability: 30, reps: 5, lapses: 1 });
+  await createReviewCard("katze", "goethe-a1", { stability: 50, reps: 8 });
+  await createReviewCard("maus", "goethe-a1", { stability: 50, reps: 8, lapses: 2 });
+  await createReviewCard("vogel", "goethe-a1", { readiness: "KNOWN", stability: 50, reps: 8 });
+
+  const body = await sources();
+
+  expect(body.find(({ id }) => id === "goethe-a1")?.suggestedKnownCardCount).toBe(2);
+  expect(body.find(({ id }) => id === "goethe-a2")?.suggestedKnownCardCount).toBe(0);
+});
+
+test("Count follows marking as known", async () => {
+  await createDefaultSources();
+  await createReviewCard("hund", "goethe-a1", { stability: 50, reps: 8 });
+  await createReviewCard("katze", "goethe-a1", { stability: 50, reps: 8 });
+  expect((await source("goethe-a1"))?.suggestedKnownCardCount).toBe(2);
+
+  await markKnown(["hund", "katze"]);
+
+  expect((await source("goethe-a1"))?.suggestedKnownCardCount).toBe(0);
 });

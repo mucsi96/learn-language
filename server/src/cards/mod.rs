@@ -1,10 +1,18 @@
 //! Cards (legacy `Card` entity and `CardResponse`).
 
+mod known;
 pub mod model;
 mod store;
 mod update;
+pub mod view;
 
-pub use update::routes;
+use axum::Router;
+
+use crate::AppState;
+
+pub fn routes() -> Router<AppState> {
+    update::routes().merge(known::routes())
+}
 
 use chrono::NaiveDateTime;
 use diesel::{Queryable, Selectable};
