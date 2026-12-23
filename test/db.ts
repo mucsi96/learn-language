@@ -417,3 +417,18 @@ export async function getCardFromDb(cardId: string): Promise<{
   );
   return result.rows[0];
 }
+
+/**
+ * Every scheduling column of a card, as stored. Not in legacy's helpers: the
+ * skip tests compare it before and after to prove nothing was graded.
+ */
+export async function getCardSchedulingFromDb(cardId: string): Promise<Record<string, unknown>> {
+  const result = await pool.query(
+    `SELECT state, due::text, stability::text, difficulty::text, elapsed_days, scheduled_days,
+            learning_steps, reps, lapses, last_review::text
+     FROM learn_language.cards
+     WHERE id = $1`,
+    [cardId],
+  );
+  return result.rows[0];
+}

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "../fixtures.ts";
-import { createCard, createStudySession, getCardFromDb, getReviewLogsByCardId } from "../db.ts";
+import type { Page } from "@playwright/test";
+import { createCard, createStudySession, getCardFromDb, getCardSchedulingFromDb, getReviewLogsByCardId } from "../db.ts";
 import { expectNoSidewaysScrolling, getImageColor, getImageContent } from "../app.ts";
 import { whilePaused } from "../pod.ts";
 import { blueImage, greenImage, redImage, uploadMockImage, yellowImage } from "../storage.ts";
@@ -750,7 +751,112 @@ test("card graded with Incorrect reappears after other due cards", async ({ page
   await expect(flashcard.getByRole("heading", { name: "visszajönni" })).toBeVisible();
 });
 
+/** Legacy "skip button moves card to back without grading", shared with its "@phone" variant. */
+async function skipCardWithoutGrading(page: Page): Promise<void> {
+  await createCard({
+    cardId: "uberspringen-atugrani",
+    sourceId: "goethe-a1",
+    sourcePageNumber: 46,
+    data: {
+      word: "überspringen",
+      type: "VERB",
+      translation: { en: "to skip", hu: "átugrani", ch: "überspringe" },
+      examples: [
+        {
+          de: "Ich überspringe die Frage.",
+          hu: "Átugrom a kérdést.",
+          en: "I skip the question.",
+          ch: "Ich überspringe d Frag.",
+          isSelected: true,
+        },
+      ],
+    },
+  });
+
+  await createCard({
+    cardId: "warten-varni2",
+    sourceId: "goethe-a1",
+    sourcePageNumber: 47,
+    data: {
+      word: "warten",
+      type: "VERB",
+      translation: { en: "to wait", hu: "várni", ch: "warte" },
+      examples: [
+        {
+          de: "Ich warte hier.",
+          hu: "Itt várok.",
+          en: "I wait here.",
+          ch: "Ich warte da.",
+          isSelected: true,
+        },
+      ],
+    },
+  });
+  const schedulingBefore = await getCardSchedulingFromDb("uberspringen-atugrani");
+
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session" }).click();
+
+  const flashcard = page.getByRole("article", { name: "Flashcard" });
+
+  await expect(flashcard.getByRole("heading", { name: "átugrani" })).toBeVisible();
+
+  await flashcard.getByRole("heading", { name: "átugrani" }).click();
+
+  await page.getByRole("button", { name: "Card actions" }).click();
+  await page.getByRole("menuitem", { name: "Skip Card" }).click();
+
+  await expect(flashcard.getByRole("heading", { name: "várni" })).toBeVisible();
+  await expect(flashcard.getByRole("heading", { name: "átugrani" })).not.toBeVisible();
+
+  const reviewLogs = await getReviewLogsByCardId("uberspringen-atugrani");
+  expect(reviewLogs).toEqual([]);
+
+  const skippedCard = await getCardFromDb("uberspringen-atugrani");
+  expect(skippedCard.state).toBe("NEW");
+  expect(skippedCard.reps).toBe(0);
+  expect((skippedCard as Record<string, unknown>).lapses).toBeUndefined();
+  // Stricter than legacy: no scheduling column changed.
+  expect(await getCardSchedulingFromDb("uberspringen-atugrani")).toEqual(schedulingBefore);
+
+  await flashcard.getByRole("heading", { name: "várni" }).click();
+  await page.getByRole("button", { name: "Correct", exact: true }).click();
+
+  await expect(flashcard.getByRole("heading", { name: "átugrani" })).toBeVisible();
+}
+
+test("skip button moves card to back without grading", async ({ page }) => {
+  await skipCardWithoutGrading(page);
+});
+
 // Target-only tests of spec scenarios no legacy test covers.
+
+test("skip button moves card to back without grading @phone", async ({ page }) => {
+  await skipCardWithoutGrading(page);
+  await expectNoSidewaysScrolling(page);
+});
+
+test("card actions hidden until reveal", async ({ page }) => {
+  await createCard({
+    cardId: "bewerten-ertekelni",
+    sourceId: "goethe-a1",
+    data: { word: "bewerten", type: "VERB", translation: { hu: "értékelni" } },
+  });
+
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session" }).click();
+
+  const flashcard = page.getByRole("article", { name: "Flashcard" });
+  await expect(flashcard.getByRole("heading", { name: "értékelni" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Card actions" })).not.toBeVisible();
+
+  await flashcard.getByRole("heading", { name: "értékelni" }).click();
+  await expect(page.getByRole("button", { name: "Card actions" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Card actions" }).click();
+  await expect(page.getByRole("menuitem", { name: "Skip Card" })).toBeVisible();
+  await expect(flashcard.getByRole("heading", { name: "bewerten" })).toBeVisible();
+});
 
 test("study page title", async ({ page }) => {
   await page.goto("/sources/goethe-a1/study");

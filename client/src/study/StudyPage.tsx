@@ -13,6 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { dueCountsKey } from "@/home/useDueCounts"
 import { fetchApi } from "@/lib/api"
 import { useDocumentTitle } from "@/lib/title"
+import { CardActions } from "./CardActions"
 import { gradeCard, parseUtc, type Grade } from "./fsrs"
 import { GradingButtons } from "./GradingButtons"
 import { QueueDots } from "./QueueDots"
@@ -112,6 +113,16 @@ export function StudyPage({ sourceId }: { sourceId: string }) {
     if (card) shownAt.current = Date.now()
   }, [card])
 
+  /** Legacy `onCardProcessed()`, after grading or skipping a card. */
+  function onCardProcessed() {
+    setIsRevealed(false)
+    shownAt.current = null
+    reviewDuration.current = null
+    void current.refetch()
+    // Legacy's `refetchDueCounts()` after each grading or skip.
+    void queryClient.invalidateQueries({ queryKey: dueCountsKey })
+  }
+
   const grade = useMutation({
     mutationFn: ({ card, grade }: { card: Card; grade: Grade }) =>
       fetchApi(`/api/card/${encodeURIComponent(card.id)}`, {
@@ -123,18 +134,20 @@ export function StudyPage({ sourceId }: { sourceId: string }) {
           reviewDuration: reviewDuration.current,
         }),
       }),
-    onSuccess: () => {
-      setIsRevealed(false)
-      shownAt.current = null
-      reviewDuration.current = null
-      void current.refetch()
-      // Legacy's `refetchDueCounts()` after each grading.
-      void queryClient.invalidateQueries({ queryKey: dueCountsKey })
-    },
+    onSuccess: onCardProcessed,
+  })
+
+  const skip = useMutation({
+    mutationFn: (card: Card) =>
+      fetchApi(
+        `${sessionPath(sourceId)}/skip-card/${encodeURIComponent(card.id)}`,
+        { method: "POST" }
+      ),
+    onSuccess: onCardProcessed,
   })
 
   function toggleReveal() {
-    if (isLoading || grade.isPending) return
+    if (isLoading || grade.isPending || skip.isPending) return
     if (!isRevealed && shownAt.current !== null) {
       reviewDuration.current = Date.now() - shownAt.current
     }
@@ -185,11 +198,16 @@ export function StudyPage({ sourceId }: { sourceId: string }) {
           className="col-span-full row-start-2 md:col-span-1 md:col-start-1 md:row-start-1"
         />
         {card && (
-          <GradingButtons
-            className={cn(hideGrading && "invisible")}
-            disabled={grade.isPending}
-            onGrade={(value) => grade.mutate({ card, grade: value })}
-          />
+          <>
+            <GradingButtons
+              className={cn(hideGrading && "invisible")}
+              disabled={grade.isPending}
+              onGrade={(value) => grade.mutate({ card, grade: value })}
+            />
+            <div className={cn("shrink-0", hideGrading && "invisible")}>
+              <CardActions onSkip={() => skip.mutate(card)} />
+            </div>
+          </>
         )}
       </div>
     </StudyContainer>

@@ -9,6 +9,7 @@ import {
   createSource,
   createStudySession,
   getCardFromDb,
+  getCardSchedulingFromDb,
   getReviewLogsByCardId,
   getStudySessionCardsBySource,
   query,
@@ -47,6 +48,9 @@ const getExistingSession = (sourceId: string, options?: Parameters<typeof callAp
 
 const getCurrentCard = (sourceId: string, options?: Parameters<typeof callApi>[1]) =>
   callApi(`/source/${sourceId}/study-session/current-card`, options);
+
+const skipCard = (sourceId: string, cardId: string, options?: Parameters<typeof callApi>[1]) =>
+  callApi(`/source/${sourceId}/study-session/skip-card/${cardId}`, { method: "POST", ...options });
 
 const updateCard = (cardId: string, body: unknown, options?: Parameters<typeof callApi>[1]) =>
   callApi(`/card/${cardId}`, { method: "PUT", body, ...options });
@@ -514,12 +518,56 @@ test("Session check before the local day", async () => {
   expect(await query(`SELECT id FROM learn_language.study_sessions`)).toEqual([{ id: sessionId }]);
 });
 
+test("Skip moves the entry to the back", async () => {
+  await createDefaultSources();
+  await createCard({ cardId: "gut-jo", sourceId: "goethe-a1", data: word("gut", "jó") });
+  await createCard({ cardId: "dritte-harmadik", sourceId: "goethe-a1", data: word("dritte", "harmadik") });
+  const sessionId = await createStudySession({ sourceId: "goethe-a1", cardIds: ["gut-jo", "dritte-harmadik"] });
+  const before = await getCardSchedulingFromDb("gut-jo");
+
+  const response = await skipCard("goethe-a1", "gut-jo", { timezone: "UTC" });
+
+  expect(response.status).toBe(204);
+  expect(await response.text()).toBe("");
+  expect(await sessionCards(sessionId)).toEqual([
+    { card_id: "dritte-harmadik", position: 1, version: 0 },
+    { card_id: "gut-jo", position: 2, version: 1 },
+  ]);
+  expect(await getReviewLogsByCardId("gut-jo")).toEqual([]);
+  expect(await getCardSchedulingFromDb("gut-jo")).toEqual(before);
+});
+
+test("Skip without a session", async () => {
+  await createDefaultSources();
+  await createCard({ cardId: "gut-jo", sourceId: "goethe-a1", data: word("gut", "jó") });
+
+  const response = await skipCard("goethe-a1", "gut-jo", { timezone: "UTC" });
+
+  expect(response.status).toBe(204);
+  expect(await response.text()).toBe("");
+  expect(await query(`SELECT id FROM learn_language.study_sessions`)).toEqual([]);
+});
+
+test("Skip of a card outside the session", async () => {
+  await createDefaultSources();
+  await createCard({ cardId: "gut-jo", sourceId: "goethe-a1", data: word("gut", "jó") });
+  const sessionId = await createStudySession({ sourceId: "goethe-a1", cardIds: ["gut-jo"] });
+
+  const response = await skipCard("goethe-a1", "nope", { timezone: "UTC" });
+
+  expect(response.status).toBe(204);
+  expect(await response.text()).toBe("");
+  expect(await sessionCards(sessionId)).toEqual([{ card_id: "gut-jo", position: 0, version: 0 }]);
+});
+
 test("Session check and skip without a token", async () => {
   await createDefaultSources();
 
   const check = await getExistingSession("goethe-a1", { timezone: "UTC", token: null });
+  const skip = await skipCard("goethe-a1", "gut-jo", { timezone: "UTC", token: null });
 
   expect(check.status).toBe(401);
+  expect(skip.status).toBe(401);
 });
 
 test("Session check and skip without the readDecks role", async () => {
@@ -527,16 +575,20 @@ test("Session check and skip without the readDecks role", async () => {
   const token = await getAccessToken(withoutReadDecks);
 
   const check = await getExistingSession("goethe-a1", { timezone: "UTC", token });
+  const skip = await skipCard("goethe-a1", "gut-jo", { timezone: "UTC", token });
 
   expect(check.status).toBe(403);
+  expect(skip.status).toBe(403);
 });
 
 test("Session check and skip without a time zone", async () => {
   await createDefaultSources();
 
   const check = await getExistingSession("goethe-a1", { timezone: null });
+  const skip = await skipCard("goethe-a1", "gut-jo", { timezone: null });
 
   expect(check.status).toBe(400);
+  expect(skip.status).toBe(400);
 });
 
 test("Stored values in the legacy precision", async () => {
