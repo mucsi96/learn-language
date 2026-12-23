@@ -18,11 +18,16 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` archived · `[-]` skipped (reas
   - Tests: `test/tests/caching.spec.ts` › "serves index.html with no-cache so new deployments are picked up", "serves SPA fallback routes with no-cache", "serves web manifest with no-cache", "serves hashed bundles with long-lived immutable caching"
   - Sources: `client/nginx.conf`, `client/public/manifest.webmanifest`, `client/src/index.html`, `test/traefik-routes.yaml`
   - Notes: Depends on: walking skeleton. Data: none.
-- [ ] **F03 `source-management` (new)** - Sources list: the Sources page lists every source as a table row, with an empty state, reachable from the profile menu.
+- [~] **F03 `source-management` (new)** - Sources list: the Sources page lists every source as a table row, with an empty state, reachable from the profile menu.
   - Scope: Read-only list of the seeded sources (`GET /api/sources`), heading, empty state, page title "Sources". Create, edit, delete, counts and groups come later.
   - Tests: `test/tests/sources.spec.ts` › "displays sources", "displays empty state when no sources exist"; `test/tests/page-titles.spec.ts` › "sources page title"; `test/tests/profile.spec.ts` › "navigates to sources from popup"
   - Sources: `client/src/app/admin/`, `client/src/app/sources.service.ts`, `server/src/main/java/io/github/mucsi96/learnlanguage/controller/SourceController.java`, `server/src/main/java/io/github/mucsi96/learnlanguage/service/SourceService.java`, `server/src/main/resources/db/changelog/db.changelog-master.yaml`
   - Notes: Depends on: F01. Data: reads `sources`. The test fixture seeds goethe-a1/a2/b1, speech-a1, grammar-a1 by SQL, so the full `sources` table (all columns) must exist from this item on.
+- [ ] **F99 `app-shell` (extend)** - API error notification: every failed API request shows the notification "An error occurred. " followed by the request's error message, with a Dismiss button.
+  - Scope: The global HTTP error interceptor and its notification (text "An error occurred. " + the Angular `HttpErrorResponse` message, e.g. "Http failure response for <url>: 503 Service Unavailable"; look and duration of `NotificationsService.error` from `@mucsi96/angular-material-theme`). The 429 retry interceptor stays with F58.
+  - Tests: none in the legacy suite (target-only tests, e.g. the F03 Sources page with `GET /api/sources` failing).
+  - Sources: `client/src/app/utils/error.interceptor.ts`, `client/src/app/app.config.ts`
+  - Notes: Depends on: F03 (first page whose failing request shows it; verified on the legacy test pod during the F03 plan). Data: none.
 - [ ] **F04 `card-study` (new)** - Study and grade a vocabulary card: starting a study session shows a vocabulary flashcard (Hungarian front, German back with image), reveal it, grade Correct/Incorrect with FSRS-6 scheduling, store the card and a review log, and show the empty state when nothing is due.
   - Scope: Day-based study session creation, current card, reveal, two grading buttons, ts-fsrs v6 compatible scheduling, review log, empty state, card images served from storage. Queue order, skip, keyboard, dots, celebration and other card types come later.
   - Tests: `test/tests/study-page.spec.ts` › "v6 scheduling preserves stored ${state} progress when grading ${button}", "study page shows start button initially", "study page initial state", "study page revealed state", "grading buttons visibility after reveal", "incorrect button functionality", "correct button functionality", "grading card updates database", "grading card creates review log", "grading with no next card shows empty state"
@@ -62,7 +67,7 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` archived · `[-]` skipped (reas
   - Scope: Source dialog for the PDF type with one card type (vocabulary); PDF upload to storage (`POST /api/source/upload`). Other source types, multiple card types, groups, partners and limits come later.
   - Tests: `test/tests/sources.spec.ts` › "can create a new source", "can cancel source creation", "validates required fields when creating source"
   - Sources: `client/src/app/shared/source-dialog/`, `client/src/app/admin/`, `server/src/main/java/io/github/mucsi96/learnlanguage/controller/SourceController.java`, `server/src/main/java/io/github/mucsi96/learnlanguage/service/SourceService.java`, `server/src/main/java/io/github/mucsi96/learnlanguage/service/FileStorageService.java`
-  - Notes: Depends on: F03. Data: `sources`, `documents`; files under `${STORAGE_DIRECTORY}/sources`.
+  - Notes: Depends on: F03. Data: `sources`, `documents`; files under `${STORAGE_DIRECTORY}/sources`. F03 shows the "Add Source" button disabled; this item enables it and opens the dialog.
 - [ ] **F12 `source-management` (extend)** - Edit and delete a source: a source can be edited and deleted (with its cards) from its actions menu.
   - Scope: Edit and Delete actions with confirmation. The full actions menu assertion comes with F23.
   - Tests: `test/tests/sources.spec.ts` › "can edit an existing source", "can delete a source and its cards"
@@ -292,7 +297,7 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` archived · `[-]` skipped (reas
   - Scope: Image limits; audio limits come with voices.
   - Tests: `test/tests/rate-limit-settings.spec.ts` › "displays image rate limit from database on image models settings page", "can update image rate limit", "displays image max concurrent requests from database on image models settings page", "can update image max concurrent requests", "displays image daily limit from database on image models settings page", "can update image daily limit"
   - Sources: `client/src/app/image-model-settings/`, `client/src/app/rate-limit-token.service.ts`, `client/src/app/daily-usage.service.ts`, `server/src/main/java/io/github/mucsi96/learnlanguage/controller/RateLimitSettingController.java`, `server/src/main/java/io/github/mucsi96/learnlanguage/service/RateLimitSettingService.java`
-  - Notes: Depends on: F53. Data: `rate_limit_settings` (key/value).
+  - Notes: Depends on: F53. Data: `rate_limit_settings` (key/value). Restore `setupTestRateLimits()` in the Arrange step of the F03 port of `sources.spec.ts` › "displays empty state when no sources exist" (left out until this table exists).
 - [ ] **F55 `card-management` (extend)** - Complete draft cards: selected draft cards are completed (missing data filled by AI) from the cards table; the Complete button appears only for drafts.
   - Scope: Draft completion through the bulk pipeline.
   - Tests: `test/tests/cards-table-page.spec.ts` › "completes selected draft cards from cards table", "complete draft cards button only visible in draft mode", "complete button visible for draft cards in non-draft mode"
@@ -592,4 +597,4 @@ Every legacy test file and the items that port its tests (each test title is in 
 | `test/tests/word-import.spec.ts` | 14 | F84, F85 |
 | `test/tests/word-sources.spec.ts` | 2 | F35 |
 
-Total: 578 test titles in 50 files, 98 items in 13 milestones.
+Total: 578 test titles in 50 files, 99 items in 13 milestones.
