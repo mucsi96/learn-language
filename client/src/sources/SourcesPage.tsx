@@ -28,12 +28,11 @@ type Source = {
   languageLevel: string | null
 }
 
-/** Legacy loads the list once, without retrying a failed request. */
+/** Legacy loads the list once; main.tsx turns off retries and refetches. */
 function useSources() {
   return useQuery({
     queryKey: ["sources"],
     queryFn: () => fetchApi<Source[]>("/api/sources"),
-    retry: false,
   })
 }
 

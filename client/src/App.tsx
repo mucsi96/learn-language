@@ -1,5 +1,6 @@
 import type { ReactNode } from "react"
 import { AppLink } from "@/components/nav-link"
+import { Notifications } from "@/components/notifications"
 import { HomePage } from "@/home/HomePage"
 import { usePathname } from "@/lib/location"
 import { ProfileMenu } from "@/profile/ProfileMenu"
@@ -20,6 +21,7 @@ export function App() {
         <ProfileMenu />
       </header>
       <main className="mx-auto w-full max-w-7xl p-6">{page(pathname)}</main>
+      <Notifications />
     </div>
   )
 }
