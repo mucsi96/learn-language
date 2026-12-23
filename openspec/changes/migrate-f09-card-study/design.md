@@ -118,7 +118,8 @@ the source list's other counts (F29).
   mark button and `<SessionStats />`. The mark button reads `useSources()` (`isFetching` hides it,
   as legacy's `isLoading()` during a reload) and a `marked` state of the page; a `useMutation` runs
   `card-ids?suggestedKnown=true`, then `PUT /api/cards/mark-known` when non-empty, and `onSuccess`
-  sets `marked`, invalidates `sourcesKey` and `dueCountsKey` and calls `notifySuccess`. The button is
+  sets `marked`, invalidates `sourcesKey` and `dueCountsKey` and, only when the fresh id list was
+  non-empty (legacy's `if (n > 0)`), calls `notifySuccess` with the number of ids returned. The button is
   the shadcn `Button` with the success tone used by "Correct" and a check icon, `disabled` while
   pending.
 - **`client/src/components/notifications.tsx`**: `show` takes a tone; `notifySuccess(message)` opens
@@ -146,12 +147,31 @@ filter", "Freshly written cards are seen", "Cards marked as known", "Not an arra
 and time zone scenarios of the stats, card ids and mark-known endpoints. `test/tests/sources.api.test.ts`
 adds "Suggested known count per source" and "Count follows marking as known" and updates its legacy
 JSON scenario with `"suggestedKnownCardCount":0`. `test/tests/study-page.ui.test.ts` adds "No confetti
-before the session ends", "Confetti does not block the page", "Durations of a minute and more"
-(`page.route` answering the stats request), "Stats loading fails" (`page.route` answering it with
-`503`), the UI "Session without reviews", "Success notification
-and one word", "Nothing to suggest" and "Marking fails" (`page.route` answering `PUT
-/api/cards/mark-known` with `503`). `test/db.ts` gets legacy's `createReviewLog` with its SQL; the
-API tests set `review_duration` with a separate `query` (legacy's helper has no duration).
+before the session ends", "Confetti does not block the page", "Durations of a minute and more",
+"Stats loading fails", the UI "Session without reviews", "Success notification and one word",
+"Nothing to suggest", "Count out of date" and "Marking fails". `test/db.ts` gets legacy's
+`createReviewLog` with its SQL; the tests set `review_duration` with a separate `query` (legacy's
+helper has no duration).
+
+Every UI test runs against the real server in the pod; none answers an `/api` request itself
+(`testing`: never mock our server). Their data and failures come from the pod:
+
+- "Durations of a minute and more": real data. Two NEW goethe-a1 cards due yesterday, each with a
+  `createReviewLog` of a minute ago (rating 3) and `review_duration` 83500 and 0; the user grades
+  both "Correct", so the stats' first log per card are the arranged ones (total 83500, average
+  41750: "1m 24s" and "42s").
+- "Stats loading fails": the existing `whilePaused("db", …)` seam (as "check failure falls back to
+  the start state"). A `page.route` on the stats request only holds it (then `route.fallback()` to
+  the sign-in handler and the real server, as "placeholder while the source list loads" does) until
+  the database is paused, so the start and grade requests succeed and the server itself answers the
+  stats request `503` once its pool gives up.
+- "Marking fails": once "All caught up!" shows the button, the database is paused and the button
+  activated; the real server answers `card-ids` `503`, so no card is marked. After the database
+  resumes the test checks the stored readiness is still `READY`.
+- "Count out of date": after the button shows, the test sets the card's readiness to `KNOWN` in the
+  database; the real `card-ids` (which refreshes `card_view`) then returns `[]`, and the test checks
+  through `page.on("request")` that no `PUT /api/cards/mark-known` was sent and that no success
+  notification is shown.
 
 ## Decisions
 
@@ -184,7 +204,8 @@ API tests set `review_duration` with a separate `query` (legacy's helper has no 
 
 - **Suspected legacy bug kept**: the mark button's count comes from the source list, while the ids
   come from a fresh `card-ids` call; if they differ, the success message reports the ids actually
-  marked, and the button text the earlier count.
+  marked, and the button text the earlier count. When the fresh list is empty, nothing is sent, the
+  button is hidden and no success notification is shown (spec "Count out of date").
 - **Kept**: "All caught up!" right after starting a session with no due cards also shows the
   confetti and stats (all zeros, accuracy 0%), because legacy shows both whenever the started
   session has no current card.

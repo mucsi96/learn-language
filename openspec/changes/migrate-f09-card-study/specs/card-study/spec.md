@@ -47,7 +47,8 @@ every time "All caught up!" appears. While they load, when the session has no st
 when loading fails (after the error notification), the region SHALL not be shown.
 
 #### Scenario: Stats loading fails
-- **GIVEN** the stats request fails with `503`
+- **GIVEN** the database is unavailable when the stats request reaches the server, so it answers
+  `503`
 - **WHEN** a started goethe-a1 session shows "All caught up!"
 - **THEN** the error notification starting with "An error occurred." is shown and no region
   "Session statistics" is visible
@@ -86,9 +87,11 @@ A duration of `ms` milliseconds SHALL be shown as `s = round(ms / 1000)` seconds
 SHALL be `round(goodCount / (goodCount + badCount) * 100)`, and 0 when both are 0.
 
 #### Scenario: Durations of a minute and more
-- **GIVEN** the session statistics have `totalDurationMs` 83500 and `averageDurationMs` 999
-- **WHEN** "All caught up!" shows them
-- **THEN** the value of "Total time" is "1m 24s" and the value of "Average per card" is "1s"
+- **GIVEN** goethe-a1 has two NEW cards due yesterday, each with a review log of earlier today
+  (rating 3), with `review_duration` 83500 and 0
+- **WHEN** the user starts a goethe-a1 session and grades both cards "Correct", so "All caught up!"
+  shows the statistics (`totalDurationMs` 83500, `averageDurationMs` 41750)
+- **THEN** the value of "Total time" is "1m 24s" and the value of "Average per card" is "42s"
 
 #### Scenario: Session without reviews
 - **GIVEN** goethe-a1 has no cards
@@ -187,9 +190,17 @@ request fails, the error notification is shown and the button is enabled again.
 - **WHEN** the user activates it
 - **THEN** the notification "1 word marked as known" with a "Dismiss" button is shown
 
+#### Scenario: Count out of date
+- **GIVEN** goethe-a1 has one suggested-known card and "All caught up!" shows the button "Mark 1
+  word as known"
+- **AND** the card's stored readiness is then changed to `KNOWN`, so the fresh id list is empty
+- **WHEN** the user activates "Mark 1 word as known"
+- **THEN** no mark-known request is sent, the button "Mark 1 word as known" is not visible and no
+  notification "… marked as known" is shown
+
 #### Scenario: Marking fails
-- **GIVEN** goethe-a1 has two suggested-known cards, "All caught up!" is shown and the mark-known
-  request fails with `503`
+- **GIVEN** goethe-a1 has two suggested-known cards, "All caught up!" is shown and the database is
+  unavailable, so the server answers the marking requests with `503`
 - **WHEN** the user activates "Mark 2 words as known"
 - **THEN** the error notification starting with "An error occurred." is shown
 - **AND** the button "Mark 2 words as known" is visible and enabled again and the cards keep
