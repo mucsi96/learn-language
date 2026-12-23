@@ -8,13 +8,16 @@ export type Source = {
   languageLevel: string | null
 }
 
+/** Invalidated wherever legacy calls `refetchSources()`. */
+export const sourcesKey = ["sources"]
+
 /**
  * The source list, shared by the home and Sources pages. Legacy loads it once;
  * main.tsx turns off retries and refetches.
  */
 export function useSources() {
   return useQuery({
-    queryKey: ["sources"],
+    queryKey: sourcesKey,
     queryFn: () => fetchApi<Source[]>("/api/sources"),
   })
 }
