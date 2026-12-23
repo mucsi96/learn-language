@@ -10,8 +10,12 @@ and the web app manifest that lets the app be installed.
 
 ### Requirement: App shell is served no-cache
 
-`GET /index.html` SHALL answer the application's HTML document with a `Cache-Control` header that
-contains `no-cache`, so a browser revalidates it on every load and picks up a new deployment.
+The application's own client server (the test pod's gateway, standing in for the legacy one)
+SHALL answer `GET /index.html` with the application's HTML document and a `Cache-Control` header
+that contains `no-cache`, so a browser revalidates it on every load and picks up a new deployment.
+Production asset publishing is out of this requirement: like legacy, it uploads `index.html` with
+`no-store`, which forbids caching altogether and so also makes every load pick up a new deployment
+(see design.md, Observations).
 
 #### Scenario: serves index.html with no-cache so new deployments are picked up
 - **WHEN** a client requests `GET /index.html`
@@ -19,9 +23,11 @@ contains `no-cache`, so a browser revalidates it on every load and picks up a ne
 
 ### Requirement: SPA fallback documents are served no-cache
 
-A document request for an application route (the root `/` or a client-side route opened by the
-browser) SHALL answer the application's `index.html` document with a `Cache-Control` header that
-contains `no-cache`.
+On the application's own client server (the test pod's gateway), a document request for an
+application route (the root `/` or a client-side route opened by the browser) SHALL answer the
+application's `index.html` document with a `Cache-Control` header that contains `no-cache`.
+In production, like legacy, the gateway serves the `index.html` published with `no-store` (see
+"App shell is served no-cache").
 
 #### Scenario: serves SPA fallback routes with no-cache
 - **WHEN** a client requests `GET /`
