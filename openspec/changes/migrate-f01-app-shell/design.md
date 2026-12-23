@@ -70,8 +70,9 @@ tied to the environment bootstrap (F60).
 - New module `server/src/environment.rs` with `routes()` → `GET /environment` returning
   `Json(Environment {})`, a `#[derive(Serialize)]` struct that later items extend with their fields
   (serialized as `{}` today). Merged into the `api` router in `server/src/lib.rs`. The handler takes
-  the `ReadDecks` extractor, so it checks the token (signature, issuer, audience, expiry, scope
-  `api-access`, role `readDecks`) like every other API route; see Decisions. `SecFetchLayer` lets
+  the `ApiAccess` extractor (`server/src/auth.rs`), so it checks the token (signature, issuer,
+  audience, expiry, scope `api-access`) like every other API route, but requires no role: any
+  signed-in user gets it, as behind the legacy gateway; see Decisions. `SecFetchLayer` lets
   requests without Fetch Metadata through (crate default), so non-browser clients with a token get
   `200`.
 
@@ -102,15 +103,21 @@ Target-only tests for the scenarios no legacy test covers:
   sideways scrolling at phone width); "an unknown address shows the not found page" is replaced by
   "an unknown address keeps the shell" (scenario "Unknown address").
 - `test/tests/environment.api.test.ts` (Vitest): `GET /api/environment` answers `401` without a
-  token and with an invalid one, `403` for a valid token without `readDecks`, and `200` with an
-  object lacking `clientLogUrl` and `clientId` with the owner's token from `test/auth.ts`
-  (scenarios "Environment without a token", "Environment with an invalid token", "Environment
-  without the readDecks role", "Environment for a signed-in user"). The role-less token comes from a
-  second client in `test/mock-oidc.json` whose user has only `createDeck`; `getAccessToken` takes
-  the client.
+  token and with an invalid one, and `200` with an object lacking `clientLogUrl`
+  and `clientId` both with the owner's token from `test/auth.ts` and with a token whose user has
+  only `createDeck` (scenarios "Environment without a token", "Environment with an invalid token",
+  "Environment for a signed-in user", "Environment without the readDecks role"). The
+  `createDeck`-only token comes from a second client in `test/mock-oidc.json`; `getAccessToken`
+  takes the client.
 - The ported "Faro uses build-time configuration and the app origin" test reads the environment with
   `page.request`, which `context.route` (the gateway stand-in in `test/auth.ts`) does not reach. Its
   port sends the token from `getAccessToken()` explicitly; the assertions stay as they are.
+- Two more legacy tests call `/api/environment` without a token, as a readiness poll after
+  `podman restart` that expects `200`: `study-pomodoro.spec.ts:43` (`context.request.get`) and
+  `source-content.spec.ts:72` (`page.request.get`, `restartServer`). Neither request goes through
+  `context.route`, so their ports send the owner token from `getAccessToken()` explicitly (an
+  Arrange change, deviation from legacy recorded here) and keep the `toBe(200)` poll and its timeout
+  unchanged. The items that port them repeat this in their design.
 
 ## Decisions
 
@@ -121,7 +128,7 @@ Target-only tests for the scenarios no legacy test covers:
   settings tables and provider voice lists that later items bring. Returning them now would mean
   building those tables early (YAGNI). The legacy client blocks boot on this call; the target client
   does not fetch it until a consumer exists, so the boot never depends on it in this item.
-- **The environment requires a token (deliberate change from legacy `permitAll`)**: legacy made it
+- **The environment requires a token, but no role (deliberate change from legacy `permitAll`)**: legacy made it
   public in 2025-11 (`9f8e7f6f`) because it served the MSAL settings (`tenantId`, `clientId`,
   `clientLogUrl`, ...) the browser needed before it had a token. The gateway migration (#482)
   removed those fields and the browser OAuth, but left the `permitAll`; its only remaining anonymous
@@ -132,6 +139,11 @@ Target-only tests for the scenarios no legacy test covers:
   lookups later items add out of reach of anonymous callers. F60 builds its readiness check
   in-process instead of calling the route over loopback HTTP. Alternative: keep it public for
   parity - rejected, the exemption is a leftover, not behavior a user or another system relies on.
+  No role is required: behind the legacy gateway every signed-in user gets `200` whatever their
+  roles, legacy serves users with only `createDeck` (most authoring endpoints need only that role,
+  `ProviderBillingIssueController` accepts either), and the legacy client blocks boot on this call.
+  So `ApiAccess` checks only what legacy's `anyRequest().hasAuthority("SCOPE_api-access")` checks.
+  Alternative: `ReadDecks` - rejected, it would lock `createDeck`-only users out of the app.
 - **Drop `flushFaro()` and the transport tracking**: legacy only needed them before OIDC redirects,
   which no longer exist (the gateway signs in; `flushFaro` has no caller). The page-hide marker logs
   are kept because they are part of the telemetry stream.

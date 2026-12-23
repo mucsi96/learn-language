@@ -16,19 +16,7 @@ test("environment rejects an invalid token", async () => {
   expect(response.status).toBe(401);
 });
 
-test("environment forbids a token without the readDecks role", async () => {
-  const token = await getAccessToken(withoutReadDecks);
-
-  const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
-
-  expect(response.status).toBe(403);
-});
-
-test("environment answers a signed-in user and carries no client secrets", async () => {
-  const token = await getAccessToken();
-
-  const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
-
+async function expectEnvironment(response: Response): Promise<void> {
   expect(response.status).toBe(200);
   const body = (await response.json()) as Record<string, unknown>;
   expect(body).toBeTypeOf("object");
@@ -36,4 +24,20 @@ test("environment answers a signed-in user and carries no client secrets", async
   expect(Array.isArray(body)).toBe(false);
   expect(body).not.toHaveProperty("clientLogUrl");
   expect(body).not.toHaveProperty("clientId");
+}
+
+test("environment answers a signed-in user and carries no client secrets", async () => {
+  const token = await getAccessToken();
+
+  const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+
+  await expectEnvironment(response);
+});
+
+test("environment answers a signed-in user without the readDecks role", async () => {
+  const token = await getAccessToken(withoutReadDecks);
+
+  const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+
+  await expectEnvironment(response);
 });

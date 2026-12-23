@@ -101,9 +101,9 @@ collected.
 
 ### Requirement: Client environment endpoint
 
-`GET /api/environment` SHALL require a valid access token with the API scope and the `readDecks`
-role, like every other API route. With one it SHALL answer `200` with a JSON object that does not
-contain the client auth or telemetry fields `clientId` and `clientLogUrl`.
+`GET /api/environment` SHALL require a valid access token with the API scope, like every other API
+route, but SHALL NOT require any role. With one it SHALL answer `200` with a JSON object that does
+not contain the client auth or telemetry fields `clientId` and `clientLogUrl`.
 
 #### Scenario: Environment without a token
 - **WHEN** a client calls `GET /api/environment` without an `Authorization` header
@@ -113,12 +113,13 @@ contain the client auth or telemetry fields `clientId` and `clientLogUrl`.
 - **WHEN** a client calls `GET /api/environment` with the header `Authorization: Bearer invalid`
 - **THEN** the response status is `401`
 
-#### Scenario: Environment without the readDecks role
-- **WHEN** a client calls `GET /api/environment` with a valid access token whose roles do not
-  include `readDecks`
-- **THEN** the response status is `403`
-
 #### Scenario: Environment for a signed-in user
 - **WHEN** a client calls `GET /api/environment` with a valid access token
+- **THEN** the response status is `200` and the body is a JSON object
+- **AND** the object has no property `clientLogUrl` and no property `clientId`
+
+#### Scenario: Environment without the readDecks role
+- **WHEN** a client calls `GET /api/environment` with a valid access token whose only role is
+  `createDeck`
 - **THEN** the response status is `200` and the body is a JSON object
 - **AND** the object has no property `clientLogUrl` and no property `clientId`

@@ -3,10 +3,12 @@ use axum::{Json, Router};
 use serde::Serialize;
 
 use crate::AppState;
-use crate::auth::ReadDecks;
+use crate::auth::ApiAccess;
 
-/// Behind the token check like every other `/api` route. The legacy
-/// `permitAll` only served the pre-sign-in MSAL settings, which are gone.
+/// Behind the token check like every other `/api` route, but open to every
+/// signed-in user whatever their roles: the legacy `permitAll` only served the
+/// pre-sign-in MSAL settings, which are gone, and legacy serves users with
+/// either role.
 pub fn routes() -> Router<AppState> {
     Router::new().route("/environment", get(environment))
 }
@@ -16,6 +18,6 @@ pub fn routes() -> Router<AppState> {
 #[derive(Serialize)]
 struct Environment {}
 
-async fn environment(_: ReadDecks) -> Json<Environment> {
+async fn environment(_: ApiAccess) -> Json<Environment> {
     Json(Environment {})
 }
