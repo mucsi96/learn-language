@@ -35,7 +35,8 @@ export async function createSource(params: {
   id: string;
   name: string;
   startPage?: number;
-  languageLevel: string;
+  /** `null` stores no level, which the legacy helper's type did not allow. */
+  languageLevel: string | null;
   cardTypes: string[];
   formatType?: string;
   sourceType?: string;
