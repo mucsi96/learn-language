@@ -1,7 +1,8 @@
 //! The study session of the day (legacy `StudySessionController` and
 //! `StudySessionService`): creating it, reading its current card and skipping
-//! a card.
+//! a card, and its statistics.
 
+mod stats;
 mod store;
 
 use axum::http::StatusCode;
@@ -37,6 +38,7 @@ pub fn routes() -> Router<AppState> {
             "/source/{source_id}/study-session/skip-card/{card_id}",
             post(skip),
         )
+        .route("/source/{source_id}/study-session/stats", get(stats::stats))
 }
 
 #[derive(Debug, Serialize)]

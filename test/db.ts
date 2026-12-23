@@ -358,6 +358,57 @@ export async function createStudySession(params: {
   return sessionId;
 }
 
+/** Legacy `createReviewLog`: one review log row, its id returned. */
+export async function createReviewLog(params: {
+  cardId: string;
+  learningPartnerId?: number | null;
+  rating: number;
+  review?: Date;
+  state?: string;
+  stability?: number;
+  difficulty?: number;
+  elapsedDays?: number;
+  scheduledDays?: number;
+  learningSteps?: number | null;
+  due?: Date;
+}): Promise<number> {
+  const {
+    cardId,
+    learningPartnerId = null,
+    rating,
+    review = new Date(),
+    state = "LEARNING",
+    stability = 1.0,
+    difficulty = 5.0,
+    elapsedDays = 0,
+    scheduledDays = 1,
+    learningSteps = null,
+    due = new Date(),
+  } = params;
+
+  const result = await pool.query<{ id: number }>(
+    `INSERT INTO learn_language.review_logs (
+        card_id, learning_partner_id, rating, review, state, stability,
+        difficulty, elapsed_days, scheduled_days, learning_steps, due
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+      RETURNING id`,
+    [
+      cardId,
+      learningPartnerId,
+      rating,
+      review,
+      state,
+      stability,
+      difficulty,
+      elapsedDays,
+      scheduledDays,
+      learningSteps,
+      due,
+    ],
+  );
+  return result.rows[0].id;
+}
+
 export async function getStudySessionCardsBySource(sourceId: string): Promise<
   Array<{
     cardId: string;
