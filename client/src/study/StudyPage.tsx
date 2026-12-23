@@ -25,6 +25,7 @@ import { Confetti } from "./Confetti"
 import { gradeCard, parseUtc, type Grade } from "./fsrs"
 import { GradingButtons } from "./GradingButtons"
 import { QueueDots } from "./QueueDots"
+import { SessionStats } from "./SessionStats"
 import { studyShortcut } from "./shortcuts"
 import type { Card, StudySessionCard } from "./types"
 import { VocabularyCard } from "./VocabularyCard"
@@ -212,7 +213,7 @@ export function StudyPage({ sourceId }: { sourceId: string }) {
           <CardSkeleton />
         </CardSurface>
       ) : current.isError ? null : !card ? (
-        <AllCaughtUp />
+        <AllCaughtUp sourceId={sourceId} />
       ) : (
         <CardSurface onClick={toggleReveal}>
           {card.type === "vocabulary" && (
@@ -323,7 +324,7 @@ function CardSkeleton() {
   )
 }
 
-function AllCaughtUp() {
+function AllCaughtUp({ sourceId }: { sourceId: string }) {
   return (
     <>
       <Confetti />
@@ -341,6 +342,7 @@ function AllCaughtUp() {
         <p className="my-2 max-w-[400px] text-lg/relaxed">
           Great job keeping up with your studies! 🎉
         </p>
+        <SessionStats sourceId={sourceId} />
       </div>
     </>
   )
