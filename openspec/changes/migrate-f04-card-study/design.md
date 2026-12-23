@@ -145,7 +145,10 @@ fields of `PUT /api/card/{id}` (F14, F19, F26, F30), and storage cleanup (F91).
   transaction: `SELECT … FROM sources WHERE id = $1 FOR UPDATE` (404), `DELETE FROM study_sessions
   WHERE created_at < start_of_day`, today's session (`source_id = $1 AND created_at >=
   start_of_day`; more than one → 500, as Spring Data does) returned as is, else the due cards
-  (`readiness = 'READY' AND due < start_of_next_day AND source_id = $1 ORDER BY due`) inserted with
+  (`readiness = 'READY' AND due < start_of_next_day AND source_id = $1 ORDER BY due`), each with its
+  `data` read through the typed card model as legacy's Hibernate load of the `Card` entities does (an
+  unknown key → `AppError::Internal`, 500, and the transaction rolls back, so no session is written),
+  inserted with
   a new session (`Uuid::new_v4()`, `created_at = Utc::now().naive_utc()`, `'SOLO'`) at positions
   0.., `version` 0, `swap_applies` false. Current card: the session cards joined with their cards
   and sources, filtered and ordered as legacy, mapped to `{card, learningPartnerId, studyMode,

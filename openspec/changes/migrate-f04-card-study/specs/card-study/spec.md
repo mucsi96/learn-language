@@ -150,6 +150,13 @@ model SHALL make the request fail with `500`.
 - **WHEN** a client reads the goethe-a1 current card
 - **THEN** the status is `500`
 
+#### Scenario: Unknown stored key on session creation
+- **GIVEN** goethe-a1 has no session today and its only card, ready and due yesterday, has stored
+  data with an extra key `"unknownKey":1`
+- **WHEN** a client calls `POST /api/source/goethe-a1/study-session` with `X-Timezone: UTC`
+- **THEN** the status is `500`
+- **AND** `study_sessions` has no session for `goethe-a1`
+
 ### Requirement: Vocabulary flashcard front
 
 The current vocabulary card SHALL be an article named "Flashcard" showing a level-2 heading with the
