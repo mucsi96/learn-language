@@ -814,6 +814,13 @@ while they are reloaded after starting a session, grading or skipping a card.
 - **AND WHEN** the due counts arrive
 - **THEN** the button "Goethe A1" is visible
 
+#### Scenario: Placeholder while the source list loads
+- **GIVEN** the source list request of the study page has not answered yet
+- **WHEN** the user opens `/sources/goethe-a1/study`
+- **THEN** no button named "Select source" and no button named "Goethe A1" is visible
+- **AND WHEN** the source list arrives
+- **THEN** the button "Goethe A1" is visible
+
 ### Requirement: Source selector on narrow screens
 
 Below 600px of width, the source selector button and the profile menu SHALL share the header row

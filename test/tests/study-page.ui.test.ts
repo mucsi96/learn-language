@@ -1539,13 +1539,35 @@ test("placeholder while the due counts load", async ({ page }) => {
   const held = new Promise<void>((resolve) => (release = resolve));
   await page.route("**/api/sources/due-cards-count", async (route) => {
     await held;
-    await route.continue();
+    // Falls back to the sign-in handler, which adds the token.
+    await route.fallback();
   });
 
   await page.goto("/sources/goethe-a1/study");
 
   await expect(page.getByRole("button", { name: "Start study session" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Profile menu" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Goethe A1" })).not.toBeVisible();
+
+  release();
+
+  await expect(page.getByRole("button", { name: "Goethe A1" })).toBeVisible();
+});
+
+test("placeholder while the source list loads", async ({ page }) => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/sources", async (route) => {
+    await held;
+    // Falls back to the sign-in handler, which adds the token.
+    await route.fallback();
+  });
+
+  await page.goto("/sources/goethe-a1/study");
+
+  await expect(page.getByRole("button", { name: "Start study session" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Profile menu" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Select source" })).not.toBeVisible();
   await expect(page.getByRole("button", { name: "Goethe A1" })).not.toBeVisible();
 
   release();
