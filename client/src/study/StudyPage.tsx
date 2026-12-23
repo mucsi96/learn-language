@@ -7,7 +7,13 @@ import {
   type QueryClient,
 } from "@tanstack/react-query"
 import { cn } from "cn"
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { dueCountsKey } from "@/home/useDueCounts"
@@ -17,6 +23,7 @@ import { CardActions } from "./CardActions"
 import { gradeCard, parseUtc, type Grade } from "./fsrs"
 import { GradingButtons } from "./GradingButtons"
 import { QueueDots } from "./QueueDots"
+import { studyShortcut } from "./shortcuts"
 import type { Card, StudySessionCard } from "./types"
 import { VocabularyCard } from "./VocabularyCard"
 
@@ -153,6 +160,24 @@ export function StudyPage({ sourceId }: { sourceId: string }) {
     }
     setIsRevealed(!isRevealed)
   }
+
+  // Legacy's `document:keydown` listener: reveal and grade from the keyboard
+  // or a remote, through the same paths as the click and the buttons.
+  const onKeydown = useEffectEvent((event: KeyboardEvent) => {
+    const isCardShown = card && !current.isError
+    if (!isCardShown || isLoading || grade.isPending || skip.isPending) return
+    const action = studyShortcut(event, isRevealed)
+    if (!action) return
+    event.preventDefault()
+    if (action === "toggle") toggleReveal()
+    else grade.mutate({ card, grade: action })
+  })
+
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => onKeydown(event)
+    document.addEventListener("keydown", listener)
+    return () => document.removeEventListener("keydown", listener)
+  }, [])
 
   if (!started && (check.isPending || start.isPending)) {
     return (

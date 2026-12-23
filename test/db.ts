@@ -400,6 +400,22 @@ export async function getReviewLogsByCardId(cardId: string): Promise<
   return result.rows;
 }
 
+export async function getReviewLogs(): Promise<
+  Array<{
+    id: number;
+    cardId: string;
+    learningPartnerId: number | null;
+    rating: number;
+  }>
+> {
+  const result = await pool.query(
+    `SELECT id, card_id as "cardId", learning_partner_id as "learningPartnerId", rating
+     FROM learn_language.review_logs
+     ORDER BY id`,
+  );
+  return result.rows;
+}
+
 export async function getCardFromDb(cardId: string): Promise<{
   state: string;
   reps: number;

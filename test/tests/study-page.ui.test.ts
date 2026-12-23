@@ -1,7 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "../fixtures.ts";
 import type { Page } from "@playwright/test";
-import { createCard, createStudySession, getCardFromDb, getCardSchedulingFromDb, getReviewLogsByCardId } from "../db.ts";
+import {
+  createCard,
+  createStudySession,
+  getCardFromDb,
+  getCardSchedulingFromDb,
+  getReviewLogs,
+  getReviewLogsByCardId,
+} from "../db.ts";
 import { expectNoSidewaysScrolling, getImageColor, getImageContent } from "../app.ts";
 import { whilePaused } from "../pod.ts";
 import { blueImage, greenImage, redImage, uploadMockImage, yellowImage } from "../storage.ts";
@@ -1077,4 +1084,326 @@ test("study page revealed state @phone", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Incorrect" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Correct", exact: true })).toBeVisible();
   await expectNoSidewaysScrolling(page);
+});
+
+/** A TV remote's colour key: a `keydown` dispatched on the document, as in legacy. */
+async function pressRemoteKey(page: Page, key: string) {
+  await page.evaluate(
+    (k) => document.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true })),
+    key,
+  );
+}
+
+test("Enter key reveals and unreveals card", async ({ page }) => {
+  await createCard({
+    cardId: "keyboard-reveal-test",
+    sourceId: "goethe-a1",
+    sourcePageNumber: 70,
+    data: {
+      word: "Tastatur",
+      type: "NOUN",
+      gender: "FEMININE",
+      translation: { en: "keyboard", hu: "billentyűzet", ch: "Tastatur" },
+      examples: [
+        {
+          de: "Ich benutze eine Tastatur.",
+          hu: "Billentyűzetet használok.",
+          en: "I use a keyboard.",
+          isSelected: true,
+        },
+      ],
+    },
+    state: "LEARNING",
+  });
+
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session" }).click();
+
+  const flashcard = page.getByRole("article", { name: "Flashcard" });
+  await expect(flashcard.getByRole("heading", { name: "billentyűzet" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Correct", exact: true })).not.toBeVisible();
+
+  await page.keyboard.press("Enter");
+
+  await expect(flashcard.getByText("Tastatur", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Correct", exact: true })).toBeVisible();
+
+  await page.keyboard.press("Enter");
+
+  await expect(flashcard.getByRole("heading", { name: "billentyűzet" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Correct", exact: true })).not.toBeVisible();
+});
+
+test("h and l toggle the card and j and k grade answers", async ({ page }) => {
+  const now = Date.now();
+  await createCard({
+    cardId: "letter-keys-wrong",
+    sourceId: "goethe-a1",
+    sourcePageNumber: 71,
+    data: {
+      word: "rot",
+      type: "ADJECTIVE",
+      translation: { en: "red", hu: "piros", ch: "rot" },
+    },
+    state: "LEARNING",
+    due: new Date(now - 4 * 3600000),
+  });
+  await createCard({
+    cardId: "letter-keys-correct",
+    sourceId: "goethe-a1",
+    sourcePageNumber: 72,
+    data: {
+      word: "grün",
+      type: "ADJECTIVE",
+      translation: { en: "green", hu: "zöld", ch: "grüen" },
+    },
+    state: "LEARNING",
+    due: new Date(now - 2 * 3600000),
+  });
+
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session" }).click();
+
+  const flashcard = page.getByRole("article", { name: "Flashcard" });
+  const correct = page.getByRole("button", { name: "Correct", exact: true });
+  await expect(flashcard.getByRole("heading", { name: "piros" })).toBeVisible();
+  await page.keyboard.press("j");
+  await page.keyboard.press("k");
+  await page.keyboard.press("Control+h");
+  await expect(correct).not.toBeVisible();
+  expect(await getReviewLogs()).toHaveLength(0);
+
+  await page.keyboard.press("h");
+  await expect(correct).toBeVisible();
+  await page.keyboard.press("h");
+  await expect(correct).not.toBeVisible();
+  await page.keyboard.press("l");
+  await expect(correct).toBeVisible();
+  await page.keyboard.press("l");
+  await expect(correct).not.toBeVisible();
+  await page.keyboard.press("h");
+  await expect(correct).toBeVisible();
+  await correct.focus();
+  await page.keyboard.press("j");
+
+  await expect(flashcard.getByRole("heading", { name: "zöld" })).toBeVisible();
+  await page.keyboard.press("l");
+  await expect(correct).toBeVisible();
+  await page.keyboard.press("k");
+
+  await expect(async () => {
+    const reviewLogs = await getReviewLogs();
+    expect(reviewLogs.map(({ cardId, rating }) => ({ cardId, rating }))).toEqual(
+      expect.arrayContaining([
+        { cardId: "letter-keys-wrong", rating: 1 },
+        { cardId: "letter-keys-correct", rating: 3 },
+      ]),
+    );
+  }).toPass();
+});
+
+test("Green color key grades card as Correct when revealed", async ({ page }) => {
+  await createCard({
+    cardId: "green-key-test-1",
+    sourceId: "goethe-a1",
+    sourcePageNumber: 71,
+    data: {
+      word: "Fernbedienung",
+      type: "NOUN",
+      gender: "FEMININE",
+      translation: { en: "remote control", hu: "távirányító", ch: "Fernbediänig" },
+      examples: [
+        {
+          de: "Wo ist die Fernbedienung?",
+          hu: "Hol van a távirányító?",
+          en: "Where is the remote control?",
+          isSelected: true,
+        },
+      ],
+    },
+  });
+
+  await createCard({
+    cardId: "green-key-test-2",
+    sourceId: "goethe-a1",
+    sourcePageNumber: 72,
+    data: {
+      word: "Fernseher",
+      type: "NOUN",
+      gender: "MASCULINE",
+      translation: { en: "television", hu: "televízió", ch: "Fernseh" },
+      examples: [
+        {
+          de: "Der Fernseher ist an.",
+          hu: "A televízió be van kapcsolva.",
+          en: "The television is on.",
+          isSelected: true,
+        },
+      ],
+    },
+  });
+
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session" }).click();
+
+  const flashcard = page.getByRole("article", { name: "Flashcard" });
+  await expect(flashcard.getByRole("heading", { name: "távirányító" })).toBeVisible();
+
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "Correct", exact: true })).toBeVisible();
+
+  await pressRemoteKey(page, "Green");
+
+  await expect(flashcard.getByRole("heading", { name: "televízió" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Correct", exact: true })).not.toBeVisible();
+});
+
+test("all color keys map to correct grades", async ({ page }) => {
+  const now = new Date();
+  const twoDaysAgo = new Date(now.getTime() - 2 * 86400000);
+
+  const learningCardDefaults = {
+    state: "LEARNING" as const,
+    stability: 0.4,
+    difficulty: 5.0,
+    lastReview: twoDaysAgo,
+    reps: 1,
+    learningSteps: 1,
+  };
+
+  await createCard({
+    cardId: "color-keys-card-1",
+    sourceId: "goethe-a1",
+    sourcePageNumber: 73,
+    data: {
+      word: "rot",
+      type: "ADJECTIVE",
+      translation: { en: "red", hu: "piros", ch: "rot" },
+    },
+    ...learningCardDefaults,
+    due: new Date(now.getTime() - 4 * 3600000),
+  });
+
+  await createCard({
+    cardId: "color-keys-card-3",
+    sourceId: "goethe-a1",
+    sourcePageNumber: 75,
+    data: {
+      word: "grün",
+      type: "ADJECTIVE",
+      translation: { en: "green", hu: "zöld", ch: "grüen" },
+    },
+    ...learningCardDefaults,
+    due: new Date(now.getTime() - 2 * 3600000),
+  });
+
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session" }).click();
+
+  const flashcard = page.getByRole("article", { name: "Flashcard" });
+
+  await expect(flashcard.getByRole("heading", { name: "piros" })).toBeVisible();
+  await flashcard.getByRole("heading", { name: "piros" }).click();
+  await expect(page.getByRole("button", { name: "Incorrect" })).toBeVisible();
+  await pressRemoteKey(page, "Red");
+
+  // Wait for grading buttons to disappear (card unreveals after grading)
+  await expect(page.getByRole("button", { name: "Incorrect" })).not.toBeVisible();
+
+  await expect(flashcard.getByRole("heading", { name: "zöld" })).toBeVisible();
+  await flashcard.getByRole("heading", { name: "zöld" }).click();
+  await expect(page.getByRole("button", { name: "Incorrect" })).toBeVisible();
+  await pressRemoteKey(page, "Green");
+
+  await expect(async () => {
+    const reviewLogs = await getReviewLogs();
+    const ratings = reviewLogs.map((log) => log.rating).sort();
+    expect(ratings).toEqual([1, 3]);
+  }).toPass();
+});
+
+test("color keys do not grade when card is not revealed", async ({ page }) => {
+  await createCard({
+    cardId: "no-grade-unrevealed",
+    sourceId: "goethe-a1",
+    sourcePageNumber: 77,
+    data: {
+      word: "Schutz",
+      type: "NOUN",
+      gender: "MASCULINE",
+      translation: { en: "protection", hu: "védelem", ch: "Schutz" },
+      examples: [
+        {
+          de: "Der Schutz ist wichtig.",
+          hu: "A védelem fontos.",
+          en: "Protection is important.",
+          isSelected: true,
+        },
+      ],
+    },
+  });
+
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session" }).click();
+
+  const flashcard = page.getByRole("article", { name: "Flashcard" });
+  await expect(flashcard.getByRole("heading", { name: "védelem" })).toBeVisible();
+
+  await pressRemoteKey(page, "Green");
+  await pressRemoteKey(page, "Red");
+
+  await expect(flashcard.getByRole("heading", { name: "védelem" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Correct", exact: true })).not.toBeVisible();
+});
+
+test("shortcuts before the session starts", async ({ page }) => {
+  await createCard({
+    cardId: "keys-before-start",
+    sourceId: "goethe-a1",
+    sourcePageNumber: 70,
+    data: {
+      word: "Tastatur",
+      type: "NOUN",
+      gender: "FEMININE",
+      translation: { en: "keyboard", hu: "billentyűzet", ch: "Tastatur" },
+    },
+  });
+
+  await page.goto("/sources/goethe-a1/study");
+  await expect(page.getByRole("heading", { name: "Ready to study?" })).toBeVisible();
+  await page.keyboard.press("h");
+  await page.keyboard.press("j");
+  await page.keyboard.press("k");
+
+  await expect(page.getByRole("heading", { name: "Ready to study?" })).toBeVisible();
+  expect(await getReviewLogs()).toHaveLength(0);
+});
+
+test("shortcut with a modifier", async ({ page }) => {
+  await createCard({
+    cardId: "keys-with-modifier",
+    sourceId: "goethe-a1",
+    sourcePageNumber: 70,
+    data: {
+      word: "Tastatur",
+      type: "NOUN",
+      gender: "FEMININE",
+      translation: { en: "keyboard", hu: "billentyűzet", ch: "Tastatur" },
+    },
+  });
+
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session" }).click();
+
+  const flashcard = page.getByRole("article", { name: "Flashcard" });
+  const correct = page.getByRole("button", { name: "Correct", exact: true });
+  await flashcard.getByRole("heading", { name: "billentyűzet" }).click();
+  await expect(correct).toBeVisible();
+
+  await page.keyboard.press("Control+k");
+  await page.keyboard.press("Alt+j");
+
+  await expect(flashcard.getByText("Tastatur", { exact: true })).toBeVisible();
+  await expect(correct).toBeVisible();
+  expect(await getReviewLogs()).toHaveLength(0);
 });
