@@ -1,11 +1,5 @@
 import type { ReactNode } from "react"
-import { AppLink, NavLink } from "@/components/nav-link"
-import {
-  Empty,
-  EmptyContent,
-  EmptyHeader,
-  EmptyTitle,
-} from "@/components/ui/empty"
+import { AppLink } from "@/components/nav-link"
 import { HomePage } from "@/home/HomePage"
 import { usePathname } from "@/lib/location"
 import { ProfileMenu } from "@/profile/ProfileMenu"
@@ -29,24 +23,7 @@ export function App() {
   )
 }
 
+/** Like legacy, an unknown path keeps the shell and leaves the page area empty. */
 function page(pathname: string): ReactNode {
-  if (pathname === "/") {
-    return <HomePage />
-  }
-  return <NotFound />
-}
-
-function NotFound() {
-  return (
-    <Empty>
-      <EmptyHeader>
-        <EmptyTitle>Page not found</EmptyTitle>
-      </EmptyHeader>
-      <EmptyContent>
-        <NavLink href="/" current={false}>
-          Go to the home page
-        </NavLink>
-      </EmptyContent>
-    </Empty>
-  )
+  return pathname === "/" ? <HomePage /> : null
 }
