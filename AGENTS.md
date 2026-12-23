@@ -123,7 +123,8 @@ While the migration runs, the legacy application is checked out read-only in `.f
 - The legacy Playwright suite is the behavioral oracle. Ported tests keep their titles, data
   arrangement and every assertion.
 - The backlog is `openspec/migration/FEATURES.md`: an ordered list of small, releasable
-  increments. Each becomes one OpenSpec change.
+  increments. Each becomes one OpenSpec change. The factory's inventory bootstrap adds it in its
+  own pull request after this scaffold; until it lands, no OpenSpec change can be planned.
 - Nothing deploys until the whole migration is complete (`DEPLOY_ENABLED`, see "Agent skills").
 
 ## Codex automation
