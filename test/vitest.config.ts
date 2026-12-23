@@ -12,7 +12,5 @@ export default defineConfig({
     fileParallelism: false,
     retry: ci ? 2 : 0,
     allowOnly: !ci,
-    // Until the first feature needs an API test.
-    passWithNoTests: true,
   },
 });

@@ -8,6 +8,7 @@ use crate::db::DbPool;
 pub mod auth;
 pub mod config;
 pub mod db;
+mod environment;
 pub mod error;
 pub mod extract;
 mod health;
@@ -26,7 +27,9 @@ pub fn app(state: AppState) -> Router {
     // site makes with the user's gateway session are rejected (CSRF). Feature
     // routes are merged into `api`; the layer sees paths without the `/api`
     // prefix.
-    let api = Router::new().layer(SecFetchLayer::default());
+    let api = Router::new()
+        .merge(environment::routes())
+        .layer(SecFetchLayer::default());
     Router::new()
         .merge(health::routes())
         .nest("/api", api)
