@@ -1,8 +1,25 @@
 import { expect, test } from "vitest";
+import { getAccessToken } from "../auth.ts";
 import { pod } from "../pod.ts";
 
-test("environment answers without a token and carries no client secrets", async () => {
-  const response = await fetch(`${pod.baseUrl}/api/environment`);
+const url = `${pod.baseUrl}/api/environment`;
+
+test("environment rejects a request without a token", async () => {
+  const response = await fetch(url);
+
+  expect(response.status).toBe(401);
+});
+
+test("environment rejects an invalid token", async () => {
+  const response = await fetch(url, { headers: { Authorization: "Bearer invalid" } });
+
+  expect(response.status).toBe(401);
+});
+
+test("environment answers a signed-in user and carries no client secrets", async () => {
+  const token = await getAccessToken();
+
+  const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
 
   expect(response.status).toBe(200);
   const body = (await response.json()) as Record<string, unknown>;

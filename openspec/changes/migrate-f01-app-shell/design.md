@@ -69,9 +69,11 @@ tied to the environment bootstrap (F60).
 
 - New module `server/src/environment.rs` with `routes()` → `GET /environment` returning
   `Json(Environment {})`, a `#[derive(Serialize)]` struct that later items extend with their fields
-  (serialized as `{}` today). Merged into the `api` router in `server/src/lib.rs`, with no `Auth`
-  extractor, so it is public like the legacy `permitAll`. `SecFetchLayer` lets requests without
-  Fetch Metadata through (crate default), so `page.request` and other non-browser clients get `200`.
+  (serialized as `{}` today). Merged into the `api` router in `server/src/lib.rs`. The handler takes
+  the `ReadDecks` extractor, so it checks the token (signature, issuer, audience, expiry, scope
+  `api-access`, role `readDecks`) like every other API route; see Decisions. `SecFetchLayer` lets
+  requests without Fetch Metadata through (crate default), so non-browser clients with a token get
+  `200`.
 
 ### Test pod and harness
 
@@ -99,8 +101,13 @@ Target-only tests for the scenarios no legacy test covers:
 - `test/tests/app-shell.ui.test.ts` (skeleton file, kept): its "@phone" shell test stays (no
   sideways scrolling at phone width); "an unknown address shows the not found page" is replaced by
   "an unknown address keeps the shell" (scenario "Unknown address").
-- `test/tests/environment.api.test.ts` (Vitest): `GET /api/environment` without a token answers
-  `200` with an object lacking `clientLogUrl` and `clientId` (scenario "Environment without a token").
+- `test/tests/environment.api.test.ts` (Vitest): `GET /api/environment` answers `401` without a
+  token and with an invalid one, and `200` with an object lacking `clientLogUrl` and `clientId` with
+  a token from `test/auth.ts` (scenarios "Environment without a token", "Environment with an invalid
+  token", "Environment for a signed-in user").
+- The ported "Faro uses build-time configuration and the app origin" test reads the environment with
+  `page.request`, which `context.route` (the gateway stand-in in `test/auth.ts`) does not reach. Its
+  port sends the token from `getAccessToken()` explicitly; the assertions stay as they are.
 
 ## Decisions
 
@@ -111,6 +118,17 @@ Target-only tests for the scenarios no legacy test covers:
   settings tables and provider voice lists that later items bring. Returning them now would mean
   building those tables early (YAGNI). The legacy client blocks boot on this call; the target client
   does not fetch it until a consumer exists, so the boot never depends on it in this item.
+- **The environment requires a token (deliberate change from legacy `permitAll`)**: legacy made it
+  public in 2025-11 (`9f8e7f6f`) because it served the MSAL settings (`tenantId`, `clientId`,
+  `clientLogUrl`, ...) the browser needed before it had a token. The gateway migration (#482)
+  removed those fields and the browser OAuth, but left the `permitAll`; its only remaining anonymous
+  caller was the loopback readiness probe (`BootstrapHealthIndicator`, #475). The legacy README
+  already requires the gateway to authenticate this endpoint, so signed-in users see no change: the
+  gateway adds the bearer token to every `/api` request. Checking the token in the server too keeps
+  the rule of `server/src/auth.rs` (the API checks every token itself) and keeps the provider voice
+  lookups later items add out of reach of anonymous callers. F60 builds its readiness check
+  in-process instead of calling the route over loopback HTTP. Alternative: keep it public for
+  parity - rejected, the exemption is a leftover, not behavior a user or another system relies on.
 - **Drop `flushFaro()` and the transport tracking**: legacy only needed them before OIDC redirects,
   which no longer exist (the gateway signs in; `flushFaro` has no caller). The page-hide marker logs
   are kept because they are part of the telemetry stream.
