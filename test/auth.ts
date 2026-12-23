@@ -16,6 +16,11 @@ export const withoutReadDecks: OidcClient = {
   id: "learn-language-e2e-without-read-decks",
   secret: "learn-language-e2e-without-read-decks-secret",
 };
+/** A user with the role `readDecks` but not `createDeck`. */
+export const withoutCreateDeck: OidcClient = {
+  id: "learn-language-e2e-without-create-deck",
+  secret: "learn-language-e2e-without-create-deck-secret",
+};
 // Only compared by the mock; the helper never follows the redirect.
 const redirectUri = "http://localhost/test";
 

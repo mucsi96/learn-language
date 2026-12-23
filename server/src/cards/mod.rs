@@ -1,6 +1,10 @@
 //! Cards (legacy `Card` entity and `CardResponse`).
 
 pub mod model;
+mod store;
+mod update;
+
+pub use update::routes;
 
 use chrono::NaiveDateTime;
 use diesel::{Queryable, Selectable};
