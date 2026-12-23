@@ -13,6 +13,7 @@ pub mod error;
 pub mod extract;
 mod health;
 pub mod schema;
+mod sources;
 
 /// What handlers share. Each field is extracted on its own with `State<T>`.
 #[derive(Clone, FromRef)]
@@ -29,6 +30,7 @@ pub fn app(state: AppState) -> Router {
     // prefix.
     let api = Router::new()
         .merge(environment::routes())
+        .merge(sources::routes())
         .layer(SecFetchLayer::default());
     Router::new()
         .merge(health::routes())
