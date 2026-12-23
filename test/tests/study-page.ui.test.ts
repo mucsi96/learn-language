@@ -1,5 +1,7 @@
 import { expect, test } from "../fixtures.ts";
 import { createCard, getCardFromDb, getReviewLogsByCardId } from "../db.ts";
+import { expectNoSidewaysScrolling, getImageColor, getImageContent } from "../app.ts";
+import { blueImage, greenImage, redImage, uploadMockImage, yellowImage } from "../storage.ts";
 
 (["NEW", "LEARNING", "REVIEW", "RELEARNING"] as const).forEach((state) => {
   (["Correct", "Incorrect"] as const).forEach((button) => {
@@ -67,6 +69,119 @@ test("study page shows start button initially", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Ready to study?" })).toBeVisible();
   await expect(page.getByText("Click start to begin your study session.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Start study session" })).toBeVisible();
+});
+
+test("study page initial state", async ({ page }) => {
+  const image1 = uploadMockImage(yellowImage);
+  const image2 = uploadMockImage(greenImage);
+  await createCard({
+    cardId: "abfahren-elindulni",
+    sourceId: "goethe-a1",
+    sourcePageNumber: 9,
+    data: {
+      word: "abfahren",
+      type: "VERB",
+      gender: "NEUTER",
+      forms: ["fährt ab", "fuhr ab", "abgefahren"],
+      translation: { en: "to leave", hu: "elindulni, elhagyni", ch: "abfahra, verlah" },
+      examples: [
+        {
+          de: "Wir fahren um zwölf Uhr ab.",
+          hu: "Tizenkét órakor indulunk.",
+          en: "We leave at twelve o'clock.",
+          ch: "Mir fahred am zwöufi ab.",
+          images: [{ id: image1, isFavorite: true }],
+        },
+        {
+          de: "Wann fährt der Zug ab?",
+          hu: "Mikor indul a vonat?",
+          en: "When does the train leave?",
+          ch: "Wänn fahrt dr",
+          isSelected: true,
+          images: [{ id: image2, isFavorite: true }],
+        },
+      ],
+    },
+  });
+
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session" }).click();
+
+  const flashcard = page.getByRole("article", { name: "Flashcard" });
+  await expect(flashcard.getByRole("heading", { level: 2, name: "elindulni, elhagyni" })).toBeVisible();
+  await expect(flashcard.getByRole("heading", { level: 2, name: "abfahren" })).not.toBeVisible();
+  await expect(flashcard.getByLabel("Word type")).toHaveText("Ige");
+  await expect(page.getByRole("listitem").first().getByLabel("State: New")).toBeVisible();
+  await expect(flashcard.getByText("Gender: Neuter", { exact: true })).not.toBeVisible();
+  await expect(flashcard.getByText("fährt ab")).not.toBeVisible();
+  await expect(flashcard.getByText("fuhr ab")).not.toBeVisible();
+  await expect(flashcard.getByText("abgefahren")).not.toBeVisible();
+  await expect(flashcard.getByText("Tizenkét órakor indulunk.")).not.toBeVisible();
+  await expect(flashcard.getByText("Mikor indul a vonat?")).toBeVisible();
+  await expect(flashcard.getByRole("img", { name: "Wir fahren um zwölf Uhr ab." })).not.toBeVisible();
+  await expect(flashcard.getByRole("img", { name: "Mikor indul a vonat?" })).toBeVisible();
+  const imageContent = await getImageContent(flashcard.getByRole("img", { name: "Mikor indul a vonat?" }));
+  expect(await getImageColor(page, imageContent)).toBe("green");
+});
+
+test("study page revealed state", async ({ page }) => {
+  const image1 = uploadMockImage(yellowImage);
+  const image2 = uploadMockImage(greenImage);
+  await createCard({
+    cardId: "abfahren-elindulni",
+    sourceId: "goethe-a1",
+    sourcePageNumber: 9,
+    data: {
+      word: "abfahren",
+      type: "VERB",
+      gender: "NEUTER",
+      forms: ["fährt ab", "fuhr ab", "abgefahren"],
+      translation: { en: "to leave", hu: "elindulni, elhagyni", ch: "abfahra, verlah" },
+      examples: [
+        {
+          de: "Wir fahren um zwölf Uhr ab.",
+          hu: "Tizenkét órakor indulunk.",
+          en: "We leave at twelve o'clock.",
+          ch: "Mir fahred am zwöufi ab.",
+          images: [{ id: image1, isFavorite: true }],
+        },
+        {
+          de: "Wann fährt der Zug ab?",
+          hu: "Mikor indul a vonat?",
+          en: "When does the train leave?",
+          ch: "Wänn fahrt dr",
+          isSelected: true,
+          images: [{ id: image2, isFavorite: true }],
+        },
+      ],
+    },
+    state: "LEARNING",
+  });
+
+  // Navigate to study page
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session" }).click();
+
+  const flashcard = page.getByRole("article", { name: "Flashcard" });
+  await flashcard.getByText("elindulni, elhagyni", { exact: true }).click();
+
+  await expect(flashcard.getByText("abfahren", { exact: true })).toBeVisible();
+  await expect(flashcard.getByText("elindulni, elhagyni")).not.toBeVisible();
+  await expect(flashcard.getByText("abfahra, verlah")).not.toBeVisible();
+  await expect(flashcard.getByLabel("Word type")).toHaveText("Ige");
+  await expect(page.getByRole("listitem").first().getByLabel("State: Learning")).toBeVisible();
+  await expect(flashcard.getByText("Gender: Neuter", { exact: true })).toBeVisible();
+  await expect(flashcard.getByText("fährt ab")).toBeVisible();
+  await expect(flashcard.getByText("fuhr ab")).toBeVisible();
+  await expect(flashcard.getByText("abgefahren")).toBeVisible();
+  await expect(flashcard.getByText("Wir fahren um zwölf Uhr ab.")).not.toBeVisible();
+  await expect(flashcard.getByText("Wann fährt der Zug ab?")).toBeVisible();
+  await expect(flashcard.getByText("Mikor indul a vonat?")).not.toBeVisible();
+
+  const imageContent = await getImageContent(flashcard.getByRole("img", { name: "Wann fährt der Zug ab?" }));
+  expect(await getImageColor(page, imageContent)).toBe("green");
+  await expect(page.getByRole("button", { name: "Incorrect" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Correct", exact: true })).toBeVisible();
 });
 
 test("grading buttons visibility after reveal", async ({ page }) => {
@@ -438,4 +553,88 @@ test("queue of two new cards", async ({ page }) => {
   await expect(items.nth(1).getByRole("img", { name: "State: New" })).toBeVisible();
   await expect(items.nth(0)).toHaveAttribute("aria-current", "step");
   await expect(items.nth(1)).not.toHaveAttribute("aria-current", "step");
+});
+
+test("only favorite images of the selected example", async ({ page }) => {
+  const otherExampleImage = uploadMockImage(blueImage);
+  const favorite1 = uploadMockImage(yellowImage);
+  const notFavorite = uploadMockImage(redImage);
+  const favorite2 = uploadMockImage(greenImage);
+  await createCard({
+    cardId: "abfahren-elindulni",
+    sourceId: "goethe-a1",
+    sourcePageNumber: 9,
+    data: {
+      word: "abfahren",
+      type: "VERB",
+      translation: { hu: "elindulni, elhagyni" },
+      examples: [
+        {
+          de: "Wir fahren um zwölf Uhr ab.",
+          hu: "Tizenkét órakor indulunk.",
+          images: [{ id: otherExampleImage, isFavorite: true }],
+        },
+        {
+          de: "Wann fährt der Zug ab?",
+          hu: "Mikor indul a vonat?",
+          isSelected: true,
+          images: [
+            { id: favorite1, isFavorite: true },
+            { id: notFavorite },
+            { id: favorite2, isFavorite: true },
+          ],
+        },
+      ],
+    },
+  });
+
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session" }).click();
+
+  const flashcard = page.getByRole("article", { name: "Flashcard" });
+  const images = flashcard.getByRole("img");
+  await expect(images).toHaveCount(2);
+  await expect(flashcard.getByRole("img", { name: "Mikor indul a vonat?" })).toHaveCount(2);
+  expect(await getImageColor(page, await getImageContent(images.nth(0)))).toBe("yellow");
+  expect(await getImageColor(page, await getImageContent(images.nth(1)))).toBe("green");
+});
+
+test("study page revealed state @phone", async ({ page }) => {
+  const image = uploadMockImage(greenImage);
+  await createCard({
+    cardId: "abfahren-elindulni",
+    sourceId: "goethe-a1",
+    sourcePageNumber: 9,
+    data: {
+      word: "abfahren",
+      type: "VERB",
+      gender: "NEUTER",
+      forms: ["fährt ab", "fuhr ab", "abgefahren"],
+      translation: { en: "to leave", hu: "elindulni, elhagyni", ch: "abfahra, verlah" },
+      examples: [
+        {
+          de: "Wann fährt der Zug ab?",
+          hu: "Mikor indul a vonat?",
+          isSelected: true,
+          images: [{ id: image, isFavorite: true }],
+        },
+      ],
+    },
+    state: "LEARNING",
+  });
+
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session" }).click();
+
+  const flashcard = page.getByRole("article", { name: "Flashcard" });
+  await flashcard.getByText("elindulni, elhagyni", { exact: true }).click();
+
+  await expect(flashcard.getByRole("heading", { level: 2, name: "abfahren" })).toBeVisible();
+  await expect(flashcard.getByText("fährt ab, fuhr ab, abgefahren")).toBeVisible();
+  await expect(flashcard.getByText("Wann fährt der Zug ab?")).toBeVisible();
+  const imageContent = await getImageContent(flashcard.getByRole("img", { name: "Wann fährt der Zug ab?" }));
+  expect(await getImageColor(page, imageContent)).toBe("green");
+  await expect(page.getByRole("button", { name: "Incorrect" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Correct", exact: true })).toBeVisible();
+  await expectNoSidewaysScrolling(page);
 });

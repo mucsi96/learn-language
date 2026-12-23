@@ -104,6 +104,12 @@ spec:
           value: http://localhost:8153/default
         - name: API_CLIENT_ID
           value: mock-api-client-id
+        - name: STORAGE_DIRECTORY
+          value: /app/storage
+      # The test helpers write and remove the stored files in test/storage.
+      volumeMounts:
+        - name: storage
+          mountPath: /app/storage
       livenessProbe:
         exec:
           command: ["/app/learn-language-server", "--healthcheck"]
@@ -146,6 +152,10 @@ spec:
       hostPath:
         path: test/db-init.sql
         type: File
+    - name: storage
+      hostPath:
+        path: test/storage
+        type: DirectoryOrCreate
     - name: client-dist
       hostPath:
         path: client/dist

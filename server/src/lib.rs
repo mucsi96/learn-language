@@ -1,3 +1,6 @@
+use std::path::PathBuf;
+use std::sync::Arc;
+
 use axum::Router;
 use axum::extract::FromRef;
 use tower_sec_fetch::SecFetchLayer;
@@ -13,6 +16,7 @@ mod environment;
 pub mod error;
 pub mod extract;
 mod health;
+mod images;
 pub mod schema;
 mod sources;
 mod study;
@@ -23,7 +27,12 @@ pub mod timezone;
 pub struct AppState {
     pub pool: DbPool,
     pub auth: Auth,
+    pub storage: StorageDirectory,
 }
+
+/// The directory the stored files live in (`STORAGE_DIRECTORY`).
+#[derive(Clone)]
+pub struct StorageDirectory(pub Arc<PathBuf>);
 
 /// Every route. Used by `main` and shared with anything that builds the app.
 pub fn app(state: AppState) -> Router {
@@ -36,6 +45,7 @@ pub fn app(state: AppState) -> Router {
         .merge(sources::routes())
         .merge(study::routes())
         .merge(cards::routes())
+        .merge(images::routes())
         .layer(SecFetchLayer::default());
     Router::new()
         .merge(health::routes())

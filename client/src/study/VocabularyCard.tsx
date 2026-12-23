@@ -1,12 +1,15 @@
+import { useQuery } from "@tanstack/react-query"
 import { cn } from "cn"
+import { Skeleton } from "@/components/ui/skeleton"
+import { fetchAssetUrl } from "@/lib/api"
 import { genderInfo } from "./genders"
 import type { Card } from "./types"
 import { wordTypeInfo } from "./wordTypes"
 
 /**
- * Legacy `learn-vocabulary-card`: the Hungarian translation and example on the
- * front, the German word, its forms and the German example on the back.
- * The example images arrive in a later step; their section keeps its space.
+ * Legacy `learn-vocabulary-card`: the favorite images of the selected example,
+ * the Hungarian translation and example on the front, the German word, its
+ * forms and the German example on the back.
  */
 export function VocabularyCard({
   card,
@@ -21,13 +24,24 @@ export function VocabularyCard({
   const example = isRevealed ? selectedExample?.de : selectedExample?.hu
   const wordType = wordTypeInfo(data.type)
   const gender = isRevealed ? genderInfo(data.gender) : undefined
+  const favoriteImages =
+    selectedExample?.images?.filter((image) => image.isFavorite) ?? []
 
   return (
     <article
       aria-label="Flashcard"
       className="relative flex flex-1 flex-col md:flex-row"
     >
-      <div className="relative min-h-[min(10rem,25dvh)] w-full flex-1 overflow-hidden md:min-h-0 md:w-[55%] md:flex-none" />
+      <div className="relative min-h-[min(10rem,25dvh)] w-full flex-1 overflow-hidden md:min-h-0 md:w-[55%] md:flex-none">
+        {favoriteImages.length > 0 && (
+          <div className="absolute inset-0 flex items-center justify-center">
+            {favoriteImages.map((image, index) => (
+              // Ids may repeat; legacy tracks the images by position.
+              <ExampleImage key={index} id={image.id} alt={example ?? ""} />
+            ))}
+          </div>
+        )}
+      </div>
 
       <div className="relative flex shrink-0 flex-col gap-4 p-4 md:min-w-0 md:flex-1 md:overflow-x-hidden md:overflow-y-auto">
         <div className="absolute top-3 right-3 z-10 flex items-center gap-2">
@@ -71,4 +85,22 @@ export function VocabularyCard({
       </div>
     </article>
   )
+}
+
+/** One stored image, fetched with the token and shown from a blob URL. */
+function ExampleImage({ id, alt }: { id: string; alt: string }) {
+  const { data: url, isPending } = useQuery({
+    queryKey: ["image", id],
+    queryFn: () => fetchAssetUrl(`/api/image/${id}`),
+    staleTime: Infinity,
+  })
+
+  if (url) {
+    return (
+      <img src={url} alt={alt} className="h-full w-full min-w-0 object-cover" />
+    )
+  }
+  return isPending ? (
+    <Skeleton className="h-full w-full min-w-0 rounded-none" />
+  ) : null
 }

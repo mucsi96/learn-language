@@ -1,9 +1,10 @@
 use std::io::{BufRead, BufReader, IsTerminal, Write};
 use std::net::TcpStream;
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::time::Duration;
 
-use learn_language_server::{AppState, app, auth::Auth, config::Config, db};
+use learn_language_server::{AppState, StorageDirectory, app, auth::Auth, config::Config, db};
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
 use tower_http::trace::{DefaultMakeSpan, DefaultOnResponse, TraceLayer};
@@ -65,6 +66,7 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
     let state = AppState {
         pool,
         auth: Auth::connect(&config.oidc_issuer, &config.api_client_id).await?,
+        storage: StorageDirectory(Arc::new(config.storage_directory)),
     };
     let app = app(state).layer(
         TraceLayer::new_for_http()

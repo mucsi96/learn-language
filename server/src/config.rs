@@ -1,4 +1,5 @@
 use std::env;
+use std::path::PathBuf;
 
 use azure_identity::WorkloadIdentityCredential;
 use azure_security_keyvault_secrets::SecretClient;
@@ -12,6 +13,9 @@ pub struct Config {
     pub oidc_issuer: String,
     /// The API's app registration, the audience of its access tokens.
     pub api_client_id: String,
+    /// Where the images and other files live (legacy `storage.directory`), a
+    /// volume in production. Always an environment variable, in both modes.
+    pub storage_directory: PathBuf,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -51,6 +55,7 @@ impl Config {
             )?,
             oidc_issuer: oidc_issuer(required("OIDC_ISSUER")?)?,
             api_client_id: required("API_CLIENT_ID")?,
+            storage_directory: storage_directory()?,
         })
     }
 
@@ -70,8 +75,13 @@ impl Config {
             )?,
             oidc_issuer: oidc_issuer(entra_issuer(&secret(&client, "tenant-id").await?))?,
             api_client_id: secret(&client, "api-client-id").await?,
+            storage_directory: storage_directory()?,
         })
     }
+}
+
+fn storage_directory() -> Result<PathBuf, ConfigError> {
+    required("STORAGE_DIRECTORY").map(PathBuf::from)
 }
 
 fn optional(name: &str) -> Option<String> {
