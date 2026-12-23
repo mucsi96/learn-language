@@ -1025,6 +1025,89 @@ test("large study queues keep all dots within a bounded grading area", async ({ 
   await expect(page.getByRole("button", { name: "Goethe A1" })).toBeInViewport();
 });
 
+test("study grading area shows one labeled dot per due card in each state", async ({ page }) => {
+  const now = new Date();
+  const yesterday = new Date(now.getTime() - 86400000);
+  await createCardsWithStates("goethe-a1", [
+    { state: "NEW", count: 3, due_date: yesterday },
+    { state: "LEARNING", count: 2, due_date: yesterday },
+    { state: "REVIEW", count: 1, due_date: yesterday },
+    { state: "RELEARNING", count: 4, due_date: yesterday },
+  ]);
+
+  // Navigate to the study page
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session" }).click();
+
+  const progress = page.getByRole("group", { name: "Due cards", exact: true });
+  await expect(progress.getByRole("img", { name: "State: New", exact: true })).toHaveCount(3);
+  await expect(progress.getByRole("img", { name: "State: Learning", exact: true })).toHaveCount(2);
+  await expect(progress.getByRole("img", { name: "State: Review", exact: true })).toHaveCount(1);
+  await expect(progress.getByRole("img", { name: "State: Relearning", exact: true })).toHaveCount(4);
+  await expect(progress).toHaveText("");
+});
+
+test("study dots update after changing source", async ({ page }) => {
+  const now = new Date();
+  const yesterday = new Date(now.getTime() - 86400000);
+  // Create cards in two different sources with different states
+  await createCardsWithStates("goethe-a1", [
+    { state: "NEW", count: 3, due_date: yesterday },
+    { state: "LEARNING", count: 2, due_date: yesterday },
+  ]);
+
+  await createCardsWithStates("goethe-a2", [
+    { state: "NEW", count: 1, due_date: yesterday },
+    { state: "LEARNING", count: 4, due_date: yesterday },
+  ]);
+
+  // Navigate to the first source
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session" }).click();
+
+  const progress = page.getByRole("group", { name: "Due cards", exact: true });
+  await expect(progress.getByRole("img", { name: "State: New", exact: true })).toHaveCount(3);
+  await expect(progress.getByRole("img", { name: "State: Learning", exact: true })).toHaveCount(2);
+
+  // Open the source selector dropdown
+  await page.getByRole("button", { name: "Goethe A1" }).click();
+
+  // Select the second source
+  await page.getByRole("menuitem", { name: "Goethe A2" }).click();
+
+  // Click start button for new source
+  await page.getByRole("button", { name: "Start study session" }).click();
+
+  await expect(progress.getByRole("img", { name: "State: New", exact: true })).toHaveCount(1);
+  await expect(progress.getByRole("img", { name: "State: Learning", exact: true })).toHaveCount(4);
+});
+
+test("study progress dots disappear when the last review card is completed", async ({ page }) => {
+  await createCard({
+    cardId: "dot-progress-review",
+    sourceId: "goethe-a1",
+    state: "REVIEW",
+    stability: 10,
+    difficulty: 5,
+    reps: 3,
+    lastReview: new Date(Date.now() - 3 * 86400000),
+    data: {
+      word: "lernen",
+      type: "VERB",
+      translation: { en: "learn", hu: "tanulni", ch: "lerne" },
+    },
+  });
+
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session" }).click();
+  const progress = page.getByRole("group", { name: "Due cards", exact: true });
+  await expect(progress.getByRole("img", { name: "State: Review", exact: true })).toHaveCount(1);
+  await page.getByRole("article", { name: "Flashcard" }).getByRole("heading", { name: "tanulni" }).click();
+  await page.getByRole("button", { name: "Correct", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "All caught up!" })).toBeVisible();
+  await expect(progress.getByRole("img")).toHaveCount(0);
+});
+
 test("only favorite images of the selected example", async ({ page }) => {
   const otherExampleImage = uploadMockImage(blueImage);
   const favorite1 = uploadMockImage(yellowImage);
@@ -1628,4 +1711,77 @@ test("switching to a source with a session of today", async ({ page }) => {
 
   await expect(page.getByRole("heading", { name: "Welcome back!" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Continue study session" })).toBeVisible();
+});
+
+test.describe(() => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("Re-flow on a phone", async ({ page }) => {
+    await createCardsWithStates("goethe-a1", [{ state: "NEW", count: 30, due_date: new Date(Date.now() - 86400000) }]);
+
+    await page.goto("/sources/goethe-a1/study");
+    await page.getByRole("button", { name: "Start study session" }).click();
+    await page.getByRole("article", { name: "Flashcard" }).getByRole("heading", { name: "teszt_new_0" }).click();
+
+    const progress = page.getByRole("group", { name: "Due cards", exact: true });
+    await expect(progress.getByRole("img", { name: "State: New", exact: true })).toHaveCount(30);
+    const correct = await page.getByRole("button", { name: "Correct", exact: true }).boundingBox();
+    const box = await progress.boundingBox();
+    expect(box!.y).toBeGreaterThanOrEqual(correct!.y + correct!.height);
+    expect(box!.height).toBeLessThanOrEqual(60);
+    const dimensions = await progress.evaluate((element) => ({
+      width: element.clientWidth,
+      scrollWidth: element.scrollWidth,
+    }));
+    expect(dimensions.scrollWidth).toBe(dimensions.width);
+    await expectNoSidewaysScrolling(page);
+  });
+});
+
+test("Reduced motion", async ({ page }) => {
+  const yesterday = new Date(Date.now() - 86400000);
+  // The LEARNING cards are due first, so Correct graduates the first card out of today's queue.
+  await createCardsWithStates("goethe-a1", [
+    { state: "LEARNING", count: 2, due_date: yesterday },
+    { state: "NEW", count: 3, due_date: yesterday },
+  ]);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() => {
+    const animations: { name: string; duration: string }[] = [];
+    (window as unknown as { dotAnimations: typeof animations }).dotAnimations = animations;
+    document.addEventListener(
+      "animationstart",
+      (event) => {
+        const target = event.target as HTMLElement;
+        if (target.closest('[role="group"][aria-label="Due cards"]')) {
+          animations.push({ name: event.animationName, duration: getComputedStyle(target).animationDuration });
+        }
+      },
+      true,
+    );
+  });
+  const dotAnimations = () =>
+    page.evaluate(() => (window as unknown as { dotAnimations: { name: string; duration: string }[] }).dotAnimations);
+  const queue = page.getByRole("group", { name: "Due cards", exact: true }).getByRole("list", { name: "Study queue" });
+  const expectNoTransitions = async () => {
+    for (const element of [...(await queue.getByRole("listitem").all()), ...(await queue.getByRole("img").all())]) {
+      await expect(element).toHaveCSS("transition-property", "none");
+    }
+  };
+
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session" }).click();
+  await expect(queue.getByRole("img")).toHaveCount(5);
+  await expectNoTransitions();
+
+  await page.getByRole("article", { name: "Flashcard" }).getByRole("heading", { name: "teszt_learning_0" }).click();
+  await page.getByRole("button", { name: "Correct", exact: true }).click();
+  await expect(page.getByRole("article", { name: "Flashcard" }).getByRole("heading", { name: "teszt_learning_1" })).toBeVisible();
+  await expect(queue.getByRole("img")).toHaveCount(4);
+  await expectNoTransitions();
+
+  const animations = await dotAnimations();
+  expect(animations.filter(({ name }) => name === "queue-dot-appear").length).toBeGreaterThan(0);
+  expect(animations.filter(({ name }) => name === "queue-dot-disappear").length).toBeGreaterThan(0);
+  expect(animations.every(({ duration }) => duration === "0.001s")).toBe(true);
 });

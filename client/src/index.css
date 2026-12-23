@@ -41,4 +41,26 @@
   --color-card-state-relearning: #f44336;
   --color-card-state-unknown: #000000;
   --color-card-state-foreground: #ffffff;
+
+  /* The study queue's dots appearing and leaving, with legacy session-dots' timings. */
+  --animate-queue-dot-appear: queue-dot-appear 350ms ease-out;
+  --animate-queue-dot-disappear: queue-dot-disappear 350ms ease-in forwards;
+
+  @keyframes queue-dot-appear {
+    from {
+      opacity: 0;
+      scale: 0.3;
+    }
+    to {
+      opacity: 1;
+      scale: 1;
+    }
+  }
+
+  @keyframes queue-dot-disappear {
+    to {
+      opacity: 0;
+      scale: 0;
+    }
+  }
 }
