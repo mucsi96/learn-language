@@ -4,9 +4,11 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { AppLink } from "@/components/nav-link"
 import { fetchApi } from "@/lib/api"
 
 /** The gateway's answer for the signed-in owner. */
@@ -40,7 +42,7 @@ function initials(name: string): string {
     .toUpperCase()
 }
 
-/** Feature menu items (Sources, Review cards, Settings, Model usage) arrive with their pages. */
+/** The remaining menu items (Review cards, Settings, Model usage) arrive with their pages. */
 export function ProfileMenu() {
   const { data: name } = useProfileName()
 
@@ -64,6 +66,9 @@ export function ProfileMenu() {
             </DropdownMenuLabel>
           </DropdownMenuGroup>
         )}
+        <DropdownMenuItem render={<AppLink href="/sources" />}>
+          Sources
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   )
