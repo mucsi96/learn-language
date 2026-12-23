@@ -30,7 +30,7 @@ export function VocabularyCard({
   return (
     <article
       aria-label="Flashcard"
-      className="relative flex flex-1 flex-col md:flex-row"
+      className="relative flex flex-1 flex-col md:min-h-0 md:flex-row"
     >
       <div className="relative min-h-[min(10rem,25dvh)] w-full flex-1 overflow-hidden md:min-h-0 md:w-[55%] md:flex-none">
         {favoriteImages.length > 0 && (
@@ -43,7 +43,12 @@ export function VocabularyCard({
         )}
       </div>
 
-      <div className="relative flex shrink-0 flex-col gap-4 p-4 md:min-w-0 md:flex-1 md:overflow-x-hidden md:overflow-y-auto">
+      {/* Named so the column that scrolls long texts on wide screens can be
+          found by role. */}
+      <div
+        role="group"
+        aria-label="Card text"
+        className="relative flex shrink-0 flex-col gap-4 p-4 md:min-w-0 md:flex-1 md:overflow-x-hidden md:overflow-y-auto">
         <div className="absolute top-3 right-3 z-10 flex items-center gap-2">
           {wordType && (
             <div
