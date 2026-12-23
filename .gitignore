@@ -35,6 +35,7 @@
 
 # Test suite
 /test/node_modules/
+/test/storage/
 /test/.pod.env
 /test/.pod.yaml
 /test/test-results/
