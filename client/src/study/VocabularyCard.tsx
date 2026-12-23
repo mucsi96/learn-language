@@ -30,7 +30,7 @@ export function VocabularyCard({
   return (
     <article
       aria-label="Flashcard"
-      className="relative flex flex-1 flex-col md:flex-row"
+      className="relative flex flex-1 flex-col md:min-h-0 md:flex-row"
     >
       <div className="relative min-h-[min(10rem,25dvh)] w-full flex-1 overflow-hidden md:min-h-0 md:w-[55%] md:flex-none">
         {favoriteImages.length > 0 && (

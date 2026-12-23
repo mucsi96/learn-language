@@ -291,7 +291,7 @@ function StartState({
 
 function StudyContainer({ children }: { children: ReactNode }) {
   return (
-    <div className="mx-auto box-border flex min-h-0 w-full max-w-[1200px] flex-1 flex-col gap-4">
+    <div className="mx-auto box-border flex h-full min-h-0 w-full max-w-[1200px] flex-1 flex-col gap-4 p-4">
       {children}
     </div>
   )
@@ -317,7 +317,10 @@ function CardSurface({
 /** Legacy `learn-card-skeleton`: the card's shape while it loads. */
 function CardSkeleton() {
   return (
-    <div className="flex flex-1 flex-col md:flex-row" aria-hidden="true">
+    <div
+      className="flex flex-1 flex-col md:min-h-0 md:flex-row"
+      aria-hidden="true"
+    >
       <div className="relative min-h-[min(10rem,25dvh)] w-full flex-1 md:min-h-0 md:w-[55%] md:flex-none">
         <Skeleton className="absolute inset-0 rounded-none" />
       </div>
