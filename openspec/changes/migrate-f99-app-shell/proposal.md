@@ -30,7 +30,7 @@ None.
 
 ### Modified Capabilities
 
-- `app-shell`: adds the requirement "API error notification".
+- `app-shell`: adds the requirements "API error notification", "Requests are sent once", "API failure message" and "Notification display".
 
 ## Impact
 
