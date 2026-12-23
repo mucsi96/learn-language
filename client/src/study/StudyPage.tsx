@@ -52,6 +52,14 @@ async function fetchCurrentCard(
   }
 }
 
+/** Whether the source has a study session of the caller's day (200, not 204). */
+async function hasSessionOfDay(sourceId: string): Promise<boolean> {
+  const session = await fetchApi<{ sessionId: string } | undefined>(
+    sessionPath(sourceId)
+  )
+  return session !== undefined
+}
+
 async function startSession(queryClient: QueryClient, sourceId: string) {
   await fetchApi(sessionPath(sourceId), { method: "POST" })
   queryClient.removeQueries({ queryKey: currentCardKey(sourceId) })
@@ -70,6 +78,15 @@ export function StudyPage({ sourceId }: { sourceId: string }) {
   const [isRevealed, setIsRevealed] = useState(false)
   const shownAt = useRef<number | null>(null)
   const reviewDuration = useRef<number | null>(null)
+
+  // Legacy checks on every visit and shows the placeholder until it knows:
+  // `gcTime: 0` drops the answer when the page goes away.
+  const check = useQuery({
+    queryKey: ["study", sourceId, "session"],
+    queryFn: () => hasSessionOfDay(sourceId),
+    gcTime: 0,
+    retry: false,
+  })
 
   const start = useMutation({
     mutationFn: () => startSession(queryClient, sourceId),
@@ -124,7 +141,7 @@ export function StudyPage({ sourceId }: { sourceId: string }) {
     setIsRevealed(!isRevealed)
   }
 
-  if (start.isPending) {
+  if (!started && (check.isPending || start.isPending)) {
     return (
       <StudyContainer>
         <CardSurface>
@@ -136,26 +153,11 @@ export function StudyPage({ sourceId }: { sourceId: string }) {
 
   if (!started) {
     return (
-      <div className="flex min-h-[400px] flex-col items-center justify-center p-12 text-center text-muted-foreground">
-        <HugeiconsIcon
-          icon={MortarboardIcon}
-          className="mb-6 size-16 opacity-60"
-        />
-        <h2 className="mb-4 text-[2rem] font-medium text-foreground">
-          Ready to study?
-        </h2>
-        <p className="mt-2 mb-6 max-w-[400px] text-lg/relaxed">
-          Click start to begin your study session.
-        </p>
-        <Button
-          aria-label="Start study session"
-          className="h-auto px-8 py-3 text-lg"
-          onClick={() => start.mutate()}
-        >
-          <HugeiconsIcon icon={PlayIcon} data-icon="inline-start" />
-          Start
-        </Button>
-      </div>
+      <StartState
+        // A failed check counts as no session, as in legacy.
+        existing={check.data === true}
+        onStart={() => start.mutate()}
+      />
     )
   }
 
@@ -191,6 +193,40 @@ export function StudyPage({ sourceId }: { sourceId: string }) {
         )}
       </div>
     </StudyContainer>
+  )
+}
+
+/** Legacy's start state: "Welcome back!" with today's session, else "Ready to study?". */
+function StartState({
+  existing,
+  onStart,
+}: {
+  existing: boolean
+  onStart: () => void
+}) {
+  return (
+    <div className="flex min-h-[400px] flex-col items-center justify-center p-12 text-center text-muted-foreground">
+      <HugeiconsIcon
+        icon={MortarboardIcon}
+        className="mb-6 size-16 opacity-60"
+      />
+      <h2 className="mb-4 text-[2rem] font-medium text-foreground">
+        {existing ? "Welcome back!" : "Ready to study?"}
+      </h2>
+      <p className="mt-2 mb-6 max-w-[400px] text-lg/relaxed">
+        {existing
+          ? "You have an ongoing study session from today."
+          : "Click start to begin your study session."}
+      </p>
+      <Button
+        aria-label={existing ? "Continue study session" : "Start study session"}
+        className="h-auto px-8 py-3 text-lg"
+        onClick={onStart}
+      >
+        <HugeiconsIcon icon={PlayIcon} data-icon="inline-start" />
+        {existing ? "Continue" : "Start"}
+      </Button>
+    </div>
   )
 }
 

@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "../fixtures.ts";
-import { createCard, getCardFromDb, getReviewLogsByCardId } from "../db.ts";
+import { createCard, createStudySession, getCardFromDb, getReviewLogsByCardId } from "../db.ts";
 import { expectNoSidewaysScrolling, getImageColor, getImageContent } from "../app.ts";
+import { whilePaused } from "../pod.ts";
 import { blueImage, greenImage, redImage, uploadMockImage, yellowImage } from "../storage.ts";
 
 (["NEW", "LEARNING", "REVIEW", "RELEARNING"] as const).forEach((state) => {
@@ -70,6 +71,37 @@ test("study page shows start button initially", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Ready to study?" })).toBeVisible();
   await expect(page.getByText("Click start to begin your study session.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Start study session" })).toBeVisible();
+});
+
+test("study session shows continue button when returning same day", async ({ page }) => {
+  await createCard({
+    cardId: "bleiben-maradni",
+    sourceId: "goethe-a1",
+    sourcePageNumber: 5,
+    data: {
+      word: "bleiben",
+      type: "VERB",
+      translation: { en: "to stay", hu: "maradni", ch: "bliibe" },
+    },
+  });
+
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session" }).click();
+
+  const flashcard = page.getByRole("article", { name: "Flashcard" });
+  await expect(flashcard.getByRole("heading", { name: "maradni" })).toBeVisible();
+
+  expect(page.url()).not.toContain("session=");
+
+  await page.reload();
+
+  await expect(page.getByRole("heading", { name: "Welcome back!" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continue study session" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Start study session" })).not.toBeVisible();
+
+  await page.getByRole("button", { name: "Continue study session" }).click();
+
+  await expect(flashcard.getByRole("heading", { name: "maradni" })).toBeVisible();
 });
 
 test("study page initial state", async ({ page }) => {
@@ -735,6 +767,59 @@ test("start with nothing due shows all caught up", async ({ page }) => {
   await expect(page.getByRole("article", { name: "Flashcard" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Correct", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Incorrect" })).toHaveCount(0);
+});
+
+test("continue shows the welcome back texts", async ({ page }) => {
+  await createStudySession({ sourceId: "goethe-a1", cardIds: [] });
+
+  await page.goto("/sources/goethe-a1/study");
+
+  await expect(page.getByRole("heading", { name: "Welcome back!" })).toBeVisible();
+  await expect(page.getByText("You have an ongoing study session from today.", { exact: true })).toBeVisible();
+  const continueButton = page.getByRole("button", { name: "Continue study session" });
+  await expect(continueButton).toBeVisible();
+  await expect(continueButton).toHaveText("Continue");
+  await expect(page.getByRole("heading", { name: "Ready to study?" })).toHaveCount(0);
+});
+
+test("a session of another source does not count", async ({ page }) => {
+  await createStudySession({ sourceId: "goethe-a2", cardIds: [] });
+
+  await page.goto("/sources/goethe-a1/study");
+
+  await expect(page.getByRole("heading", { name: "Ready to study?" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Start study session" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Welcome back!" })).toHaveCount(0);
+});
+
+test("returning without reloading", async ({ page }) => {
+  await createCard({
+    cardId: "bleiben-maradni",
+    sourceId: "goethe-a1",
+    data: { word: "bleiben", type: "VERB", translation: { hu: "maradni" } },
+  });
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session" }).click();
+  await expect(page.getByRole("article", { name: "Flashcard" }).getByRole("heading", { name: "maradni" })).toBeVisible();
+
+  await page.getByRole("link", { name: "Learn language" }).click();
+  await expect(page).toHaveURL("/");
+  await page.getByRole("group", { name: "Goethe A1", exact: true }).getByRole("link").click();
+
+  await expect(page).toHaveURL("/sources/goethe-a1/study");
+  await expect(page.getByRole("heading", { name: "Welcome back!" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continue study session" })).toBeVisible();
+});
+
+test("check failure falls back to the start state", async ({ page }) => {
+  await whilePaused("db", async () => {
+    await page.goto("/sources/goethe-a1/study");
+
+    // The server answers 503 once its database pool gives up waiting (5 s).
+    await expect(page.getByRole("heading", { name: "Ready to study?" })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole("button", { name: "Start study session" })).toBeVisible();
+    await expect(page.getByText(/^An error occurred\. Http failure response for .*: 503 /)).toBeVisible();
+  });
 });
 
 test("noun word type chip", async ({ page }) => {
