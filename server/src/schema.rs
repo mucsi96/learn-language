@@ -2,6 +2,34 @@
 
 pub mod learn_language {
     diesel::table! {
+        learn_language.cards (id) {
+            #[max_length = 255]
+            id -> Varchar,
+            #[max_length = 255]
+            source_id -> Varchar,
+            source_page_number -> Int4,
+            data -> Jsonb,
+            #[max_length = 255]
+            readiness -> Varchar,
+            due -> Timestamp,
+            stability -> Float4,
+            difficulty -> Float4,
+            elapsed_days -> Float4,
+            scheduled_days -> Float4,
+            learning_steps -> Int4,
+            reps -> Int4,
+            lapses -> Int4,
+            #[max_length = 255]
+            state -> Varchar,
+            last_review -> Nullable<Timestamp>,
+            flagged -> Bool,
+            #[sql_name = "type"]
+            #[max_length = 255]
+            type_ -> Varchar,
+        }
+    }
+
+    diesel::table! {
         learn_language.documents (id) {
             id -> Int4,
             #[max_length = 255]
@@ -17,6 +45,27 @@ pub mod learn_language {
             id -> Int4,
             #[max_length = 255]
             name -> Varchar,
+        }
+    }
+
+    diesel::table! {
+        learn_language.review_logs (id) {
+            id -> Int4,
+            rating -> Int4,
+            review_duration -> Nullable<Int8>,
+            review -> Timestamp,
+            #[max_length = 255]
+            card_id -> Varchar,
+            #[max_length = 255]
+            state -> Varchar,
+            due -> Timestamp,
+            stability -> Float8,
+            difficulty -> Float8,
+            elapsed_days -> Float8,
+            last_elapsed_days -> Nullable<Float8>,
+            scheduled_days -> Float8,
+            learning_steps -> Nullable<Int4>,
+            learning_partner_id -> Nullable<Int4>,
         }
     }
 
@@ -60,14 +109,51 @@ pub mod learn_language {
         }
     }
 
+    diesel::table! {
+        learn_language.study_session_cards (id) {
+            id -> Int4,
+            #[max_length = 255]
+            session_id -> Varchar,
+            #[max_length = 255]
+            card_id -> Varchar,
+            position -> Int4,
+            learning_partner_id -> Nullable<Int4>,
+            version -> Nullable<Int4>,
+            swap_applies -> Bool,
+        }
+    }
+
+    diesel::table! {
+        learn_language.study_sessions (id) {
+            #[max_length = 255]
+            id -> Varchar,
+            #[max_length = 255]
+            source_id -> Varchar,
+            created_at -> Timestamp,
+            #[max_length = 50]
+            study_mode -> Varchar,
+        }
+    }
+
+    diesel::joinable!(cards -> sources (source_id));
     diesel::joinable!(documents -> sources (source_id));
+    diesel::joinable!(review_logs -> cards (card_id));
+    diesel::joinable!(review_logs -> learning_partners (learning_partner_id));
     diesel::joinable!(sources -> learning_partners (learning_partner_id));
     diesel::joinable!(sources -> source_groups (group_id));
+    diesel::joinable!(study_session_cards -> cards (card_id));
+    diesel::joinable!(study_session_cards -> learning_partners (learning_partner_id));
+    diesel::joinable!(study_session_cards -> study_sessions (session_id));
+    diesel::joinable!(study_sessions -> sources (source_id));
 
     diesel::allow_tables_to_appear_in_same_query!(
+        cards,
         documents,
         learning_partners,
+        review_logs,
         source_groups,
         sources,
+        study_session_cards,
+        study_sessions,
     );
 }

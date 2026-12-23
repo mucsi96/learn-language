@@ -6,6 +6,7 @@ use crate::auth::Auth;
 use crate::db::DbPool;
 
 pub mod auth;
+mod cards;
 pub mod config;
 pub mod db;
 mod environment;
@@ -14,6 +15,8 @@ pub mod extract;
 mod health;
 pub mod schema;
 mod sources;
+mod study;
+pub mod timezone;
 
 /// What handlers share. Each field is extracted on its own with `State<T>`.
 #[derive(Clone, FromRef)]
@@ -31,6 +34,7 @@ pub fn app(state: AppState) -> Router {
     let api = Router::new()
         .merge(environment::routes())
         .merge(sources::routes())
+        .merge(study::routes())
         .layer(SecFetchLayer::default());
     Router::new()
         .merge(health::routes())
