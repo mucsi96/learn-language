@@ -18,7 +18,7 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` archived · `[-]` skipped (reas
   - Tests: `test/tests/caching.spec.ts` › "serves index.html with no-cache so new deployments are picked up", "serves SPA fallback routes with no-cache", "serves web manifest with no-cache", "serves hashed bundles with long-lived immutable caching"
   - Sources: `client/nginx.conf`, `client/public/manifest.webmanifest`, `client/src/index.html`, `test/traefik-routes.yaml`
   - Notes: Depends on: walking skeleton. Data: none.
-- [ ] **F03 `source-management` (new)** - Sources list: the Sources page lists every source as a table row, with an empty state, reachable from the profile menu.
+- [~] **F03 `source-management` (new)** - Sources list: the Sources page lists every source as a table row, with an empty state, reachable from the profile menu.
   - Scope: Read-only list of the seeded sources (`GET /api/sources`), heading, empty state, page title "Sources". Create, edit, delete, counts and groups come later.
   - Tests: `test/tests/sources.spec.ts` › "displays sources", "displays empty state when no sources exist"; `test/tests/page-titles.spec.ts` › "sources page title"; `test/tests/profile.spec.ts` › "navigates to sources from popup"
   - Sources: `client/src/app/admin/`, `client/src/app/sources.service.ts`, `server/src/main/java/io/github/mucsi96/learnlanguage/controller/SourceController.java`, `server/src/main/java/io/github/mucsi96/learnlanguage/service/SourceService.java`, `server/src/main/resources/db/changelog/db.changelog-master.yaml`
