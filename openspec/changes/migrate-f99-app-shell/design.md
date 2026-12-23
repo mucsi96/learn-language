@@ -83,6 +83,13 @@ item).
   so they are pinned by a client unit test (testing skill: a utility whose edges the pod cannot pin
   down), which adds Vitest to `client/` (`"test": "vitest run"`) and runs it in the
   `build-client` CI job.
+- **Every failure path is wired in the first step.** `fetchApi` wraps `fetch` in `try`/`catch` (a
+  rejected `fetch` is the network failure), and for a 2xx answer reads the body with
+  `response.text()`: an empty body returns `undefined` for any 2xx status (the current code only
+  special-cases `204` and would reject on `response.json()` for an empty `200`), otherwise it is
+  parsed with `JSON.parse`, whose rejection is the parse failure. Each failure path notifies once
+  and throws. Step 1.2 only extracts the message building into a pure function and pins it with unit
+  tests; it adds no behavior.
 - **Response URL**: `response.url` of `fetch` is the absolute final URL, as `xhr.responseURL`. For
   a network failure (`fetch` rejects with a `TypeError`) the path as passed to `fetchApi` is used, as
   legacy uses `req.url`.
@@ -130,7 +137,8 @@ Client-only; nothing deploys until cutover (`DEPLOY_ENABLED`). Rollback is rever
   Sources page stays as it is). Pages in later items whose legacy components also call
   `notifications.error(...)` show both, as legacy does.
 - Decision under ambiguity: the request's error message for a 2xx answer with an empty body is no
-  failure (legacy parses `''` as `null`); the target's `fetchApi` treats an empty 2xx body as
-  `undefined` instead of failing on `response.json()`.
+  failure (legacy parses `''` as `null`); the target's `fetchApi` will treat an empty 2xx body (any
+  2xx status, not only `204` as today) as `undefined` by reading `response.text()` and parsing only a
+  non-empty body, instead of failing on `response.json()` (task 1.1).
 - Left to later items: 429 retry before notifying (F58), `X-Timezone` header (F04/F58 as the backlog
   says), success notifications and component-specific error texts (their items).
