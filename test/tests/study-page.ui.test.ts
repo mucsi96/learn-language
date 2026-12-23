@@ -1785,3 +1785,58 @@ test("Reduced motion", async ({ page }) => {
   expect(animations.filter(({ name }) => name === "queue-dot-disappear").length).toBeGreaterThan(0);
   expect(animations.every(({ duration }) => duration === "0.001s")).toBe(true);
 });
+
+test("confetti celebration appears when all cards are caught up", async ({ page }) => {
+  await createCard({
+    cardId: "confetti-test-card",
+    sourceId: "goethe-a1",
+    sourcePageNumber: 51,
+    data: {
+      word: "feiern",
+      type: "VERB",
+      translation: { en: "to celebrate", hu: "ünnepelni", ch: "fiire" },
+    },
+  });
+
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session" }).click();
+
+  const flashcard = page.getByRole("article", { name: "Flashcard" });
+
+  await flashcard.getByRole("heading", { name: "ünnepelni" }).click();
+  await page.getByRole("button", { name: "Correct", exact: true }).click();
+
+  await flashcard.getByRole("heading", { name: "ünnepelni" }).click();
+  await page.getByRole("button", { name: "Correct", exact: true }).click();
+
+  await expect(page.getByText("All caught up!")).toBeVisible();
+  await expect(page.getByTestId("confetti")).toBeVisible();
+});
+
+test("No confetti before the session ends", async ({ page }) => {
+  await createCard({
+    cardId: "feiern-unnepelni",
+    sourceId: "goethe-a1",
+    data: { word: "feiern", type: "VERB", translation: { hu: "ünnepelni" } },
+  });
+
+  await page.goto("/sources/goethe-a1/study");
+  await expect(page.getByRole("button", { name: "Start study session" })).toBeVisible();
+  await expect(page.getByTestId("confetti")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Start study session" }).click();
+  await expect(page.getByRole("article", { name: "Flashcard" }).getByRole("heading", { name: "ünnepelni" })).toBeVisible();
+  await expect(page.getByTestId("confetti")).toHaveCount(0);
+});
+
+test("Confetti does not block the page", async ({ page }) => {
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session" }).click();
+  await expect(page.getByRole("heading", { name: "All caught up!" })).toBeVisible();
+  await expect(page.getByTestId("confetti")).toBeVisible();
+
+  await page.getByRole("button", { name: "Goethe A1" }).click();
+
+  await expect(page.getByRole("menu")).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Goethe A2" })).toBeVisible();
+});

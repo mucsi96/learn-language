@@ -21,6 +21,7 @@ import { fetchApi } from "@/lib/api"
 import { useDocumentTitle } from "@/lib/title"
 import { sourcesKey } from "@/sources/useSources"
 import { CardActions } from "./CardActions"
+import { Confetti } from "./Confetti"
 import { gradeCard, parseUtc, type Grade } from "./fsrs"
 import { GradingButtons } from "./GradingButtons"
 import { QueueDots } from "./QueueDots"
@@ -324,20 +325,23 @@ function CardSkeleton() {
 
 function AllCaughtUp() {
   return (
-    <div className="flex min-h-[400px] flex-[1_0_auto] flex-col items-center justify-center p-[clamp(1rem,4vw,3rem)] text-center text-muted-foreground">
-      <HugeiconsIcon
-        icon={MortarboardIcon}
-        className="mb-6 size-16 opacity-60"
-      />
-      <h2 className="mb-4 text-[2rem] font-medium text-foreground">
-        All caught up!
-      </h2>
-      <p className="my-2 max-w-[400px] text-lg/relaxed">
-        No cards are due for review right now.
-      </p>
-      <p className="my-2 max-w-[400px] text-lg/relaxed">
-        Great job keeping up with your studies! 🎉
-      </p>
-    </div>
+    <>
+      <Confetti />
+      <div className="flex min-h-[400px] flex-[1_0_auto] flex-col items-center justify-center p-[clamp(1rem,4vw,3rem)] text-center text-muted-foreground">
+        <HugeiconsIcon
+          icon={MortarboardIcon}
+          className="mb-6 size-16 opacity-60"
+        />
+        <h2 className="mb-4 text-[2rem] font-medium text-foreground">
+          All caught up!
+        </h2>
+        <p className="my-2 max-w-[400px] text-lg/relaxed">
+          No cards are due for review right now.
+        </p>
+        <p className="my-2 max-w-[400px] text-lg/relaxed">
+          Great job keeping up with your studies! 🎉
+        </p>
+      </div>
+    </>
   )
 }
