@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { expect, test } from "../fixtures.ts";
 import { createCard, getCardFromDb, getReviewLogsByCardId } from "../db.ts";
 import { expectNoSidewaysScrolling, getImageColor, getImageContent } from "../app.ts";
@@ -475,6 +476,246 @@ test("grading with no next card shows empty state", async ({ page }) => {
   await expect(page.getByText("All caught up!")).toBeVisible();
   await expect(page.getByText("No cards are due for review right now.")).toBeVisible();
   await expect(page.getByText("Great job keeping up with your studies! 🎉")).toBeVisible();
+});
+
+test("cards with in review readiness not shown on study page", async ({ page }) => {
+  const now = new Date();
+  const yesterday = new Date(now.getTime() - 86400000);
+
+  // Create a card that has IN_REVIEW readiness status
+  await createCard({
+    cardId: randomUUID(),
+    sourceId: "goethe-a1",
+    data: {
+      word: "verstehen",
+      type: "VERB",
+      translation: { en: "to understand", hu: "érteni", ch: "verstah" },
+    },
+    due: yesterday,
+    readiness: "IN_REVIEW",
+  });
+
+  // Create a card that is ready for review
+  await createCard({
+    cardId: randomUUID(),
+    sourceId: "goethe-a1",
+    data: {
+      word: "lernen",
+      type: "VERB",
+      translation: { en: "to learn", hu: "tanulni", ch: "lerne" },
+    },
+    state: "REVIEW",
+    due: yesterday,
+  });
+
+  // Navigate to the study page
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session" }).click();
+
+  const progress = page.getByRole("group", { name: "Due cards", exact: true });
+  await expect(progress.getByRole("img", { name: "State: Review", exact: true })).toHaveCount(1);
+  await expect(progress.getByRole("img", { name: "State: New", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("listitem").first().getByLabel("State: Review")).toBeVisible();
+});
+
+// Legacy's "today" is the test code's local day, which the browser shares on
+// the legacy suite's UTC runners; the test code runs in UTC (playwright.config.ts).
+test.describe(() => {
+  test.use({ timezoneId: "UTC" });
+
+  test("cards due later today are included but cards due tomorrow are not", async ({ page }) => {
+    const now = new Date();
+    const yesterday = new Date(now.getTime() - 86400000);
+    const endOfToday = new Date(now);
+    endOfToday.setHours(23, 59, 0, 0);
+    const tomorrow = new Date(now.getTime() + 86400000);
+
+    await createCard({
+      cardId: "jetzt-most",
+      sourceId: "goethe-a1",
+      sourcePageNumber: 60,
+      data: {
+        word: "jetzt",
+        type: "ADVERB",
+        translation: { en: "now", hu: "most", ch: "jetzt" },
+      },
+      due: yesterday,
+    });
+
+    await createCard({
+      cardId: "spater-kesobb",
+      sourceId: "goethe-a1",
+      sourcePageNumber: 61,
+      data: {
+        word: "später",
+        type: "ADVERB",
+        translation: { en: "later", hu: "később", ch: "spöter" },
+      },
+      due: endOfToday,
+    });
+
+    await createCard({
+      cardId: "morgen-holnap",
+      sourceId: "goethe-a1",
+      sourcePageNumber: 62,
+      data: {
+        word: "morgen",
+        type: "ADVERB",
+        translation: { en: "tomorrow", hu: "holnap", ch: "morn" },
+      },
+      due: tomorrow,
+    });
+
+    await page.goto("/sources/goethe-a1/study");
+    await page.getByRole("button", { name: "Start study session" }).click();
+
+    const flashcard = page.getByRole("article", { name: "Flashcard" });
+
+    await expect(flashcard.getByRole("heading", { name: "most" })).toBeVisible();
+    await flashcard.getByRole("heading", { name: "most" }).click();
+    await page.getByRole("button", { name: "Correct", exact: true }).click();
+
+    await expect(flashcard.getByRole("heading", { name: "később" })).toBeVisible();
+    await flashcard.getByRole("heading", { name: "később" }).click();
+    await page.getByRole("button", { name: "Correct", exact: true }).click();
+
+    await expect(flashcard.getByRole("heading", { name: "most" })).toBeVisible();
+    await flashcard.getByRole("heading", { name: "most" }).click();
+    await page.getByRole("button", { name: "Correct", exact: true }).click();
+
+    await expect(flashcard.getByRole("heading", { name: "később" })).toBeVisible();
+    await flashcard.getByRole("heading", { name: "később" }).click();
+    await page.getByRole("button", { name: "Correct", exact: true }).click();
+
+    await expect(page.getByText("All caught up!")).toBeVisible();
+    await expect(flashcard.getByRole("heading", { name: "holnap" })).not.toBeVisible();
+  });
+});
+
+test("most recently reviewed card moves to back of queue", async ({ page }) => {
+  const now = new Date();
+  const threeDaysAgo = new Date(now.getTime() - 3 * 86400000);
+  const twoDaysAgo = new Date(now.getTime() - 2 * 86400000);
+  const yesterday = new Date(now.getTime() - 86400000);
+
+  await createCard({
+    cardId: "erste-elso2",
+    sourceId: "goethe-a1",
+    sourcePageNumber: 62,
+    data: {
+      word: "erste",
+      type: "ADJECTIVE",
+      translation: { en: "first", hu: "első", ch: "erschti" },
+    },
+    state: "LEARNING",
+    due: threeDaysAgo,
+    stability: 0.4,
+    difficulty: 5.0,
+    learningSteps: 1,
+    lastReview: threeDaysAgo,
+  });
+
+  await createCard({
+    cardId: "zweite-masodik3",
+    sourceId: "goethe-a1",
+    sourcePageNumber: 63,
+    data: {
+      word: "zweite",
+      type: "ADJECTIVE",
+      translation: { en: "second", hu: "második", ch: "zwöiti" },
+    },
+    state: "LEARNING",
+    due: twoDaysAgo,
+    stability: 0.4,
+    difficulty: 5.0,
+    learningSteps: 1,
+    lastReview: twoDaysAgo,
+  });
+
+  await createCard({
+    cardId: "dritte-harmadik2",
+    sourceId: "goethe-a1",
+    sourcePageNumber: 64,
+    data: {
+      word: "dritte",
+      type: "ADJECTIVE",
+      translation: { en: "third", hu: "harmadik", ch: "dritti" },
+    },
+    state: "LEARNING",
+    due: yesterday,
+    stability: 0.4,
+    difficulty: 5.0,
+    learningSteps: 1,
+    lastReview: yesterday,
+  });
+
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session" }).click();
+
+  const flashcard = page.getByRole("article", { name: "Flashcard" });
+
+  await expect(flashcard.getByRole("heading", { name: "első" })).toBeVisible();
+
+  await flashcard.getByRole("heading", { name: "első" }).click();
+  await page.getByRole("button", { name: "Incorrect" }).click();
+
+  await expect(flashcard.getByRole("heading", { name: "második" })).toBeVisible();
+
+  await flashcard.getByRole("heading", { name: "második" }).click();
+  await page.getByRole("button", { name: "Incorrect" }).click();
+
+  await expect(flashcard.getByRole("heading", { name: "harmadik" })).toBeVisible();
+
+  await flashcard.getByRole("heading", { name: "harmadik" }).click();
+  await page.getByRole("button", { name: "Incorrect" }).click();
+
+  await expect(flashcard.getByRole("heading", { name: "első" })).toBeVisible();
+});
+
+test("card graded with Incorrect reappears after other due cards", async ({ page }) => {
+  const now = new Date();
+  const yesterday = new Date(now.getTime() - 86400000);
+
+  await createCard({
+    cardId: "wiederkommen-visszajonni",
+    sourceId: "goethe-a1",
+    sourcePageNumber: 65,
+    data: {
+      word: "wiederkommen",
+      type: "VERB",
+      translation: { en: "to come back", hu: "visszajönni", ch: "zruggcho" },
+    },
+    due: yesterday,
+  });
+
+  await createCard({
+    cardId: "warten-varni",
+    sourceId: "goethe-a1",
+    sourcePageNumber: 66,
+    data: {
+      word: "warten",
+      type: "VERB",
+      translation: { en: "to wait", hu: "várni", ch: "warte" },
+    },
+    due: yesterday,
+  });
+
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session" }).click();
+
+  const flashcard = page.getByRole("article", { name: "Flashcard" });
+
+  await expect(flashcard.getByRole("heading", { name: "visszajönni" })).toBeVisible();
+
+  await flashcard.getByRole("heading", { name: "visszajönni" }).click();
+  await page.getByRole("button", { name: "Incorrect" }).click();
+
+  await expect(flashcard.getByRole("heading", { name: "várni" })).toBeVisible();
+
+  await flashcard.getByRole("heading", { name: "várni" }).click();
+  await page.getByRole("button", { name: "Correct", exact: true }).click();
+
+  await expect(flashcard.getByRole("heading", { name: "visszajönni" })).toBeVisible();
 });
 
 // Target-only tests of spec scenarios no legacy test covers.

@@ -2,7 +2,7 @@
 
 ## 1. Queue order rules
 
-- [ ] 1.1 Port the queue order tests into `test/tests/study-page.ui.test.ts`: `test/tests/study-page.spec.ts` › "cards due later today are included but cards due tomorrow are not" (in a `describe` with `test.use({ timezoneId: "UTC" })`, as design.md "Test port plan" explains), "most recently reviewed card moves to back of queue", "card graded with Incorrect reappears after other due cards" and "cards with in review readiness not shown on study page", with their data and every assertion. The rules exist since F04 (session cards by due time, current card by position among the still ready and due entries, graded card to the back); if a ported test fails, fix the rule it exposes in `server/src/study/` or `client/src/study/` in this step. Verify: these tests and all existing tests pass.
+- [x] 1.1 Port the queue order tests into `test/tests/study-page.ui.test.ts`: `test/tests/study-page.spec.ts` › "cards due later today are included but cards due tomorrow are not" (in a `describe` with `test.use({ timezoneId: "UTC" })`, as design.md "Test port plan" explains), "most recently reviewed card moves to back of queue", "card graded with Incorrect reappears after other due cards" and "cards with in review readiness not shown on study page", with their data and every assertion. The rules exist since F04 (session cards by due time, current card by position among the still ready and due entries, graded card to the back); if a ported test fails, fix the rule it exposes in `server/src/study/` or `client/src/study/` in this step. Verify: these tests and all existing tests pass.
 
 ## 2. Continue the session of the day
 
