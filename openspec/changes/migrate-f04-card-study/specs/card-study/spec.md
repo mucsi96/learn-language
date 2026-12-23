@@ -232,7 +232,9 @@ is shown while it loads.
 
 `GET /api/image/{id}` SHALL require the role `readDecks` and answer `200` with the stored file
 `images/{id}.webp` of the file storage, `Content-Type: image/webp` and
-`Cache-Control: public, max-age=31536000, immutable`. A missing file SHALL answer `500`.
+`Cache-Control: public, max-age=31536000, immutable`. A missing file SHALL answer `500`. A file
+outside the file storage's `images` directory SHALL never be served: an id that, once decoded,
+contains a path separator SHALL be rejected before any file is read.
 
 #### Scenario: Stored image
 - **GIVEN** the file storage holds `images/<uuid>.webp` with the green test image bytes
@@ -243,6 +245,11 @@ is shown while it loads.
 #### Scenario: Missing image
 - **WHEN** a client calls `GET /api/image/00000000-0000-0000-0000-000000000000` with the owner's token
 - **THEN** the status is `500`
+
+#### Scenario: Path traversal id is not served
+- **GIVEN** the file storage holds `secret.webp` next to (not inside) its `images` directory
+- **WHEN** a client calls `GET /api/image/..%2Fsecret` with the owner's token
+- **THEN** the status is not `200` and the body does not contain the bytes of `secret.webp`
 
 ### Requirement: Due cards list
 
@@ -300,7 +307,7 @@ scheduled from no previous review; elapsed days are the whole days since the las
 
 Grading SHALL store a review log with the card, the rating, the new state, due, stability,
 difficulty, elapsed days, scheduled days and learning steps, the review time (current UTC time),
-the time from showing the card to revealing it in milliseconds, and no learning partner.
+the time from showing the card to its latest reveal in milliseconds, and no learning partner.
 
 #### Scenario: grading card creates review log
 - **GIVEN** a NEW ready card `protokoll-naplo` (NOUN, NEUTER, hu "napló") in goethe-a1

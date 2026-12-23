@@ -20,7 +20,7 @@ card table, no file storage and no `X-Timezone` handling yet.
 | Vocabulary card: host `role="article" aria-label="Flashcard"`; image section with the selected example's favorite images, each fetched as a blob (`fetchAsset` → `URL.createObjectURL`), `alt` = shown example text, skeleton while loading; chip `aria-label="Word type"` (Hungarian type name, coloured); `<h2>` = `translation.hu` (front) or `word` (back, coloured by gender); `<span class="sr-only">Gender: {Masculine/Feminine/Neuter}</span>` only revealed; forms `join(', ')` with `visibility: hidden` until revealed; example = selected example's `hu` (front) / `de` (back). Audio playback effect (F64) | `client/src/app/study/learn-vocabulary-card/`, `client/src/app/study/image-card.css`, `client/src/app/utils/fetchAsset.ts`, `client/src/app/shared/word-type-translations.ts`, `client/src/app/shared/gender-translations.ts` |
 | Dots: host `role="group" aria-label="Due cards"`, `div role="list" aria-label="Study queue"`, per queue entry `div role="listitem"` (`aria-current="step"` for the current card, `title`) holding `span role="img" aria-label="State: New/Learning/Review/Relearning"`; state colours NEW `#2196f3`, LEARNING `#4caf50`, REVIEW `#ffc107`, RELEARNING `#f44336`; grid positions, 60px max height and animations (F08) | `client/src/app/study/session-dots/` |
 | Grading buttons: `Incorrect` (`close` icon, error colour) → `Again`, `Correct` (`check` icon, success colour) → `Good`; disabled while grading; errors logged and the card stays | `client/src/app/shared/card-grading-buttons/` |
-| Grading: `scheduler.review({card: toSchedulerCard(card), now: new Date(), grade})`, `PUT /api/card/{id}` with `toCardUpdate(result)` (dates `toISOString()`), `learningPartnerId ?? null`, `rating` (`Rating.Again` 1, `Rating.Good` 3), `reviewDuration` (ms from card shown to first reveal, or `null`) | `client/src/app/fsrs-grading.service.ts`, `client/src/app/study/learn-card/learn-card.component.ts` |
+| Grading: `scheduler.review({card: toSchedulerCard(card), now: new Date(), grade})`, `PUT /api/card/{id}` with `toCardUpdate(result)` (dates `toISOString()`), `learningPartnerId ?? null`, `rating` (`Rating.Again` 1, `Rating.Good` 3), `reviewDuration` (`toggleReveal()` sets it to `Date.now() - cardShownAt` on every hidden → revealed transition, so the latest reveal before grading wins; `onCardProcessed()` resets it and `cardShownAt` to `null` after grading; `toggleReveal()` does nothing while the card loads or a grade is pending; `null` when never revealed) | `client/src/app/fsrs-grading.service.ts`, `client/src/app/study/learn-card/learn-card.component.ts` |
 | Scheduler: `ts-fsrs` 6.0.1, `defineScheduler({ model: FSRS6Model, chrono: dateChrono })` with the desired retention, fuzzing, stats, scheduled days, learning steps, maximum interval and monotonic interval middlewares; config `weights: migrateFSRS6Parameters()`, `fractionalDays: false`, `enableShortTerm: true`, `numRelearningSteps: 1`, `desiredRetention: 0.9`, `learningSteps: ['1m','10m']`, `relearningSteps: ['10m']`, `enableFuzz: false`, `maximumInterval: 36500`, `clearStatsOnForget: false`; `toSchedulerCard` (state map, `lastReviewAt` `null` for NEW, `scheduleStatus` new/learning/review/learning), `toCardUpdate` (elapsed days = `chrono.difference(lastReviewAt, reviewTime)` or 0) | `client/src/app/shared/state/fsrs-scheduler.ts`, `client/src/app/shared/state/card-state.ts` |
 | Dates: responses' `due`/`lastReview` get a `Z` appended and are parsed as UTC; requests send `toISOString()` | `client/src/app/utils/date-mapping.util.ts` |
 | `X-Timezone: Intl.DateTimeFormat().resolvedOptions().timeZone` on every request | `client/src/app/utils/timezone.interceptor.ts` |
@@ -116,10 +116,11 @@ fields of `PUT /api/card/{id}` (F14, F19, F26, F30), and storage cleanup (F91).
 - `server/src/timezone.rs`: `CallerDay` extractor reading `X-Timezone` (missing or unknown →
   `AppError::Invalid("Invalid timezone")`, 400). Pure `parse_zone(&str)` accepts what `ZoneId.of`
   accepts for browsers and simple callers: tz database ids (`chrono-tz`, which includes `UTC`,
-  `GMT`, `Etc/*`), `Z`, and fixed offsets `±hh`, `±hh:mm`, `±hhmm`, optionally prefixed with `UTC` or
-  `GMT`. Pure `day_bounds(zone, now_utc) -> (start_of_day, start_of_next_day)` as UTC
+  `GMT`, `UT`, `Etc/*`), `Z`, and fixed offsets `±h`, `±hh`, `±hh:mm`, `±hhmm`, `±hh:mm:ss`,
+  `±hhmmss` (within ±18:00), optionally prefixed with `UTC`, `GMT` or `UT` (`ZoneOffset.of` and
+  `ZoneId.of` forms). Pure `day_bounds(zone, now_utc) -> (start_of_day, start_of_next_day)` as UTC
   `NaiveDateTime`s (local midnight; when midnight does not exist, the first instant of the day, as
-  `atStartOfDay` does). `cargo test` covers the forms, a DST change day in `Europe/Zurich` and
+  `atStartOfDay` does). `cargo test` covers the forms (including `UT+1`, `+1`, `GMT-05:30`), a DST change day in `Europe/Zurich` and
   `Asia/Tokyo`.
 - `server/src/cards/`:
   - `model.rs`: `CardData`, `Example`, `ExampleImage`, `Audio` with `#[serde(rename_all =
@@ -154,9 +155,14 @@ fields of `PUT /api/card/{id}` (F14, F19, F26, F30), and storage cleanup (F91).
   and sources, filtered and ordered as legacy, mapped to `{card, learningPartnerId, studyMode,
   queue}` (`learningPartnerId` from the session card, `null` in solo); `StatusCode::NO_CONTENT`
   otherwise. Response structs written with `null`s, no `skip_serializing_if`.
-- `server/src/images.rs`: `GET /image/{id}` (`ReadDecks`): reads `<storage>/images/<id>.webp` with
-  `tokio::fs::read` (an id is one path segment without `/`, so `<id>.webp` always names a file inside
-  the images directory, as legacy's path check requires); missing or unreadable → `AppError::Internal`;
+- `server/src/images.rs`: `GET /image/{id}` (`ReadDecks`): the `Path` extractor percent-decodes the
+  segment, so `..%2F..%2Fx` arrives as `../../x`. Before reading, the id is checked as legacy's
+  `FileStorageService.resolveFilePath` does (path kept inside the storage directory): an id that
+  contains `/`, `\` or a NUL byte is rejected with `AppError::Internal` (500, the status legacy's
+  failed path check gives through its `RuntimeException`) and no file is opened. Without separators
+  `<id>.webp` is a single file name ending in `.webp` (never `.` or `..`), so the joined path
+  `<storage>/images/<id>.webp` always stays inside the images directory. Then it reads the file with
+  `tokio::fs::read`; missing or unreadable → `AppError::Internal`;
   headers `Content-Type: image/webp`, `Cache-Control: public, max-age=31536000, immutable`.
 - `server/src/config.rs`: `storage_directory: PathBuf` from the required `STORAGE_DIRECTORY` env
   variable in both modes (production sets it in `scripts/deploy.sh` already); `AppState` gets it.
@@ -182,10 +188,13 @@ fields of `PUT /api/card/{id}` (F14, F19, F26, F30), and storage cleanup (F91).
   `aria-label="Start study session"` with a play icon and "Start"); `useMutation` POST, then
   `started`; `useQuery(["study", sourceId, "current-card"], enabled: started)` (`undefined` on 204);
   placeholders (`CardSkeleton`, shadcn `Skeleton`) while starting or loading; empty state ("All
-  caught up!", the two texts); otherwise the card container (`onClick` toggles reveal, records
-  `reviewDuration` on the first reveal) with `VocabularyCard`, then the grading row with
+  caught up!", the two texts); otherwise the card container (`onClick` toggles reveal and
+  does nothing while the card loads or a grade is pending, as legacy's `toggleReveal()`; every
+  hidden → revealed transition sets `reviewDuration` to the ms since the card was shown, overwriting
+  an earlier value, so the latest reveal before grading is stored) with `VocabularyCard`, then the grading row with
   `QueueDots` and `GradingButtons` (wrapped in `invisible` until revealed and while loading). After a
-  successful grade: reset reveal and refetch the current card. A non-vocabulary card shows the card
+  successful grade: reset reveal, reset `reviewDuration` and the shown time to `null` (the shown
+  time is set again when the next card loads) and refetch the current card. A non-vocabulary card shows the card
   container without content until its item (F69, F73, F80).
 - `client/src/study/VocabularyCard.tsx`: `<article aria-label="Flashcard">` with the image section
   (one `ExampleImage` per favorite image: `useQuery(["image", id], fetchAssetUrl, staleTime:
@@ -310,6 +319,12 @@ Target-only tests:
   (`…31.21678`), the target with 3, 6 or 9 (`…31.216780`); both are the same instant for the client,
   and no other system reads these endpoints. Jackson ordered the `data` keys alphabetically in the
   probe; JSON key order carries no meaning and is not kept.
+- Image path safety: legacy keeps every file path inside the storage directory
+  (`FileStorageService.resolveFilePath`, failure → 500) and Spring Security's firewall rejects
+  encoded slashes. Axum decodes `%2F` in the path parameter, so the target checks the id itself
+  (no `/`, `\` or NUL, 500 otherwise). The target-only API test "Path traversal id is not served"
+  guards it; it asserts only "not 200, not the file", because legacy answers such a request before
+  reaching the controller.
 - `POST /api/source/{sourceId}/study-session/restart` exists in legacy but no client calls it
   (`grep` over `client/src` and the KOReader plugin); it is not ported and has no backlog item. Add
   one if a caller is found.
