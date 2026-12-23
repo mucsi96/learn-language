@@ -10,6 +10,7 @@ import { cn } from "cn"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { dueCountsKey } from "@/home/useDueCounts"
 import { fetchApi } from "@/lib/api"
 import { useDocumentTitle } from "@/lib/title"
 import { gradeCard, parseUtc, type Grade } from "./fsrs"
@@ -54,6 +55,8 @@ async function fetchCurrentCard(
 async function startSession(queryClient: QueryClient, sourceId: string) {
   await fetchApi(sessionPath(sourceId), { method: "POST" })
   queryClient.removeQueries({ queryKey: currentCardKey(sourceId) })
+  // Legacy's `refetchDueCounts()` after the session starts.
+  void queryClient.invalidateQueries({ queryKey: dueCountsKey })
 }
 
 /**
@@ -108,6 +111,8 @@ export function StudyPage({ sourceId }: { sourceId: string }) {
       shownAt.current = null
       reviewDuration.current = null
       void current.refetch()
+      // Legacy's `refetchDueCounts()` after each grading.
+      void queryClient.invalidateQueries({ queryKey: dueCountsKey })
     },
   })
 

@@ -1,5 +1,6 @@
-/** The card states stored by the server. */
-export type CardState = "NEW" | "LEARNING" | "REVIEW" | "RELEARNING"
+import type { CardState } from "@/lib/card-states"
+
+export type { CardState }
 
 export type ExampleImage = {
   id: string

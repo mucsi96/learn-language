@@ -1,12 +1,6 @@
 import { cn } from "cn"
-import type { CardState, StudySessionCard } from "./types"
-
-const STATES: Record<CardState, { name: string; className: string }> = {
-  NEW: { name: "New", className: "bg-card-state-new" },
-  LEARNING: { name: "Learning", className: "bg-card-state-learning" },
-  REVIEW: { name: "Review", className: "bg-card-state-review" },
-  RELEARNING: { name: "Relearning", className: "bg-card-state-relearning" },
-}
+import { cardStateLook } from "@/lib/card-states"
+import type { StudySessionCard } from "./types"
 
 /**
  * Legacy `session-dots`: one dot per due card of the session, coloured and
@@ -31,7 +25,7 @@ export function QueueDots({
       <div role="list" aria-label="Study queue" className="flex flex-wrap">
         {queue.map(({ id, state }) => {
           const isActive = id === activeId
-          const { name, className } = STATES[state]
+          const { name, className } = cardStateLook(state)
           return (
             <div
               key={id}

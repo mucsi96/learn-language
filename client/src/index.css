@@ -13,7 +13,8 @@
 
 /*
  * Colours that carry meaning on the study page, with the legacy hues: the word
- * type chip, the German word by gender and the study queue's card states.
+ * type chip, the German word by gender and the card states of the study queue
+ * and the home page's due count chips (white text, as legacy's `app-state`).
  */
 @theme {
   --color-word-type-verb: #4caf50;
@@ -38,4 +39,6 @@
   --color-card-state-learning: #4caf50;
   --color-card-state-review: #ffc107;
   --color-card-state-relearning: #f44336;
+  --color-card-state-unknown: #000000;
+  --color-card-state-foreground: #ffffff;
 }
