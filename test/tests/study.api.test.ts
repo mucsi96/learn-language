@@ -6,6 +6,7 @@ import { getAccessToken, withoutCreateDeck, withoutReadDecks } from "../auth.ts"
 import {
   createCard,
   createDefaultSources,
+  createReviewLog,
   createSource,
   createStudySession,
   getCardFromDb,
@@ -750,4 +751,146 @@ test("Grading needs the createDeck role", async () => {
 
   expect(response.status).toBe(403);
   expect(await getReviewLogsByCardId("gut-jo")).toEqual([]);
+});
+
+const getStats = (sourceId: string, options?: Parameters<typeof callApi>[1]) =>
+  callApi(`/source/${sourceId}/study-session/stats`, options);
+
+/**
+ * A review log of the card (legacy `createReviewLog`), then its review time
+ * as a UTC wall-clock value and its duration, which the legacy helper does
+ * not set.
+ */
+async function createLog(
+  cardId: string,
+  rating: number,
+  { review = new Date(), duration = null }: { review?: Date; duration?: number | null } = {},
+): Promise<void> {
+  const id = await createReviewLog({ cardId, rating });
+  await query(
+    `UPDATE learn_language.review_logs SET review = $2::timestamp, review_duration = $3 WHERE id = $1`,
+    [id, review.toISOString().replace("Z", ""), duration],
+  );
+}
+
+test("Stats of today's session", async () => {
+  await createDefaultSources();
+  await createCard({ cardId: "gut-jo", sourceId: "goethe-a1", data: word("gut", "jó") });
+  await createCard({ cardId: "dritte-harmadik", sourceId: "goethe-a1", data: word("dritte", "harmadik") });
+  await createStudySession({ sourceId: "goethe-a1", cardIds: ["gut-jo", "dritte-harmadik"] });
+  await createLog("gut-jo", 3, { duration: 4000 });
+  await createLog("dritte-harmadik", 1, { duration: 3000 });
+  await createLog("dritte-harmadik", 3, { duration: 2000 });
+
+  const response = await getStats("goethe-a1", { timezone: "UTC" });
+
+  expect(response.status).toBe(200);
+  expect(await response.text()).toBe(
+    '{"totalDurationMs":7000,"averageDurationMs":3500,"goodCount":1,"badCount":1,"studyMode":"SOLO","personStats":[]}',
+  );
+});
+
+test("Logs of earlier days and other cards are left out", async () => {
+  await createDefaultSources();
+  await createCard({ cardId: "gut-jo", sourceId: "goethe-a1", data: word("gut", "jó") });
+  await createCard({ cardId: "dritte-harmadik", sourceId: "goethe-a1", data: word("dritte", "harmadik") });
+  await createStudySession({ sourceId: "goethe-a1", cardIds: ["gut-jo"] });
+  await createLog("gut-jo", 1, { review: new Date(Date.now() - DAY), duration: 5000 });
+  await createLog("gut-jo", 3);
+  await createLog("dritte-harmadik", 1, { duration: 6000 });
+
+  const response = await getStats("goethe-a1", { timezone: "UTC" });
+
+  expect(response.status).toBe(200);
+  expect(await response.text()).toBe(
+    '{"totalDurationMs":0,"averageDurationMs":0,"goodCount":1,"badCount":0,"studyMode":"SOLO","personStats":[]}',
+  );
+});
+
+test("Session without reviews", async () => {
+  await createDefaultSources();
+  await createCard({ cardId: "gut-jo", sourceId: "goethe-a1", data: word("gut", "jó") });
+  await createStudySession({ sourceId: "goethe-a1", cardIds: ["gut-jo"] });
+
+  const response = await getStats("goethe-a1", { timezone: "UTC" });
+
+  expect(response.status).toBe(200);
+  expect(await response.text()).toBe(
+    '{"totalDurationMs":0,"averageDurationMs":0,"goodCount":0,"badCount":0,"studyMode":"SOLO","personStats":[]}',
+  );
+});
+
+test("Average rounds down", async () => {
+  await createDefaultSources();
+  await createCard({ cardId: "eins", sourceId: "goethe-a1", data: word("eins", "egy") });
+  await createCard({ cardId: "zwei", sourceId: "goethe-a1", data: word("zwei", "kettő") });
+  await createCard({ cardId: "drei", sourceId: "goethe-a1", data: word("drei", "három") });
+  await createStudySession({ sourceId: "goethe-a1", cardIds: ["eins", "zwei", "drei"] });
+  await createLog("eins", 3, { duration: 1000 });
+  await createLog("zwei", 3, { duration: 1000 });
+  await createLog("drei", 3, { duration: 1001 });
+
+  const response = await getStats("goethe-a1", { timezone: "UTC" });
+
+  expect(response.status).toBe(200);
+  const body = await response.json();
+  expect(body.totalDurationMs).toBe(3001);
+  expect(body.averageDurationMs).toBe(1000);
+});
+
+test("Stats without a session of today", async () => {
+  await createDefaultSources();
+  await createCard({ cardId: "gut-jo", sourceId: "goethe-a1", data: word("gut", "jó") });
+  const oldSessionId = await createStudySession({ sourceId: "goethe-a1", cardIds: ["gut-jo"] });
+  await setCreatedAt(oldSessionId, new Date(Date.now() - DAY));
+  await createLog("gut-jo", 3, { duration: 1000 });
+
+  const response = await getStats("goethe-a1", { timezone: "UTC" });
+
+  expect(response.status).toBe(204);
+  expect(await response.text()).toBe("");
+  expect(await query(`SELECT id FROM learn_language.study_sessions`)).toEqual([{ id: oldSessionId }]);
+  expect(await sessionCards(oldSessionId)).toEqual([{ card_id: "gut-jo", position: 0, version: 0 }]);
+});
+
+test("Stats on the local day boundary", async () => {
+  await createDefaultSources();
+  await createCard({ cardId: "gut-jo", sourceId: "goethe-a1", data: word("gut", "jó") });
+  const sessionId = await createStudySession({ sourceId: "goethe-a1", cardIds: ["gut-jo"] });
+  const startOfDay = tokyoStartOfDay();
+  await setCreatedAt(sessionId, new Date(startOfDay + MINUTE));
+  await createLog("gut-jo", 1, { review: new Date(startOfDay - MINUTE) });
+  await createLog("gut-jo", 3, { review: new Date(startOfDay + 2 * MINUTE) });
+
+  const response = await getStats("goethe-a1", { timezone: "Asia/Tokyo" });
+
+  expect(response.status).toBe(200);
+  const body = await response.json();
+  expect(body.goodCount).toBe(1);
+  expect(body.badCount).toBe(0);
+});
+
+test("Stats, card ids and mark known without a token", async () => {
+  await createDefaultSources();
+
+  const stats = await getStats("goethe-a1", { timezone: "UTC", token: null });
+
+  expect(stats.status).toBe(401);
+});
+
+test("Stats and card ids without the readDecks role", async () => {
+  await createDefaultSources();
+  const token = await getAccessToken(withoutReadDecks);
+
+  const stats = await getStats("goethe-a1", { timezone: "UTC", token });
+
+  expect(stats.status).toBe(403);
+});
+
+test("Stats and card ids without a time zone", async () => {
+  await createDefaultSources();
+
+  const stats = await getStats("goethe-a1", { timezone: null });
+
+  expect(stats.status).toBe(400);
 });
