@@ -89,19 +89,37 @@ impl Auth {
         })
     }
 
-    /// Succeeds only for a valid token that has the API scope and `role`.
-    async fn authorize(&self, token: &str, role: &str) -> Result<(), AppError> {
+    /// Succeeds only for a valid token that has the API scope and, when
+    /// given, `role`.
+    async fn authorize(&self, token: &str, role: Option<&str>) -> Result<(), AppError> {
         let claims = JwtDecoder::<Claims>::decode(self.decoder.as_ref(), token)
             .await
             .map_err(|_| AppError::Unauthorized)?
             .claims;
         let has_scope = claims.scp.split_whitespace().any(|scope| scope == SCOPE);
-        let has_role = claims.roles.iter().any(|granted| granted == role);
+        let has_role = role.is_none_or(|role| claims.roles.iter().any(|granted| granted == role));
         if has_scope && has_role {
             Ok(())
         } else {
             Err(AppError::Forbidden)
         }
+    }
+}
+
+/// Extracting it proves the caller is signed in: a valid token with the API
+/// scope, whatever its roles (legacy `SCOPE_api-access` without an app role).
+pub struct ApiAccess;
+
+impl<S> FromRequestParts<S> for ApiAccess
+where
+    Auth: FromRef<S>,
+    S: Send + Sync,
+{
+    type Rejection = AppError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, AppError> {
+        authorize_request(parts, state, None).await?;
+        Ok(ApiAccess)
     }
 }
 
@@ -116,7 +134,7 @@ where
     type Rejection = AppError;
 
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, AppError> {
-        require_role(parts, state, "readDecks").await?;
+        authorize_request(parts, state, Some("readDecks")).await?;
         Ok(ReadDecks)
     }
 }
@@ -133,12 +151,16 @@ where
     type Rejection = AppError;
 
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, AppError> {
-        require_role(parts, state, "createDeck").await?;
+        authorize_request(parts, state, Some("createDeck")).await?;
         Ok(CreateDeck)
     }
 }
 
-async fn require_role<S>(parts: &mut Parts, state: &S, role: &str) -> Result<(), AppError>
+async fn authorize_request<S>(
+    parts: &mut Parts,
+    state: &S,
+    role: Option<&str>,
+) -> Result<(), AppError>
 where
     Auth: FromRef<S>,
     S: Send + Sync,

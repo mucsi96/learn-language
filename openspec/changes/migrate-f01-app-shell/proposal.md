@@ -5,7 +5,7 @@
 Migrate backlog item **F01 `app-shell` (new)** from `openspec/migration/FEATURES.md` from the legacy
 application, keeping its behavior: the header that links home, the profile menu with the signed-in
 user's initials and name, the document title, the home page welcome, client telemetry (Faro) to the
-app origin and the public `/api/environment` endpoint without client auth fields. The walking
+app origin and the `/api/environment` endpoint without client auth fields. The walking
 skeleton already renders most of the shell; this change pins it to the legacy behavior, adds what is
 missing (telemetry, the environment endpoint) and ports the legacy tests that prove it.
 
@@ -23,15 +23,17 @@ missing (telemetry, the environment endpoint) and ports the legacy tests that pr
   skeleton's "Page not found" page.
 - The client starts Faro telemetry at boot, before anything else, sending to
   `<app origin>/_telemetry/collect` with the build-time app name `learn-language-client`.
-- New public endpoint `GET /api/environment` returning a JSON object that never contains
+- New endpoint `GET /api/environment` returning a JSON object that never contains
   `clientLogUrl` or `clientId`. Its configuration fields are added by the later items that read them.
+  Unlike legacy (`permitAll`), it requires an access token like every other API route: the
+  exemption only existed to serve the MSAL sign-in settings, which the gateway migration removed.
 
 ## Capabilities
 
 ### New Capabilities
 
 - `app-shell`: the frame every page shares (header, home link, profile menu, document title, home
-  welcome), client telemetry and the public client environment endpoint.
+  welcome), client telemetry and the client environment endpoint.
 
 ### Modified Capabilities
 
@@ -43,7 +45,7 @@ None.
   `client/src/app/user-profile.service.ts`, `client/src/app/utils/faro.ts`,
   `client/src/app/utils/app-title.strategy.ts`, `client/src/main.ts`, `client/src/app/home/`,
   `server/.../controller/EnvironmentController.java`, `server/.../config/SecurityConfiguration.java`
-  (the endpoint is `permitAll`), `test/fixtures.ts` (telemetry stub).
+  (the endpoint is `permitAll`; the target does not keep that), `test/fixtures.ts` (telemetry stub).
 - Legacy tests: `test/tests/profile.spec.ts` › "title", "shows user initials in header",
   "shows user name in popup"; `test/tests/page-titles.spec.ts` › "home page title";
   `test/tests/gateway-auth.spec.ts` › "Faro uses build-time configuration and the app origin";

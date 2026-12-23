@@ -1,9 +1,22 @@
 import { expect, test } from "vitest";
+import { getAccessToken, withoutReadDecks } from "../auth.ts";
 import { pod } from "../pod.ts";
 
-test("environment answers without a token and carries no client secrets", async () => {
-  const response = await fetch(`${pod.baseUrl}/api/environment`);
+const url = `${pod.baseUrl}/api/environment`;
 
+test("environment rejects a request without a token", async () => {
+  const response = await fetch(url);
+
+  expect(response.status).toBe(401);
+});
+
+test("environment rejects an invalid token", async () => {
+  const response = await fetch(url, { headers: { Authorization: "Bearer invalid" } });
+
+  expect(response.status).toBe(401);
+});
+
+async function expectEnvironment(response: Response): Promise<void> {
   expect(response.status).toBe(200);
   const body = (await response.json()) as Record<string, unknown>;
   expect(body).toBeTypeOf("object");
@@ -11,4 +24,20 @@ test("environment answers without a token and carries no client secrets", async 
   expect(Array.isArray(body)).toBe(false);
   expect(body).not.toHaveProperty("clientLogUrl");
   expect(body).not.toHaveProperty("clientId");
+}
+
+test("environment answers a signed-in user and carries no client secrets", async () => {
+  const token = await getAccessToken();
+
+  const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+
+  await expectEnvironment(response);
+});
+
+test("environment answers a signed-in user without the readDecks role", async () => {
+  const token = await getAccessToken(withoutReadDecks);
+
+  const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+
+  await expectEnvironment(response);
 });

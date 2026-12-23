@@ -1,7 +1,7 @@
 ## Purpose
 
 The frame every page of Learn Language shares: the header with the home link and the profile menu,
-the document title, the home page welcome, client telemetry and the public client environment
+the document title, the home page welcome, client telemetry and the client environment
 endpoint.
 
 ## ADDED Requirements
@@ -99,12 +99,27 @@ collected.
 - **AND** the JSON body's `meta.app.name` is `learn-language-client`
 - **AND** the JSON returned by `GET /api/environment` has no property `clientLogUrl` and no property `clientId`
 
-### Requirement: Public client environment endpoint
+### Requirement: Client environment endpoint
 
-`GET /api/environment` SHALL answer `200` with a JSON object without requiring an access token. It
-SHALL NOT contain the client auth or telemetry fields `clientId` and `clientLogUrl`.
+`GET /api/environment` SHALL require a valid access token with the API scope, like every other API
+route, but SHALL NOT require any role. With one it SHALL answer `200` with a JSON object that does
+not contain the client auth or telemetry fields `clientId` and `clientLogUrl`.
 
 #### Scenario: Environment without a token
 - **WHEN** a client calls `GET /api/environment` without an `Authorization` header
+- **THEN** the response status is `401`
+
+#### Scenario: Environment with an invalid token
+- **WHEN** a client calls `GET /api/environment` with the header `Authorization: Bearer invalid`
+- **THEN** the response status is `401`
+
+#### Scenario: Environment for a signed-in user
+- **WHEN** a client calls `GET /api/environment` with a valid access token
+- **THEN** the response status is `200` and the body is a JSON object
+- **AND** the object has no property `clientLogUrl` and no property `clientId`
+
+#### Scenario: Environment without the readDecks role
+- **WHEN** a client calls `GET /api/environment` with a valid access token whose only role is
+  `createDeck`
 - **THEN** the response status is `200` and the body is a JSON object
 - **AND** the object has no property `clientLogUrl` and no property `clientId`

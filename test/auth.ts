@@ -5,21 +5,30 @@ import type { BrowserContext } from "@playwright/test";
 import { pod } from "./pod.ts";
 
 const issuer = `${pod.oidcUrl}/default`;
-// The client registered in mock-oidc.json.
-const clientId = "learn-language-e2e";
-const clientSecret = "learn-language-e2e-secret";
+/** A client registered in mock-oidc.json; it decides the roles in the token. */
+type OidcClient = { id: string; secret: string };
+
+/** The owner, with the roles `readDecks` and `createDeck`. */
+const owner: OidcClient = { id: "learn-language-e2e", secret: "learn-language-e2e-secret" };
+
+/** A user with the role `createDeck` but not `readDecks`. */
+export const withoutReadDecks: OidcClient = {
+  id: "learn-language-e2e-without-read-decks",
+  secret: "learn-language-e2e-without-read-decks-secret",
+};
 // Only compared by the mock; the helper never follows the redirect.
 const redirectUri = "http://localhost/test";
 
 /**
  * Runs the authorization code flow with PKCE, which the mock approves without
- * a login. The token has the owner's roles, `readDecks` and `createDeck`.
+ * a login. The token has the roles mock-oidc.json gives `client`'s user,
+ * by default the owner's.
  */
-export async function getAccessToken(): Promise<string> {
+export async function getAccessToken(client: OidcClient = owner): Promise<string> {
   const verifier = randomBytes(32).toString("base64url");
   const authorize = new URL(`${issuer}/authorize`);
   authorize.search = new URLSearchParams({
-    client_id: clientId,
+    client_id: client.id,
     redirect_uri: redirectUri,
     response_type: "code",
     scope: "openid offline_access",
@@ -39,8 +48,8 @@ export async function getAccessToken(): Promise<string> {
     method: "POST",
     body: new URLSearchParams({
       grant_type: "authorization_code",
-      client_id: clientId,
-      client_secret: clientSecret,
+      client_id: client.id,
+      client_secret: client.secret,
       redirect_uri: redirectUri,
       code,
       code_verifier: verifier,
