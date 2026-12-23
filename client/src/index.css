@@ -10,3 +10,32 @@
 @theme inline {
   --font-heading: var(--font-sans);
 }
+
+/*
+ * Colours that carry meaning on the study page, with the legacy hues: the word
+ * type chip, the German word by gender and the study queue's card states.
+ */
+@theme {
+  --color-word-type-verb: #4caf50;
+  --color-word-type-adjective: #2196f3;
+  --color-word-type-adverb: #9c27b0;
+  --color-word-type-pronoun: #ff9800;
+  --color-word-type-preposition: #795548;
+  --color-word-type-conjunction: #607d8b;
+  --color-word-type-interjection: #ff5722;
+  --color-word-type-article: #ffc107;
+  --color-word-type-numeral: #03a9f4;
+  --color-word-type-determiner: #673ab7;
+  --color-word-type-noun: #e91e63;
+  --color-word-type-expression: #009688;
+  --color-word-type-other: #757575;
+
+  --color-gender-masculine: #2196f3;
+  --color-gender-feminine: #f44336;
+  --color-gender-neuter: #4caf50;
+
+  --color-card-state-new: #2196f3;
+  --color-card-state-learning: #4caf50;
+  --color-card-state-review: #ffc107;
+  --color-card-state-relearning: #f44336;
+}

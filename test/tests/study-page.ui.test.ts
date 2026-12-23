@@ -1,0 +1,441 @@
+import { expect, test } from "../fixtures.ts";
+import { createCard, getCardFromDb, getReviewLogsByCardId } from "../db.ts";
+
+(["NEW", "LEARNING", "REVIEW", "RELEARNING"] as const).forEach((state) => {
+  (["Correct", "Incorrect"] as const).forEach((button) => {
+    test(`v6 scheduling preserves stored ${state} progress when grading ${button}`, async ({ page }) => {
+      const now = new Date();
+      const lastReview = new Date(now.getTime() - 3 * 86400000);
+      const cardId = `v6-${state}-${button}`;
+      await createCard({
+        cardId,
+        sourceId: "goethe-a1",
+        sourcePageNumber: 1,
+        data: {
+          word: "lernen",
+          type: "VERB",
+          translation: { en: "learn", hu: "tanulni", ch: "lerne" },
+        },
+        state,
+        stability: state === "NEW" ? 0 : 10,
+        difficulty: state === "NEW" ? 0 : 5,
+        reps: state === "NEW" ? 0 : 3,
+        lastReview,
+        elapsedDays: 99,
+        scheduledDays: 2,
+        learningSteps: state === "LEARNING" ? 1 : 0,
+      });
+
+      await page.goto("/sources/goethe-a1/study");
+      await expect(page.getByRole("button", { name: "Start study session" })).toBeVisible();
+      await page.clock.setFixedTime(now);
+      await page.getByRole("button", { name: "Start study session" }).click();
+      await page.getByRole("article", { name: "Flashcard" }).getByRole("heading", { name: "tanulni" }).click();
+      const saved = page.waitForResponse(
+        (response) => response.url().includes(`/api/card/${cardId}`) && response.request().method() === "PUT",
+      );
+      await page.getByRole("button", { name: button, exact: true }).click();
+      const response = await saved;
+      expect(response.ok()).toBe(true);
+      const payload = response.request().postDataJSON();
+      expect(payload.elapsedDays).toBe(state === "NEW" ? 0 : 3);
+      expect(payload.reps).toBe(state === "NEW" ? 1 : 4);
+      expect(new Date(payload.lastReview).getTime()).toBe(now.getTime());
+      expect(payload.rating).toBe(button === "Correct" ? 3 : 1);
+      const expectedState =
+        button === "Incorrect"
+          ? state === "REVIEW" || state === "RELEARNING"
+            ? "RELEARNING"
+            : "LEARNING"
+          : state === "NEW"
+            ? "LEARNING"
+            : "REVIEW";
+      expect(payload.state).toBe(expectedState);
+      const stored = await getCardFromDb(cardId);
+      expect(stored.state).toBe(expectedState);
+      expect(stored.reps).toBe(payload.reps);
+      const logs = await getReviewLogsByCardId(cardId);
+      expect(logs).toHaveLength(1);
+      expect(logs[0]!.rating).toBe(payload.rating);
+    });
+  });
+});
+
+test("study page shows start button initially", async ({ page }) => {
+  await page.goto("/sources/goethe-a1/study");
+
+  await expect(page.getByRole("heading", { name: "Ready to study?" })).toBeVisible();
+  await expect(page.getByText("Click start to begin your study session.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Start study session" })).toBeVisible();
+});
+
+test("grading buttons visibility after reveal", async ({ page }) => {
+  await createCard({
+    cardId: "bewerten-ertekelni",
+    sourceId: "goethe-a1",
+    sourcePageNumber: 40,
+    data: {
+      word: "bewerten",
+      type: "VERB",
+      forms: ["bewertet", "bewertete", "bewertet"],
+      translation: { en: "to grade", hu: "értékelni", ch: "bewerte" },
+      examples: [
+        {
+          de: "Ich bewerte die Karte.",
+          hu: "Értékelem a kártyát.",
+          en: "I grade the card.",
+          ch: "Ich bewerte d'Charte.",
+          isSelected: true,
+        },
+      ],
+    },
+    state: "LEARNING",
+  });
+
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session" }).click();
+
+  const flashcard = page.getByRole("article", { name: "Flashcard" });
+
+  // Initially grading buttons should not be visible
+  await expect(page.getByRole("button", { name: "Incorrect" })).not.toBeVisible();
+  await expect(page.getByRole("button", { name: "Correct", exact: true })).not.toBeVisible();
+
+  // Click to reveal the card
+  await flashcard.getByRole("heading", { name: "értékelni" }).click();
+
+  // Now grading buttons should be visible
+  await expect(page.getByRole("button", { name: "Incorrect" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Correct", exact: true })).toBeVisible();
+});
+
+test("incorrect button functionality", async ({ page }) => {
+  // Create two cards for testing
+  await createCard({
+    cardId: "wiederholen-ismetelni",
+    sourceId: "goethe-a1",
+    sourcePageNumber: 42,
+    data: {
+      word: "wiederholen",
+      type: "VERB",
+      forms: ["wiederholt", "wiederholte", "wiederholt"],
+      translation: { en: "to repeat", hu: "ismételni", ch: "widerhole" },
+      examples: [
+        {
+          de: "Ich wiederhole das Wort.",
+          hu: "Ismételem a szót.",
+          en: "I repeat the word.",
+          ch: "Ich widerhole s'Wort.",
+          isSelected: true,
+        },
+      ],
+    },
+  });
+
+  await createCard({
+    cardId: "nachste-kovetkezo",
+    sourceId: "goethe-a1",
+    sourcePageNumber: 43,
+    data: {
+      word: "nächste",
+      type: "ADJECTIVE",
+      translation: { en: "next", hu: "következő", ch: "nöchsti" },
+      examples: [
+        {
+          de: "Die nächste Karte.",
+          hu: "A következő kártya.",
+          en: "The next card.",
+          ch: "Di nöchsti Charte.",
+          isSelected: true,
+        },
+      ],
+    },
+  });
+
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session" }).click();
+
+  const flashcard = page.getByRole("article", { name: "Flashcard" });
+
+  // Verify first card is showing
+  await expect(flashcard.getByRole("heading", { name: "ismételni" })).toBeVisible();
+
+  // Reveal the card
+  await flashcard.getByRole("heading", { name: "ismételni" }).click();
+
+  // Click Incorrect button
+  await page.getByRole("button", { name: "Incorrect" }).click();
+
+  // Verify next card is loaded and card is no longer revealed
+  await expect(flashcard.getByRole("heading", { name: "következő" })).toBeVisible();
+  await expect(flashcard.getByRole("heading", { name: "ismételni" })).not.toBeVisible();
+  await expect(page.getByRole("button", { name: "Incorrect" })).not.toBeVisible();
+
+  const reviewLogs = await getReviewLogsByCardId("wiederholen-ismetelni");
+  expect(reviewLogs).toEqual([expect.objectContaining({ cardId: "wiederholen-ismetelni", rating: 1 })]);
+});
+
+test("correct button functionality", async ({ page }) => {
+  await createCard({
+    cardId: "gut-jo",
+    sourceId: "goethe-a1",
+    sourcePageNumber: 46,
+    data: {
+      word: "gut",
+      type: "ADJECTIVE",
+      translation: { en: "good", hu: "jó", ch: "guet" },
+      examples: [
+        {
+          de: "Das ist gut.",
+          hu: "Ez jó.",
+          en: "This is good.",
+          ch: "Das isch guet.",
+          isSelected: true,
+        },
+      ],
+    },
+  });
+
+  await createCard({
+    cardId: "dritte-harmadik",
+    sourceId: "goethe-a1",
+    sourcePageNumber: 47,
+    data: {
+      word: "dritte",
+      type: "ADJECTIVE",
+      translation: { en: "third", hu: "harmadik", ch: "dritti" },
+      examples: [
+        {
+          de: "Die dritte Karte.",
+          hu: "A harmadik kártya.",
+          en: "The third card.",
+          ch: "Di dritti Charte.",
+          isSelected: true,
+        },
+      ],
+    },
+  });
+
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session" }).click();
+
+  const flashcard = page.getByRole("article", { name: "Flashcard" });
+
+  // Verify first card is showing
+  await expect(flashcard.getByRole("heading", { name: "jó" })).toBeVisible();
+
+  // Reveal the card
+  await flashcard.getByRole("heading", { name: "jó" }).click();
+
+  // Click Correct button
+  await page.getByRole("button", { name: "Correct", exact: true }).click();
+
+  // Verify next card is loaded
+  await expect(flashcard.getByRole("heading", { name: "harmadik" })).toBeVisible();
+  await expect(flashcard.getByRole("heading", { name: "jó" })).not.toBeVisible();
+
+  const reviewLogs = await getReviewLogsByCardId("gut-jo");
+  expect(reviewLogs).toEqual([expect.objectContaining({ cardId: "gut-jo", rating: 3 })]);
+});
+
+test("grading card updates database", async ({ page }) => {
+  await createCard({
+    cardId: "datenbank-adatbazis",
+    sourceId: "goethe-a1",
+    sourcePageNumber: 50,
+    data: {
+      word: "datenbank",
+      type: "NOUN",
+      gender: "FEMININE",
+      translation: { en: "database", hu: "adatbázis", ch: "Datebank" },
+      examples: [
+        {
+          de: "Die Datenbank wird aktualisiert.",
+          hu: "Az adatbázis frissül.",
+          en: "The database is updated.",
+          ch: "D'Datebank wird aktualisiert.",
+          isSelected: true,
+        },
+      ],
+    },
+  });
+
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session" }).click();
+
+  const flashcard = page.getByRole("article", { name: "Flashcard" });
+
+  // Reveal the card
+  await flashcard.getByRole("heading", { name: "adatbázis" }).click();
+
+  // Click Correct button
+  await page.getByRole("button", { name: "Correct", exact: true }).click();
+
+  await expect(async () => {
+    const card = await getCardFromDb("datenbank-adatbazis");
+    expect(card.state).toBe("LEARNING");
+    expect(card.reps).toBe(1);
+    expect(card.stability).toBeGreaterThan(0.0);
+    expect(card.difficulty).toBeGreaterThan(0.0);
+  }).toPass();
+});
+
+test("grading card creates review log", async ({ page }) => {
+  await createCard({
+    cardId: "protokoll-naplo",
+    sourceId: "goethe-a1",
+    sourcePageNumber: 52,
+    data: {
+      word: "protokoll",
+      type: "NOUN",
+      gender: "NEUTER",
+      translation: { en: "log", hu: "napló", ch: "Protokoll" },
+      examples: [
+        {
+          de: "Das Protokoll wird erstellt.",
+          hu: "A napló létrejön.",
+          en: "The log is created.",
+          ch: "S'Protokoll wird erstellt.",
+          isSelected: true,
+        },
+      ],
+    },
+  });
+
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session" }).click();
+
+  const flashcard = page.getByRole("article", { name: "Flashcard" });
+
+  await flashcard.getByRole("heading", { name: "napló" }).click();
+  await page.getByRole("button", { name: "Correct", exact: true }).click();
+
+  await expect(async () => {
+    const reviewLogs = await getReviewLogsByCardId("protokoll-naplo");
+    expect(reviewLogs).toHaveLength(1);
+    expect(reviewLogs[0]!.cardId).toBe("protokoll-naplo");
+    expect(reviewLogs[0]!.rating).toBe(3);
+    expect(reviewLogs[0]!.state).toBe("LEARNING");
+    expect(reviewLogs[0]!.stability).toBeGreaterThan(0.0);
+    expect(reviewLogs[0]!.difficulty).toBeGreaterThan(0.0);
+    expect(reviewLogs[0]!.learningPartnerId).toBeNull();
+  }).toPass();
+});
+
+test("grading with no next card shows empty state", async ({ page }) => {
+  await createCard({
+    cardId: "letzte-utolso",
+    sourceId: "goethe-a1",
+    sourcePageNumber: 51,
+    data: {
+      word: "letzte",
+      type: "ADJECTIVE",
+      translation: { en: "last", hu: "utolsó", ch: "letscht" },
+      examples: [
+        {
+          de: "Die letzte Karte.",
+          hu: "Az utolsó kártya.",
+          en: "The last card.",
+          ch: "Di letscht Charte.",
+          isSelected: true,
+        },
+      ],
+    },
+  });
+
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session" }).click();
+
+  const flashcard = page.getByRole("article", { name: "Flashcard" });
+
+  await expect(page.getByRole("listitem").first().getByLabel("State: New")).toBeVisible();
+  await flashcard.getByRole("heading", { name: "utolsó" }).click();
+  await page.getByRole("button", { name: "Correct", exact: true }).click();
+
+  await expect(page.getByRole("listitem").first().getByLabel("State: Learning")).toBeVisible();
+  await flashcard.getByRole("heading", { name: "utolsó" }).click();
+  await page.getByRole("button", { name: "Correct", exact: true }).click();
+
+  // Should show empty state
+  await expect(page.getByText("All caught up!")).toBeVisible();
+  await expect(page.getByText("No cards are due for review right now.")).toBeVisible();
+  await expect(page.getByText("Great job keeping up with your studies! 🎉")).toBeVisible();
+});
+
+// Target-only tests of spec scenarios no legacy test covers.
+
+test("study page title", async ({ page }) => {
+  await page.goto("/sources/goethe-a1/study");
+  await expect(page).toHaveTitle("Study | Learn language");
+});
+
+test("start with nothing due shows all caught up", async ({ page }) => {
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session" }).click();
+
+  await expect(page.getByRole("heading", { name: "All caught up!" })).toBeVisible();
+  await expect(page.getByText("No cards are due for review right now.")).toBeVisible();
+  await expect(page.getByText("Great job keeping up with your studies! 🎉")).toBeVisible();
+  await expect(page.getByRole("article", { name: "Flashcard" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Correct", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Incorrect" })).toHaveCount(0);
+});
+
+test("noun word type chip", async ({ page }) => {
+  await createCard({
+    cardId: "datenbank-adatbazis",
+    sourceId: "goethe-a1",
+    data: {
+      word: "datenbank",
+      type: "NOUN",
+      gender: "FEMININE",
+      translation: { en: "database", hu: "adatbázis", ch: "Datebank" },
+      examples: [
+        {
+          de: "Die Datenbank wird aktualisiert.",
+          hu: "Az adatbázis frissül.",
+          isSelected: true,
+        },
+      ],
+    },
+  });
+
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session" }).click();
+
+  const flashcard = page.getByRole("article", { name: "Flashcard" });
+  await expect(flashcard.getByLabel("Word type")).toHaveText("Főnév");
+  await expect(flashcard.getByText("Gender: Feminine")).toHaveCount(0);
+
+  await flashcard.getByRole("heading", { name: "adatbázis" }).click();
+
+  await expect(flashcard.getByRole("heading", { level: 2, name: "datenbank" })).toBeVisible();
+  await expect(flashcard.getByLabel("Word type")).toHaveText("Főnév");
+  await expect(flashcard.getByText("Gender: Feminine")).toHaveCount(1);
+  await expect(flashcard.getByText("Die Datenbank wird aktualisiert.")).toBeVisible();
+  await expect(flashcard.getByText("Az adatbázis frissül.")).not.toBeVisible();
+});
+
+test("queue of two new cards", async ({ page }) => {
+  await createCard({
+    cardId: "gut-jo",
+    sourceId: "goethe-a1",
+    data: { word: "gut", type: "ADJECTIVE", translation: { hu: "jó" } },
+  });
+  await createCard({
+    cardId: "dritte-harmadik",
+    sourceId: "goethe-a1",
+    data: { word: "dritte", type: "ADJECTIVE", translation: { hu: "harmadik" } },
+  });
+
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session" }).click();
+
+  const queue = page.getByRole("group", { name: "Due cards" }).getByRole("list", { name: "Study queue" });
+  const items = queue.getByRole("listitem");
+  await expect(items).toHaveCount(2);
+  await expect(items.nth(0).getByRole("img", { name: "State: New" })).toBeVisible();
+  await expect(items.nth(1).getByRole("img", { name: "State: New" })).toBeVisible();
+  await expect(items.nth(0)).toHaveAttribute("aria-current", "step");
+  await expect(items.nth(1)).not.toHaveAttribute("aria-current", "step");
+});

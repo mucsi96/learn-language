@@ -65,13 +65,20 @@ export async function fetchApi<T>(
   return outcome.value as T
 }
 
+/** Every request carries the browser's time zone, as legacy's interceptor adds it. */
+function withTimezone(init?: RequestInit): RequestInit {
+  const headers = new Headers(init?.headers)
+  headers.set("X-Timezone", Intl.DateTimeFormat().resolvedOptions().timeZone)
+  return { ...init, headers }
+}
+
 async function receive(
   path: string,
   init?: RequestInit
 ): Promise<Answer | undefined> {
   let response: Response
   try {
-    response = await fetch(path, init)
+    response = await fetch(path, withTimezone(init))
   } catch {
     return undefined
   }
