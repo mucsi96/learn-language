@@ -1,13 +1,15 @@
 // The study session API: the session of the day, its current card, the card
-// JSON format and the caller's time zone. The study page shows only part of
+// JSON format, grading through the card update and the caller's time zone. The study page shows only part of
 // this, and legacy has no E2E test of its own for the API.
 import { expect, test } from "vitest";
-import { getAccessToken, withoutReadDecks } from "../auth.ts";
+import { getAccessToken, withoutCreateDeck, withoutReadDecks } from "../auth.ts";
 import {
   createCard,
   createDefaultSources,
   createSource,
   createStudySession,
+  getCardFromDb,
+  getReviewLogsByCardId,
   getStudySessionCardsBySource,
   query,
 } from "../db.ts";
@@ -22,13 +24,19 @@ async function callApi(
     method = "GET",
     timezone = "UTC",
     token,
-  }: { method?: string; timezone?: string | null; token?: string | null } = {},
+    body,
+  }: { method?: string; timezone?: string | null; token?: string | null; body?: unknown } = {},
 ): Promise<Response> {
   const headers: Record<string, string> = {};
   const bearer = token === undefined ? await getAccessToken() : token;
   if (bearer !== null) headers.Authorization = `Bearer ${bearer}`;
   if (timezone !== null) headers["X-Timezone"] = timezone;
-  return fetch(`${pod.baseUrl}/api${path}`, { method, headers });
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  return fetch(`${pod.baseUrl}/api${path}`, {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
 }
 
 const createSession = (sourceId: string, options?: Parameters<typeof callApi>[1]) =>
@@ -36,6 +44,55 @@ const createSession = (sourceId: string, options?: Parameters<typeof callApi>[1]
 
 const getCurrentCard = (sourceId: string, options?: Parameters<typeof callApi>[1]) =>
   callApi(`/source/${sourceId}/study-session/current-card`, options);
+
+const updateCard = (cardId: string, body: unknown, options?: Parameters<typeof callApi>[1]) =>
+  callApi(`/card/${cardId}`, { method: "PUT", body, ...options });
+
+/** The grading request the study page sends for a NEW card graded Good. */
+const gradingBody = {
+  due: "2026-12-23T12:10:00.000Z",
+  stability: 2.3065,
+  difficulty: 2.11810397,
+  elapsedDays: 0,
+  scheduledDays: 0,
+  learningSteps: 1,
+  reps: 1,
+  lapses: 0,
+  state: "LEARNING",
+  lastReview: "2026-12-23T12:00:00.000Z",
+  learningPartnerId: null,
+  rating: 3,
+  reviewDuration: 1234,
+};
+
+async function createProbeCard(): Promise<void> {
+  await createSource({
+    id: "probe-src",
+    name: "Probe",
+    startPage: 1,
+    languageLevel: null,
+    cardTypes: ["VOCABULARY"],
+    sourceType: "PDF",
+  });
+  await createCard({
+    cardId: "probe-f04",
+    sourceId: "probe-src",
+    data: {
+      word: "lernen",
+      type: "VERB",
+      translation: { hu: "tanulni" },
+      examples: [{ de: "x", isSelected: false, images: [{ id: "a", isFavorite: false }] }],
+    },
+  });
+  await setDue("probe-f04", "2026-12-22 14:07:31.216789");
+}
+
+const sessionCards = (sessionId: string) =>
+  query(
+    `SELECT card_id, position, version FROM learn_language.study_session_cards
+     WHERE session_id = $1 ORDER BY card_id`,
+    [sessionId],
+  );
 
 /**
  * Stores a due time as a UTC wall-clock value. `createCard` stores its `due`
@@ -213,25 +270,7 @@ test("Card no longer due or ready", async () => {
 });
 
 test("Card of a new session", async () => {
-  await createSource({
-    id: "probe-src",
-    name: "Probe",
-    startPage: 1,
-    languageLevel: null,
-    cardTypes: ["VOCABULARY"],
-    sourceType: "PDF",
-  });
-  await createCard({
-    cardId: "probe-f04",
-    sourceId: "probe-src",
-    data: {
-      word: "lernen",
-      type: "VERB",
-      translation: { hu: "tanulni" },
-      examples: [{ de: "x", isSelected: false, images: [{ id: "a", isFavorite: false }] }],
-    },
-  });
-  await setDue("probe-f04", "2026-12-22 14:07:31.216789");
+  await createProbeCard();
   await createStudySession({ sourceId: "probe-src", cardIds: ["probe-f04"] });
 
   const response = await getCurrentCard("probe-src", { timezone: "UTC" });
@@ -397,4 +436,133 @@ test("Local day boundary", async () => {
   expect(await getStudySessionCardsBySource("goethe-a1")).toEqual([
     { cardId: "before-midnight", position: 0, learningPartnerId: null },
   ]);
+});
+
+test("Stored values in the legacy precision", async () => {
+  await createProbeCard();
+  const sessionId = await createStudySession({ sourceId: "probe-src", cardIds: ["probe-f04"] });
+
+  const response = await updateCard("probe-f04", gradingBody, { timezone: "Europe/Zurich" });
+
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ detail: "Card updated successfully" });
+  expect(
+    await query(
+      `SELECT due::text, last_review::text, stability::text, difficulty::text, state, reps, learning_steps
+       FROM learn_language.cards WHERE id = 'probe-f04'`,
+    ),
+  ).toEqual([
+    {
+      due: "2026-12-23 12:10:00",
+      last_review: "2026-12-23 12:00:00",
+      stability: "2.3065",
+      difficulty: "2.118104",
+      state: "LEARNING",
+      reps: 1,
+      learning_steps: 1,
+    },
+  ]);
+  const [{ data }] = await query<{ data: unknown }>(`SELECT data FROM learn_language.cards WHERE id = 'probe-f04'`);
+  expect(data).toStrictEqual({
+    word: "lernen",
+    type: "VERB",
+    translation: { hu: "tanulni" },
+    forms: null,
+    examples: [{ de: "x", en: null, hu: null, ch: null, images: [{ id: "a" }] }],
+  });
+  expect(
+    await query(
+      `SELECT rating, review_duration::int AS review_duration, state, due::text, stability::text,
+              difficulty::text, elapsed_days, scheduled_days, learning_steps, last_elapsed_days,
+              learning_partner_id,
+              abs(extract(epoch FROM review - (now() AT TIME ZONE 'UTC'))) < 60 AS reviewed_now
+       FROM learn_language.review_logs WHERE card_id = 'probe-f04'`,
+    ),
+  ).toEqual([
+    {
+      rating: 3,
+      review_duration: 1234,
+      state: "LEARNING",
+      due: "2026-12-23 12:10:00",
+      stability: "2.30649995803833",
+      difficulty: "2.1181039810180664",
+      elapsed_days: 0,
+      scheduled_days: 0,
+      learning_steps: 1,
+      last_elapsed_days: null,
+      learning_partner_id: null,
+      reviewed_now: true,
+    },
+  ]);
+  expect(await sessionCards(sessionId)).toEqual([{ card_id: "probe-f04", position: 1, version: 1 }]);
+});
+
+test("Unknown card", async () => {
+  await createDefaultSources();
+
+  const response = await updateCard("nope", { rating: 3 }, { timezone: "UTC" });
+
+  expect(response.status).toBe(404);
+});
+
+test("Invalid grading", async () => {
+  await createDefaultSources();
+  await createCard({ cardId: "gut-jo", sourceId: "goethe-a1", data: word("gut", "jó") });
+  const sessionId = await createStudySession({ sourceId: "goethe-a1", cardIds: ["gut-jo"] });
+  const storedCard = () => query(`SELECT * FROM learn_language.cards WHERE id = 'gut-jo'`);
+  const before = await storedCard();
+  const { stability: _, ...withoutStability } = gradingBody;
+
+  const invalidRating = await updateCard("gut-jo", { ...gradingBody, rating: 5 });
+  const missingStability = await updateCard("gut-jo", withoutStability);
+
+  expect(invalidRating.status).toBe(500);
+  expect(missingStability.status).toBe(500);
+  expect(await storedCard()).toEqual(before);
+  expect(await getCardFromDb("gut-jo")).toEqual({
+    state: "NEW",
+    reps: 0,
+    stability: 0,
+    difficulty: 0,
+    readiness: "READY",
+    flagged: false,
+  });
+  expect(await getReviewLogsByCardId("gut-jo")).toEqual([]);
+  expect(await sessionCards(sessionId)).toEqual([{ card_id: "gut-jo", position: 0, version: 0 }]);
+});
+
+test("Position and version", async () => {
+  await createDefaultSources();
+  await createCard({ cardId: "gut-jo", sourceId: "goethe-a1", data: word("gut", "jó") });
+  await createCard({ cardId: "dritte-harmadik", sourceId: "goethe-a1", data: word("dritte", "harmadik") });
+  const sessionId = await createStudySession({ sourceId: "goethe-a1", cardIds: ["gut-jo", "dritte-harmadik"] });
+
+  const response = await updateCard("gut-jo", gradingBody);
+
+  expect(response.status).toBe(200);
+  expect(await sessionCards(sessionId)).toEqual([
+    { card_id: "dritte-harmadik", position: 1, version: 0 },
+    { card_id: "gut-jo", position: 2, version: 1 },
+  ]);
+  expect(await getReviewLogsByCardId("gut-jo")).toEqual([
+    {
+      cardId: "gut-jo",
+      rating: 3,
+      state: "LEARNING",
+      stability: 2.30649995803833,
+      difficulty: 2.1181039810180664,
+      learningPartnerId: null,
+    },
+  ]);
+});
+
+test("Grading needs the createDeck role", async () => {
+  await createDefaultSources();
+  await createCard({ cardId: "gut-jo", sourceId: "goethe-a1", data: word("gut", "jó") });
+  const token = await getAccessToken(withoutCreateDeck);
+
+  const response = await updateCard("gut-jo", gradingBody, { token });
+
+  expect(response.status).toBe(403);
+  expect(await getReviewLogsByCardId("gut-jo")).toEqual([]);
 });

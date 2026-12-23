@@ -17,6 +17,14 @@
       "api_scope": null,
       "allowed_users": ["owner"],
       "roles": { "owner": ["createDeck"] }
+    },
+    "learn-language-e2e-without-create-deck": {
+      "secret": "learn-language-e2e-without-create-deck-secret",
+      "redirect_uri": "http://localhost/test",
+      "api_audience": "mock-api-client-id",
+      "api_scope": null,
+      "allowed_users": ["owner"],
+      "roles": { "owner": ["readDecks"] }
     }
   }
 }

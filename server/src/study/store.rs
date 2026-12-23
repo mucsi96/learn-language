@@ -157,3 +157,40 @@ pub async fn session_cards(
         )
         .collect())
 }
+
+/// Moves the session's first entry of the card (by position) behind the
+/// session's highest position and bumps its version (legacy `@Version`).
+pub async fn move_to_back(
+    conn: &mut AsyncPgConnection,
+    session_id: &str,
+    card_id: &str,
+) -> QueryResult<()> {
+    let entry = study_session_cards::table
+        .filter(
+            study_session_cards::session_id
+                .eq(session_id)
+                .and(study_session_cards::card_id.eq(card_id)),
+        )
+        .order((study_session_cards::position, study_session_cards::id))
+        .select((study_session_cards::id, study_session_cards::version))
+        .first::<(i32, Option<i32>)>(conn)
+        .await
+        .optional()?;
+    let Some((entry, version)) = entry else {
+        return Ok(());
+    };
+    let max_position = study_session_cards::table
+        .filter(study_session_cards::session_id.eq(session_id))
+        .select(diesel::dsl::max(study_session_cards::position))
+        .first::<Option<i32>>(conn)
+        .await?
+        .unwrap_or(0);
+    diesel::update(study_session_cards::table.find(entry))
+        .set((
+            study_session_cards::position.eq(max_position + 1),
+            study_session_cards::version.eq(version.unwrap_or(0) + 1),
+        ))
+        .execute(conn)
+        .await?;
+    Ok(())
+}

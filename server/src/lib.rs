@@ -35,6 +35,7 @@ pub fn app(state: AppState) -> Router {
         .merge(environment::routes())
         .merge(sources::routes())
         .merge(study::routes())
+        .merge(cards::routes())
         .layer(SecFetchLayer::default());
     Router::new()
         .merge(health::routes())

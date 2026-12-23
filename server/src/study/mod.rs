@@ -92,6 +92,21 @@ async fn create_session(
     Ok(id)
 }
 
+/// Legacy `moveCardToBack`: the card's entry in its source's session of the
+/// caller's day goes behind every other (`position = max + 1`) and its
+/// version grows by one. Nothing happens without such a session or entry.
+pub async fn move_card_to_back(
+    conn: &mut AsyncPgConnection,
+    card_id: &str,
+    source_id: &str,
+    day: CallerDay,
+) -> Result<(), AppError> {
+    if let Some(session) = session_of_day(conn, source_id, day).await? {
+        store::move_to_back(conn, &session.id, card_id).await?;
+    }
+    Ok(())
+}
+
 /// The source's session created since the start of the caller's day. More
 /// than one fails, as legacy's single-result lookup does.
 async fn session_of_day(
