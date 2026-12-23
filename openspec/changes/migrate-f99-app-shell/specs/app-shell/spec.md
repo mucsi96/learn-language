@@ -34,7 +34,8 @@ window regains focus or the network reconnects.
 
 For an answer outside 200-299 the failure message SHALL be
 `Http failure response for <URL>: <status> <status text>` (absolute URL; reason phrase, else `OK`).
-Without any answer it SHALL be `Http failure response for <URL>: 0 Unknown Error` (URL as written).
+Without any answer, or when a 200-299 answer's body breaks off before it is complete, it SHALL be
+`Http failure response for <URL>: 0 Unknown Error` (URL as written).
 A 200-299 answer whose non-empty body is not valid JSON SHALL give
 `Http failure during parsing for <URL>` (absolute URL); an empty body is no failure.
 
@@ -51,6 +52,11 @@ A 200-299 answer whose non-empty body is not valid JSON SHALL give
 
 #### Scenario: Network failure
 - **WHEN** `GET /api/sources` gets no answer at all
+- **THEN** the notification text is
+  `An error occurred. Http failure response for /api/sources: 0 Unknown Error`
+
+#### Scenario: Success answer whose body breaks off
+- **WHEN** `GET /api/sources` is answered `200` and the connection drops while the body is sent
 - **THEN** the notification text is
   `An error occurred. Http failure response for /api/sources: 0 Unknown Error`
 

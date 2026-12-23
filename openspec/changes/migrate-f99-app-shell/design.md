@@ -29,6 +29,9 @@ before it starts (`/api/environment` is not fetched by the client today).
     e.g. `503 OK`);
   - network error (`onError`): status `0`, `statusText = xhr.statusText || 'Unknown Error'`,
     `url = xhr.responseURL || req.url`, i.e. the relative URL as written (`/api/sources`);
+    a body that breaks off mid-stream also ends in the XHR `error` event, and after a network error
+    the XHR reports status `0`, an empty `statusText` and an empty `responseURL`, so it gives the
+    same message;
   - 2xx with a JSON body that does not parse: `Http failure during parsing for ${url}`; an empty
     body is `null`, not a failure.
 - `NotificationsService.error` from `@mucsi96/angular-material-theme` 1.12.0:
@@ -93,7 +96,8 @@ item).
   rejected `fetch` is the network failure), and for a 2xx answer reads the body with
   `response.text()`: an empty body returns `undefined` for any 2xx status (the current code only
   special-cases `204` and would reject on `response.json()` for an empty `200`), otherwise it is
-  parsed with `JSON.parse`, whose rejection is the parse failure. Each failure path notifies once
+  parsed with `JSON.parse`, whose rejection is the parse failure. A rejected `response.text()` (the
+  body broke off) is the network failure, as for legacy's XHR. Each failure path notifies once
   and throws. Step 1.2 only extracts the message building into a pure function and pins it with unit
   tests; it adds no behavior.
 - **Response URL**: `response.url` of `fetch` is the absolute final URL, as `xhr.responseURL`. For
