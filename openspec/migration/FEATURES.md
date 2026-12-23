@@ -48,7 +48,7 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` archived · `[-]` skipped (reas
   - Tests: `test/tests/study-page.spec.ts` › "Enter key reveals and unreveals card", "h and l toggle the card and j and k grade answers", "Green color key grades card as Correct when revealed", "all color keys map to correct grades", "color keys do not grade when card is not revealed", "source selector routing works", "source selector dropdown shows stats"
   - Sources: `client/src/app/study/learn-card/learn-card.component.ts`, `client/src/app/shared/source-selector/`, `client/src/app/app.routes.ts`
   - Notes: Depends on: F04, F05. Data: reads `sources`, due counts.
-- [~] **F08 `card-study` (extend)** - Study progress dots: the grading area shows one labeled dot per due card in each state, bounded for large queues, updated on source change and gone after the last card.
+- [x] **F08 `card-study` (extend)** - Study progress dots: the grading area shows one labeled dot per due card in each state, bounded for large queues, updated on source change and gone after the last card.
   - Scope: Session dots component and its data.
   - Tests: `test/tests/study-page.spec.ts` › "study grading area shows one labeled dot per due card in each state", "large study queues keep all dots within a bounded grading area", "study dots update after changing source", "study progress dots disappear when the last review card is completed"
   - Sources: `client/src/app/study/session-dots/`, `client/src/app/study/learn-card/`
