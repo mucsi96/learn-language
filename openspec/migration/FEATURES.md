@@ -13,7 +13,7 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` archived · `[-]` skipped (reas
   - Tests: `test/tests/profile.spec.ts` › "title", "shows user initials in header", "shows user name in popup"; `test/tests/page-titles.spec.ts` › "home page title"; `test/tests/gateway-auth.spec.ts` › "Faro uses build-time configuration and the app origin"; `test/tests/home-page.spec.ts` › "displays welcome message"
   - Sources: `client/src/app/app.component.html`, `client/src/app/header/`, `client/src/app/user-profile.service.ts`, `client/src/app/utils/faro.ts`, `client/src/app/utils/app-title.strategy.ts`, `client/src/main.ts`, `client/src/app/home/`, `server/src/main/java/io/github/mucsi96/learnlanguage/controller/EnvironmentController.java`
   - Notes: Depends on: walking skeleton. Mostly present in the walking skeleton; this item specifies and ports the tests. Data: none.
-- [ ] **F02 `app-hosting` (new)** - Static asset caching: index.html, SPA fallback routes and the web manifest are served no-cache; hashed bundles are immutable and long-lived.
+- [~] **F02 `app-hosting` (new)** - Static asset caching: index.html, SPA fallback routes and the web manifest are served no-cache; hashed bundles are immutable and long-lived.
   - Scope: Cache headers of the client server and the PWA manifest. Readiness probing comes with F60 later.
   - Tests: `test/tests/caching.spec.ts` › "serves index.html with no-cache so new deployments are picked up", "serves SPA fallback routes with no-cache", "serves web manifest with no-cache", "serves hashed bundles with long-lived immutable caching"
   - Sources: `client/nginx.conf`, `client/public/manifest.webmanifest`, `client/src/index.html`, `test/traefik-routes.yaml`
