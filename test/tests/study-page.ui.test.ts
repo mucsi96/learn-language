@@ -3,6 +3,7 @@ import { expect, test } from "../fixtures.ts";
 import type { Page } from "@playwright/test";
 import {
   createCard,
+  createCardsWithStates,
   createStudySession,
   getCardFromDb,
   getCardSchedulingFromDb,
@@ -1406,4 +1407,181 @@ test("shortcut with a modifier", async ({ page }) => {
   await expect(flashcard.getByText("Tastatur", { exact: true })).toBeVisible();
   await expect(correct).toBeVisible();
   expect(await getReviewLogs()).toHaveLength(0);
+});
+
+async function createRoutingCards() {
+  await createCard({
+    cardId: "lernen-tanulni",
+    sourceId: "goethe-a1",
+    sourcePageNumber: 15,
+    data: {
+      word: "lernen",
+      type: "VERB",
+      forms: ["lernt", "lernte", "gelernt"],
+      translation: { en: "to learn", hu: "tanulni" },
+      examples: [
+        {
+          de: "Ich lerne Deutsch.",
+          hu: "Németül tanulok.",
+          en: "I learn German.",
+          isSelected: true,
+        },
+      ],
+    },
+  });
+
+  await createCard({
+    cardId: "schreiben-irni",
+    sourceId: "goethe-a2",
+    sourcePageNumber: 10,
+    data: {
+      word: "schreiben",
+      type: "VERB",
+      forms: ["schreibt", "schrieb", "geschrieben"],
+      translation: { en: "to write", hu: "írni" },
+      examples: [
+        {
+          de: "Ich schreibe einen Brief.",
+          hu: "Levelet írok.",
+          en: "I am writing a letter.",
+          isSelected: true,
+        },
+      ],
+    },
+  });
+}
+
+test("source selector routing works", async ({ page }) => {
+  await createRoutingCards();
+
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session" }).click();
+  const flashcard = page.getByRole("article", { name: "Flashcard" });
+  await expect(flashcard.getByRole("heading", { name: "tanulni" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Goethe A1" }).click();
+  await page.getByRole("menuitem", { name: "Goethe A2" }).click();
+
+  await expect(page).toHaveURL("/sources/goethe-a2/study");
+
+  await page.getByRole("button", { name: "Start study session" }).click();
+
+  await expect(flashcard.getByRole("heading", { name: "írni" })).toBeVisible();
+  await expect(flashcard.getByRole("heading", { name: "tanulni" })).not.toBeVisible();
+});
+
+test("source selector dropdown shows stats", async ({ page }) => {
+  const now = new Date();
+  const yesterday = new Date(now.getTime() - 86400000);
+  await createCardsWithStates("goethe-a1", [
+    { state: "NEW", count: 2, due_date: yesterday },
+    { state: "LEARNING", count: 3, due_date: yesterday },
+  ]);
+
+  await createCardsWithStates("goethe-a2", [
+    { state: "NEW", count: 5, due_date: yesterday },
+    { state: "LEARNING", count: 1, due_date: yesterday },
+  ]);
+
+  // Navigate to the study page
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session" }).click();
+  await expect(page.getByRole("article", { name: "Flashcard" })).toBeVisible();
+
+  // Open the source selector dropdown
+  await page.getByRole("button", { name: "Goethe A1" }).click();
+
+  // Check that stats are displayed in the dropdown menu items
+  const goetheA1MenuItem = page.getByRole("menuitem", { name: "Goethe A1" });
+  const goetheA2MenuItem = page.getByRole("menuitem", { name: "Goethe A2" });
+
+  await expect(goetheA1MenuItem.getByTitle("New", { exact: true })).toHaveText("2");
+  await expect(goetheA1MenuItem.getByTitle("Learning", { exact: true })).toHaveText("3");
+  await expect(goetheA2MenuItem.getByTitle("New", { exact: true })).toHaveText("5");
+  await expect(goetheA2MenuItem.getByTitle("Learning", { exact: true })).toHaveText("1");
+});
+
+// Target-only tests of spec scenarios no legacy test covers.
+
+test.describe(() => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("selector on a phone", async ({ page }) => {
+    await createRoutingCards();
+
+    await page.goto("/sources/goethe-a1/study");
+
+    const selector = page.getByRole("button", { name: "Goethe A1" });
+    await expect(selector).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("button", { name: "Profile menu" })).toBeInViewport({ ratio: 1 });
+    await expectNoSidewaysScrolling(page);
+
+    await selector.click();
+    await page.getByRole("menuitem", { name: "Goethe A2" }).click();
+
+    await expect(page).toHaveURL("/sources/goethe-a2/study");
+    await expect(page.getByRole("button", { name: "Goethe A2" })).toBeVisible();
+  });
+});
+
+test("source missing from the list", async ({ page }) => {
+  await page.goto("/sources/nope/study");
+
+  const selector = page.getByRole("button", { name: "Select source" });
+  await expect(selector).toBeVisible();
+  await selector.click();
+
+  await expect(page.getByRole("menuitem")).toHaveText(["Goethe A1", "Goethe A2", "Goethe B1", "Grammar A1", "Speech A1"]);
+});
+
+test("placeholder while the due counts load", async ({ page }) => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/sources/due-cards-count", async (route) => {
+    await held;
+    await route.continue();
+  });
+
+  await page.goto("/sources/goethe-a1/study");
+
+  await expect(page.getByRole("button", { name: "Start study session" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Profile menu" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Goethe A1" })).not.toBeVisible();
+
+  release();
+
+  await expect(page.getByRole("button", { name: "Goethe A1" })).toBeVisible();
+});
+
+test("counts follow grading", async ({ page }) => {
+  const yesterday = new Date(Date.now() - 86400000);
+  await createCardsWithStates("goethe-a1", [{ state: "NEW", count: 2, due_date: yesterday }]);
+
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session" }).click();
+  const flashcard = page.getByRole("article", { name: "Flashcard" });
+  await flashcard.getByRole("heading", { name: "teszt_new_0" }).click();
+  await page.getByRole("button", { name: "Correct", exact: true }).click();
+  await expect(flashcard.getByRole("heading", { name: "teszt_new_1" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Goethe A1" }).click();
+
+  const goetheA1MenuItem = page.getByRole("menuitem", { name: "Goethe A1" });
+  await expect(goetheA1MenuItem.getByTitle("New", { exact: true })).toHaveText("1");
+  await expect(goetheA1MenuItem.getByTitle("Learning", { exact: true })).toHaveText("1");
+});
+
+test("switching to a source with a session of today", async ({ page }) => {
+  await createRoutingCards();
+  await createStudySession({ sourceId: "goethe-a2", cardIds: [] });
+
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session" }).click();
+  await expect(page.getByRole("article", { name: "Flashcard" }).getByRole("heading", { name: "tanulni" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Goethe A1" }).click();
+  await page.getByRole("menuitem", { name: "Goethe A2" }).click();
+
+  await expect(page.getByRole("heading", { name: "Welcome back!" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continue study session" })).toBeVisible();
 });

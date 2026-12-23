@@ -19,6 +19,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { dueCountsKey } from "@/home/useDueCounts"
 import { fetchApi } from "@/lib/api"
 import { useDocumentTitle } from "@/lib/title"
+import { sourcesKey } from "@/sources/useSources"
 import { CardActions } from "./CardActions"
 import { gradeCard, parseUtc, type Grade } from "./fsrs"
 import { GradingButtons } from "./GradingButtons"
@@ -71,8 +72,9 @@ async function hasSessionOfDay(sourceId: string): Promise<boolean> {
 async function startSession(queryClient: QueryClient, sourceId: string) {
   await fetchApi(sessionPath(sourceId), { method: "POST" })
   queryClient.removeQueries({ queryKey: currentCardKey(sourceId) })
-  // Legacy's `refetchDueCounts()` after the session starts.
+  // Legacy's `refetchDueCounts()` and `refetchSources()` after the session starts.
   void queryClient.invalidateQueries({ queryKey: dueCountsKey })
+  void queryClient.invalidateQueries({ queryKey: sourcesKey })
 }
 
 /**
@@ -126,8 +128,9 @@ export function StudyPage({ sourceId }: { sourceId: string }) {
     shownAt.current = null
     reviewDuration.current = null
     void current.refetch()
-    // Legacy's `refetchDueCounts()` after each grading or skip.
+    // Legacy's `refetchDueCounts()` and `refetchSources()` after each grading or skip.
     void queryClient.invalidateQueries({ queryKey: dueCountsKey })
+    void queryClient.invalidateQueries({ queryKey: sourcesKey })
   }
 
   const grade = useMutation({
