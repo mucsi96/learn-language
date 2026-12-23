@@ -1966,6 +1966,8 @@ test("Stats loading fails", async ({ page }) => {
   await page.getByRole("button", { name: "Start study session" }).click();
   await expect(page.getByRole("heading", { name: "All caught up!" })).toBeVisible();
   await statsRequested;
+  // Nothing is shown while the statistics are loading.
+  await expect(page.getByRole("region", { name: "Session statistics" })).toHaveCount(0);
 
   await whilePaused("db", async () => {
     release();
