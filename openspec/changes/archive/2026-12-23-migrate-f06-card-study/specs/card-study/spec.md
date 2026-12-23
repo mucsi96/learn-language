@@ -183,6 +183,8 @@ Cards of other readiness (for example `IN_REVIEW`, `DRAFT`) and cards due later 
   yesterday, `spater-kesobb` (page 61, word "später", en "later", hu "később", ch "spöter") due
   today at 23:59 local time, and `morgen-holnap` (page 62, word "morgen", en "tomorrow", hu
   "holnap", ch "morn") due tomorrow at this time
+- **AND** the browser clock is held at least 30 minutes before the end of the day, so the 10-minute
+  learning step of a Correct grade stays within today
 - **WHEN** the user starts the goethe-a1 study session
 - **THEN** the flashcard shows the heading "most"
 - **WHEN** the user clicks the heading "most" and activates "Correct"

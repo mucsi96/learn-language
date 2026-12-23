@@ -599,6 +599,14 @@ test.describe(() => {
       due: tomorrow,
     });
 
+    // Grading a NEW card Correct schedules it 10 minutes ahead on the browser
+    // clock. Near midnight that lands in tomorrow, after the server's day
+    // cutoff, and the card drops out of the queue. Hold the browser clock at
+    // least 30 minutes before the day ends so the grades stay within today.
+    const startOfTomorrow = new Date(now);
+    startOfTomorrow.setHours(24, 0, 0, 0);
+    await page.clock.setFixedTime(new Date(Math.min(now.getTime(), startOfTomorrow.getTime() - 30 * 60000)));
+
     await page.goto("/sources/goethe-a1/study");
     await page.getByRole("button", { name: "Start study session" }).click();
 
