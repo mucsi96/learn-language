@@ -1,6 +1,4 @@
 import { useQuery } from "@tanstack/react-query"
-import { UserIcon } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import {
   DropdownMenu,
@@ -54,11 +52,7 @@ export function ProfileMenu() {
       >
         <Avatar>
           <AvatarFallback className="font-medium text-strong-foreground">
-            {name ? (
-              initials(name)
-            ) : (
-              <HugeiconsIcon icon={UserIcon} strokeWidth={2} />
-            )}
+            {name && initials(name)}
           </AvatarFallback>
         </Avatar>
       </DropdownMenuTrigger>
