@@ -1997,3 +1997,163 @@ test("Session without reviews", async ({ page }) => {
   await expect(statsRegion.getByRole("group", { name: "Accuracy" }).getByLabel("value")).toHaveText("0%");
   await expect(statsRegion.getByRole("progressbar", { name: "Accuracy" })).toHaveAttribute("aria-valuenow", "0");
 });
+
+test("celebration marks all suggested words as known", async ({ page }) => {
+  const futureDueDate = new Date(Date.now() + 2 * 86400000);
+  const suggestedCards = [
+    { id: "known-suggestion-hund", word: "Hund", translation: "kutya" },
+    { id: "known-suggestion-katze", word: "Katze", translation: "macska" },
+  ];
+
+  await Promise.all([
+    createCard({
+      cardId: "celebration-completion-card",
+      sourceId: "goethe-a1",
+      sourcePageNumber: 51,
+      data: {
+        word: "lernen",
+        type: "VERB",
+        translation: { en: "to learn", hu: "tanulni", ch: "lerne" },
+      },
+    }),
+    ...suggestedCards.map(({ id, word, translation }) =>
+      createCard({
+        cardId: id,
+        sourceId: "goethe-a1",
+        sourcePageNumber: 52,
+        due: futureDueDate,
+        data: {
+          word,
+          type: "NOUN",
+          translation: { en: word, hu: translation, ch: word },
+        },
+        state: "REVIEW",
+        stability: 50,
+        reps: 8,
+        lapses: 0,
+      }),
+    ),
+  ]);
+
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session" }).click();
+
+  const flashcard = page.getByRole("article", { name: "Flashcard" });
+  await flashcard.getByRole("heading", { name: "tanulni" }).click();
+  await page.getByRole("button", { name: "Correct", exact: true }).click();
+  await flashcard.getByRole("heading", { name: "tanulni" }).click();
+  await page.getByRole("button", { name: "Correct", exact: true }).click();
+
+  const markKnownButton = page.getByRole("button", {
+    name: "Mark 2 words as known",
+  });
+  await expect(markKnownButton).toBeVisible();
+  await markKnownButton.click();
+  await expect(markKnownButton).not.toBeVisible();
+
+  await expect(async () => {
+    const cards = await Promise.all(suggestedCards.map(({ id }) => getCardFromDb(id)));
+    expect(cards.map(({ readiness }) => readiness)).toEqual(["KNOWN", "KNOWN"]);
+  }).toPass();
+});
+
+/** A REVIEW card the source list counts as suggested known (legacy `card_view.is_suggested_known`). */
+async function createSuggestedKnownCard(cardId: string, word: string, hu: string): Promise<void> {
+  await createCard({
+    cardId,
+    sourceId: "goethe-a1",
+    sourcePageNumber: 52,
+    due: new Date(Date.now() + 2 * 86400000),
+    data: { word, type: "NOUN", translation: { en: word, hu, ch: word } },
+    state: "REVIEW",
+    stability: 50,
+    reps: 8,
+    lapses: 0,
+  });
+}
+
+test("Success notification and one word", async ({ page }) => {
+  await createSuggestedKnownCard("known-suggestion-hund", "Hund", "kutya");
+
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session" }).click();
+  await expect(page.getByRole("heading", { name: "All caught up!" })).toBeVisible();
+
+  const markKnownButton = page.getByRole("button", { name: "Mark 1 word as known" });
+  await expect(markKnownButton).toBeVisible();
+  await markKnownButton.click();
+
+  await expect(page.getByText("1 word marked as known", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Dismiss" })).toBeVisible();
+  await expect(markKnownButton).not.toBeVisible();
+  expect((await getCardFromDb("known-suggestion-hund")).readiness).toBe("KNOWN");
+});
+
+test("Nothing to suggest", async ({ page }) => {
+  await createCard({
+    cardId: "hund-kutya",
+    sourceId: "goethe-a1",
+    due: new Date(Date.now() + 2 * 86400000),
+    data: { word: "Hund", type: "NOUN", translation: { hu: "kutya" } },
+    state: "REVIEW",
+    stability: 10,
+    reps: 8,
+  });
+
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session" }).click();
+  await expect(page.getByRole("heading", { name: "All caught up!" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Session statistics" })).toBeVisible();
+
+  await expect(page.getByRole("button", { name: /^Mark .* as known$/ })).toHaveCount(0);
+});
+
+test("Count out of date", async ({ page }) => {
+  await createSuggestedKnownCard("known-suggestion-hund", "Hund", "kutya");
+  const markRequests: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/api/cards/mark-known")) markRequests.push(request.method());
+  });
+
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session" }).click();
+  const markKnownButton = page.getByRole("button", { name: "Mark 1 word as known" });
+  await expect(markKnownButton).toBeVisible();
+
+  await query(`UPDATE learn_language.cards SET readiness = 'KNOWN' WHERE id = $1`, ["known-suggestion-hund"]);
+  const cardIds = page.waitForResponse((response) => response.url().includes("/api/source/goethe-a1/card-ids"));
+  await markKnownButton.click();
+  const response = await cardIds;
+  expect(await response.json()).toEqual([]);
+
+  await expect(markKnownButton).not.toBeVisible();
+  await expect(page.getByText(/marked as known$/)).toHaveCount(0);
+  expect(markRequests).toEqual([]);
+});
+
+test("Marking fails", async ({ page }) => {
+  await createSuggestedKnownCard("known-suggestion-hund", "Hund", "kutya");
+  await createSuggestedKnownCard("known-suggestion-katze", "Katze", "macska");
+
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session" }).click();
+  await expect(page.getByRole("heading", { name: "All caught up!" })).toBeVisible();
+  const markKnownButton = page.getByRole("button", { name: "Mark 2 words as known" });
+  await expect(markKnownButton).toBeVisible();
+
+  await whilePaused("db", async () => {
+    await markKnownButton.click();
+    await expect(markKnownButton).toBeDisabled();
+
+    // The server answers 503 once its database pool gives up waiting (5 s).
+    await expect(page.getByText(/^An error occurred\. Http failure response for .*\/card-ids\?suggestedKnown=true: 503 /)).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(markKnownButton).toBeVisible();
+    await expect(markKnownButton).toBeEnabled();
+  });
+
+  await expect(page.getByText(/marked as known$/)).toHaveCount(0);
+  const cards = await Promise.all(["known-suggestion-hund", "known-suggestion-katze"].map((id) => getCardFromDb(id)));
+  expect(cards.map(({ readiness }) => readiness)).toEqual(["READY", "READY"]);
+});

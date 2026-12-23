@@ -6,6 +6,8 @@ export type Source = {
   id: string
   name: string
   languageLevel: string | null
+  /** Cards `card_view` suggests as known (the study page's "Mark N words as known"). */
+  suggestedKnownCardCount: number
 }
 
 /** Invalidated wherever legacy calls `refetchSources()`. */
