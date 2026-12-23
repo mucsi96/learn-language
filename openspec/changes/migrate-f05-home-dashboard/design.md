@@ -121,7 +121,8 @@ keeps the exact tie-breaking and limit semantics on the same database.
 Target-only tests: in `test/tests/home-page.ui.test.ts` "tiles follow the source list order",
 "chips of a source without a session", "chips of a source with a session", "tile with due cards
 opens the study page", "tile without due cards is disabled", "grading lowers the count", "an
-overview that cannot load shows the loader, then the welcome only" (`whilePaused("db")`), a
+overview that cannot load shows the welcome only" (`whilePaused("db")`, settled state only; the
+loader is not asserted, per the `testing` skill, and is checked by the loading-state screenshot), a
 "@phone" variant of "due cards limited to max 50 mixed states" with `expectNoSidewaysScrolling`;
 in the new `test/tests/due-cards.api.test.ts` the API scenarios of the spec ("Entries in the legacy
 format", "Nothing due", "New card limit", "Only the session's due ready cards count", "A session of

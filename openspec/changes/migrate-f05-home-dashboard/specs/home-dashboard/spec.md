@@ -163,10 +163,8 @@ indicator named "Loading study overview". When either request fails, it SHALL sh
 heading and text without source tiles, with the error notification.
 
 #### Scenario: Overview that cannot load
-- **WHEN** the database does not answer and the user opens `/`
-- **THEN** a loading indicator named "Loading study overview" is visible
-- **AND** no heading "Welcome to Learn Language" is visible
-- **AND WHEN** `GET /api/sources` and `GET /api/sources/due-cards-count` answer `503`
+- **WHEN** the database does not answer, the user opens `/`, and `GET /api/sources` and
+  `GET /api/sources/due-cards-count` answer `503`
 - **THEN** the heading "Welcome to Learn Language" and the text "Select a source to start
   learning:" are visible
 - **AND** no heading "Goethe A1" and no region "Ungrouped sources" is visible
