@@ -154,7 +154,13 @@ Target-only tests for scenarios no legacy test covers:
     and "Source list fails"): open `/sources` while the database container is paused with
     `whilePaused` from `test/pod.ts`; the status "Loading sources" is visible while the server
     waits for a connection, and after the pool timeout (`503`) neither the heading "Sources", a
-    table nor "No sources yet" is shown, while the link "Learn language" is.
+    table nor "No sources yet" is shown, while the link "Learn language" is. The pool may already
+    hold idle connections (from `db::migrate()` or earlier requests); the 503 still comes within
+    the 5 s because bb8 pings every connection it hands out (`test_on_check_out`, on by default)
+    and runs that ping inside `connection_timeout` (bb8 0.9 `Pool::get`), so a checkout against
+    the paused database times out (`RunError::TimedOut` → `AppError::Unavailable`). The pool
+    keeps `test_on_check_out` on; the handler takes its connection through `DbConn` before
+    querying.
   - "@phone" variant of "displays sources" with `expectNoSidewaysScrolling(page)`.
 - `test/tests/sources.api.test.ts` (Vitest, what no UI can reach): `401` without a token and with
   `Bearer invalid`, `403` with `getAccessToken(withoutReadDecks)`, `200` `[]` with no sources, the
@@ -188,7 +194,8 @@ Target-only tests for scenarios no legacy test covers:
 ## Risks / Trade-offs
 
 - [Pausing PostgreSQL in a UI test takes the pool timeout (5 s)] → acceptable for one test; it
-  proves the loader and failure states without mocking our own server.
+  proves the loader and failure states without mocking our own server. The checkout's health
+  ping is inside that timeout, so idle pooled connections do not make it hang (see Test port plan).
 - [Seeding five sources before every UI test costs a few inserts] → same as legacy, which seeds
   before every test.
 - [Postgres string ordering depends on the collation] → the target uses the same database and
