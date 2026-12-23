@@ -116,10 +116,18 @@ test("Several sessions of one source today", async () => {
   // local day runs from 23:00 UTC to 23:00 UTC the next day.
   const utcPlusOne = HOUR;
   const localDayStart = new Date(Math.floor((Date.now() + utcPlusOne) / DAY) * DAY - utcPlusOne);
-  const first = await createStudySession({ sourceId: "goethe-a1", cardIds: ["goethe-a1_new_0"] });
-  await setCreatedAt(first, new Date(localDayStart.getTime() + MINUTE));
-  const second = await createStudySession({ sourceId: "goethe-a1", cardIds: ["goethe-a1_new_1", "goethe-a1_new_2"] });
-  await setCreatedAt(second, new Date(localDayStart.getTime() + HOUR + MINUTE));
+  // Both sessions are inserted at their final time: inserting at NOW() first
+  // collides with the other session's UTC date between 23:00 and 24:00 UTC.
+  await createStudySession({
+    sourceId: "goethe-a1",
+    cardIds: ["goethe-a1_new_0"],
+    createdAt: new Date(localDayStart.getTime() + MINUTE),
+  });
+  await createStudySession({
+    sourceId: "goethe-a1",
+    cardIds: ["goethe-a1_new_1", "goethe-a1_new_2"],
+    createdAt: new Date(localDayStart.getTime() + HOUR + MINUTE),
+  });
 
   expect(await entriesOf("goethe-a1", { timezone: "Etc/GMT-1" })).toEqual([
     { sourceId: "goethe-a1", state: "NEW", count: 1 },

@@ -58,11 +58,11 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` archived · `[-]` skipped (reas
   - Tests: `test/tests/study-page.spec.ts` › "confetti celebration appears when all cards are caught up", "session stats appear on celebration page after completing all cards", "celebration marks all suggested words as known"
   - Sources: `client/src/app/study/confetti/`, `client/src/app/study/session-stats/`, `client/src/app/study/stats-grid/`, `server/src/main/java/io/github/mucsi96/learnlanguage/controller/StudySessionController.java`, `server/src/main/java/io/github/mucsi96/learnlanguage/controller/CardController.java`
   - Notes: Depends on: F06. Data: `cards.readiness` KNOWN, `review_logs`.
-- [ ] **F10 `card-study` (extend)** - Responsive vocabulary study layout: vocabulary study fits the safe viewport on phones and long cards keep their image while scrolling.
+- [~] **F10 `card-study` (extend)** - Responsive vocabulary study layout: vocabulary study fits the safe viewport on phones and long cards keep their image while scrolling.
   - Scope: Layout only; other card types' layout comes with F83.
-  - Tests: `test/tests/study-layout.spec.ts` › "vocabulary study fits the safe viewport at ${width}x${height}", "long mobile vocabulary cards retain their image while scrolling"
+  - Tests: `test/tests/study-layout.spec.ts` › "long mobile vocabulary cards retain their image while scrolling"
   - Sources: `client/src/app/study/learn-vocabulary-card/`, `client/src/app/study/image-card.css`
-  - Notes: Depends on: F04. Data: none.
+  - Notes: Depends on: F04. Data: none. "vocabulary study fits the safe viewport at ${width}x${height}" ends by opening the profile menu and expecting its "Settings" item, which only arrives with the settings page, so that test is ported with F31; until then a target-only test holds its layout assertions (F31 replaces it).
 - [ ] **F11 `source-management` (extend)** - Create a PDF source: the Add Source dialog creates a PDF source with a name, uploaded document, level and format, validates required fields and can be cancelled.
   - Scope: Source dialog for the PDF type with one card type (vocabulary); PDF upload to storage (`POST /api/source/upload`). Other source types, multiple card types, groups, partners and limits come later.
   - Tests: `test/tests/sources.spec.ts` › "can create a new source", "can cancel source creation", "validates required fields when creating source"
@@ -174,9 +174,9 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` archived · `[-]` skipped (reas
 
 - [ ] **F31 `known-words` (new)** - Known words: the Known Words settings page imports German words (lowercased, deduplicated, with optional Hungarian translations) as CSV text, lists them and deletes one or all.
   - Scope: Settings shell with left navigation (only the pages that exist), known words import, table, delete one, clear all.
-  - Tests: `test/tests/known-words.spec.ts` › "navigates to known words settings from settings page", "displays empty state when no known words exist", "can import CSV with German words and Hungarian translations", "can import words without Hungarian translations", "displays existing known words in table", "displays dash for missing Hungarian translation", "import button is disabled when textarea is empty", "clears textarea after successful import", "settings navigation shows known words link", "skips duplicate words during CSV import", "normalizes German words to lowercase", "can delete individual words from table", "can clear all words"
+  - Tests: `test/tests/known-words.spec.ts` › "navigates to known words settings from settings page", "displays empty state when no known words exist", "can import CSV with German words and Hungarian translations", "can import words without Hungarian translations", "displays existing known words in table", "displays dash for missing Hungarian translation", "import button is disabled when textarea is empty", "clears textarea after successful import", "settings navigation shows known words link", "skips duplicate words during CSV import", "normalizes German words to lowercase", "can delete individual words from table", "can clear all words"; `test/tests/study-layout.spec.ts` › "vocabulary study fits the safe viewport at ${width}x${height}"
   - Sources: `client/src/app/settings/`, `client/src/app/known-words/`, `server/src/main/java/io/github/mucsi96/learnlanguage/controller/KnownWordController.java`, `server/src/main/java/io/github/mucsi96/learnlanguage/service/KnownWordService.java`
-  - Notes: Depends on: F01. Data: `known_words`. The settings route redirects to voices in the legacy app; until voices exist the design picks the first existing page and records it. `known_words` (word unique).
+  - Notes: Depends on: F01, F10. Data: `known_words`. The settings route redirects to voices in the legacy app; until voices exist the design picks the first existing page and records it. `known_words` (word unique). The profile menu gains its "Settings" item here, so this item also ports the F10 layout test that ends on it and removes F10's target-only stand-in.
 - [ ] **F32 `gateway-auth` (new)** - Gateway authentication and mutation origin checks: deep links work without browser OAuth tokens and clear stale `oidc.*` storage, while the API rejects missing or invalid JWTs and mutations from a foreign Origin.
   - Scope: JWT validation behind the gateway, Origin check on mutations, client cleanup of old OIDC storage.
   - Tests: `test/tests/gateway-auth.spec.ts` › "deep links and profile work without browser OAuth tokens", "API keeps JWT and mutation-origin checks behind the gateway"
@@ -588,7 +588,7 @@ Every legacy test file and the items that port its tests (each test title is in 
 | `test/tests/sources.spec.ts` | 35 | F03, F11, F12, F13, F15, F23, F29, F34, F36, F50, F71, F75, F79 |
 | `test/tests/study-card-strategies.spec.ts` | 2 | F83 |
 | `test/tests/study-dots.spec.ts` | 2 | F38 |
-| `test/tests/study-layout.spec.ts` | 2 | F10 |
+| `test/tests/study-layout.spec.ts` | 2 | F10, F31 |
 | `test/tests/study-page.spec.ts` | 51 | F04, F06, F07, F08, F09, F13, F14, F19, F37, F69, F73, F74, F80 |
 | `test/tests/study-pomodoro.spec.ts` | 17 | F89, F90 |
 | `test/tests/unhealthy-cards.spec.ts` | 9 | F27, F72, F76 |

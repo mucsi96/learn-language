@@ -337,14 +337,16 @@ export async function createStudySession(params: {
   sourceId: string;
   cardIds: string[];
   studyMode?: string;
+  /** Stored as the legacy UTC `timestamp`; defaults to now. */
+  createdAt?: Date;
 }): Promise<string> {
-  const { sourceId, cardIds, studyMode = "SOLO" } = params;
+  const { sourceId, cardIds, studyMode = "SOLO", createdAt } = params;
   const sessionId = randomUUID();
 
   await pool.query(
     `INSERT INTO learn_language.study_sessions (id, source_id, created_at, study_mode)
-     VALUES ($1, $2, NOW(), $3)`,
-    [sessionId, sourceId, studyMode],
+     VALUES ($1, $2, COALESCE($4::timestamp, NOW()), $3)`,
+    [sessionId, sourceId, studyMode, createdAt ? createdAt.toISOString().replace("Z", "") : null],
   );
 
   for (let i = 0; i < cardIds.length; i++) {
