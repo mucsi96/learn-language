@@ -101,8 +101,12 @@ pub async fn move_card_to_back(
     source_id: &str,
     day: CallerDay,
 ) -> Result<(), AppError> {
-    if let Some(session) = session_of_day(conn, source_id, day).await? {
-        store::move_to_back(conn, &session.id, card_id).await?;
+    if let Some(session) = session_of_day(conn, source_id, day).await?
+        && !store::move_to_back(conn, &session.id, card_id).await?
+    {
+        return Err(AppError::internal(
+            "study session card was updated concurrently",
+        ));
     }
     Ok(())
 }

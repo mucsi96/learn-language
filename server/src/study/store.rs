@@ -1,7 +1,7 @@
 use chrono::NaiveDateTime;
 use diesel::{
-    BoolExpressionMethods, ExpressionMethods, OptionalExtension, QueryDsl, QueryResult,
-    SelectableHelper,
+    BoolExpressionMethods, ExpressionMethods, OptionalExtension, PgExpressionMethods, QueryDsl,
+    QueryResult, SelectableHelper,
 };
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 
@@ -159,12 +159,15 @@ pub async fn session_cards(
 }
 
 /// Moves the session's first entry of the card (by position) behind the
-/// session's highest position and bumps its version (legacy `@Version`).
+/// session's highest position and bumps its version. As legacy's `@Version`
+/// does, the update only matches the version it read: `false` when a
+/// concurrent update got there first, so the caller fails and rolls back.
+/// `true` when moved or when the session has no entry for the card.
 pub async fn move_to_back(
     conn: &mut AsyncPgConnection,
     session_id: &str,
     card_id: &str,
-) -> QueryResult<()> {
+) -> QueryResult<bool> {
     let entry = study_session_cards::table
         .filter(
             study_session_cards::session_id
@@ -177,7 +180,7 @@ pub async fn move_to_back(
         .await
         .optional()?;
     let Some((entry, version)) = entry else {
-        return Ok(());
+        return Ok(true);
     };
     let max_position = study_session_cards::table
         .filter(study_session_cards::session_id.eq(session_id))
@@ -185,12 +188,16 @@ pub async fn move_to_back(
         .first::<Option<i32>>(conn)
         .await?
         .unwrap_or(0);
-    diesel::update(study_session_cards::table.find(entry))
-        .set((
-            study_session_cards::position.eq(max_position + 1),
-            study_session_cards::version.eq(version.unwrap_or(0) + 1),
-        ))
-        .execute(conn)
-        .await?;
-    Ok(())
+    let updated = diesel::update(
+        study_session_cards::table
+            .find(entry)
+            .filter(study_session_cards::version.is_not_distinct_from(version)),
+    )
+    .set((
+        study_session_cards::position.eq(max_position + 1),
+        study_session_cards::version.eq(version.unwrap_or(0) + 1),
+    ))
+    .execute(conn)
+    .await?;
+    Ok(updated == 1)
 }
