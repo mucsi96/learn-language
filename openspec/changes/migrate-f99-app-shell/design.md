@@ -60,10 +60,16 @@ item).
   `onError` would also fire for errors that are not HTTP failures and would miss calls made outside
   queries. `fetchApi` builds the message, calls `notifyError(message)` and throws an `Error` with
   the same message, so the page keeps its own failure state.
-- **No retries.** `new QueryClient({ defaultOptions: { queries: { retry: false } } })` in
-  `main.tsx`, as legacy never retries a failed request (except 429, F58). Otherwise the profile query
-  would send four requests and show four notifications. `SourcesPage`'s own `retry: false` becomes
-  redundant and is removed (Boy Scout Rule).
+- **No retries, no focus or reconnect refetches.** `new QueryClient({ defaultOptions: { queries:
+  { retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false } } })` in `main.tsx`.
+  Legacy never retries a failed request (except 429, F58); otherwise the profile query would send
+  four requests and show four notifications. Legacy also loads each resource once: `SourcesService`
+  goes through `HttpClient` and `UserProfileService` uses `httpResource('/oauth2/userinfo')`, and
+  neither requests again when the window regains focus or the network comes back. TanStack Query's
+  defaults (`refetchOnWindowFocus: true`, `refetchOnReconnect: true`) would send requests legacy
+  never sends and, with the server failing, show a new notification every time the user returns to
+  the tab. `SourcesPage`'s own `retry: false` becomes redundant and is removed (Boy Scout Rule).
+  Explicit refetches after a change (`invalidateQueries`, as later items need) are unaffected.
 - **A small notification module instead of a toast library.** `client/src/components/notifications.tsx`
   holds one current notification in a module-level store (`notifyError(message)` sets it and starts
   a 4000 ms timer, replacing the open one and its timer; `useSyncExternalStore` reads it) and a
@@ -105,6 +111,7 @@ No legacy test covers this item (FEATURES.md: "none in the legacy suite"). Targe
 | "the error notification closes on its own" | same | same; visible 3 s after appearing, gone by 4 s plus a 1 s margin |
 | "the error notification fits a phone @phone" | same | same; `expectNoSidewaysScrolling(page)` |
 | "successful requests show no notification" | same | default sources from the fixture's `cleanupDbRecords()` |
+| "a failed request is not sent again when the window regains focus" | same | `whilePaused("db", ...)`, open `/sources`, wait for the notification to close, count `GET /api/sources` requests with `page.on("request")`, dispatch `visibilitychange` and `focus` on the page; the count stays the same and no notification is shown |
 | reason-phrase fallback, network failure, parse failure, plain non-2xx | `client/src/lib/api.test.ts` (Vitest unit) | none |
 
 The F03 test "a source list that cannot load shows the loader, then the header only" keeps all its
@@ -131,6 +138,9 @@ Client-only; nothing deploys until cutover (`DEPLOY_ENABLED`). Rollback is rever
   `<status> OK` (Angular's `statusText || 'OK'`). In production (HTTP/2 behind the ingress) a 503
   therefore reads "... 503 OK"; the test pod speaks HTTP/1.1 and shows "503 Service Unavailable".
   Both are kept.
+- Untested legacy behavior kept: a loaded or failed resource is not requested again when the window
+  regains focus or the network reconnects (`HttpClient` and `httpResource` have no such refetch), so
+  the target turns off TanStack Query's `refetchOnWindowFocus` and `refetchOnReconnect` defaults.
 - Suspected legacy quirk kept: the network-failure message names the relative URL
   (`/api/sources`) while answered requests name the absolute URL.
 - The notification adds to, and does not replace, each page's own failure state (F03's header-only

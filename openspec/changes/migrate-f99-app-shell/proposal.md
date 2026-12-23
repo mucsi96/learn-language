@@ -16,8 +16,9 @@ whose list fails to load shows only its header, without telling the user why.
 - The notification has a "Dismiss" button, closes on its own after 4 seconds, replaces a
   notification that is still open, sits at the top end of the screen and keeps showing while the
   user navigates.
-- Failed requests are not retried (as in legacy), so one failed request gives exactly one
-  notification. The 429 retry stays with F58.
+- Failed requests are not retried and data is not requested again when the window regains focus
+  or the network reconnects (as in legacy), so one failed request gives exactly one notification.
+  The 429 retry stays with F58.
 - The configuration request made before the app starts (`GET /api/environment`) stays outside it,
   as in legacy.
 
@@ -40,5 +41,5 @@ None.
   the legacy test pod during the F03 plan (see design.md).
 - Target: `client/src/lib/api.ts` (failure message, notification on every failed call),
   a new `client/src/components/notifications.tsx` mounted in `client/src/App.tsx`,
-  `client/src/main.tsx` (queries not retried). Target-only UI tests in
+  `client/src/main.tsx` (queries not retried, no focus or reconnect refetch). Target-only UI tests in
   `test/tests/app-shell.ui.test.ts`. No server, schema or API change.

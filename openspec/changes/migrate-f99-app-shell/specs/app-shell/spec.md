@@ -4,8 +4,7 @@
 
 Every request the running client sends to the server or the gateway (the API under `/api/` and the
 user info at `/oauth2/userinfo`) that fails SHALL show one notification whose text is
-`An error occurred. ` followed by the request's failure message. A failed request SHALL NOT be
-retried. The configuration request the client sends before it starts (`GET /api/environment`)
+`An error occurred. ` followed by the request's failure message. The configuration request the client sends before it starts (`GET /api/environment`)
 SHALL NOT show it. The notification SHALL NOT change what the page itself shows for the failure.
 
 #### Scenario: A failed request shows the error notification
@@ -20,6 +19,16 @@ SHALL NOT show it. The notification SHALL NOT change what the page itself shows 
 #### Scenario: Successful requests show no notification
 - **WHEN** the user opens `/sources` and the sources "Goethe A1", "Goethe A2" and "Goethe B1" are listed
 - **THEN** no text starting with "An error occurred." is visible
+
+### Requirement: Requests are sent once
+
+A failed request SHALL NOT be retried. A page's data SHALL NOT be requested again only because the
+window regains focus or the network reconnects.
+
+#### Scenario: A failed request is not sent again when the window regains focus
+- **WHEN** the error notification for `GET /api/sources` has closed and the window regains focus
+- **THEN** no further `GET /api/sources` request is sent
+- **AND** no text starting with "An error occurred." is visible
 
 ### Requirement: API failure message
 
