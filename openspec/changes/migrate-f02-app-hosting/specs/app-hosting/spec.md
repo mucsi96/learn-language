@@ -58,8 +58,10 @@ name "Learn Language", short name "Learn", `id`, `start_url` and `scope` `/`, di
 
 ### Requirement: Web manifest is served no-cache
 
-`GET /manifest.webmanifest` SHALL answer with a `Cache-Control` header that contains `no-cache`,
-so an installed app picks up manifest changes from a new deployment.
+The application's own client server (the test pod's, standing in for the legacy client nginx)
+SHALL answer `GET /manifest.webmanifest` with a `Cache-Control` header that contains `no-cache`.
+Production asset publishing is out of this requirement: like legacy, it uploads the manifest with
+`public, max-age=31536000, immutable` (see design.md, Observations).
 
 #### Scenario: serves web manifest with no-cache
 - **WHEN** a client requests `GET /manifest.webmanifest`
@@ -77,3 +79,4 @@ images and fonts SHALL be cached the same way.
 - **THEN** there is at least one such path
 - **AND** requesting each of them at `/<path>` answers a `cache-control` header that contains
   `immutable`
+- **AND** that `cache-control` header contains `max-age=31536000`

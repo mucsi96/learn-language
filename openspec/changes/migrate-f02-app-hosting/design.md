@@ -99,7 +99,7 @@ and the bundles reach nginx through the `client` router, and `/` and `/index.htm
 | "serves index.html with no-cache so new deployments are picked up" | `test/tests/caching.api.test.ts` | `fetch(${pod.baseUrl}/index.html)`; `toContain("no-cache")` |
 | "serves SPA fallback routes with no-cache" | same file | `fetch(${pod.baseUrl}/)`; `toContain("no-cache")` |
 | "serves web manifest with no-cache" | same file | `fetch(${pod.baseUrl}/manifest.webmanifest)`; `toContain("no-cache")` |
-| "serves hashed bundles with long-lived immutable caching" | same file | same regex `/(?:src\|href)="([^"]+\.(?:js\|css))"/g` on the `/index.html` text, `expect(bundlePaths.length).toBeGreaterThan(0)`, `fetch(${pod.baseUrl}/${path})` for each, every header `toContain("immutable")` |
+| "serves hashed bundles with long-lived immutable caching" | same file | same regex `/(?:src\|href)="([^"]+\.(?:js\|css))"/g` on the `/index.html` text, `expect(bundlePaths.length).toBeGreaterThan(0)`, `fetch(${pod.baseUrl}/${path})` for each, every header `toContain("immutable")`, plus an added `toContain("max-age=31536000")` on each so a shortened lifetime cannot pass (stricter than legacy, never looser) |
 
 Added tests for the spec's untested scenarios, in the same file: "serves deep-link navigations
 with no-cache" (`/sources` with `Sec-Fetch-Dest: document`: `text/html` body containing
@@ -114,7 +114,11 @@ head tags of the spec, read from the `/index.html` text). No data helpers are ne
   immutable`, and `prepare-client.mjs` points the document's manifest link at the asset origin,
   so in production the manifest is cached for a year, while the legacy client nginx (used only by
   the test pod) serves `/manifest.webmanifest` `no-cache` and the test asserts that. The target
-  pipeline publishes it exactly as the legacy pipeline does; this change does not touch it.
+  pipeline publishes it exactly as the legacy pipeline does; this change does not touch it. The
+  spec's "Web manifest is served no-cache" requirement is therefore scoped to the application's
+  own client server (the test pod) and states the production publishing explicitly, so the SHALL
+  matches what is deployed. Changing the production upload policy would be a behavior change, not
+  a port, and is left to the owner after cutover.
 - **SPA fallback scope.** The legacy test pod rewrites every extension-less path to
   `/index.html` whatever the request's `Accept`; the target's Traefik routes (mirroring the
   production gateway) do so only for document requests (`Sec-Fetch-Dest: document` or
