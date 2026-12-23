@@ -1,13 +1,14 @@
-// The `test` every `ui` test imports: each test starts from empty tables,
-// signed in, with client telemetry answered as the legacy suite does.
+// The `test` every `ui` test imports: each test starts from empty tables plus
+// the legacy default sources, signed in, with client telemetry answered as
+// the legacy suite does.
 import { test as base } from "@playwright/test";
 import { signIn } from "./auth.ts";
-import { resetState } from "./db.ts";
+import { cleanupDbRecords } from "./db.ts";
 
-export const test = base.extend<{ resetState: void }>({
-  resetState: [
+export const test = base.extend<{ cleanupDbRecords: void }>({
+  cleanupDbRecords: [
     async ({}, use) => {
-      await resetState();
+      await cleanupDbRecords();
       await use();
     },
     { auto: true },

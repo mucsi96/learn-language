@@ -3,6 +3,7 @@ import { AppLink } from "@/components/nav-link"
 import { HomePage } from "@/home/HomePage"
 import { usePathname } from "@/lib/location"
 import { ProfileMenu } from "@/profile/ProfileMenu"
+import { SourcesPage } from "@/sources/SourcesPage"
 
 export function App() {
   const pathname = usePathname()
@@ -25,5 +26,12 @@ export function App() {
 
 /** Like legacy, an unknown path keeps the shell and leaves the page area empty. */
 function page(pathname: string): ReactNode {
-  return pathname === "/" ? <HomePage /> : null
+  switch (pathname) {
+    case "/":
+      return <HomePage />
+    case "/sources":
+      return <SourcesPage />
+    default:
+      return null
+  }
 }
