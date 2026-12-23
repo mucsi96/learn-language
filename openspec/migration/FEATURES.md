@@ -53,7 +53,7 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` archived · `[-]` skipped (reas
   - Tests: `test/tests/study-page.spec.ts` › "study grading area shows one labeled dot per due card in each state", "large study queues keep all dots within a bounded grading area", "study dots update after changing source", "study progress dots disappear when the last review card is completed"
   - Sources: `client/src/app/study/session-dots/`, `client/src/app/study/learn-card/`
   - Notes: Depends on: F06, F07. Data: none new. The study-dots.spec tests come with F38 because one variant needs a learning partner.
-- [ ] **F09 `card-study` (extend)** - Session celebration and stats: finishing all due cards shows confetti, session stats, and offers to mark the suggested well-known words as known.
+- [~] **F09 `card-study` (extend)** - Session celebration and stats: finishing all due cards shows confetti, session stats, and offers to mark the suggested well-known words as known.
   - Scope: Celebration page, `GET .../study-session/stats`, mark-suggested-known (`PUT /api/cards/mark-known`). Per-partner stats and struggled-cards PDF come later.
   - Tests: `test/tests/study-page.spec.ts` › "confetti celebration appears when all cards are caught up", "session stats appear on celebration page after completing all cards", "celebration marks all suggested words as known"
   - Sources: `client/src/app/study/confetti/`, `client/src/app/study/session-stats/`, `client/src/app/study/stats-grid/`, `server/src/main/java/io/github/mucsi96/learnlanguage/controller/StudySessionController.java`, `server/src/main/java/io/github/mucsi96/learnlanguage/controller/CardController.java`
