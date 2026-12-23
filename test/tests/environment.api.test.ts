@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { getAccessToken } from "../auth.ts";
+import { getAccessToken, withoutReadDecks } from "../auth.ts";
 import { pod } from "../pod.ts";
 
 const url = `${pod.baseUrl}/api/environment`;
@@ -14,6 +14,14 @@ test("environment rejects an invalid token", async () => {
   const response = await fetch(url, { headers: { Authorization: "Bearer invalid" } });
 
   expect(response.status).toBe(401);
+});
+
+test("environment forbids a token without the readDecks role", async () => {
+  const token = await getAccessToken(withoutReadDecks);
+
+  const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+
+  expect(response.status).toBe(403);
 });
 
 test("environment answers a signed-in user and carries no client secrets", async () => {

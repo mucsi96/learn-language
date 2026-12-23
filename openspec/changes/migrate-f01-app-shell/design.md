@@ -102,9 +102,12 @@ Target-only tests for the scenarios no legacy test covers:
   sideways scrolling at phone width); "an unknown address shows the not found page" is replaced by
   "an unknown address keeps the shell" (scenario "Unknown address").
 - `test/tests/environment.api.test.ts` (Vitest): `GET /api/environment` answers `401` without a
-  token and with an invalid one, and `200` with an object lacking `clientLogUrl` and `clientId` with
-  a token from `test/auth.ts` (scenarios "Environment without a token", "Environment with an invalid
-  token", "Environment for a signed-in user").
+  token and with an invalid one, `403` for a valid token without `readDecks`, and `200` with an
+  object lacking `clientLogUrl` and `clientId` with the owner's token from `test/auth.ts`
+  (scenarios "Environment without a token", "Environment with an invalid token", "Environment
+  without the readDecks role", "Environment for a signed-in user"). The role-less token comes from a
+  second client in `test/mock-oidc.json` whose user has only `createDeck`; `getAccessToken` takes
+  the client.
 - The ported "Faro uses build-time configuration and the app origin" test reads the environment with
   `page.request`, which `context.route` (the gateway stand-in in `test/auth.ts`) does not reach. Its
   port sends the token from `getAccessToken()` explicitly; the assertions stay as they are.

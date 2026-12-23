@@ -113,6 +113,11 @@ contain the client auth or telemetry fields `clientId` and `clientLogUrl`.
 - **WHEN** a client calls `GET /api/environment` with the header `Authorization: Bearer invalid`
 - **THEN** the response status is `401`
 
+#### Scenario: Environment without the readDecks role
+- **WHEN** a client calls `GET /api/environment` with a valid access token whose roles do not
+  include `readDecks`
+- **THEN** the response status is `403`
+
 #### Scenario: Environment for a signed-in user
 - **WHEN** a client calls `GET /api/environment` with a valid access token
 - **THEN** the response status is `200` and the body is a JSON object
