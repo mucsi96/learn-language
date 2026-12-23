@@ -22,7 +22,9 @@ scrolling, and a long vocabulary card scrolls inside the card while keeping its 
   55 % of the card's width beside the texts, which scroll on their own.
 - Ports `test/tests/study-layout.spec.ts` › "long mobile vocabulary cards retain their image while
   scrolling", and adds a target-only test with every layout assertion of "vocabulary study fits the
-  safe viewport at ${width}x${height}".
+  safe viewport at ${width}x${height}", plus target-only tests for the card layouts, the tablet
+  text column's own scrolling and the study page's states without a card (start, loading, "All
+  caught up!"), which the legacy suite does not check.
 - Backlog split (recorded in FEATURES.md): the legacy test "vocabulary study fits the safe viewport
   at ${width}x${height}" ends by opening the profile menu and expecting its "Settings" item, which
   the target shows only once the settings page exists (F31). That test is ported with F31, which

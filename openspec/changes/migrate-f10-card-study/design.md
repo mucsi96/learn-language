@@ -77,6 +77,8 @@ CDP session for `Emulation.setSafeAreaInsetsOverride`.
 | `study-layout.spec.ts` › "vocabulary study fits the safe viewport at ${width}x${height}" | ported with F31 (see FEATURES.md) | Its last assertion is the profile menu's "Settings" item, which app-shell shows only once the settings page exists. |
 | (target-only stand-in) | `study-layout.ui.test.ts` › "vocabulary study keeps the safe viewport at ${width}x${height}" | The legacy test's body verbatim (three viewports, data, insets, every `assertFits` check, "Correct" bounds, wheel, profile position, screenshots), ending with `profile.click()` and the menu item "Sources" visible instead of "Settings". F31 deletes it when it ports the legacy test. |
 | (target-only) | "Phone card", "Tablet card" | The two scenarios of "Vocabulary card layout", comparing bounding boxes of the image, the heading and the article. |
+| (target-only) | "Long tablet card scrolls its text column" | Reuses the legacy long-card data at 1024x768: the content section (parent of the heading "die Entscheidung") overflows, a wheel over it scrolls it, the image's bounding box stays and the window does not scroll. |
+| (target-only) | "Study page states without a card fit the safe viewport" | 390x844 with the legacy insets: the start state, the loading placeholder (the card response held with `page.route` until checked, then released) and "All caught up!" (reached by starting with no card, so no grading and no dependence on the time of day) each keep the document at the viewport size. |
 
 ## Observations
 
@@ -89,8 +91,12 @@ CDP session for `Emulation.setSafeAreaInsetsOverride`.
   untested in the legacy suite.
 - **Start state, skeleton and "All caught up!"** are inside legacy's full-viewport layout too
   (`:has(app-learn-card)` matches the whole study route), so their overflow scrolls inside `main`,
-  not the document. Kept; untested. Existing UI tests only use visibility, which `main` scrolling
-  does not change.
+  not the document. Kept; untested in the legacy suite, so the target-only test "Study page states
+  without a card fit the safe viewport" covers them. Existing UI tests only use visibility, which
+  `main` scrolling does not change.
+- **Tablet text column scrolling**: legacy's `.content-section` scrolls on its own from 768 px, but
+  the legacy suite only checks long cards on a phone. The target-only "Long tablet card scrolls its
+  text column" covers it.
 - **`overscroll-behavior: contain`** on the study `main` stops scroll chaining to the document;
   the wheel test checks `window.scrollY` stays 0.
 - **Legacy `main` max-width 90rem** versus the target's existing `max-w-7xl`: unchanged here (F01

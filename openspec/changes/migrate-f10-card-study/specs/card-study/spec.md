@@ -33,6 +33,26 @@ SHALL show without anything in the page area or the flashcard scrolling, on both
 - **AND** activating the button "Profile menu" opens the profile menu (its "Settings" menu item is
   checked from F31 on, when the menu has it)
 
+#### Scenario: Study page states without a card fit the safe viewport
+- **GIVEN** a 390x844 viewport with safe-area insets of 24 px at the top and 20 px at the bottom
+- **AND** the card `layout-card` of "vocabulary study fits the safe viewport at ${width}x${height}"
+- **WHEN** the user opens `/sources/goethe-a1/study` and the button "Start study session" shows
+- **THEN** the document's scroll width and scroll height equal the viewport's width and height
+- **AND** the top of the button "Profile menu" is at least 24 px from the top of the viewport
+- **WHEN** the user activates "Start study session" while the response for the session's card is
+  held back
+- **THEN** the button "Start study session" is gone, no article "Flashcard" shows yet (the loading
+  placeholder is shown) and the document's scroll width and scroll height equal the viewport's
+  width and height
+- **WHEN** the held response is released
+- **THEN** the flashcard shows the heading "döntés"
+- **WHEN** the database has no card and the user opens `/sources/goethe-a1/study` and activates
+  "Start study session"
+- **THEN** the heading "All caught up!" shows and the document's scroll width and scroll height
+  equal the viewport's width and height
+- **AND** turning the mouse wheel by 600 px over the middle of the viewport leaves the window's
+  vertical scroll position at 0
+
 ### Requirement: Vocabulary card layout
 
 Below 768 px of width, the vocabulary flashcard SHALL show its image across the card's width above
@@ -51,6 +71,21 @@ full height, with the texts beside it scrolling on their own when they do not fi
 - **GIVEN** the card `layout-card` and a 1024x768 viewport
 - **WHEN** the user starts the goethe-a1 study session
 - **THEN** the flashcard's image is left of the heading "döntés" and is as high as the flashcard
+
+#### Scenario: Long tablet card scrolls its text column
+- **GIVEN** the card `long-layout-card` of "long mobile vocabulary cards retain their image while
+  scrolling" and a 1024x768 viewport
+- **WHEN** the user starts the goethe-a1 study session and clicks the heading "döntés" in the
+  flashcard
+- **THEN** the flashcard's text column (the element containing the heading "die Entscheidung")
+  overflows (its scroll height is greater than its client height) while the flashcard itself does
+  not
+- **WHEN** the user turns the mouse wheel by 2000 px over the text column
+- **THEN** the text column's scroll position is greater than 0
+- **AND** the flashcard's image has the same bounding box as before scrolling and is as high as the
+  flashcard
+- **AND** the window's vertical scroll position is 0 and the button "Correct" is entirely in the
+  viewport
 
 ### Requirement: Long vocabulary cards scroll within the card
 
