@@ -1,5 +1,6 @@
 // The study session API: the session of the day, its current card, the card
-// JSON format, grading through the card update and the caller's time zone. The study page shows only part of
+// JSON format, grading through the card update, the session statistics, the
+// card ids, marking cards as known and the caller's time zone. The study page shows only part of
 // this, and legacy has no E2E test of its own for the API.
 import { expect, test } from "vitest";
 import { getAccessToken, withoutCreateDeck, withoutReadDecks } from "../auth.ts";
@@ -870,12 +871,129 @@ test("Stats on the local day boundary", async () => {
   expect(body.badCount).toBe(0);
 });
 
+const getCardIds = (sourceId: string, search = "", options?: Parameters<typeof callApi>[1]) =>
+  callApi(`/source/${sourceId}/card-ids${search}`, options);
+
+const markKnown = (body: unknown, options?: Parameters<typeof callApi>[1]) =>
+  callApi("/cards/mark-known", { method: "PUT", timezone: null, body, ...options });
+
+async function sortedIds(response: Response): Promise<string[]> {
+  expect(response.status).toBe(200);
+  return ((await response.json()) as string[]).sort();
+}
+
+/** A card in the review state with the given readiness and scheduling. */
+async function createReviewCard(
+  cardId: string,
+  sourceId: string,
+  { readiness = "READY", state = "REVIEW", stability, reps, lapses = 0 }: {
+    readiness?: string;
+    state?: string;
+    stability: number;
+    reps: number;
+    lapses?: number;
+  },
+): Promise<void> {
+  await createCard({
+    cardId,
+    sourceId,
+    data: word(cardId, cardId),
+    readiness,
+    state,
+    stability,
+    reps,
+    lapses,
+  });
+}
+
+async function createSuggestedKnownCandidates(): Promise<void> {
+  await createDefaultSources();
+  await createReviewCard("a", "goethe-a1", { stability: 30, reps: 5, lapses: 1 });
+  await createReviewCard("b", "goethe-a1", { stability: 29.9, reps: 8 });
+  await createReviewCard("c", "goethe-a1", { stability: 50, reps: 4 });
+  await createReviewCard("d", "goethe-a1", { stability: 50, reps: 8, lapses: 2 });
+  await createReviewCard("e", "goethe-a1", { state: "LEARNING", stability: 50, reps: 8 });
+  await createReviewCard("f", "goethe-a1", { readiness: "IN_REVIEW", stability: 50, reps: 8 });
+  await createReviewCard("g", "goethe-a2", { stability: 50, reps: 8 });
+}
+
+test("Suggested known ids", async () => {
+  await createSuggestedKnownCandidates();
+
+  const response = await getCardIds("goethe-a1", "?suggestedKnown=true", { timezone: "UTC" });
+
+  expect(await sortedIds(response)).toEqual(["a"]);
+});
+
+test("Without the filter", async () => {
+  await createSuggestedKnownCandidates();
+
+  const response = await getCardIds("goethe-a1", "", { timezone: "UTC" });
+  const withFalse = await getCardIds("goethe-a1", "?suggestedKnown=false", { timezone: "UTC" });
+
+  expect(await sortedIds(response)).toEqual(["a", "b", "c", "d", "e", "f"]);
+  expect(await sortedIds(withFalse)).toEqual(["a", "b", "c", "d", "e", "f"]);
+});
+
+test("Card ids of an unknown source", async () => {
+  await createSuggestedKnownCandidates();
+
+  const response = await getCardIds("nope", "", { timezone: "UTC" });
+
+  expect(response.status).toBe(200);
+  expect(await response.text()).toBe("[]");
+});
+
+test("Freshly written cards are seen", async () => {
+  await createDefaultSources();
+  await createReviewCard("a", "goethe-a1", { stability: 50, reps: 8 });
+  const before = await getCardIds("goethe-a1", "?suggestedKnown=true", { timezone: "UTC" });
+  expect(await before.json()).toEqual(["a"]);
+
+  await query(`UPDATE learn_language.cards SET stability = 10 WHERE id = 'a'`);
+  const response = await getCardIds("goethe-a1", "?suggestedKnown=true", { timezone: "UTC" });
+
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual([]);
+});
+
+test("Cards marked as known", async () => {
+  await createDefaultSources();
+  await createCard({ cardId: "gut-jo", sourceId: "goethe-a1", data: word("gut", "jó") });
+  await createCard({ cardId: "dritte-harmadik", sourceId: "goethe-a1", data: word("dritte", "harmadik") });
+  const scheduling = await getCardSchedulingFromDb("gut-jo");
+
+  const response = await markKnown(["gut-jo", "nope"]);
+
+  expect(response.status).toBe(200);
+  expect(await response.text()).toBe('{"detail":"2 card(s) marked as known"}');
+  expect((await getCardFromDb("gut-jo")).readiness).toBe("KNOWN");
+  expect(await getCardSchedulingFromDb("gut-jo")).toEqual(scheduling);
+  expect((await getCardFromDb("dritte-harmadik")).readiness).toBe("READY");
+});
+
+test("Not an array", async () => {
+  await createDefaultSources();
+  await createCard({ cardId: "gut-jo", sourceId: "goethe-a1", data: word("gut", "jó") });
+
+  const response = await markKnown({ ids: ["gut-jo"] });
+
+  expect(response.status).toBe(400);
+  expect((await getCardFromDb("gut-jo")).readiness).toBe("READY");
+});
+
 test("Stats, card ids and mark known without a token", async () => {
   await createDefaultSources();
+  await createCard({ cardId: "gut-jo", sourceId: "goethe-a1", data: word("gut", "jó") });
 
   const stats = await getStats("goethe-a1", { timezone: "UTC", token: null });
+  const cardIds = await getCardIds("goethe-a1", "?suggestedKnown=true", { timezone: "UTC", token: null });
+  const marked = await markKnown(["gut-jo"], { token: null });
 
   expect(stats.status).toBe(401);
+  expect(cardIds.status).toBe(401);
+  expect(marked.status).toBe(401);
+  expect((await getCardFromDb("gut-jo")).readiness).toBe("READY");
 });
 
 test("Stats and card ids without the readDecks role", async () => {
@@ -883,14 +1001,29 @@ test("Stats and card ids without the readDecks role", async () => {
   const token = await getAccessToken(withoutReadDecks);
 
   const stats = await getStats("goethe-a1", { timezone: "UTC", token });
+  const cardIds = await getCardIds("goethe-a1", "", { timezone: "UTC", token });
 
   expect(stats.status).toBe(403);
+  expect(cardIds.status).toBe(403);
+});
+
+test("Mark known without the createDeck role", async () => {
+  await createDefaultSources();
+  await createCard({ cardId: "gut-jo", sourceId: "goethe-a1", data: word("gut", "jó") });
+  const token = await getAccessToken(withoutCreateDeck);
+
+  const response = await markKnown(["gut-jo"], { token });
+
+  expect(response.status).toBe(403);
+  expect((await getCardFromDb("gut-jo")).readiness).toBe("READY");
 });
 
 test("Stats and card ids without a time zone", async () => {
   await createDefaultSources();
 
   const stats = await getStats("goethe-a1", { timezone: null });
+  const cardIds = await getCardIds("goethe-a1", "", { timezone: null });
 
   expect(stats.status).toBe(400);
+  expect(cardIds.status).toBe(400);
 });
