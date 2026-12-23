@@ -1,6 +1,5 @@
 import { Add01Icon, Books01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { useQuery } from "@tanstack/react-query"
 import { Button } from "@/components/ui/button"
 import {
   Empty,
@@ -18,23 +17,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { fetchApi } from "@/lib/api"
 import { useDocumentTitle } from "@/lib/title"
-
-/** The fields of `GET /api/sources` this page reads. */
-type Source = {
-  id: string
-  name: string
-  languageLevel: string | null
-}
-
-/** Legacy loads the list once; main.tsx turns off retries and refetches. */
-function useSources() {
-  return useQuery({
-    queryKey: ["sources"],
-    queryFn: () => fetchApi<Source[]>("/api/sources"),
-  })
-}
+import { useSources, type Source } from "./useSources"
 
 /**
  * The legacy Sources page: a loader, then the header and either the
