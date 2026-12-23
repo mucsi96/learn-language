@@ -43,7 +43,12 @@ export function VocabularyCard({
         )}
       </div>
 
-      <div className="relative flex shrink-0 flex-col gap-4 p-4 md:min-w-0 md:flex-1 md:overflow-x-hidden md:overflow-y-auto">
+      {/* Named so the column that scrolls long texts on wide screens can be
+          found by role. */}
+      <div
+        role="group"
+        aria-label="Card text"
+        className="relative flex shrink-0 flex-col gap-4 p-4 md:min-w-0 md:flex-1 md:overflow-x-hidden md:overflow-y-auto">
         <div className="absolute top-3 right-3 z-10 flex items-center gap-2">
           {wordType && (
             <div

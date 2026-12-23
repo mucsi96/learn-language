@@ -274,8 +274,8 @@ test("Long tablet card scrolls its text column", async ({ page }) => {
   await expect(heading).toBeVisible();
   const image = card.getByRole("img");
   await expect(image).toBeVisible();
-  // The card's column that holds the texts.
-  const textColumn = heading.locator("xpath=ancestor::*[parent::article]");
+  const textColumn = card.getByRole("group", { name: "Card text", exact: true });
+  await expect(textColumn).toContainText("die Entscheidung");
 
   expect(await textColumn.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
   expect(await card.evaluate((element) => element.scrollHeight <= element.clientHeight)).toBe(true);
