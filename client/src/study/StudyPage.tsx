@@ -1,4 +1,8 @@
-import { MortarboardIcon, PlayIcon } from "@hugeicons/core-free-icons"
+import {
+  CheckmarkCircle02Icon,
+  MortarboardIcon,
+  PlayIcon,
+} from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import {
   useMutation,
@@ -14,12 +18,13 @@ import {
   useState,
   type ReactNode,
 } from "react"
+import { notifySuccess } from "@/components/notifications"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { dueCountsKey } from "@/home/useDueCounts"
 import { fetchApi } from "@/lib/api"
 import { useDocumentTitle } from "@/lib/title"
-import { sourcesKey } from "@/sources/useSources"
+import { sourcesKey, useSources } from "@/sources/useSources"
 import { CardActions } from "./CardActions"
 import { Confetti } from "./Confetti"
 import { gradeCard, parseUtc, type Grade } from "./fsrs"
@@ -88,6 +93,8 @@ export function StudyPage({ sourceId }: { sourceId: string }) {
   const queryClient = useQueryClient()
   const [started, setStarted] = useState(false)
   const [isRevealed, setIsRevealed] = useState(false)
+  // Legacy's `markedSuggestedKnownSourceId`: the page is remounted per source.
+  const [markedSuggestedKnown, setMarkedSuggestedKnown] = useState(false)
   const shownAt = useRef<number | null>(null)
   const reviewDuration = useRef<number | null>(null)
 
@@ -213,7 +220,11 @@ export function StudyPage({ sourceId }: { sourceId: string }) {
           <CardSkeleton />
         </CardSurface>
       ) : current.isError ? null : !card ? (
-        <AllCaughtUp sourceId={sourceId} />
+        <AllCaughtUp
+          sourceId={sourceId}
+          marked={markedSuggestedKnown}
+          onMarked={() => setMarkedSuggestedKnown(true)}
+        />
       ) : (
         <CardSurface onClick={toggleReveal}>
           {card.type === "vocabulary" && (
@@ -324,7 +335,15 @@ function CardSkeleton() {
   )
 }
 
-function AllCaughtUp({ sourceId }: { sourceId: string }) {
+function AllCaughtUp({
+  sourceId,
+  marked,
+  onMarked,
+}: {
+  sourceId: string
+  marked: boolean
+  onMarked: () => void
+}) {
   return (
     <>
       <Confetti />
@@ -342,8 +361,70 @@ function AllCaughtUp({ sourceId }: { sourceId: string }) {
         <p className="my-2 max-w-[400px] text-lg/relaxed">
           Great job keeping up with your studies! 🎉
         </p>
+        {!marked && (
+          <MarkSuggestedKnown sourceId={sourceId} onMarked={onMarked} />
+        )}
         <SessionStats sourceId={sourceId} />
       </div>
     </>
+  )
+}
+
+function words(count: number) {
+  return `${count} ${count === 1 ? "word" : "words"}`
+}
+
+/** Legacy `markSuggestedCardsAsKnown()`: the fresh ids, then mark them when there are any. */
+async function markSuggestedKnown(sourceId: string): Promise<string[]> {
+  const ids = await fetchApi<string[]>(
+    `/api/source/${encodeURIComponent(sourceId)}/card-ids?suggestedKnown=true`
+  )
+  if (ids.length > 0) {
+    await fetchApi("/api/cards/mark-known", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(ids),
+    })
+  }
+  return ids
+}
+
+/**
+ * Legacy's "Mark N words as known" on "All caught up!": N is the source
+ * list's suggested-known count, hidden while the list (re)loads and when 0.
+ */
+function MarkSuggestedKnown({
+  sourceId,
+  onMarked,
+}: {
+  sourceId: string
+  onMarked: () => void
+}) {
+  const queryClient = useQueryClient()
+  const sources = useSources()
+  const mark = useMutation({
+    mutationFn: () => markSuggestedKnown(sourceId),
+    onSuccess: (ids) => {
+      onMarked()
+      void queryClient.invalidateQueries({ queryKey: sourcesKey })
+      void queryClient.invalidateQueries({ queryKey: dueCountsKey })
+      if (ids.length > 0) notifySuccess(`${words(ids.length)} marked as known`)
+    },
+  })
+
+  const count = sources.isFetching
+    ? undefined
+    : sources.data?.find(({ id }) => id === sourceId)?.suggestedKnownCardCount
+  if (!count) return null
+
+  return (
+    <Button
+      className="mt-6 h-auto min-h-12 max-w-full shrink-0 bg-success py-3 whitespace-normal text-success-foreground hover:bg-success-active"
+      disabled={mark.isPending}
+      onClick={() => mark.mutate()}
+    >
+      <HugeiconsIcon icon={CheckmarkCircle02Icon} data-icon="inline-start" />
+      Mark {words(count)} as known
+    </Button>
   )
 }
