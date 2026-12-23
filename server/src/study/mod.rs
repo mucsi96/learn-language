@@ -1,11 +1,12 @@
 //! The study session of the day (legacy `StudySessionController` and
-//! `StudySessionService`): creating it and reading its current card.
+//! `StudySessionService`): creating it, reading its current card and skipping
+//! a card.
 
 mod store;
 
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use chrono::{NaiveDateTime, Utc};
 use diesel_async::{AsyncConnection, AsyncPgConnection};
@@ -31,6 +32,10 @@ pub fn routes() -> Router<AppState> {
         .route(
             "/source/{source_id}/study-session/current-card",
             get(current_card),
+        )
+        .route(
+            "/source/{source_id}/study-session/skip-card/{card_id}",
+            post(skip),
         )
 }
 
@@ -84,6 +89,18 @@ async fn existing(
         .into_response(),
         None => StatusCode::NO_CONTENT.into_response(),
     })
+}
+
+/// Legacy `skipCard`: the card goes to the back of the session without
+/// grading; always `204`, also without a session or entry.
+async fn skip(
+    _: ReadDecks,
+    day: CallerDay,
+    Path((source_id, card_id)): Path<(String, String)>,
+    DbConn(mut conn): DbConn,
+) -> Result<StatusCode, AppError> {
+    move_card_to_back(&mut conn, &card_id, &source_id, day).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Legacy `createSession`: today's session when there is one, otherwise a new
