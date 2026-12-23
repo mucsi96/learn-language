@@ -5,6 +5,7 @@ import { HomePage } from "@/home/HomePage"
 import { usePathname } from "@/lib/location"
 import { ProfileMenu } from "@/profile/ProfileMenu"
 import { SourcesPage } from "@/sources/SourcesPage"
+import { StudyPage } from "@/study/StudyPage"
 
 export function App() {
   const pathname = usePathname()
@@ -20,7 +21,9 @@ export function App() {
         </AppLink>
         <ProfileMenu />
       </header>
-      <main className="mx-auto w-full max-w-7xl p-6">{page(pathname)}</main>
+      <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col p-6">
+        {page(pathname)}
+      </main>
       <Notifications />
     </div>
   )
@@ -33,7 +36,19 @@ function page(pathname: string): ReactNode {
       return <HomePage />
     case "/sources":
       return <SourcesPage />
-    default:
-      return null
+    default: {
+      const study = /^\/sources\/([^/]+)\/study$/.exec(pathname)
+      const sourceId = study && decodePathSegment(study[1]!)
+      return sourceId ? <StudyPage key={sourceId} sourceId={sourceId} /> : null
+    }
+  }
+}
+
+/** A malformed escape (`%E0`) matches no page instead of breaking the app. */
+function decodePathSegment(segment: string): string | null {
+  try {
+    return decodeURIComponent(segment)
+  } catch {
+    return null
   }
 }
