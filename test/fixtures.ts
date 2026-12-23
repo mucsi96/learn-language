@@ -1,5 +1,5 @@
 // The `test` every `ui` test imports: each test starts from empty tables,
-// signed in.
+// signed in, with client telemetry answered as the legacy suite does.
 import { test as base } from "@playwright/test";
 import { signIn } from "./auth.ts";
 import { resetState } from "./db.ts";
@@ -14,6 +14,10 @@ export const test = base.extend<{ resetState: void }>({
   ],
   context: async ({ context }, use) => {
     await signIn(context);
+    // The gateway routes telemetry to the collector in production; the pod has none.
+    await context.route("**/_telemetry/collect", (route) =>
+      route.fulfill({ status: 202, body: "ok" }),
+    );
     await use(context);
   },
 });
