@@ -8,7 +8,7 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` archived · `[-]` skipped (reas
 
 ## Milestone 1 - Study vocabulary cards (core loop)
 
-- [ ] **F01 `app-shell` (new)** - App shell, profile menu and client telemetry: the header links home, shows the signed-in user's initials and name, the home page welcomes the user, and the client sends Faro telemetry to the app origin.
+- [~] **F01 `app-shell` (new)** - App shell, profile menu and client telemetry: the header links home, shows the signed-in user's initials and name, the home page welcomes the user, and the client sends Faro telemetry to the app origin.
   - Scope: Header title link, profile menu (initials, name), document title "Learn language", welcome heading, Faro collector at `/_telemetry/collect` with build-time config, `/api/environment` without client auth fields. Profile menu links other than the ones whose pages exist come with those pages.
   - Tests: `test/tests/profile.spec.ts` › "title", "shows user initials in header", "shows user name in popup"; `test/tests/page-titles.spec.ts` › "home page title"; `test/tests/gateway-auth.spec.ts` › "Faro uses build-time configuration and the app origin"; `test/tests/home-page.spec.ts` › "displays welcome message"
   - Sources: `client/src/app/app.component.html`, `client/src/app/header/`, `client/src/app/user-profile.service.ts`, `client/src/app/utils/faro.ts`, `client/src/app/utils/app-title.strategy.ts`, `client/src/main.ts`, `client/src/app/home/`, `server/src/main/java/io/github/mucsi96/learnlanguage/controller/EnvironmentController.java`
