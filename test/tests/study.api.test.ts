@@ -224,6 +224,38 @@ test("Unknown source", async () => {
   expect(response.status).toBe(404);
 });
 
+test("Session holds at most the card limit", async () => {
+  await createDefaultSources();
+  await query(`UPDATE learn_language.sources SET card_limit = 2 WHERE id = 'goethe-a1'`);
+  const now = Date.now();
+  await createCard({ cardId: "erste", sourceId: "goethe-a1", data: word("erste", "első") });
+  await setDue("erste", new Date(now - 3 * DAY));
+  await createCard({ cardId: "zweite", sourceId: "goethe-a1", data: word("zweite", "második") });
+  await setDue("zweite", new Date(now - 2 * DAY));
+  await createCard({ cardId: "dritte", sourceId: "goethe-a1", data: word("dritte", "harmadik") });
+  await setDue("dritte", new Date(now - DAY));
+
+  const response = await createSession("goethe-a1", { timezone: "UTC" });
+
+  expect(response.status).toBe(200);
+  expect(await getStudySessionCardsBySource("goethe-a1")).toEqual([
+    { cardId: "erste", position: 0, learningPartnerId: null },
+    { cardId: "zweite", position: 1, learningPartnerId: null },
+  ]);
+});
+
+test("Card limit below one", async () => {
+  await createDefaultSources();
+  await query(`UPDATE learn_language.sources SET card_limit = 0 WHERE id = 'goethe-a1'`);
+  await createCard({ cardId: "gut-jo", sourceId: "goethe-a1", data: word("gut", "jó") });
+  await setDue("gut-jo", new Date(Date.now() - DAY));
+
+  const response = await createSession("goethe-a1", { timezone: "UTC" });
+
+  expect(response.status).toBe(500);
+  expect(await query(`SELECT id FROM learn_language.study_sessions WHERE source_id = 'goethe-a1'`)).toEqual([]);
+});
+
 test("Current card and queue", async () => {
   await createDefaultSources();
   await createCard({ cardId: "gut-jo", sourceId: "goethe-a1", data: word("gut", "jó") });

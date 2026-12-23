@@ -10,16 +10,19 @@ use crate::schema::learn_language::{cards, sources, study_session_cards, study_s
 use crate::sources::store::SourceRow;
 
 /// Locks the source row until the transaction ends (legacy
-/// `findByIdWithLock`, `PESSIMISTIC_WRITE`). `false` when there is none.
-pub async fn lock_source(conn: &mut AsyncPgConnection, source_id: &str) -> QueryResult<bool> {
+/// `findByIdWithLock`, `PESSIMISTIC_WRITE`) and returns its `card_limit`.
+/// `None` when there is no such source.
+pub async fn lock_source(
+    conn: &mut AsyncPgConnection,
+    source_id: &str,
+) -> QueryResult<Option<Option<i32>>> {
     sources::table
         .find(source_id)
-        .select(sources::id)
+        .select(sources::card_limit)
         .for_update()
-        .first::<String>(conn)
+        .first::<Option<i32>>(conn)
         .await
         .optional()
-        .map(|found| found.is_some())
 }
 
 /// Deletes the sessions of every source created before `start`, with their
@@ -62,13 +65,15 @@ pub async fn sessions_since(
 }
 
 /// The source's `READY` cards due before `before`, by due time (legacy
-/// `isDueForSource`, `Sort.by("due")`), with their stored data.
+/// `isDueForSource`, `Sort.by("due")`), at most `limit` of them when given,
+/// with their stored data.
 pub async fn due_cards(
     conn: &mut AsyncPgConnection,
     source_id: &str,
     before: NaiveDateTime,
+    limit: Option<i64>,
 ) -> QueryResult<Vec<(String, serde_json::Value)>> {
-    cards::table
+    let mut query = cards::table
         .filter(
             cards::readiness
                 .eq("READY")
@@ -77,8 +82,11 @@ pub async fn due_cards(
         )
         .order(cards::due)
         .select((cards::id, cards::data))
-        .load(conn)
-        .await
+        .into_boxed();
+    if let Some(limit) = limit {
+        query = query.limit(limit);
+    }
+    query.load(conn).await
 }
 
 /// Stores a solo session with its cards at positions 0.., version 0.

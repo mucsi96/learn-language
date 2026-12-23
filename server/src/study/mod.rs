@@ -104,20 +104,26 @@ async fn skip(
 }
 
 /// Legacy `createSession`: today's session when there is one, otherwise a new
-/// solo session with every due card. Older sessions of all sources go first.
+/// solo session with the due cards, at most the source's card limit. Older
+/// sessions of all sources go first.
 async fn create_session(
     conn: &mut AsyncPgConnection,
     source_id: &str,
     day: CallerDay,
 ) -> Result<String, AppError> {
-    if !store::lock_source(conn, source_id).await? {
+    let Some(card_limit) = store::lock_source(conn, source_id).await? else {
         return Err(AppError::NotFound);
-    }
+    };
     store::delete_sessions_before(conn, day.start).await?;
     if let Some(session) = session_of_day(conn, source_id, day).await? {
         return Ok(session.id);
     }
-    let card_ids = store::due_cards(conn, source_id, day.next_start)
+    // Legacy's `PageRequest.of(0, cardLimit)` throws for a limit below one:
+    // `500`, and the transaction (with the deletion above) rolls back.
+    if card_limit.is_some_and(|limit| limit < 1) {
+        return Err(AppError::internal("card limit must not be less than one"));
+    }
+    let card_ids = store::due_cards(conn, source_id, day.next_start, card_limit.map(i64::from))
         .await?
         .into_iter()
         // Legacy loads each card entity, which fails on data outside the model.
