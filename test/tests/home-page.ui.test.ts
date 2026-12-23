@@ -253,3 +253,20 @@ test("an overview that cannot load shows the welcome only", async ({ page }) => 
     await expect(page.getByRole("status", { name: "Loading study overview" })).toHaveCount(0);
   });
 });
+
+test("an overview that cannot reload hides the tiles it showed before", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Goethe A1", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Profile menu" }).click();
+  await page.getByRole("menuitem", { name: "Sources" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Sources" })).toBeVisible();
+
+  await whilePaused("db", async () => {
+    await page.getByRole("link", { name: "Learn language" }).click();
+
+    await expect(page.getByText(/^An error occurred\. Http failure response for /).first()).toBeVisible(untilGivenUp);
+    await expect(page.getByRole("heading", { level: 1, name: "Welcome to Learn Language" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Goethe A1" })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Ungrouped sources" })).toHaveCount(0);
+  });
+});

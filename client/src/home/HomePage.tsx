@@ -33,21 +33,26 @@ export function HomePage() {
       <p className="mt-2 mb-8 text-muted-foreground">
         Select a source to start learning:
       </p>
-      {sources.data && dueCounts.data && sources.data.length > 0 && (
-        <section aria-label="Ungrouped sources" className="mb-8">
-          <div className="mt-5 grid auto-rows-fr grid-cols-[repeat(auto-fill,minmax(min(300px,100%),1fr))] gap-5">
-            {sources.data.map((source) => (
-              <SourceTile
-                key={source.id}
-                source={source}
-                dueCounts={dueCounts.data.filter(
-                  ({ sourceId }) => sourceId === source.id
-                )}
-              />
-            ))}
-          </div>
-        </section>
-      )}
+      {/* A failed refetch keeps the cached data, so check the errors too. */}
+      {!sources.isError &&
+        !dueCounts.isError &&
+        sources.data &&
+        dueCounts.data &&
+        sources.data.length > 0 && (
+          <section aria-label="Ungrouped sources" className="mb-8">
+            <div className="mt-5 grid auto-rows-fr grid-cols-[repeat(auto-fill,minmax(min(300px,100%),1fr))] gap-5">
+              {sources.data.map((source) => (
+                <SourceTile
+                  key={source.id}
+                  source={source}
+                  dueCounts={dueCounts.data.filter(
+                    ({ sourceId }) => sourceId === source.id
+                  )}
+                />
+              ))}
+            </div>
+          </section>
+        )}
     </div>
   )
 }
