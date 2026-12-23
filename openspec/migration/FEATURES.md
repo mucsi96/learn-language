@@ -48,7 +48,7 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` archived · `[-]` skipped (reas
   - Tests: `test/tests/study-page.spec.ts` › "Enter key reveals and unreveals card", "h and l toggle the card and j and k grade answers", "Green color key grades card as Correct when revealed", "all color keys map to correct grades", "color keys do not grade when card is not revealed", "source selector routing works", "source selector dropdown shows stats"
   - Sources: `client/src/app/study/learn-card/learn-card.component.ts`, `client/src/app/shared/source-selector/`, `client/src/app/app.routes.ts`
   - Notes: Depends on: F04, F05. Data: reads `sources`, due counts.
-- [ ] **F08 `card-study` (extend)** - Study progress dots: the grading area shows one labeled dot per due card in each state, bounded for large queues, updated on source change and gone after the last card.
+- [~] **F08 `card-study` (extend)** - Study progress dots: the grading area shows one labeled dot per due card in each state, bounded for large queues, updated on source change and gone after the last card.
   - Scope: Session dots component and its data.
   - Tests: `test/tests/study-page.spec.ts` › "study grading area shows one labeled dot per due card in each state", "large study queues keep all dots within a bounded grading area", "study dots update after changing source", "study progress dots disappear when the last review card is completed"
   - Sources: `client/src/app/study/session-dots/`, `client/src/app/study/learn-card/`
@@ -77,7 +77,7 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` archived · `[-]` skipped (reas
   - Scope: Card limit and new card limit fields and their effect on session creation.
   - Tests: `test/tests/study-page.spec.ts` › "study session respects source card limit", "study session respects source new card limit"; `test/tests/sources.spec.ts` › "edit dialog shows card limit and new card limit fields with defaults", "can edit card limit and new card limit"
   - Sources: `client/src/app/shared/source-dialog/`, `server/src/main/java/io/github/mucsi96/learnlanguage/service/StudySessionService.java`
-  - Notes: Depends on: F12, F06. Data: `sources.card_limit`, `sources.new_card_limit`.
+  - Notes: Depends on: F12, F06. Data: `sources.card_limit`, `sources.new_card_limit`. The `card_limit` cut at session creation already arrives with F08 (its large queue test needs it); this item adds the new card limit, the dialog fields and the tests.
 - [ ] **F14 `card-study` (extend)** - Flag a card while studying: the study card context menu flags and unflags the current card.
   - Scope: Flag/unflag menu items. The Edit menu item comes with F19.
   - Tests: `test/tests/study-page.spec.ts` › "flag card menu item visible in context menu", "flag card sets flagged in database", "unflag card via context menu"
