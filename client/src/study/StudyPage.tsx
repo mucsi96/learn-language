@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import {
   Empty,
@@ -58,16 +58,24 @@ function StudySession({ sourceId }: { sourceId: string }) {
  */
 function StudyTurn({ sourceId, card }: { sourceId: string; card: StudyCard }) {
   const [revealed, setRevealed] = useState(false)
+  // The time to reveal runs from the card being shown to its last reveal.
+  const [shownAt] = useState(() => Date.now())
+  const revealedAt = useRef(shownAt)
   const gradeCard = useGradeCard(sourceId)
-  const grade = (grade: Grade) => gradeCard.mutate({ cardId: card.id, grade })
+  const grade = (grade: Grade) =>
+    gradeCard.mutate({
+      cardId: card.id,
+      grade,
+      revealDurationMs: Math.max(0, revealedAt.current - shownAt),
+    })
+  const toggle = () => {
+    if (!revealed) revealedAt.current = Date.now()
+    setRevealed(!revealed)
+  }
 
   return (
     <>
-      <Flashcard
-        card={card}
-        revealed={revealed}
-        onToggle={() => setRevealed((shown) => !shown)}
-      />
+      <Flashcard card={card} revealed={revealed} onToggle={toggle} />
       {revealed && (
         <div className="grid grid-cols-2 gap-3 sm:flex sm:justify-center">
           <Button

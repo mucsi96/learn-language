@@ -116,7 +116,8 @@ struct NewReviewLog<'a> {
     learning_partner_id: Option<i32>,
 }
 
-/// Grades the card `card_id` with `rating` at `now`: schedules it from its
+/// Grades the card `card_id` with `rating` at `now`, its answer revealed after
+/// `reveal_duration_ms` when that is known: schedules it from its
 /// stored schedule and records the grading, both or neither. The card is
 /// locked meanwhile, so two gradings never schedule from the same state.
 /// Returns whether there was such a card ready to study.
@@ -124,6 +125,7 @@ pub async fn grade(
     conn: &mut AsyncPgConnection,
     card_id: &str,
     rating: Rating,
+    reveal_duration_ms: Option<u32>,
     now: DateTime<Utc>,
 ) -> Result<bool, GradeError> {
     conn.transaction(async |conn| {
@@ -159,7 +161,7 @@ pub async fn grade(
         diesel::insert_into(review_logs::table)
             .values(NewReviewLog {
                 rating: rating_number(rating),
-                review_duration: None,
+                review_duration: reveal_duration_ms.map(i64::from),
                 review: now.naive_utc(),
                 card_id,
                 state: next.state.as_str(),
