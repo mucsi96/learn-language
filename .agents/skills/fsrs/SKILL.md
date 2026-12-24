@@ -1,99 +1,81 @@
 ---
 name: fsrs
-description: How Learn Language schedules flashcard reviews in server/ with the `fsrs` crate (open-spaced-repetition/fsrs-rs). Use when grading a card, computing a card's next due date, memory state or learning step, creating a new card's schedule, writing review logs, or testing any of these. Covers the FSRS-6 parameters, the learning-step and graduation rules the crate doesn't have, how the result maps to the `cards` and `review_logs` columns, and the reference reviews the scheduler must reproduce.
+description: Spaced-repetition scheduling of flashcard reviews with the fsrs crate. Use when grading cards, scheduling new or reviewed cards, writing review logs, or testing scheduling.
 ---
 
 # FSRS scheduling
 
-Cards are scheduled with [FSRS](https://github.com/open-spaced-repetition/fsrs4anki/wiki/The-Algorithm)
-through the [`fsrs`](https://crates.io/crates/fsrs) crate
-([open-spaced-repetition/fsrs-rs](https://github.com/open-spaced-repetition/fsrs-rs)), version 7.
+## Configuration
 
-The scheduler uses the configuration below and the rules on this page.
-[`reference-reviews.json`](reference-reviews.json) holds review chains with their expected
-results.
+- Crate: [`fsrs`](https://crates.io/crates/fsrs) 7 ([fsrs-rs](https://github.com/open-spaced-repetition/fsrs-rs))
+- Model: FSRS-6, `FSRS::new(&FSRS6_DEFAULT_PARAMETERS)`
+- Desired retention: 0.9
+- Learning steps: 1 min, 10 min
+- Relearning steps: 10 min
+- Graduating interval: 1 day
+- Maximum interval: 36500 days
+- No fuzz
 
-| Setting | Value |
-| --- | --- |
-| Model | FSRS-6 with its default weights: `fsrs::FSRS6_DEFAULT_PARAMETERS` (21 values) |
-| Desired retention | 0.9 |
-| Learning steps | 1 minute, 10 minutes |
-| Relearning steps | 10 minutes |
-| Graduating interval | 1 day |
-| Short-term (same-day) stability | on |
-| Fuzz | off |
-| Maximum interval | 36500 days |
+## Crate usage
 
-## Using the crate
-
-- Build the model with `FSRS::new(&FSRS6_DEFAULT_PARAMETERS)` once and keep it in `AppState` or a
-  `LazyLock`. **Never use `FSRS::default()` or `DEFAULT_PARAMETERS`.** They select FSRS-7, whose
-  stability means something else, and their schedules don't match the reference reviews.
-- Use only `FSRS::next_states(memory, 0.9, elapsed_days)`. It returns a `NextStates` holding the
-  `MemoryState` and raw interval in days for each of `again`, `hard`, `good` and `easy`.
-  Pass `None` for a `NEW` card. Otherwise pass
-  `MemoryState { stability, difficulty, stability_fast: stability }`, because in FSRS-6
-  `stability_fast` equals `stability`.
-- The crate computes memory and intervals only. Card state, learning steps, counters and dates are
-  this project's code, described below.
-- Don't use the optimizer, simulator or Cost ADR APIs. Nothing in the product needs them.
-
-Scheduling is a complex utility: a pure function with no I/O, for example
-`review(card: &Schedule, rating: Rating, now: DateTime<Utc>) -> Review`. Keep it in its own module,
-and have the grading handler call it and store the result.
+- Create the model once (`AppState` or `LazyLock`).
+- Never use `FSRS::default()` or `DEFAULT_PARAMETERS`: they select FSRS-7.
+- Use only `next_states(memory, 0.9, elapsed_days)`.
+- Memory: `None` for `NEW`; otherwise `MemoryState { stability, difficulty, stability_fast: stability }`.
+- The crate gives memory and raw intervals only. States, steps, counters and dates are app code.
+- No optimizer, simulator or Cost ADR.
+- Scheduling is one pure function in its own module, e.g. `review(&Schedule, Rating, now) -> Review`.
 
 ## Review rules
 
-The inputs are the card's `state`, `learning_steps` (index of the current step), `stability`,
-`difficulty`, `reps`, `lapses` and `last_review`, plus a rating (`Again` 1, `Hard` 2, `Good` 3,
-`Easy` 4) and `now`. Implement the grades the specs use; the rules and reference reviews cover all
-four.
+Ratings: `Again` 1, `Hard` 2, `Good` 3, `Easy` 4. Implement only the grades the specs use.
 
-1. **Elapsed days**: 0 for a `NEW` card. Otherwise, the number of UTC calendar days from
-   `last_review` to `now`: compare UTC dates, not 24-hour periods, so 23:59 → 00:05 is 1 day.
-2. **Memory**: `next_states` for the elapsed days, taking the rated grade's memory. An elapsed
-   time of 0 uses FSRS-6's short-term stability, which the crate applies by itself.
-3. **Model interval**: the grade's raw interval, rounded to whole days and at least 1
-   (`interval.round().max(1.0)`).
-4. **Steps**: `REVIEW` and `RELEARNING` cards use the relearning steps. `NEW` and `LEARNING` cards
-   use the learning steps. When `learning_steps` is at or past the end of the list, there is no step.
-   - `REVIEW` card: `Again` → first relearning step (10 min), next step 0. Other grades have no
-     step.
-   - Other states: `Again` → first step, next step 0. `Hard` → mean of the first two steps, or 1.5 ×
-     the first step if there is only one, with the step index unchanged. `Good` → the next step,
-     with the index plus one, if a next step exists. `Easy` has no step.
-5. **Interval**: a grade with a step uses the step's duration. A grade without one uses the model
-   interval, at least 1 day (the graduating interval).
-6. **Monotonic intervals**: for `Hard`, `Good` and `Easy`, compute the intervals of the lower grades
-   by the same rules. Once one of those is a whole number of days, each higher grade's interval is
-   at least one day longer than the previous one. A step's duration always takes precedence.
-   Cap everything at 36500 days.
-7. **Result**:
-   - `due` = `now` + interval (minutes for steps, days otherwise). `last_review` = `now`.
-   - `scheduled_days` = interval in whole days, rounded down (0 for a step).
-   - `elapsed_days` = elapsed days from 1.
-   - `reps` + 1. `lapses` + 1 when a `REVIEW` card is rated `Again`.
-   - `state` and `learning_steps`: when the grade took a step, a `NEW` card becomes `LEARNING`, a
-     `REVIEW` card becomes `RELEARNING`, and other states stay. `learning_steps` becomes the step's
-     next index. Otherwise the card graduates: `state` = `REVIEW`, `learning_steps` = 0.
+1. **Elapsed days**
+   - `NEW`: 0
+   - Otherwise: UTC calendar days from `last_review` to `now` (23:59 → 00:05 = 1)
+2. **Memory**: the rated grade's `MemoryState` from `next_states`
+3. **Model interval**: `interval.round().max(1.0)` days
+4. **Step list**
+   - `NEW`, `LEARNING`: learning steps
+   - `REVIEW`, `RELEARNING`: relearning steps
+   - `learning_steps` at or past the end of the list: no step
+5. **Step per grade**
+   - `REVIEW` + `Again`: first relearning step, next index 0
+   - `REVIEW` + other grades: no step
+   - Other states + `Again`: first step, next index 0
+   - Other states + `Hard`: mean of the first two steps (1.5 × first if only one), index unchanged
+   - Other states + `Good`: next step, index + 1, if one exists
+   - `Easy`: no step
+6. **Interval**
+   - With a step: the step's duration
+   - Without: model interval, at least 1 day
+   - `Hard`/`Good`/`Easy`: once a lower grade's interval is in days, each higher grade gets at least 1 day more (steps excepted)
+   - Cap at 36500 days
+7. **Result**
+   - `due` = `now` + interval; `last_review` = `now`
+   - `scheduled_days` = interval floored to days (0 for a step)
+   - `elapsed_days` = step 1
+   - `reps` + 1; `lapses` + 1 when a `REVIEW` card gets `Again`
+   - Step taken: `NEW` → `LEARNING`, `REVIEW` → `RELEARNING`, others unchanged; `learning_steps` = next index
+   - No step: `state` = `REVIEW`, `learning_steps` = 0
 
-A new card is stored as `state` `NEW`, `stability` 0, `difficulty` 0, `elapsed_days` 0,
-`scheduled_days` 0, `learning_steps` 0, `reps` 0, `lapses` 0, `due` = creation time and
-`last_review` empty.
+## New card
+
+- `state` `NEW`; `stability`, `difficulty`, `elapsed_days`, `scheduled_days`, `learning_steps`, `reps`, `lapses` all 0
+- `due` = creation time; `last_review` empty
 
 ## Storage
 
-The `db` skill's `cards` columns hold the result: `state` as `NEW`, `LEARNING`, `REVIEW` or
-`RELEARNING`, `stability` and `difficulty` as `real`, and the rest as listed above. Each grading
-also inserts a `review_logs` row with the rating, `review` = `now`, the optional `review_duration`
-and `learning_partner_id`, and the card's **new** `state`, `due`, `stability`, `difficulty`,
-`elapsed_days`, `scheduled_days` and `learning_steps`. `last_elapsed_days` stays empty.
+- `cards.state`: `NEW`, `LEARNING`, `REVIEW`, `RELEARNING`
+- One `review_logs` row per grading:
+  - `rating`, `review` = `now`, optional `review_duration` and `learning_partner_id`
+  - The card's new `state`, `due`, `stability`, `difficulty`, `elapsed_days`, `scheduled_days`, `learning_steps`
+  - `last_elapsed_days` empty
 
 ## Testing
 
-Unit test the scheduling function with `cargo test` (the `testing` skill's complex-utility
-exception). Replay every chain in `reference-reviews.json` from a new card created at
-`2026-01-01T08:00:00Z`. After each review, compare `state`, `learning_steps`, `scheduled_days`,
-`elapsed_days`, `reps`, `lapses` and `due` exactly, and `stability` and `difficulty` to within 0.001.
-The crate computes in `f32`, so the last digit of the reference values can differ.
-Grading itself (what the learner sees next) is tested e2e like any other behavior.
+- Unit test the scheduling function (`cargo test`).
+- Replay every chain in [`reference-reviews.json`](reference-reviews.json), starting from a new card created at `2026-01-01T08:00:00Z`.
+- Exact: `state`, `learning_steps`, `scheduled_days`, `elapsed_days`, `reps`, `lapses`, `due`
+- Within 0.001: `stability`, `difficulty`
+- Grading behavior is tested e2e.

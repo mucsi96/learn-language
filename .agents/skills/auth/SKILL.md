@@ -1,132 +1,94 @@
 ---
 name: auth
-description: Learn Language's authentication model. Microsoft Entra ID sign-in through a per-app oauth2-proxy behind Traefik ForwardAuth, a server-side session cookie, a gateway-forwarded bearer token checked by the API (issuer, audience, `api-access` scope, `readDecks`/`createDeck` roles), CSRF expectations, separately authenticated machine routes and cluster-internal `/internal/*` endpoints. Use when adding or changing a route's access rules, anything the React client does about the signed-in user, the server's auth config, gateway exclusions or roles, or how e2e tests sign in. The Rust details are in `server-stack`, the test harness in `testing`.
+description: Authentication and authorization. Use when changing route access, roles, the signed-in user in the client, auth config, gateway exclusions, or how tests sign in.
 ---
 
 # Authentication
 
-Infrastructure is not in this repository. The p07 repository (`learn_language.tf`) provisions it from
-the `mucsi96/k8s-modules` modules (`register_api`, `register_web`, `setup_app_forwardauth`,
-`setup_app_base`), and the `mucsi96/k8s-helm-charts` charts route the requests (`oauth2-proxy-forwardauth`,
-`rust-app`, `static-client-app`). This app adapts to that platform and doesn't change it. A
-change that needs a new role, exclusion or secret is a p07 change and is listed in the proposal.
+## Platform
+
+- Provisioned in the p07 repository (`learn_language.tf`) with `mucsi96/k8s-modules`; routed by `mucsi96/k8s-helm-charts`.
+- New roles, exclusions or secrets are p07 changes. List them in the proposal.
 
 ## Who holds what
 
-| Party | Holds | Does |
-| --- | --- | --- |
-| Entra ID | the user's account and app assignments | issues ID, access and refresh tokens |
-| Per-app oauth2-proxy (platform) | the Entra session and tokens, in Redis | signs in with a confidential Web client (code flow with PKCE), refreshes tokens, answers the ForwardAuth checks |
-| Browser | only the `__Host-session` cookie (Secure, HttpOnly, SameSite=Lax, host-only, Path=/) | loads documents and calls `/api` on the app's own origin |
-| Traefik | no state | asks the proxy before routing. Documents go to the static client, and `/api` goes to the server with `Authorization: Bearer <access token>` |
-| Server | no session | verifies the bearer token on every request |
+- **Entra ID**: accounts, app assignments, tokens
+- **oauth2-proxy (per app)**: Entra session and tokens in Redis; Traefik ForwardAuth
+- **Browser**: only the `__Host-session` cookie (Secure, HttpOnly, SameSite=Lax, host-only)
+- **Traefik**: asks the proxy, then routes documents to the client and `/api` to the server with `Authorization: Bearer <access token>`
+- **Server**: stateless; verifies the bearer token on every request
 
-- Sessions are per app: each app hostname has its own proxy, Web registration and cookie secret, even
-  though every app uses the same cookie name.
-- The Web registration requires user assignment, so only assigned users can sign in. The proxy
-  accepts any signed-in user, so roles in the access token are the authorization.
-- The access token is a v2 token for the API registration (`api://<api-client-id>/api-access`): issuer
-  `https://login.microsoftonline.com/<tenant>/v2.0`, audience the API's client ID, `scp` containing
-  `api-access`, and `roles` with the user's app roles.
+## Token
 
-## Routes the gateway owns
+- Entra v2 access token for `api://<api-client-id>/api-access`
+- Issuer `https://login.microsoftonline.com/<tenant>/v2.0`
+- Audience: API client ID
+- `scp` contains `api-access`
+- `roles`: `readDecks` (reads), `createDeck` (changes, API-token management)
+- Only assigned users can sign in; roles authorize.
 
-- **Documents** (`/`, deep links): without a session the gateway starts the Entra login before any
-  HTML is served, then returns to the requested URL. There is no public page and no sign-in screen in
-  the app.
-- **`/api/*`**: the gateway strips any caller-sent `Authorization` and identity headers. It adds the
-  session's access token, or answers 401 (or 403) itself without a redirect. Responses get
-  `Cache-Control: no-store`.
-- **`/oauth2/*`**: the proxy owns `/oauth2/start`, `/oauth2/callback` (the registered redirect URI),
-  `/oauth2/sign_in`, `/oauth2/sign_out`, `/oauth2/userinfo` and `/oauth2/static/*`. Don't add
-  routes under `/oauth2`. `/oauth2/sign_out` ends only this app's session, not the Entra one, so
-  opening a document afterwards can sign the user straight back in.
-- **Static assets** are public and carry no credentials. Never put user data in them.
-- **Paths outside `/api`** aren't routed from outside the cluster. They are cluster-internal (see
-  below).
+## Gateway routes
 
-## The React client
+- **Documents**: no session → Entra login. There is no sign-in page in the app.
+- **`/api/*`**:
+  - Caller `Authorization` and identity headers stripped
+  - Session token added
+  - 401/403 without redirect
+  - `Cache-Control: no-store`
+- **`/oauth2/*`**: proxy only (`start`, `callback`, `sign_in`, `sign_out`, `userinfo`, `static`). Add no routes here.
+- `/oauth2/sign_out` ends only this app's session.
+- **Static assets**: public; never put user data in them.
+- **Outside `/api`**: cluster-internal only.
 
-- No OAuth or OIDC library, no MSAL, no token handling, no redirect logic. The browser never sees an
-  access token. It calls relative `/api/...` URLs with cookies (same origin, the default) and no
-  `Authorization` header.
-- The signed-in user's display profile comes from `GET /oauth2/userinfo`. That JSON carries `email`
-  (in this mode it is Entra's `preferred_username`), `preferredUsername` and
-  `additionalClaims.name`. It is display data only. Never base an authorization decision on it in the
-  client.
-- No sign-in or sign-out controls, because sign-in is driven by the gateway. Don't use the
-  `spa-client-id` registration.
-- Don't store anything auth-related in `localStorage` or `sessionStorage`.
-- Hiding UI that a role doesn't allow is a convenience. The server's role check is the rule.
+## Client
 
-## The server
+- No OAuth/OIDC library, no MSAL, no tokens, no redirects
+- Relative `/api/...` calls, no `Authorization` header
+- Profile from `GET /oauth2/userinfo` (`email`, `preferredUsername`, `additionalClaims.name`), for display only
+- No sign-in or sign-out controls
+- Don't use the `spa-client-id` registration.
+- Nothing auth-related in `localStorage` or `sessionStorage`
+- Hiding UI by role is cosmetic; the server enforces roles.
 
-The Rust implementation (`Auth::connect`, role extractors, 401 and 403 mapping, `SecFetchLayer`) is
-specified in `server-stack` under "Authentication" and "CSRF". In terms of this model:
+## Server
 
-- Trust nothing about the caller except a token the server verifies itself: signature against the
-  issuer's JWKS, issuer, audience, expiry and `nbf`, then the `api-access` scope and the route's role.
-  Being behind the gateway is not a reason to skip any of it. Never read identity from
-  `X-Auth-Request-*` or `X-Forwarded-*` headers.
-- Roles come from the API registration in p07: `readDecks` for reads and `createDeck` for changes,
-  including managing API tokens. One extractor per role. A
-  new role is added in p07's `register_api` `roles` first, and users need a fresh sign-in to get it
-  in their token.
-- Config: when deployed, `AZURE_KEYVAULT_ENDPOINT` is set and the server reads its app Key Vault
-  through workload identity (service account `learn-language-api-workload-identity`, federated to the
-  API registration). Secrets: `tenant-id` (gives the issuer), `api-client-id` (the audience), and
-  `db-url`, `db-username` and `db-password`. Without `AZURE_KEYVAULT_ENDPOINT` it reads
-  `OIDC_ISSUER` and `API_CLIENT_ID` from the environment (the test pod). The vault also holds
-  `api-client-secret`, `spa-client-id`, `hostname` and `token-encryption-key`. Read a secret only
-  when a feature needs it.
-- **CSRF.** The session is a cookie and the gateway turns it into a bearer token, so a cross-site
-  form or fetch would arrive authenticated. SameSite and CORS don't separate sibling apps on the same
-  site, and OAuth callback state doesn't protect application mutations. The API rejects browser
-  requests from another origin (`tower-sec-fetch`, see `server-stack`). There is no CSRF token, and
-  the client sends nothing extra.
+- Implementation: `server-stack` ("Authentication", "CSRF")
+- Verify signature (JWKS), issuer, audience, expiry, `nbf`, scope and role. The gateway is no excuse to skip any of these.
+- Never trust `X-Auth-Request-*` or `X-Forwarded-*` headers.
+- One extractor per role. A new role goes into p07 `register_api` first, and users must sign in again.
+- Deployed config:
+  - `AZURE_KEYVAULT_ENDPOINT`, workload identity (`learn-language-api-workload-identity`)
+  - Secrets: `tenant-id`, `api-client-id`, `db-url`, `db-username`, `db-password`
+- Test pod: `OIDC_ISSUER`, `API_CLIENT_ID` env vars
+- Read other vault secrets (`token-encryption-key`, ...) only when a feature needs them.
+- CSRF: reject cross-origin browser requests with `tower-sec-fetch`; no CSRF token.
 
-## Routes outside the session
+## Routes without a session
 
-Two kinds, both decided by the spec, never added as a shortcut:
-
-- **Gateway exclusions.** An exact path and method that skips the session check, so the caller's own
-  `Authorization` header reaches the server. They exist for clients without a browser session. p07
-  lists them in `excluded_routes` of `learn_language_forward_auth`: `POST /api/dictionary`
-  (the KOReader dictionary plugin) and `GET /api/known-cards` (known-cards export). Both
-  authenticate with the app's own API tokens: random, encrypted at rest with the
-  `token-encryption-key` secret, each with one scope (`DICTIONARY` or `KNOWN_CARDS_EXPORT`), and
-  created by a `createDeck` user. An excluded route authenticates in its own extractor and, when a
-  browser extension calls it, is also exempted from the CSRF layer by exact path (`server-stack`). An
-  exclusion is never a prefix and never makes a handler public. Adding or renaming one needs the p07
-  change in the same rollout, or the route stays behind the session.
-- **Cluster-internal endpoints** under `/internal/*` (for example `GET /internal/known-lemmas` for
-  other apps in the cluster). They have no sign-in because only `/api` is routed from outside.
-  Never serve them under `/api`, and never route `/internal` publicly.
+- Only when a spec requires it.
+- **Gateway exclusions** (exact method and path, in p07 `excluded_routes`):
+  - `POST /api/dictionary`: KOReader dictionary plugin
+  - `GET /api/known-cards`: known-cards export
+  - App API tokens: random, encrypted with `token-encryption-key`, one scope each (`DICTIONARY`, `KNOWN_CARDS_EXPORT`), created by `createDeck` users
+  - Authenticated by the route's own extractor; CSRF-exempt by exact path when a browser extension calls it
+  - Never a prefix. Ship together with the p07 change.
+- **`/internal/*`**: cluster-internal, no sign-in (e.g. `GET /internal/known-lemmas`). Never under `/api`, never public.
 
 ## Tests
 
-The test pod has no oauth2-proxy and no Redis. The shared chart's own suite covers the session
-redirects, cookies and gateway policies. Here (details in `testing`):
-
-- A mock OIDC provider (`test/mock-oidc.json`) issues real RS256 tokens for the fixed issuer
-  `http://localhost:8153/default` and the audience `mock-api-client-id`. The scope comes from the
-  container's `SCP` (`api-access`), and the roles come from `roles.owner` in `mock-oidc.json`. Add a
-  role there when the first route needs it.
-- `ui` tests stand in for the gateway: `signIn(context)` from `test/auth.ts` adds the bearer token to
-  `/api/**` requests and answers `/oauth2/userinfo`. `signOut(context)` removes both. The browser
-  never runs an OAuth flow.
-- `api` tests send `getAccessToken()` themselves and cover what the stand-in hides: missing,
-  malformed, wrongly signed or expired tokens (401), a missing scope or role (403), and cross-site
-  requests.
-- Never add a test-only bypass to the server. It always verifies a real token.
+- No oauth2-proxy in the test pod.
+- Mock OIDC (`test/mock-oidc.json`) issues real RS256 tokens:
+  - Issuer `http://localhost:8153/default`
+  - Audience `mock-api-client-id`
+  - `SCP` = `api-access`
+  - Roles in `roles.owner`
+- `ui` tests: `signIn(context)` / `signOut(context)` from `test/auth.ts` stand in for the gateway (bearer token on `/api/**`, `/oauth2/userinfo`).
+- `api` tests: `getAccessToken()`; cover 401 (missing, malformed, bad signature, expired), 403 (scope, role) and cross-site requests.
+- No test-only bypass in the server.
 
 ## Overrides
 
-Where an installed skill suggests otherwise, this skill wins:
-
-| Installed advice | Here instead |
-| --- | --- |
-| Browser OAuth (MSAL, `oidc-client`, auth-code with PKCE in the SPA), tokens in memory or storage, silent refresh | The gateway owns login and tokens. The client reads `/oauth2/userinfo` only |
-| Session cookies, server-side sessions or login routes in the API | The API is stateless and verifies bearer tokens only |
-| CSRF tokens or double-submit cookies | Fetch Metadata origin check (`server-stack` "CSRF") |
-| Trusting a reverse proxy's identity headers | Verify the JWT in the server, always |
+- Browser OAuth, tokens in the browser, silent refresh → gateway plus `/oauth2/userinfo`
+- API sessions or login routes → stateless bearer verification
+- CSRF tokens or double-submit cookies → Fetch Metadata check
+- Trusting proxy identity headers → always verify the JWT

@@ -1,54 +1,47 @@
 ---
 name: db
-description: Learn Language's database schema, which every table, column, constraint and index in server/ must follow. Use when designing a change's data model, writing a Diesel migration, editing or regenerating schema.rs, writing queries or models, or arranging test data in the database. `schema.sql` defines the complete schema, and this skill says how migrations build it. Use it alongside `server-stack`, which covers Diesel and diesel-async usage.
+description: Database schema and migrations for server/. Use when designing a data model, writing migrations, queries or models, regenerating schema.rs, or arranging test data in the database.
 ---
 
 # Database schema
 
-[`schema.sql`](schema.sql) defines the database (`learn_language` schema, PostgreSQL 18). The data
-model follows it exactly: table, column, constraint and index names, column types, nullability,
-defaults, identity columns, checks, foreign keys and their `ON DELETE` actions. A change's design
-names the tables it uses from this file and doesn't invent its own.
+[`schema.sql`](schema.sql) is the schema (`learn_language`, PostgreSQL 18).
 
 ## Rules
 
-- Don't rename, retype, drop or re-key anything in `schema.sql`. That includes the JSONB columns
-  (`cards.data`, `word_import_candidates.examples`, `content_items.descriptor` and `preparation`)
-  and the strings stored in status-like columns.
-- Only add a table, column or index when a design decides the product needs one that the schema
-  lacks. An added column is nullable or has a default. Record the addition in `schema.sql` in the
-  same pull request.
+- Follow `schema.sql` exactly: names, types, nullability, defaults, identities, checks, foreign keys, `ON DELETE` actions.
+- A design names the tables it uses from `schema.sql`.
+- Never rename, retype, drop or re-key anything.
+- Keep the JSONB payload shapes and status strings as they are.
+- New tables, columns or indexes only when a design needs them:
+  - New columns are nullable or have a default.
+  - Add them to `schema.sql` in the same PR.
 
 ## Migrations
 
-A migration creates a table the first time a change needs it, so the schema grows feature by
-feature. Every migration is idempotent:
-
-- create tables with `CREATE TABLE IF NOT EXISTS`, copying the columns and the primary key, unique
-  and check constraints from `schema.sql`, with the same constraint names;
-- create indexes with `CREATE INDEX IF NOT EXISTS` (or `CREATE UNIQUE INDEX IF NOT EXISTS`);
-- add a foreign key inline when the referenced table already exists. If the referenced table comes
-  in a later migration, that later migration adds the key in a `DO` block that skips it when
-  `pg_constraint` already has a constraint with that name;
-- add new columns with `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`.
+- Create a table when the first change needs it.
+- Every migration is idempotent:
+  - `CREATE TABLE IF NOT EXISTS`, with the constraints and constraint names from `schema.sql`
+  - `CREATE [UNIQUE] INDEX IF NOT EXISTS`
+  - `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`
+  - Foreign key inline if the referenced table exists
+  - Otherwise the later migration adds it in a `DO` block that checks `pg_constraint` by name
 
 ## Diesel types
 
-`print-schema` (`server/diesel.toml`) maps the column types as follows:
-
 | PostgreSQL | Diesel | Rust |
 | --- | --- | --- |
-| `character varying(n)`, `text` | `Varchar`, `Text` | `String` |
+| `varchar`, `text` | `Varchar`, `Text` | `String` |
 | `integer`, `bigint` | `Int4`, `Int8` | `i32`, `i64` |
 | `real`, `double precision` | `Float4`, `Float8` | `f32`, `f64` |
 | `numeric(10,6)` | `Numeric` | `bigdecimal::BigDecimal` |
 | `boolean` | `Bool` | `bool` |
-| `timestamp(6) without time zone` | `Timestamp` | `chrono::NaiveDateTime` |
-| `timestamp with time zone` | `Timestamptz` | `chrono::DateTime<Utc>` |
+| `timestamp` | `Timestamp` | `chrono::NaiveDateTime` |
+| `timestamptz` | `Timestamptz` | `chrono::DateTime<Utc>` |
 | `uuid` | `Uuid` | `uuid::Uuid` |
-| `jsonb` | `Jsonb` | a Serde type through `serde_json::Value` |
+| `jsonb` | `Jsonb` | Serde type via `serde_json::Value` |
 | `bytea` | `Binary` | `Vec<u8>` |
 
-Enable a Diesel feature (`chrono`, `uuid`, `serde_json`, `numeric`) only when the first column that
-needs it appears. Columns named after SQL keywords (`cards.type`, `position`) get a `#[sql_name]`
-from `print-schema`. Keep its output and don't edit `schema.rs`.
+- Enable a Diesel feature (`chrono`, `uuid`, `serde_json`, `numeric`) with the first column that needs it.
+- Keyword columns (`cards.type`, `position`) get `#[sql_name]` from `print-schema`.
+- Never edit `schema.rs` by hand.
