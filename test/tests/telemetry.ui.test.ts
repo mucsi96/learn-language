@@ -21,7 +21,7 @@ test("usage telemetry goes to the app's own site", async ({ page }) => {
 
   const request = await telemetry;
   expect(new URL(request.url()).origin).toBe(new URL(page.url()).origin);
-  expect(request.postDataJSON()).toMatchObject({ service: "learn-language-client" });
+  expect(request.postDataJSON()).toEqual({ service: "learn-language-client", event: "pageView", path: "/" });
   expect((await request.response())?.status()).toBe(204);
 
   await expect(page.getByRole("button", { name: "Profile menu" })).toHaveText("TU");
