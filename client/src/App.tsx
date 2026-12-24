@@ -10,6 +10,7 @@ import {
 import { usePathname } from "@/lib/location"
 import { pageTitle } from "@/lib/title"
 import { ProfileMenu } from "@/profile/ProfileMenu"
+import { SourcesPage } from "@/sources/SourcesPage"
 import { useUsageTelemetry } from "@/usage/telemetry"
 
 export function App() {
@@ -35,6 +36,9 @@ export function App() {
 function page(pathname: string): ReactNode {
   if (pathname === "/") {
     return <HomePage />
+  }
+  if (pathname === "/sources") {
+    return <SourcesPage />
   }
   return <NotFound />
 }
