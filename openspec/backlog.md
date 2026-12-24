@@ -29,7 +29,7 @@ make them ready and study them with spaced repetition.
 - [x] **F06 `card-study` (new)** - Study simple cards: the learner starts a study session, flips each due card and grades it Correct or Incorrect, scheduled with FSRS-6.
   - Scope: per-source study page with "Ready to study?" and "Start study session"; simple cards render front and back as Markdown with highlighted code blocks; clicking the card reveals the answer; Incorrect and Correct appear only after reveal; grading schedules the card with FSRS-6 (default weights, 90% desired retention, 1 and 10 minute learning steps, 10 minute relearning step, no fuzz, 36,500-day maximum interval) and remembers every grading (grade, time, how long the learner took to reveal); "All caught up" empty state when nothing is left. Session rules come in F07.
   - Notes: Depends on: F05.
-- [ ] **F07 `card-study` (extend)** - Daily study session: a session lasts for the learner's day and keeps a sensible order.
+- [~] **F07 `card-study` (extend)** - Daily study session: a session lasts for the learner's day and keeps a sensible order.
   - Scope: one session per source per day in the learner's time zone; returning the same day shows "Welcome back!" and "Continue study session"; cards due any time today are included, tomorrow's are not; only ready cards are studied; a graded card moves to the back of the queue, so an Incorrect card returns after the other due cards; "Skip" moves a card to the back without grading.
   - Notes: Depends on: F06.
 - [ ] **F08 `study-dashboard` (new)** - Home page: the learner sees every source with how many cards are due today in each learning state and opens study from there.
