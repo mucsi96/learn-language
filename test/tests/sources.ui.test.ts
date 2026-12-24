@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expectNoSidewaysScrolling, tableData } from "../app.ts";
-import { signInWithoutRoles } from "../auth.ts";
+import { signInAsReader, signInWithoutRoles } from "../auth.ts";
 import { createSource, getSource, sourceIds } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 
@@ -327,6 +327,28 @@ test("a name whose identifier is taken replaces the existing source", async ({ p
   await expect.poll(() => tableData(sourcesTable(page))).toEqual([{ Name: "ckad prep!", Level: "C1" }]);
   await expect(notifications(page).getByText("An error occurred.")).toHaveCount(0);
   expect(await sourceIds()).toEqual(["ckad-prep"]);
+});
+
+test("a source that could not be created is reported and the dialog keeps its values", async ({
+  context,
+  page,
+}) => {
+  await signInAsReader(context);
+  await openSourcesPage(page);
+
+  await fillInSource(page, { name: "CKAD Prep", level: "B1 - Intermediate" });
+  await typingCheckbox(page).check();
+  await createButton(page).click();
+
+  await expect(notifications(page).getByRole("listitem")).toHaveText(/^An error occurred\.\s*Forbidden$/);
+  await expect(dialog(page)).toBeVisible();
+  await expect(nameInput(page)).toHaveValue("CKAD Prep");
+  await expect(simpleCheckbox(page)).toBeChecked();
+  await expect(jsonRadio(page)).toBeChecked();
+  await expect(levelSelect(page)).toHaveText("B1 - Intermediate");
+  await expect(typingCheckbox(page)).toBeChecked();
+  await expect(createButton(page)).toBeEnabled();
+  expect(await sourceIds()).toEqual([]);
 });
 
 test("a new source gets the default study settings", async ({ page }) => {
