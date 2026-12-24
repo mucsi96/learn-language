@@ -129,3 +129,25 @@ test("a card without category and topic shows only its front", async ({ page }) 
   await expect(flashcard(page).getByRole("term")).toHaveCount(0);
   await expect(page.getByText(/Topic|Category/)).toHaveCount(0);
 });
+
+test("clicking a revealed card hides the answer", async ({ page }) => {
+  await createSource(ckadPrep);
+  await createCkadCard({
+    id: "ckad-pod",
+    frontText: "What is a Pod?",
+    backText: "The smallest deployable unit.",
+  });
+  await startStudying(page, "ckad-prep");
+  await expect(flashcard(page)).toContainText("What is a Pod?");
+  await expect(page.getByText("The smallest deployable unit.")).toHaveCount(0);
+  await flashcard(page).click();
+  await expect(flashcard(page).getByText("The smallest deployable unit.", { exact: true })).toBeVisible();
+  await expect(flashcard(page).getByRole("separator")).toBeVisible();
+
+  await flashcard(page).click();
+
+  await expect(flashcard(page).getByText("What is a Pod?", { exact: true })).toBeVisible();
+  await expect(page.getByText("The smallest deployable unit.")).toHaveCount(0);
+  await expect(flashcard(page).getByRole("separator")).toHaveCount(0);
+  await expect(gradingButtons(page)).toHaveCount(0);
+});
