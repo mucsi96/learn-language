@@ -26,7 +26,7 @@ make them ready and study them with spaced repetition.
 - [x] **F05 `card-management` (extend)** - Make simple drafts ready: the learner selects draft cards and completes them, and simple cards become ready to study.
   - Scope: row selection and a header checkbox that selects every card matching the current filter (selection clears when the filter changes); "Complete N cards" only for selections of drafts; completing simple cards makes them ready with their text unchanged and reports "N card(s) completed". AI completion of other card types comes in F56.
   - Notes: Depends on: F04.
-- [~] **F06 `card-study` (new)** - Study simple cards: the learner starts a study session, flips each due card and grades it Correct or Incorrect, scheduled with FSRS-6.
+- [x] **F06 `card-study` (new)** - Study simple cards: the learner starts a study session, flips each due card and grades it Correct or Incorrect, scheduled with FSRS-6.
   - Scope: per-source study page with "Ready to study?" and "Start study session"; simple cards render front and back as Markdown with highlighted code blocks; clicking the card reveals the answer; Incorrect and Correct appear only after reveal; grading schedules the card with FSRS-6 (default weights, 90% desired retention, 1 and 10 minute learning steps, 10 minute relearning step, no fuzz, 36,500-day maximum interval) and remembers every grading (grade, time, how long the learner took to reveal); "All caught up" empty state when nothing is left. Session rules come in F07.
   - Notes: Depends on: F05.
 - [ ] **F07 `card-study` (extend)** - Daily study session: a session lasts for the learner's day and keeps a sensible order.
