@@ -10,3 +10,85 @@
 @theme inline {
   --font-heading: var(--font-sans);
 }
+
+/* Card text rendered from Markdown, with highlight.js tokens in theme colours. */
+@layer components {
+  .markdown {
+    @apply text-lg leading-relaxed break-words;
+  }
+  .markdown > * + * {
+    @apply mt-3;
+  }
+  .markdown strong {
+    @apply font-semibold text-strong-foreground;
+  }
+  .markdown a {
+    @apply text-link underline underline-offset-2;
+  }
+  .markdown ul {
+    @apply list-disc pl-6;
+  }
+  .markdown ol {
+    @apply list-decimal pl-6;
+  }
+  .markdown li + li {
+    @apply mt-1;
+  }
+  .markdown h1,
+  .markdown h2,
+  .markdown h3,
+  .markdown h4 {
+    @apply font-heading font-semibold text-strong-foreground;
+  }
+  .markdown blockquote {
+    @apply border-l-4 pl-4 text-muted-foreground;
+  }
+  .markdown table {
+    @apply block w-full overflow-x-auto border-collapse text-base;
+  }
+  .markdown th,
+  .markdown td {
+    @apply border px-3 py-1.5 text-left;
+  }
+  .markdown th {
+    @apply bg-secondary font-semibold;
+  }
+  .markdown :not(pre) > code {
+    @apply rounded-sm bg-secondary px-1.5 py-0.5 font-mono text-[0.9em];
+  }
+  .markdown pre {
+    @apply overflow-x-auto rounded-lg border bg-background p-4 font-mono text-sm leading-normal;
+  }
+  .markdown .hljs-comment,
+  .markdown .hljs-quote {
+    @apply text-muted-foreground italic;
+  }
+  .markdown .hljs-keyword,
+  .markdown .hljs-selector-tag,
+  .markdown .hljs-built_in,
+  .markdown .hljs-literal {
+    @apply text-chart-5;
+  }
+  .markdown .hljs-string,
+  .markdown .hljs-regexp,
+  .markdown .hljs-symbol {
+    @apply text-success-soft;
+  }
+  .markdown .hljs-number,
+  .markdown .hljs-attr,
+  .markdown .hljs-attribute,
+  .markdown .hljs-variable {
+    @apply text-warn-soft;
+  }
+  .markdown .hljs-title,
+  .markdown .hljs-type,
+  .markdown .hljs-class,
+  .markdown .hljs-section {
+    @apply text-destructive-soft;
+  }
+  .markdown .hljs-meta,
+  .markdown .hljs-tag,
+  .markdown .hljs-name {
+    @apply text-muted-foreground;
+  }
+}

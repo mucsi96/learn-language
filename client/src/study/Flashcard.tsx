@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { Separator } from "@/components/ui/separator"
 import type { StudyCard } from "./api"
+import { Markdown } from "./Markdown"
 
 /**
  * A simple card: its category and topic when it has them, then the question.
@@ -30,15 +31,11 @@ export function Flashcard({ card }: { card: StudyCard }) {
           ))}
         </dl>
       )}
-      <p className="text-lg break-words whitespace-pre-wrap">
-        {card.frontText}
-      </p>
+      <Markdown>{card.frontText}</Markdown>
       {revealed && (
         <>
           <Separator />
-          <p className="text-lg break-words whitespace-pre-wrap">
-            {card.backText}
-          </p>
+          <Markdown>{card.backText}</Markdown>
         </>
       )}
     </section>

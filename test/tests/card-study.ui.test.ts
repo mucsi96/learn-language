@@ -151,3 +151,54 @@ test("clicking a revealed card hides the answer", async ({ page }) => {
   await expect(flashcard(page).getByRole("separator")).toHaveCount(0);
   await expect(gradingButtons(page)).toHaveCount(0);
 });
+
+test("renders front and back as Markdown", async ({ page }) => {
+  await createSource({ id: "ckad-study", name: "CKAD Study", languageLevel: "A1" });
+  await createCard({
+    id: "ckad-pods-1",
+    sourceId: "ckad-study",
+    readiness: "READY",
+    frontText: "What is a **Pod**?",
+    backText: "A Pod is the smallest deployable unit.\n\n- holds containers\n- shares network",
+    topic: "Pods",
+    category: "Workloads",
+  });
+
+  await startStudying(page, "ckad-study");
+
+  await expect(flashcard(page).getByText("What is a Pod?", { exact: true })).toBeVisible();
+  await expect(flashcard(page).getByRole("strong")).toHaveText("Pod");
+  await expect(flashcard(page).getByRole("term")).toHaveText(["Category", "Topic"]);
+  await expect(flashcard(page).getByRole("definition")).toHaveText(["Workloads", "Pods"]);
+  await expect(page.getByText("holds containers")).toHaveCount(0);
+  await expect(flashcard(page).getByRole("textbox")).toHaveCount(0);
+
+  await flashcard(page).click();
+
+  await expect(flashcard(page).getByText("A Pod is the smallest deployable unit.", { exact: true })).toBeVisible();
+  await expect(flashcard(page).getByRole("list").getByRole("listitem")).toHaveText([
+    "holds containers",
+    "shares network",
+  ]);
+});
+
+test("highlights code blocks", async ({ page }) => {
+  await createSource({ id: "ckad-code", name: "CKAD Code", languageLevel: "A1" });
+  await createCard({
+    id: "ckad-code-1",
+    sourceId: "ckad-code",
+    readiness: "READY",
+    frontText: "How do you read a pod name in TypeScript?",
+    backText: "Like this:\n\n```typescript\nconst podName: string = pod.metadata.name;\n```",
+    topic: "Pods",
+  });
+  await startStudying(page, "ckad-code");
+  await expect(flashcard(page).getByText("How do you read a pod name in TypeScript?", { exact: true })).toBeVisible();
+
+  await flashcard(page).click();
+
+  const code = flashcard(page).getByRole("code").filter({ hasText: "pod.metadata.name" });
+  await expect(code).toBeVisible();
+  await expect(code).toHaveClass(/language-typescript/);
+  await expect(code.getByText("const", { exact: true })).toHaveClass(/hljs-keyword/);
+});
