@@ -119,3 +119,19 @@ where
             .map_err(|_| AppError::Unauthorized)?;
     Auth::from_ref(state).authorize(bearer.token(), role).await
 }
+
+/// A signed-in learner with the `readDecks` role, the role every learner has.
+pub struct ReadDecks;
+
+impl<S> FromRequestParts<S> for ReadDecks
+where
+    Auth: FromRef<S>,
+    S: Send + Sync,
+{
+    type Rejection = AppError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        require_role(parts, state, "readDecks").await?;
+        Ok(Self)
+    }
+}

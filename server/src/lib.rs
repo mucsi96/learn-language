@@ -11,6 +11,7 @@ pub mod db;
 pub mod error;
 pub mod extract;
 mod health;
+mod telemetry;
 
 /// What handlers share. Each field is extracted on its own with `State<T>`.
 #[derive(Clone, FromRef)]
@@ -26,9 +27,11 @@ pub fn app(state: AppState) -> Router {
     // without it are rejected too: a browser that omits it can't be told apart
     // from a sibling-origin form post. Feature routers are merged here, inside
     // the layer.
-    let api = Router::new().layer(SecFetchLayer::new(|policy| {
-        policy.reject_missing_metadata();
-    }));
+    let api = Router::new()
+        .merge(telemetry::routes())
+        .layer(SecFetchLayer::new(|policy| {
+            policy.reject_missing_metadata();
+        }));
     Router::new()
         .merge(health::routes())
         .nest("/api", api)
