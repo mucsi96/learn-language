@@ -1,13 +1,22 @@
 import { expect, test } from "../fixtures.ts";
 
-test("shows the signed-in user the app shell with the product's title", async ({ page }) => {
+test("header links to the home page", async ({ page }) => {
   await page.goto("/");
 
-  await expect(page.getByRole("heading", { level: 1, name: "Learn Language" })).toBeVisible();
-  await expect(page.getByRole("banner").getByRole("link", { name: "Learn Language" })).toBeVisible();
-  const profileMenu = page.getByRole("button", { name: "Profile menu" });
-  await expect(profileMenu).toHaveText("TU");
+  const homeLink = page.getByRole("banner").getByRole("link", {
+    name: "Learn language",
+    exact: true,
+  });
+  await expect(homeLink).toBeVisible();
+  await expect(homeLink).toHaveAttribute("href", "/");
 
-  await profileMenu.click();
-  await expect(page.getByRole("menu").getByText("Test User", { exact: true })).toBeVisible();
+  await homeLink.click();
+  await expect(page).toHaveURL("/");
+  await expect(page.getByRole("heading", { level: 1, name: "Learn Language", exact: true })).toBeVisible();
+});
+
+test("home page title", async ({ page }) => {
+  await page.goto("/");
+
+  await expect(page).toHaveTitle("Learn language");
 });

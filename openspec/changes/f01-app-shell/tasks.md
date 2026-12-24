@@ -2,7 +2,7 @@
 
 ## 1. Header and page titles
 
-- [ ] 1.1 Rename the header link to "Learn language", add `pageTitle()` in `client/src/lib/title.ts` and render `<title>` on the home page ("Learn language") and the not-found page ("Page not found | Learn language"), and set `index.html`'s title to "Learn language". Replace the skeleton test in `test/tests/app-shell.ui.test.ts` with "header links to the home page" and "home page title". Scenarios: Header links to the home page; Home page title.
+- [x] 1.1 Rename the header link to "Learn language", add `pageTitle()` in `client/src/lib/title.ts` and render `<title>` on the home page ("Learn language") and the not-found page ("Page not found | Learn language"), and set `index.html`'s title to "Learn language". Replace the skeleton test in `test/tests/app-shell.ui.test.ts` with "header links to the home page" and "home page title". Scenarios: Header links to the home page; Home page title.
 
 ## 2. Learner profile
 
