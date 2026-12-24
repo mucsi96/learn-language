@@ -15,7 +15,7 @@
 
 ## 4. Signing in before the app loads
 
-- [ ] 4.1 Add `removeSignInEntries(storage)` in `client/src/lib/sign-in-storage.ts` and call it for `localStorage` and `sessionStorage` in `main.tsx` before rendering. Test "removes stored sign-in entries and holds no sign-in in the browser" in `app-shell.ui.test.ts` on the home page with the scenario's entries: "oidc." entries gone, "unrelated-preference" still "keep", no request to the sign-in provider, no app-added `authorization` header, the page shown again after reload with "TU". Scenarios: Deep link and reload work without browser-held sign-in tokens (on the home page; the nested-page part follows with the first such page, see Workflow follow-up).
+- [x] 4.1 Add `removeSignInEntries(storage)` in `client/src/lib/sign-in-storage.ts` and call it for `localStorage` and `sessionStorage` in `main.tsx` before rendering. Test "removes stored sign-in entries and holds no sign-in in the browser" in `app-shell.ui.test.ts` on the home page with the scenario's entries: "oidc." entries gone, "unrelated-preference" still "keep", no request to the sign-in provider, no app-added `authorization` header, the page shown again after reload with "TU". Scenarios: Deep link and reload work without browser-held sign-in tokens (on the home page; the nested-page part follows with the first such page, see Workflow follow-up).
 
 ## 5. Fresh app and installation
 

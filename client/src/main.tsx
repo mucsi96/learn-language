@@ -6,6 +6,10 @@ import "./index.css"
 import { App } from "./App.tsx"
 import { Toaster } from "./components/ui/sonner.tsx"
 import { createQueryClient } from "./lib/query-client.ts"
+import { removeSignInEntries } from "./lib/sign-in-storage.ts"
+
+removeSignInEntries(localStorage)
+removeSignInEntries(sessionStorage)
 
 const queryClient = createQueryClient()
 
