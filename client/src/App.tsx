@@ -8,6 +8,7 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty"
 import { usePathname } from "@/lib/location"
+import { pageTitle } from "@/lib/title"
 import { ProfileMenu } from "@/profile/ProfileMenu"
 
 export function App() {
@@ -20,7 +21,7 @@ export function App() {
           href="/"
           className="rounded-lg font-heading text-lg font-semibold text-strong-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         >
-          Learn Language
+          Learn language
         </AppLink>
         <ProfileMenu />
       </header>
@@ -39,6 +40,7 @@ function page(pathname: string): ReactNode {
 function HomePage() {
   return (
     <section className="flex flex-col gap-2">
+      <title>{pageTitle()}</title>
       <h1 className="font-heading text-2xl font-semibold text-strong-foreground">
         Learn Language
       </h1>
@@ -53,6 +55,7 @@ function HomePage() {
 function NotFound() {
   return (
     <Empty>
+      <title>{pageTitle("Page not found")}</title>
       <EmptyHeader>
         <EmptyTitle>Page not found</EmptyTitle>
         <EmptyDescription>There is no page at this address.</EmptyDescription>
