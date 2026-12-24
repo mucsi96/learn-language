@@ -17,7 +17,7 @@ make them ready and study them with spaced repetition.
 - [x] **F02 `source-management` (new)** - Sources page and JSON sources: the learner can list their learning sources and add a source whose cards come from a JSON file.
   - Scope: "Sources" entry in the profile menu; Sources page listing every source by name and language level; empty state; "Add Source" dialog with name, source type (only JSON for now), card types (only Simple for now), language level (A1–C2) and a "Practice typing the answer" option; required-field validation; cancel; the source gets a readable identifier made from its name. Editing, deleting and other source types come later.
   - Notes: Depends on: F01.
-- [ ] **F03 `json-card-import` (new)** - Import simple cards from JSON: the learner pastes a JSON array of question/answer cards into a JSON source and gets them as draft cards.
+- [~] **F03 `json-card-import` (new)** - Import simple cards from JSON: the learner pastes a JSON array of question/answer cards into a JSON source and gets them as draft cards.
   - Scope: a JSON source's page with an "Import JSON" action; import dialog that shows the expected structure (id, frontText, backText, optional topic and category), validates as the learner types (invalid JSON, missing or non-string fields, unknown fields, duplicate ids), shows "Import N cards" and reports "Imported N cards as drafts" and the cards that failed. Other card types come in F10.
   - Notes: Depends on: F02.
 - [ ] **F04 `card-management` (new)** - Cards page of a source: the learner sees a table of a source's cards with their readiness and learning state.
