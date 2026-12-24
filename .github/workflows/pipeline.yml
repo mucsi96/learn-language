@@ -77,12 +77,12 @@ jobs:
           cache-dependency-path: client/package-lock.json
       - name: Check static build preparation
         run: node --test scripts/prepare-client.test.mjs
-      # The client has no unit tests yet: it has no complex utilities.
-      - name: Lint and build client
+      - name: Lint, test and build client
         working-directory: client
         run: |
           npm ci
           npm run lint
+          npm test
           npm run build
       - name: Upload static client
         uses: actions/upload-artifact@v7

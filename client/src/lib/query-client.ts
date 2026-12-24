@@ -1,28 +1,30 @@
 import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { ApiError } from "./api"
-
-/** Only a request turned away as too frequent is worth repeating. */
-function isRateLimited(error: Error): boolean {
-  return error instanceof ApiError && error.status === 429
-}
+import { retryDelay, shouldRetry } from "./rate-limit"
 
 /** Reports a data request that failed for good, after any retries. */
 function reportFailure(error: Error) {
   toast.error("An error occurred.", { description: error.message })
 }
 
-/** The app's one `QueryClient`: every query and mutation reports its failure. */
-export function createQueryClient(): QueryClient {
-  const retry = (failureCount: number, error: Error) =>
-    isRateLimited(error) && failureCount < 3
+/** Waits as the service asks, else backs off. */
+function delayBeforeRetry(attempt: number, error: Error): number {
+  const retryAfter = error instanceof ApiError ? error.retryAfter : null
+  return retryDelay(attempt, retryAfter, Date.now(), Math.random())
+}
 
+/**
+ * The app's one `QueryClient`: every query and mutation quietly retries
+ * rate-limited requests and reports its final failure.
+ */
+export function createQueryClient(): QueryClient {
   return new QueryClient({
     queryCache: new QueryCache({ onError: reportFailure }),
     mutationCache: new MutationCache({ onError: reportFailure }),
     defaultOptions: {
-      queries: { retry },
-      mutations: { retry },
+      queries: { retry: shouldRetry, retryDelay: delayBeforeRetry },
+      mutations: { retry: shouldRetry, retryDelay: delayBeforeRetry },
     },
   })
 }
