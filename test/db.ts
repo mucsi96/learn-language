@@ -237,3 +237,26 @@ export async function cardIds(sourceId: string): Promise<string[]> {
 export async function deleteCard(id: string): Promise<void> {
   await pool.query(`DELETE FROM learn_language.cards WHERE id = $1`, [id]);
 }
+
+/** Sets how ready to study the card `cardId` is: `DRAFT` or `READY`. */
+export async function setReadiness(cardId: string, readiness: string): Promise<void> {
+  await pool.query(`UPDATE learn_language.cards SET readiness = $2 WHERE id = $1`, [cardId, readiness]);
+}
+
+/** A study session as the tests arrange it, holding `cardIds` in that order. */
+export type StudySessionRow = { id: string; sourceId: string; createdAt: Date; cardIds: string[] };
+
+/** Adds a study session of the source, started at `createdAt`, with its cards in the given order. */
+export async function createStudySession({ id, sourceId, createdAt, cardIds }: StudySessionRow): Promise<void> {
+  // The column holds UTC without a time zone.
+  await pool.query(
+    `INSERT INTO learn_language.study_sessions (id, source_id, created_at)
+     VALUES ($1, $2, $3::timestamptz AT TIME ZONE 'UTC')`,
+    [id, sourceId, createdAt],
+  );
+  await pool.query(
+    `INSERT INTO learn_language.study_session_cards (session_id, card_id, position)
+     SELECT $1, card_id, position - 1 FROM unnest($2::text[]) WITH ORDINALITY AS t(card_id, position)`,
+    [id, cardIds],
+  );
+}

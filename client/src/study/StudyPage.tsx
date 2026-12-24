@@ -7,41 +7,112 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty"
 import { pageTitle } from "@/lib/title"
-import { type Grade, type StudyCard, useGradeCard, useNextCard } from "./api"
+import {
+  type Grade,
+  type StudyCard,
+  useGradeCard,
+  useNextCard,
+  useStartSession,
+  useTodaySession,
+} from "./api"
 import { Flashcard } from "./Flashcard"
 
-/** A source's study page: a session starts when the learner asks for it. */
+/**
+ * A source's study page. Studying starts or continues the source's session
+ * of the learner's day only when the learner asks for it, so every visit
+ * first offers it; the address stays the same throughout.
+ */
 export function StudyPage({ sourceId }: { sourceId: string }) {
-  const [started, setStarted] = useState(false)
+  const [sessionId, setSessionId] = useState<string | null>(null)
+  const todaySession = useTodaySession(sourceId)
+  const startSession = useStartSession(sourceId)
+
+  const content = () => {
+    if (sessionId !== null) {
+      return (
+        <>
+          <h1 className="sr-only">Study</h1>
+          <StudySession sourceId={sourceId} sessionId={sessionId} />
+        </>
+      )
+    }
+    if (todaySession.isPending || startSession.isPending) {
+      return (
+        <>
+          <h1 className="sr-only">Study</h1>
+          <LoadingCard />
+        </>
+      )
+    }
+    // A failure is reported as a notification; there is nothing to offer.
+    if (todaySession.data === undefined) return null
+    const session = todaySession.data
+    if (session === null) {
+      return (
+        <Invitation
+          title="Ready to study?"
+          text="Click start to begin your study session."
+          action="Start study session"
+          onAction={() =>
+            startSession.mutate(undefined, {
+              onSuccess: ({ id }) => setSessionId(id),
+            })
+          }
+        />
+      )
+    }
+    return (
+      <Invitation
+        title="Welcome back!"
+        text="You have an ongoing study session from today."
+        action="Continue study session"
+        onAction={() => setSessionId(session.id)}
+      />
+    )
+  }
 
   return (
     <section className="mx-auto flex w-full max-w-2xl flex-col gap-6">
       <title>{pageTitle("Study")}</title>
-      {started ? (
-        <>
-          <h1 className="sr-only">Study</h1>
-          <StudySession sourceId={sourceId} />
-        </>
-      ) : (
-        <div className="flex flex-col items-center gap-4 py-12 text-center">
-          <h1 className="font-heading text-2xl font-semibold text-strong-foreground">
-            Ready to study?
-          </h1>
-          <p className="text-muted-foreground">
-            Click start to begin your study session.
-          </p>
-          <Button size="lg" onClick={() => setStarted(true)}>
-            Start study session
-          </Button>
-        </div>
-      )}
+      {content()}
     </section>
   )
 }
 
+/** What the page offers before studying: a heading, a line and one button. */
+function Invitation({
+  title,
+  text,
+  action,
+  onAction,
+}: {
+  title: string
+  text: string
+  action: string
+  onAction: () => void
+}) {
+  return (
+    <div className="flex flex-col items-center gap-4 py-12 text-center">
+      <h1 className="font-heading text-2xl font-semibold text-strong-foreground">
+        {title}
+      </h1>
+      <p className="text-muted-foreground">{text}</p>
+      <Button size="lg" onClick={onAction}>
+        {action}
+      </Button>
+    </div>
+  )
+}
+
 /** The card to study now, or what to show instead. */
-function StudySession({ sourceId }: { sourceId: string }) {
-  const { data: card, isPending } = useNextCard(sourceId, true)
+function StudySession({
+  sourceId,
+  sessionId,
+}: {
+  sourceId: string
+  sessionId: string
+}) {
+  const { data: card, isPending } = useNextCard(sourceId, sessionId)
 
   if (isPending) return <LoadingCard />
   // A failure is reported as a notification; there is no card to show.
@@ -49,19 +120,34 @@ function StudySession({ sourceId }: { sourceId: string }) {
   if (card === null) return <AllCaughtUp />
   // A grading fetches the next card afresh, which shows the placeholder in
   // between, so every card shown, even the same one again, starts a new turn.
-  return <StudyTurn key={card.id} sourceId={sourceId} card={card} />
+  return (
+    <StudyTurn
+      key={card.id}
+      sourceId={sourceId}
+      sessionId={sessionId}
+      card={card}
+    />
+  )
 }
 
 /**
  * One showing of a card: it starts hidden, and once revealed it can be
  * graded. A failed grading leaves the turn as it was, to grade again.
  */
-function StudyTurn({ sourceId, card }: { sourceId: string; card: StudyCard }) {
+function StudyTurn({
+  sourceId,
+  sessionId,
+  card,
+}: {
+  sourceId: string
+  sessionId: string
+  card: StudyCard
+}) {
   const [revealed, setRevealed] = useState(false)
   // The time to reveal runs from the card being shown to its last reveal.
   const [shownAt] = useState(() => Date.now())
   const revealedAt = useRef(shownAt)
-  const gradeCard = useGradeCard(sourceId)
+  const gradeCard = useGradeCard(sourceId, sessionId)
   const grade = (grade: Grade) =>
     gradeCard.mutate({
       cardId: card.id,

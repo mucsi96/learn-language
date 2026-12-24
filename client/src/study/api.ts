@@ -1,6 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { fetchApi } from "@/lib/api"
 
+/** A source's study session of one learner day. */
+export type StudySession = { id: string }
+
 /** A simple card as the study page shows it. */
 export type StudyCard = {
   id: string
@@ -11,21 +14,69 @@ export type StudyCard = {
 }
 
 /**
- * The source's card to study next: the ready card due earliest before the end
- * of the learner's day, or `null` when none is left. Only asked for once
- * `enabled`, that is once the learner starts the session.
+ * The learner's day around `now` in the browser's time zone: from its
+ * midnight to the next one.
  */
-export function useNextCard(sourceId: string, enabled: boolean) {
+export function learnerDay(now: Date): { dayStart: Date; dayEnd: Date } {
+  return {
+    dayStart: new Date(now.getFullYear(), now.getMonth(), now.getDate()),
+    dayEnd: new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1),
+  }
+}
+
+/** The source's study session of the learner's day, or `null` if none was started. */
+export function useTodaySession(sourceId: string) {
   return useQuery({
-    queryKey: nextCardKey(sourceId),
+    queryKey: sessionKey(sourceId),
     queryFn: () => {
       const query = new URLSearchParams({
         sourceId,
-        dueBefore: startOfNextDay(new Date()).toISOString(),
+        dayStart: learnerDay(new Date()).dayStart.toISOString(),
       })
-      return fetchApi<StudyCard | null>(`/api/study/next-card?${query}`)
+      return fetchApi<StudySession | null>(`/api/study/sessions/today?${query}`)
     },
-    enabled,
+  })
+}
+
+/**
+ * Starts the source's study session of the learner's day; when one was
+ * already started that day, the server gives that one.
+ */
+export function useStartSession(sourceId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => {
+      const { dayStart, dayEnd } = learnerDay(new Date())
+      return fetchApi<StudySession>("/api/study/sessions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sourceId,
+          dayStart: dayStart.toISOString(),
+          dayEnd: dayEnd.toISOString(),
+        }),
+      })
+    },
+    onSuccess: (session) =>
+      queryClient.setQueryData(sessionKey(sourceId), session),
+  })
+}
+
+/**
+ * The session's card to study next: the first in its order that is ready and
+ * due before the end of the learner's day, or `null` when none is left.
+ */
+export function useNextCard(sourceId: string, sessionId: string) {
+  return useQuery({
+    queryKey: nextCardKey(sourceId, sessionId),
+    queryFn: () => {
+      const query = new URLSearchParams({
+        dueBefore: learnerDay(new Date()).dayEnd.toISOString(),
+      })
+      return fetchApi<StudyCard | null>(
+        `/api/study/sessions/${encodeURIComponent(sessionId)}/next-card?${query}`
+      )
+    },
     staleTime: 0,
     // The card on screen stays until the learner is done with it.
     refetchOnWindowFocus: false,
@@ -36,11 +87,12 @@ export function useNextCard(sourceId: string, enabled: boolean) {
 export type Grade = "INCORRECT" | "CORRECT"
 
 /**
- * Grades a studied card. Once saved, the next card is fetched afresh, so it
- * starts hidden behind the loading placeholder, and the Cards page's lists
- * show the card's new schedule.
+ * Grades a studied card, which moves it to the back of the session. Once
+ * saved, the next card is fetched afresh, so it starts hidden behind the
+ * loading placeholder, and the Cards page's lists show the card's new
+ * schedule.
  */
-export function useGradeCard(sourceId: string) {
+export function useGradeCard(sourceId: string, sessionId: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (grading: {
@@ -49,24 +101,28 @@ export function useGradeCard(sourceId: string) {
       /** Milliseconds from the card being shown to its answer last revealed. */
       revealDurationMs: number
     }) =>
-      fetchApi<void>("/api/study/grades", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(grading),
-      }),
+      fetchApi<void>(
+        `/api/study/sessions/${encodeURIComponent(sessionId)}/grades`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(grading),
+        }
+      ),
     onSuccess: () =>
       Promise.all([
-        queryClient.resetQueries({ queryKey: nextCardKey(sourceId) }),
+        queryClient.resetQueries({
+          queryKey: nextCardKey(sourceId, sessionId),
+        }),
         queryClient.invalidateQueries({ queryKey: ["cards", sourceId] }),
       ]),
   })
 }
 
-function nextCardKey(sourceId: string) {
-  return ["study", sourceId, "next-card"]
+function sessionKey(sourceId: string) {
+  return ["study", sourceId, "session"]
 }
 
-/** Midnight at the end of `now`'s day, in the browser's time zone. */
-function startOfNextDay(now: Date): Date {
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
+function nextCardKey(sourceId: string, sessionId: string) {
+  return [...sessionKey(sourceId), sessionId, "next-card"]
 }

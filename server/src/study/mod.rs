@@ -16,18 +16,79 @@ mod schedule;
 mod store;
 
 pub fn routes() -> Router<AppState> {
-    // The source identifier travels in the query: an empty one is allowed,
-    // and a path segment could not carry it.
+    // The source identifier travels in the query or the body: an empty one is
+    // allowed, and a path segment could not carry it. A session's is a UUID.
     Router::new()
-        .route("/study/next-card", get(next_card))
-        .route("/study/grades", post(grade))
+        .route("/study/sessions", post(start_session))
+        .route("/study/sessions/today", get(today_session))
+        .route("/study/sessions/{session_id}/next-card", get(next_card))
+        .route("/study/sessions/{session_id}/grades", post(grade))
+}
+
+/// A study session of one source and one learner day.
+#[derive(Serialize)]
+struct Session {
+    id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct TodaySessionQuery {
+    /// The source's identifier, which may be empty.
+    source_id: String,
+    /// The start of the learner's day in their time zone.
+    day_start: DateTime<Utc>,
+}
+
+/// The source's study session of the learner's day, or `null` when none was
+/// started that day.
+async fn today_session(
+    _: ReadDecks,
+    DbConn(mut conn): DbConn,
+    extract::Query(TodaySessionQuery {
+        source_id,
+        day_start,
+    }): extract::Query<TodaySessionQuery>,
+) -> Result<Json<Option<Session>>, AppError> {
+    let id = store::today_session(&mut conn, &source_id, day_start.naive_utc()).await?;
+    Ok(Json(id.map(|id| Session { id })))
+}
+
+/// The learner's day in their time zone, from one midnight to the next.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct SessionStart {
+    source_id: String,
+    day_start: DateTime<Utc>,
+    day_end: DateTime<Utc>,
+}
+
+/// Starts the source's study session of the learner's day, or gives the one
+/// already started that day.
+async fn start_session(
+    _: ReadDecks,
+    DbConn(mut conn): DbConn,
+    extract::Json(SessionStart {
+        source_id,
+        day_start,
+        day_end,
+    }): extract::Json<SessionStart>,
+) -> Result<Json<Session>, AppError> {
+    let id = store::start_session(
+        &mut conn,
+        &source_id,
+        day_start.naive_utc(),
+        day_end.naive_utc(),
+        Utc::now(),
+    )
+    .await?
+    .ok_or(AppError::NotFound)?;
+    Ok(Json(Session { id }))
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct NextCardQuery {
-    /// The source's identifier, which may be empty.
-    source_id: String,
     /// The end of the learner's day: only cards due before it are studied.
     due_before: DateTime<Utc>,
 }
@@ -57,17 +118,18 @@ impl From<store::DueCard> for StudyCard {
     }
 }
 
-/// The card to study next: the source's ready card due earliest before the
-/// end of the learner's day, or `null` when every due card is studied.
+/// The card to study next: the first in the session's order that is ready and
+/// due before the end of the learner's day, or `null` when none is left.
 async fn next_card(
     _: ReadDecks,
     DbConn(mut conn): DbConn,
-    extract::Query(NextCardQuery {
-        source_id,
-        due_before,
-    }): extract::Query<NextCardQuery>,
+    extract::Path(session_id): extract::Path<String>,
+    extract::Query(NextCardQuery { due_before }): extract::Query<NextCardQuery>,
 ) -> Result<Json<Option<StudyCard>>, AppError> {
-    let card = store::next_card(&mut conn, &source_id, due_before.naive_utc())
+    if !store::session_exists(&mut conn, &session_id).await? {
+        return Err(AppError::NotFound);
+    }
+    let card = store::next_card(&mut conn, &session_id, due_before.naive_utc())
         .await
         .map_err(AppError::internal)?;
     Ok(Json(card.map(StudyCard::from)))
@@ -102,11 +164,13 @@ struct Grading {
     reveal_duration_ms: Option<u32>,
 }
 
-/// Schedules the card from how the learner remembered it, and records the
-/// grading. Drafts are not studied, so they cannot be graded either.
+/// Schedules the card from how the learner remembered it, records the grading
+/// and moves the card to the back of the session. Only the session's cards
+/// ready to study can be graded.
 async fn grade(
     _: CreateDeck,
     DbConn(mut conn): DbConn,
+    extract::Path(session_id): extract::Path<String>,
     extract::Json(Grading {
         card_id,
         grade,
@@ -114,9 +178,16 @@ async fn grade(
     }): extract::Json<Grading>,
 ) -> Result<StatusCode, AppError> {
     let now = Utc::now();
-    let graded = store::grade(&mut conn, &card_id, grade.into(), reveal_duration_ms, now)
-        .await
-        .map_err(AppError::internal)?;
+    let graded = store::grade(
+        &mut conn,
+        &session_id,
+        &card_id,
+        grade.into(),
+        reveal_duration_ms,
+        now,
+    )
+    .await
+    .map_err(AppError::internal)?;
     if !graded {
         return Err(AppError::NotFound);
     }

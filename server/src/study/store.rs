@@ -8,7 +8,109 @@ use serde::Deserialize;
 
 use super::schedule::{self, CardState, Rating, Schedule};
 use crate::cards::store::not_a_draft;
-use crate::schema::learn_language::{cards, review_logs};
+use crate::schema::learn_language::{
+    cards, review_logs, sources, study_session_cards, study_sessions,
+};
+
+/// The identifier of the source's study session started at or after
+/// `day_start` (UTC), the start of the learner's day, if there is one.
+pub async fn today_session(
+    conn: &mut AsyncPgConnection,
+    source_id: &str,
+    day_start: NaiveDateTime,
+) -> diesel::QueryResult<Option<String>> {
+    study_sessions::table
+        .filter(study_sessions::source_id.eq(source_id))
+        .filter(study_sessions::created_at.ge(day_start))
+        .select(study_sessions::id)
+        .first(conn)
+        .await
+        .optional()
+}
+
+/// The source's study session of the learner's day from `day_start` to
+/// `day_end` (UTC): the one already started that day, or a new one started at
+/// `now` holding the source's cards ready to study that are due before
+/// `day_end`, earliest due first. Sessions of earlier days are deleted. The
+/// source is locked meanwhile, so concurrent starts give one session. `None`
+/// for an unknown source.
+pub async fn start_session(
+    conn: &mut AsyncPgConnection,
+    source_id: &str,
+    day_start: NaiveDateTime,
+    day_end: NaiveDateTime,
+    now: DateTime<Utc>,
+) -> diesel::QueryResult<Option<String>> {
+    conn.transaction(async |conn| {
+        let source: Option<String> = sources::table
+            .find(source_id)
+            .select(sources::id)
+            .for_update()
+            .first(conn)
+            .await
+            .optional()?;
+        if source.is_none() {
+            return Ok(None);
+        }
+        diesel::delete(
+            study_sessions::table
+                .filter(study_sessions::source_id.eq(source_id))
+                .filter(study_sessions::created_at.lt(day_start)),
+        )
+        .execute(conn)
+        .await?;
+        if let Some(id) = today_session(conn, source_id, day_start).await? {
+            return Ok(Some(id));
+        }
+
+        let id = uuid::Uuid::new_v4().to_string();
+        diesel::insert_into(study_sessions::table)
+            .values((
+                study_sessions::id.eq(&id),
+                study_sessions::source_id.eq(source_id),
+                study_sessions::created_at.eq(now.naive_utc()),
+            ))
+            .execute(conn)
+            .await?;
+        let card_ids: Vec<String> = cards::table
+            .filter(cards::source_id.eq(source_id))
+            .filter(not_a_draft())
+            .filter(cards::due.lt(day_end))
+            .order((cards::due.asc(), cards::id.asc()))
+            .select(cards::id)
+            .load(conn)
+            .await?;
+        let session_cards: Vec<_> = card_ids
+            .iter()
+            .zip(0..)
+            .map(|(card_id, position)| {
+                (
+                    study_session_cards::session_id.eq(&id),
+                    study_session_cards::card_id.eq(card_id),
+                    study_session_cards::position.eq(position),
+                )
+            })
+            .collect();
+        if !session_cards.is_empty() {
+            diesel::insert_into(study_session_cards::table)
+                .values(session_cards)
+                .execute(conn)
+                .await?;
+        }
+        Ok(Some(id))
+    })
+    .await
+}
+
+/// Whether there is a study session `session_id`.
+pub async fn session_exists(
+    conn: &mut AsyncPgConnection,
+    session_id: &str,
+) -> diesel::QueryResult<bool> {
+    diesel::select(diesel::dsl::exists(study_sessions::table.find(session_id)))
+        .get_result(conn)
+        .await
+}
 
 /// A simple card's texts as stored in `data`.
 #[derive(Deserialize)]
@@ -26,19 +128,20 @@ pub struct DueCard {
     pub texts: SimpleTexts,
 }
 
-/// The source's card that is ready to study and due earliest, strictly before
-/// `due_before` (UTC); ties go to the smaller identifier. `None` when no card
-/// is due by then, also for an unknown source.
+/// The first card in the session's order that is still ready to study and due
+/// strictly before `due_before` (UTC); the others are passed over. `None` when
+/// no such card is left, also for an unknown session.
 pub async fn next_card(
     conn: &mut AsyncPgConnection,
-    source_id: &str,
+    session_id: &str,
     due_before: NaiveDateTime,
 ) -> Result<Option<DueCard>, NextCardError> {
-    let card: Option<(String, serde_json::Value)> = cards::table
-        .filter(cards::source_id.eq(source_id))
+    let card: Option<(String, serde_json::Value)> = study_session_cards::table
+        .inner_join(cards::table)
+        .filter(study_session_cards::session_id.eq(session_id))
         .filter(not_a_draft())
         .filter(cards::due.lt(due_before))
-        .order((cards::due.asc(), cards::id.asc()))
+        .order(study_session_cards::position.asc())
         .select((cards::id, cards::data))
         .first(conn)
         .await
@@ -116,13 +219,50 @@ struct NewReviewLog<'a> {
     learning_partner_id: Option<i32>,
 }
 
-/// Grades the card `card_id` with `rating` at `now`, its answer revealed after
-/// `reveal_duration_ms` when that is known: schedules it from its
-/// stored schedule and records the grading, both or neither. The card is
-/// locked meanwhile, so two gradings never schedule from the same state.
-/// Returns whether there was such a card ready to study.
+/// Moves the card `card_id` behind every other card of the session
+/// `session_id`. The session is locked until the caller's transaction ends, so
+/// two moves never take the same place; call it inside one. Returns whether
+/// the session holds the card.
+pub async fn move_to_back(
+    conn: &mut AsyncPgConnection,
+    session_id: &str,
+    card_id: &str,
+) -> diesel::QueryResult<bool> {
+    let session: Option<String> = study_sessions::table
+        .find(session_id)
+        .select(study_sessions::id)
+        .for_update()
+        .first(conn)
+        .await
+        .optional()?;
+    if session.is_none() {
+        return Ok(false);
+    }
+    let last: Option<i32> = study_session_cards::table
+        .filter(study_session_cards::session_id.eq(session_id))
+        .select(diesel::dsl::max(study_session_cards::position))
+        .first(conn)
+        .await?;
+    let moved = diesel::update(
+        study_session_cards::table
+            .filter(study_session_cards::session_id.eq(session_id))
+            .filter(study_session_cards::card_id.eq(card_id)),
+    )
+    .set(study_session_cards::position.eq(last.unwrap_or(0) + 1))
+    .execute(conn)
+    .await?;
+    Ok(moved > 0)
+}
+
+/// Grades the card `card_id` of the session `session_id` with `rating` at
+/// `now`, its answer revealed after `reveal_duration_ms` when that is known:
+/// schedules it from its stored schedule, records the grading and moves it
+/// behind the session's other cards, all or nothing. The card is locked
+/// meanwhile, so two gradings never schedule from the same state. Returns
+/// whether the session holds such a card ready to study.
 pub async fn grade(
     conn: &mut AsyncPgConnection,
+    session_id: &str,
     card_id: &str,
     rating: Rating,
     reveal_duration_ms: Option<u32>,
@@ -140,6 +280,10 @@ pub async fn grade(
         let Some(stored) = stored else {
             return Ok(false);
         };
+        // Nothing is written yet when the session does not hold the card.
+        if !move_to_back(conn, session_id, card_id).await? {
+            return Ok(false);
+        }
         let next = schedule::review(&stored.try_into()?, rating, now);
         let last_review = next.last_review.map(|moment| moment.naive_utc());
 

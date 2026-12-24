@@ -1,10 +1,21 @@
 import type { Locator, Page } from "@playwright/test";
-import { createCard, createSource, getCard, getReviewLogs, type StoredCard } from "../db.ts";
+import {
+  createCard,
+  createSource,
+  createStudySession,
+  getCard,
+  getReviewLogs,
+  setReadiness,
+  type StoredCard,
+} from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 
 // Cards graded today come back before the learner's midnight, so the browser's
 // day must have hours left: UTC, or twelve hours behind it late in the UTC day.
-test.use({ timezoneId: new Date().getUTCHours() >= 23 ? "Etc/GMT+12" : "UTC" });
+const timezoneId = new Date().getUTCHours() >= 23 ? "Etc/GMT+12" : "UTC";
+test.use({ timezoneId });
+/** How many hours the browser's clock is ahead of UTC. */
+const utcOffsetHours = timezoneId === "UTC" ? 0 : -12;
 
 const startButton = (page: Page) => page.getByRole("button", { name: "Start study session", exact: true });
 const flashcard = (page: Page) => page.getByRole("region", { name: "Flashcard", exact: true });
@@ -13,8 +24,28 @@ const gradingButtons = (page: Page) => page.getByRole("button", { name: /^(Incor
 const incorrectButton = (page: Page) => page.getByRole("button", { name: "Incorrect", exact: true });
 const correctButton = (page: Page) => page.getByRole("button", { name: "Correct", exact: true });
 const notifications = (page: Page) => page.getByRole("region", { name: /^Notifications/ });
+const welcomeBack = (page: Page) => page.getByRole("heading", { name: "Welcome back!", exact: true });
+const readyToStudy = (page: Page) => page.getByRole("heading", { name: "Ready to study?", exact: true });
+const continueButton = (page: Page) => page.getByRole("button", { name: "Continue study session", exact: true });
 const minute = 60 * 1000;
-const day = 24 * 60 * 60 * 1000;
+const hour = 60 * minute;
+const day = 24 * hour;
+
+/** `days` days after today (negative for earlier days) at `hours` o'clock in the browser's time zone. */
+function localTime(days: number, hours: number): Date {
+  const local = new Date(Date.now() + utcOffsetHours * hour);
+  const utcClock = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() + days, hours);
+  return new Date(utcClock - utcOffsetHours * hour);
+}
+
+const goetheA1 = { id: "goethe-a1", name: "Goethe A1", languageLevel: "A1" };
+
+/** Adds a simple card to Goethe A1, by default ready, new and due now. */
+async function createGoetheCard(
+  card: { id: string; frontText: string; backText: string } & Partial<Parameters<typeof createCard>[0]>,
+): Promise<void> {
+  await createCard({ sourceId: "goethe-a1", readiness: "READY", ...card });
+}
 
 const ckadPrep = { id: "ckad-prep", name: "CKAD Prep", languageLevel: "A1" };
 
@@ -62,7 +93,7 @@ test("shows a placeholder while the next card is fetched", async ({ page }) => {
   await createCkadCard({ id: "ckad-pod", frontText: "What is a Pod?" });
   let answer = () => {};
   const answering = new Promise<void>((resolve) => (answer = resolve));
-  await page.route("**/api/study/next-card?*", async (route) => {
+  await page.route("**/api/study/sessions/*/next-card?*", async (route) => {
     await answering;
     await route.fallback();
   });
@@ -318,7 +349,7 @@ test("a failed grading keeps the card revealed", async ({ page }) => {
   await createCkadCard({ id: "ckad-pod", frontText: "What is a Pod?", backText: "The smallest deployable unit." });
   let answer = () => {};
   const answering = new Promise<void>((resolve) => (answer = resolve));
-  await page.route("**/api/study/grades", async (route) => {
+  await page.route("**/api/study/sessions/*/grades", async (route) => {
     await answering;
     await route.fulfill({ status: 503, json: { error: "Service unavailable" } });
   });
@@ -620,4 +651,133 @@ test("grading the last card shows that all is caught up", async ({ page }) => {
   await expect(page.getByText("Great job keeping up with your studies! 🎉", { exact: true })).toBeVisible();
   await expect(flashcard(page)).toHaveCount(0);
   await expect(gradingButtons(page)).toHaveCount(0);
+});
+
+test("offers to continue today's session after a reload", async ({ page }) => {
+  await createSource(goetheA1);
+  await createGoetheCard({ id: "bleiben-maradni", frontText: "maradni", backText: "bleiben" });
+  await page.goto("/sources/goethe-a1/study");
+  const studyAddress = page.url();
+
+  await startButton(page).click();
+
+  await expect(flashcard(page)).toContainText("maradni");
+  expect(page.url()).toBe(studyAddress);
+
+  await page.reload();
+
+  await expect(welcomeBack(page)).toBeVisible();
+  await expect(page.getByText("You have an ongoing study session from today.", { exact: true })).toBeVisible();
+  await expect(continueButton(page)).toBeVisible();
+  await expect(startButton(page)).toHaveCount(0);
+
+  await continueButton(page).click();
+
+  await expect(flashcard(page)).toContainText("maradni");
+  expect(page.url()).toBe(studyAddress);
+});
+
+test("sessions of different sources are independent", async ({ page }) => {
+  await createSource(goetheA1);
+  await createSource(ckadPrep);
+  await createGoetheCard({ id: "bleiben-maradni", frontText: "maradni", backText: "bleiben" });
+  await createCkadCard({ id: "ckad-pod", frontText: "What is a Pod?" });
+  await startStudying(page, "goethe-a1");
+  await expect(flashcard(page)).toContainText("maradni");
+
+  await page.goto("/sources/ckad-prep/study");
+
+  await expect(readyToStudy(page)).toBeVisible();
+  await expect(startButton(page)).toBeVisible();
+  await expect(welcomeBack(page)).toHaveCount(0);
+});
+
+test("a card made ready after the start does not join the session", async ({ page }) => {
+  await createSource(ckadPrep);
+  await createCkadCard({ id: "ckad-pod", frontText: "What is a Pod?" });
+  await createCkadCard({
+    id: "ckad-draft",
+    readiness: "DRAFT",
+    frontText: "What is a Deployment?",
+    due: new Date(Date.now() - day),
+  });
+  await startStudying(page, "ckad-prep");
+  await expect(flashcard(page)).toContainText("What is a Pod?");
+
+  await setReadiness("ckad-draft", "READY");
+  await grade(page, "What is a Pod?", correctButton);
+  await grade(page, "What is a Pod?", correctButton);
+
+  await expect(page.getByText("All caught up!", { exact: true })).toBeVisible();
+  await expect(page.getByText("What is a Deployment?")).toHaveCount(0);
+  expect(await getReviewLogs("ckad-draft")).toEqual([]);
+});
+
+test("a session of an earlier day is not continued", async ({ page }) => {
+  await createSource(goetheA1);
+  await createGoetheCard({
+    id: "bleiben-maradni",
+    frontText: "maradni",
+    backText: "bleiben",
+    due: new Date(Date.now() - 2 * day),
+  });
+  await createStudySession({
+    id: "0b6c5a8e-2f4d-4c1a-9e3b-7d8f6a5c4b3e",
+    sourceId: "goethe-a1",
+    createdAt: new Date(Date.now() - day),
+    cardIds: ["bleiben-maradni"],
+  });
+
+  await page.goto("/sources/goethe-a1/study");
+
+  await expect(readyToStudy(page)).toBeVisible();
+  await expect(startButton(page)).toBeVisible();
+  await expect(welcomeBack(page)).toHaveCount(0);
+  await expect(continueButton(page)).toHaveCount(0);
+
+  await startButton(page).click();
+
+  await expect(flashcard(page)).toContainText("maradni");
+});
+
+test("the most recently graded card moves to the back", async ({ page }) => {
+  await createSource(goetheA1);
+  const learning = { state: "LEARNING", learningSteps: 1, stability: 0.4, difficulty: 5, reps: 1 };
+  for (const [id, frontText, backText, daysAgo] of [
+    ["erste-elso2", "első", "erste", 3],
+    ["zweite-masodik3", "második", "zweite", 2],
+    ["dritte-harmadik2", "harmadik", "dritte", 1],
+  ] as const) {
+    const moment = new Date(Date.now() - daysAgo * day);
+    await createGoetheCard({ id, frontText, backText, ...learning, due: moment, lastReview: moment });
+  }
+
+  await startStudying(page, "goethe-a1");
+
+  await expect(flashcard(page)).toContainText("első");
+  await grade(page, "első", incorrectButton);
+  await expect(flashcard(page)).toContainText("második");
+  await grade(page, "második", incorrectButton);
+  await expect(flashcard(page)).toContainText("harmadik");
+  await grade(page, "harmadik", incorrectButton);
+  await expect(flashcard(page)).toContainText("első");
+});
+
+test("a card graded Incorrect comes back after the other due cards", async ({ page }) => {
+  await createSource(goetheA1);
+  await createGoetheCard({
+    id: "wiederkommen-visszajonni",
+    frontText: "visszajönni",
+    backText: "wiederkommen",
+    due: localTime(-1, 8),
+  });
+  await createGoetheCard({ id: "warten-varni", frontText: "várni", backText: "warten", due: localTime(-1, 9) });
+
+  await startStudying(page, "goethe-a1");
+
+  await expect(flashcard(page)).toContainText("visszajönni");
+  await grade(page, "visszajönni", incorrectButton);
+  await expect(flashcard(page)).toContainText("várni");
+  await grade(page, "várni", correctButton);
+  await expect(flashcard(page)).toContainText("visszajönni");
 });
