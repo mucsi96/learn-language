@@ -58,7 +58,7 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` archived · `[-]` skipped (reas
   - Tests: `test/tests/study-page.spec.ts` › "confetti celebration appears when all cards are caught up", "session stats appear on celebration page after completing all cards", "celebration marks all suggested words as known"
   - Sources: `client/src/app/study/confetti/`, `client/src/app/study/session-stats/`, `client/src/app/study/stats-grid/`, `server/src/main/java/io/github/mucsi96/learnlanguage/controller/StudySessionController.java`, `server/src/main/java/io/github/mucsi96/learnlanguage/controller/CardController.java`
   - Notes: Depends on: F06. Data: `cards.readiness` KNOWN, `review_logs`.
-- [~] **F10 `card-study` (extend)** - Responsive vocabulary study layout: vocabulary study fits the safe viewport on phones and long cards keep their image while scrolling.
+- [x] **F10 `card-study` (extend)** - Responsive vocabulary study layout: vocabulary study fits the safe viewport on phones and long cards keep their image while scrolling.
   - Scope: Layout only; other card types' layout comes with F83.
   - Tests: `test/tests/study-layout.spec.ts` › "long mobile vocabulary cards retain their image while scrolling"
   - Sources: `client/src/app/study/learn-vocabulary-card/`, `client/src/app/study/image-card.css`
