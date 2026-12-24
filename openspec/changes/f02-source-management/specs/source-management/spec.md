@@ -66,22 +66,11 @@ the "Sources" table.
 
 ### Requirement: Add Source dialog
 
-The "Add Source" button SHALL open a dialog titled "Add New Source" with these sections and fields,
-in this order, all empty or unset at first:
-
-- "General":
-  - "Name": free text.
-- "Classification":
-  - "Card Types": a choice of one or more card types; the only option is "Simple" (question and
-    answer cards). Later items add other card types.
-  - "Language Level": a single choice (see "Language levels").
-  - "Source Type": a single choice; the only option is "JSON". Later items add other source types.
-- "Content": for a JSON source, the text "Cards are added by importing a JSON array after creating
-  the source." (see "JSON source options").
-- "Study Settings": for a JSON source, the "Practice typing the answer" checkbox (see "JSON source
-  options").
-
-The dialog SHALL end with a "Cancel" and a "Create" button.
+The "Add Source" button SHALL open a dialog titled "Add New Source", with all fields empty or unset
+at first, in this order: under "General", "Name" (free text); under "Classification", "Card Types"
+(one or more; only "Simple", question and answer cards, for now), "Language Level" (see "Language
+levels") and "Source Type" (one; only "JSON" for now); then "Content" and "Study Settings" (see
+"JSON source options"). The dialog SHALL end with a "Cancel" and a "Create" button.
 
 #### Scenario: Creating a JSON source with simple cards
 
@@ -111,8 +100,8 @@ remembers the level as A1, A2, B1, B2, C1 or C2, and the Sources table shows it 
 ### Requirement: JSON source options
 
 Once "JSON" is chosen as the source type, the "Add Source" dialog SHALL show the text "Cards are
-added by importing a JSON array after creating the source." and a "Practice typing the answer"
-checkbox, unchecked at first. On a phone-sized screen the dialog SHALL fit the screen width, and
+added by importing a JSON array after creating the source." under "Content" and a "Practice typing
+the answer" checkbox, unchecked at first, under "Study Settings". On a phone-sized screen the dialog SHALL fit the screen width, and
 when its content is taller than the screen it SHALL scroll inside itself while "Cancel" and
 "Create" stay reachable.
 
@@ -185,9 +174,8 @@ source or changing the list.
 Every new source SHALL get a fixed identifier made from its name, used later in the addresses of
 its pages: accented letters lose their accents, "ß" becomes "ss", letters become lower case, every
 run of characters other than a-z and 0-9 becomes one "-", and leading and trailing "-" are removed.
-The result is cut to at most 50 characters, removing a "-" left at the end. A name with nothing
-left after these steps (for example "!?" or a name written only in a non-Latin script) gets an empty
-identifier, and the source is still created.
+The result is cut to at most 50 characters, removing a "-" left at the end. The identifier may be
+empty; the source is still created.
 
 #### Scenario: Identifier from a simple name
 
@@ -206,6 +194,13 @@ identifier, and the source is still created.
 - **GIVEN** a signed-in learner
 - **WHEN** the learner adds a JSON source named "Deutsch lernen mit Spaß und Freude im Alltag und Beruf Teil 1"
 - **THEN** its identifier is deutsch-lernen-mit-spass-und-freude-im-alltag-und (49 characters, the trailing "-" after cutting at 50 removed)
+
+#### Scenario: A name without letters a-z or digits gets an empty identifier
+
+- **GIVEN** a signed-in learner without sources
+- **WHEN** the learner adds a JSON source named "!?" with the card type "Simple" and the level "A1"
+- **THEN** the Sources page lists "!?" with the level "A1"
+- **AND** its identifier is empty
 
 ### Requirement: Adding a source under a taken identifier
 
