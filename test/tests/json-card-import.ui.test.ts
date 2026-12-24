@@ -1,12 +1,56 @@
 import type { Page } from "@playwright/test";
-import { expectNoSidewaysScrolling } from "../app.ts";
-import { createCard, createSource } from "../db.ts";
+import { expectNoSidewaysScrolling, textLines } from "../app.ts";
+import { cardIds, createCard, createSource, getCard } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 
 const heading = (page: Page, name: string) =>
   page.getByRole("heading", { level: 1, name, exact: true });
 const cardsSection = (page: Page) => page.getByRole("region", { name: "Cards", exact: true });
 const backLink = (page: Page) => page.getByRole("link", { name: "Back to sources", exact: true });
+const importJsonButton = (page: Page) => page.getByRole("button", { name: "Import JSON", exact: true });
+const importingCards = (page: Page) => page.getByRole("status", { name: "Importing cards", exact: true });
+const dialog = (page: Page) => page.getByRole("dialog", { name: "Import cards from JSON" });
+const cardTypeChoice = (page: Page) => dialog(page).getByRole("combobox", { name: "Card type" });
+const expectedStructure = (page: Page) =>
+  dialog(page).getByRole("figure", { name: "Expected JSON structure", exact: true });
+const cardsJson = (page: Page) => dialog(page).getByRole("textbox", { name: "Cards JSON", exact: true });
+const problems = (page: Page) => dialog(page).getByRole("alert");
+const importButton = (page: Page) => dialog(page).getByRole("button", { name: /^Import/ });
+const cancelButton = (page: Page) => dialog(page).getByRole("button", { name: "Cancel", exact: true });
+const notifications = (page: Page) => page.getByRole("region", { name: /^Notifications/ });
+const notification = (page: Page, text: string) =>
+  notifications(page).getByRole("listitem").filter({ hasText: text });
+const introduction =
+  "Paste a JSON array matching the selected card type. Each card needs a unique id. Simple cards require frontText and backText. Other shown fields are optional. Imported cards are created as drafts.";
+const expectedJson = JSON.stringify(
+  [
+    {
+      id: "Card id",
+      frontText: "Question (Markdown)",
+      backText: "Answer (Markdown)",
+      topic: "Optional topic",
+      category: "Optional category",
+    },
+  ],
+  null,
+  2,
+);
+const onePod = '[{"id":"ckad-import-pod","frontText":"What is a Pod?","backText":"The smallest deployable unit."}]';
+
+/** Opens the JSON page of a source and its import dialog. */
+async function openImportDialog(page: Page, sourceId: string, name: string): Promise<void> {
+  await page.goto(`/sources/${sourceId}/json`);
+  await expect(heading(page, name)).toBeVisible();
+  await importJsonButton(page).click();
+  await expect(dialog(page)).toBeVisible();
+}
+
+/** Opens the import dialog of a new source "CKAD Import Invalid" (identifier ckad-import-invalid). */
+async function openImportDialogOfNewSource(page: Page): Promise<void> {
+  await createSource({ id: "ckad-import-invalid", name: "CKAD Import Invalid", languageLevel: "A1" });
+  await openImportDialog(page, "ckad-import-invalid", "CKAD Import Invalid");
+}
+
 const explanation =
   "Cards are added to this source by importing a JSON array matching one of its card types. Imported cards are created as drafts.";
 
@@ -48,12 +92,29 @@ test("a source without cards has 0 cards", async ({ page }) => {
   await expect(backLink(page)).toHaveAttribute("href", "/sources");
 });
 
-test("the JSON page of an unknown source shows its identifier and 0 cards", async ({ page }) => {
+test("the JSON page shows the source and leads back to the Sources page", async ({ page }) => {
+  await createSource({ id: "ckad-import", name: "CKAD Import", languageLevel: "A1" });
+
+  await page.goto("/sources/ckad-import/json");
+
+  await expect(heading(page, "CKAD Import")).toBeVisible();
+  await expect(backLink(page)).toBeVisible();
+  await expect(importJsonButton(page)).toBeEnabled();
+  await expect(cardsSection(page).getByText(explanation, { exact: true })).toBeVisible();
+
+  await backLink(page).click();
+
+  await expect(page.getByRole("heading", { level: 1, name: "Sources", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/sources$/);
+});
+
+test("the JSON page of an unknown source cannot import", async ({ page }) => {
   await page.goto("/sources/no-such-source/json");
 
   await expect(heading(page, "no-such-source")).toBeVisible();
   await expect(page).toHaveTitle("JSON / no-such-source | Learn language");
   await expect(cardsSection(page).getByText("0 cards in this source", { exact: true })).toBeVisible();
+  await expect(importJsonButton(page)).toBeDisabled();
   await expect(backLink(page)).toHaveAttribute("href", "/sources");
 });
 
@@ -81,4 +142,288 @@ test("the JSON page of a source with an empty identifier shows the source", asyn
   await expect(heading(page, "!?")).toBeVisible();
   await expect(page).toHaveTitle("JSON /  | Learn language");
   await expect(cardsSection(page).getByText("0 cards in this source", { exact: true })).toBeVisible();
+});
+
+test("the import dialog shows the expected structure and starts disabled", async ({ page }) => {
+  await createSource({ id: "ckad-import", name: "CKAD Import", languageLevel: "A1" });
+  await page.goto("/sources/ckad-import/json");
+
+  await importJsonButton(page).click();
+
+  await expect(dialog(page)).toBeVisible();
+  await expect(dialog(page).getByText(introduction, { exact: true })).toBeVisible();
+  await expect(cardTypeChoice(page)).toHaveText("Simple");
+  await expect(expectedStructure(page)).toBeVisible();
+  expect(await expectedStructure(page).innerText()).toBe(expectedJson);
+  await expect(cardsJson(page)).toHaveValue("");
+  await expect(importButton(page)).toHaveText("Import");
+  await expect(importButton(page)).toBeDisabled();
+});
+
+test("one card is counted in the singular", async ({ page }) => {
+  await createSource({ id: "ckad-import", name: "CKAD Import", languageLevel: "A1" });
+  await openImportDialog(page, "ckad-import", "CKAD Import");
+
+  await cardsJson(page).fill(onePod);
+
+  await expect(importButton(page)).toHaveText("Import 1 card");
+  await expect(importButton(page)).toBeEnabled();
+});
+
+test("empty text is not an error", async ({ page }) => {
+  await createSource({ id: "ckad-import", name: "CKAD Import", languageLevel: "A1" });
+  await openImportDialog(page, "ckad-import", "CKAD Import");
+
+  await cardsJson(page).fill("     ");
+
+  await expect(problems(page)).toHaveCount(0);
+  await expect(importButton(page)).toHaveText("Import");
+  await expect(importButton(page)).toBeDisabled();
+});
+
+test("cancelling imports nothing", async ({ page }) => {
+  await createSource({ id: "ckad-import", name: "CKAD Import", languageLevel: "A1" });
+  await openImportDialog(page, "ckad-import", "CKAD Import");
+
+  await cardsJson(page).fill(onePod);
+  await expect(importButton(page)).toHaveText("Import 1 card");
+  await cancelButton(page).click();
+
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(notifications(page).getByRole("listitem")).toHaveCount(0);
+  expect(await cardIds("ckad-import")).toEqual([]);
+});
+
+test("valid simple cards are imported as drafts", async ({ page }) => {
+  await createSource({ id: "ckad-import", name: "CKAD Import", languageLevel: "A1" });
+  await openImportDialog(page, "ckad-import", "CKAD Import");
+
+  for (const field of ["id", "frontText", "backText", "topic", "category"]) {
+    await expect(expectedStructure(page)).toContainText(`"${field}"`);
+  }
+  await expect(importButton(page)).toBeDisabled();
+
+  await cardsJson(page).fill("not valid json");
+
+  await expect(problems(page)).toHaveText(/^Invalid JSON/);
+  await expect(importButton(page)).toBeDisabled();
+
+  await cardsJson(page).fill(
+    JSON.stringify([
+      {
+        id: "ckad-import-pod",
+        frontText: "What is a **Pod**?",
+        backText: "The smallest deployable unit.",
+        topic: "Pods",
+        category: "Workloads",
+      },
+      {
+        id: "ckad-import-service",
+        frontText: "What is a Service?",
+        backText: "A stable endpoint for a set of pods.",
+      },
+    ]),
+  );
+  await dialog(page).getByRole("button", { name: "Import 2 cards", exact: true }).click();
+
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(notification(page, "Imported 2 cards as drafts")).toBeVisible();
+  expect(await cardIds("ckad-import")).toEqual(["ckad-import-pod", "ckad-import-service"]);
+  expect(await getCard("ckad-import-pod")).toMatchObject({
+    sourceId: "ckad-import",
+    type: "SIMPLE",
+    readiness: "DRAFT",
+    data: {
+      frontText: "What is a **Pod**?",
+      backText: "The smallest deployable unit.",
+      topic: "Pods",
+      category: "Workloads",
+    },
+  });
+  expect(await getCard("ckad-import-service")).toMatchObject({
+    sourceId: "ckad-import",
+    type: "SIMPLE",
+    readiness: "DRAFT",
+    data: { frontText: "What is a Service?", backText: "A stable endpoint for a set of pods." },
+  });
+  expect((await getCard("ckad-import-service"))?.data).toEqual({
+    frontText: "What is a Service?",
+    backText: "A stable endpoint for a set of pods.",
+  });
+  await expect(cardsSection(page).getByText("0 cards in this source", { exact: true })).toBeVisible();
+});
+
+test("wrong shapes and missing required fields are reported", async ({ page }) => {
+  await openImportDialogOfNewSource(page);
+
+  await cardsJson(page).fill('{"frontText": "not an array"}');
+  await expect(problems(page)).toHaveText("Expected a JSON array of cards.");
+
+  await cardsJson(page).fill("[]");
+  await expect(problems(page)).toHaveText("The array contains no cards.");
+
+  await cardsJson(page).fill('[{"id":"card-1","frontText":"Question","backText":"Answer","category":123}]');
+  await expect(problems(page)).toHaveText('Card 1: "category" must be a string.');
+
+  await cardsJson(page).fill('[{"frontText":"Question","backText":"Answer"}]');
+  await expect(problems(page)).toHaveText('Card 1: "id" must be a non-empty string.');
+
+  await cardsJson(page).fill(
+    '[{"id":"card-1","frontText":"Question without an answer"},{"id":"card-2","backText":"Answer without a question"}]',
+  );
+  await expect(problems(page)).toContainText('Card 1: "backText" must be a non-empty string.');
+  await expect(problems(page)).toContainText('Card 2: "frontText" must be a non-empty string.');
+  await expect(importButton(page)).toBeDisabled();
+});
+
+test("a required field of only white space is missing", async ({ page }) => {
+  await openImportDialogOfNewSource(page);
+
+  await cardsJson(page).fill('[{"id":"card-1","frontText":"   ","backText":"A"}]');
+
+  await expect(problems(page)).toHaveText('Card 1: "frontText" must be a non-empty string.');
+  await expect(importButton(page)).toBeDisabled();
+});
+
+test("an entry that is not an object is reported", async ({ page }) => {
+  await openImportDialogOfNewSource(page);
+
+  await cardsJson(page).fill('[{"id":"card-1","frontText":"Q","backText":"A"},"card-2"]');
+
+  await expect(problems(page)).toHaveText("Card 2: expected an object.");
+  await expect(importButton(page)).toBeDisabled();
+});
+
+test("duplicate ids are rejected", async ({ page }) => {
+  await openImportDialogOfNewSource(page);
+
+  await cardsJson(page).fill(
+    '[{"id":"card-1","frontText":"Q1","backText":"A1"},{"id":" card-1 ","frontText":"Q2","backText":"A2"}]',
+  );
+
+  await expect(problems(page)).toHaveText("Card ids must be unique within an import.");
+  expect(await textLines(problems(page))).toEqual(["Card ids must be unique within an import."]);
+  await expect(importButton(page)).toBeDisabled();
+
+  await cardsJson(page).fill(
+    '[{"id":"card-1","frontText":"Q1","backText":"A1"},{"id":"card-2","frontText":"Q2","backText":"A2"}]',
+  );
+
+  await expect(problems(page)).toHaveCount(0);
+  await expect(importButton(page)).toHaveText("Import 2 cards");
+  await expect(importButton(page)).toBeEnabled();
+});
+
+test("an imported card is new and never studied", async ({ page }) => {
+  await createSource({ id: "ckad-new", name: "CKAD New", languageLevel: "A1" });
+  await openImportDialog(page, "ckad-new", "CKAD New");
+
+  await cardsJson(page).fill(
+    '[{"id":"ckad-new-pod","frontText":"What is a Pod?","backText":"The smallest deployable unit."}]',
+  );
+  await importButton(page).click();
+
+  await expect(notification(page, "Imported 1 cards as drafts")).toBeVisible();
+  const importedBy = new Date();
+  const card = await getCard("ckad-new-pod");
+  expect(card).toMatchObject({ readiness: "DRAFT", state: "NEW", reps: 0, lapses: 0, lastReview: null });
+  expect(card!.due.getTime()).toBeLessThanOrEqual(importedBy.getTime());
+  await expect(cardsSection(page).getByText("0 cards in this source", { exact: true })).toBeVisible();
+});
+
+test("texts are trimmed and empty optional fields left out", async ({ page }) => {
+  await createSource({ id: "ckad-trim", name: "CKAD Trim", languageLevel: "A1" });
+  await openImportDialog(page, "ckad-trim", "CKAD Trim");
+
+  await cardsJson(page).fill(
+    '[{"id":"  ckad-trim-pod  ","frontText":"  What is a Pod?  ","backText":"\\nThe smallest deployable unit.\\n","topic":"   ","category":" Workloads "}]',
+  );
+  await importButton(page).click();
+
+  await expect(notification(page, "Imported 1 cards as drafts")).toBeVisible();
+  expect(await cardIds("ckad-trim")).toEqual(["ckad-trim-pod"]);
+  expect(await getCard("ckad-trim-pod")).toMatchObject({
+    readiness: "DRAFT",
+    data: { frontText: "What is a Pod?", backText: "The smallest deployable unit.", category: "Workloads" },
+  });
+  expect((await getCard("ckad-trim-pod"))?.data).toEqual({
+    frontText: "What is a Pod?",
+    backText: "The smallest deployable unit.",
+    category: "Workloads",
+  });
+});
+
+test("cards that fail to save are reported", async ({ page }) => {
+  await createSource({ id: "ckad-import-fail", name: "CKAD Import Fail", languageLevel: "A1" });
+  let saves = 0;
+  await page.route("**/api/cards", async (route) => {
+    saves += 1;
+    if (saves === 1) {
+      await route.abort("connectionfailed");
+    } else {
+      await route.fallback();
+    }
+  });
+  await openImportDialog(page, "ckad-import-fail", "CKAD Import Fail");
+
+  await cardsJson(page).fill(
+    JSON.stringify([
+      { id: "ckad-fail-pod", frontText: "What is a Pod?", backText: "The smallest deployable unit." },
+      { id: "ckad-fail-service", frontText: "What is a Service?", backText: "A stable endpoint for pods." },
+    ]),
+  );
+  await importButton(page).click();
+
+  await expect(notification(page, "Failed to import 1 of 2 cards")).toBeVisible();
+  const ids = await cardIds("ckad-import-fail");
+  expect(ids).toHaveLength(1);
+  expect(await getCard(ids[0])).toMatchObject({ readiness: "DRAFT" });
+});
+
+test("progress is shown while importing", async ({ page }) => {
+  await createSource({ id: "ckad-import", name: "CKAD Import", languageLevel: "A1" });
+  let finishSaving = () => {};
+  const saving = new Promise<void>((resolve) => (finishSaving = resolve));
+  await page.route("**/api/cards", async (route) => {
+    await saving;
+    await route.fallback();
+  });
+  await openImportDialog(page, "ckad-import", "CKAD Import");
+
+  await cardsJson(page).fill(onePod);
+  await importButton(page).click();
+
+  await expect(importingCards(page)).toBeVisible();
+  await expect(importJsonButton(page)).toBeDisabled();
+
+  finishSaving();
+
+  const done = notification(page, "Imported 1 cards as drafts");
+  await expect(done).toBeVisible();
+  await expect(done.getByRole("button", { name: "Dismiss", exact: true })).toBeVisible();
+  await expect(importingCards(page)).toHaveCount(0);
+  await expect(importJsonButton(page)).toBeEnabled();
+});
+
+test("the import dialog fits a phone screen", async ({ page }) => {
+  await createSource({ id: "ckad-import", name: "CKAD Import", languageLevel: "A1" });
+  await page.setViewportSize({ width: 390, height: 500 });
+  await openImportDialog(page, "ckad-import", "CKAD Import");
+
+  await cardsJson(page).fill(
+    '[{"id":"card-1","frontText":"Question without an answer"},{"backText":"Answer without a question"},"card-3",{"id":"card-4","frontText":"Q","backText":"A","topic":null,"category":7}]',
+  );
+
+  await expect(problems(page)).toContainText("Card 3: expected an object.");
+  await expectNoSidewaysScrolling(page);
+  const box = await dialog(page).boundingBox();
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(390);
+  expect(box!.y + box!.height).toBeLessThanOrEqual(500);
+  expect(
+    await dialog(page).evaluate((element) => element.scrollWidth - element.clientWidth),
+  ).toBeLessThanOrEqual(0);
+  await cancelButton(page).scrollIntoViewIfNeeded();
+  await cancelButton(page).click();
+  await expect(dialog(page)).toHaveCount(0);
 });

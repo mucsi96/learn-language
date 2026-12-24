@@ -1,5 +1,10 @@
-import { useId } from "react"
+import { useId, useState } from "react"
+import { useImportCards } from "@/cards/api"
+import { cardTypes as knownCardTypes, type CardType } from "@/cards/card-import"
+import { ImportCardsDialog } from "@/cards/ImportCardsDialog"
 import { AppLink } from "@/components/nav-link"
+import { Button } from "@/components/ui/button"
+import { Spinner } from "@/components/ui/spinner"
 import { pageTitle } from "@/lib/title"
 import { useSource } from "./api"
 
@@ -7,6 +12,11 @@ import { useSource } from "./api"
 export function JsonSourcePage({ sourceId }: { sourceId: string }) {
   const { data: source } = useSource(sourceId)
   const cardsHeadingId = useId()
+  const [importing, setImporting] = useState(false)
+  const importCards = useImportCards(sourceId)
+  const cardTypes = (source?.cardTypes ?? []).filter(
+    (type): type is CardType => type in knownCardTypes
+  )
 
   return (
     <section className="flex flex-col gap-6">
@@ -22,6 +32,17 @@ export function JsonSourcePage({ sourceId }: { sourceId: string }) {
         <h1 className="min-w-0 font-heading text-2xl font-semibold break-words text-strong-foreground">
           {source?.name ?? sourceId}
         </h1>
+        <div className="flex items-center gap-3">
+          {importCards.isPending && (
+            <Spinner aria-label="Importing cards" className="size-5" />
+          )}
+          <Button
+            onClick={() => setImporting(true)}
+            disabled={!cardTypes.length || importCards.isPending}
+          >
+            Import JSON
+          </Button>
+        </div>
       </header>
       <section aria-labelledby={cardsHeadingId} className="flex flex-col gap-2">
         <h2
@@ -39,6 +60,12 @@ export function JsonSourcePage({ sourceId }: { sourceId: string }) {
           of its card types. Imported cards are created as drafts.
         </p>
       </section>
+      <ImportCardsDialog
+        open={importing}
+        onOpenChange={setImporting}
+        cardTypes={cardTypes}
+        onImport={(cardImport) => importCards.mutate(cardImport)}
+      />
     </section>
   )
 }
