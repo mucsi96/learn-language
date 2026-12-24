@@ -97,7 +97,8 @@ first such page (a source's own page, F03).
 - Routing: `App.tsx` `page()` maps `/sources` to `<SourcesPage />`.
 - Profile menu: a `DropdownMenuItem` rendered as `<AppLink href="/sources">` (base-ui `render`
   prop), labelled "Sources", below the name. It is an `<a role="menuitem" href="/sources">`, so it
-  opens in a new tab too, and the menu closes on choice.
+  opens in a new tab too, and the menu closes on choice. It is added only once sources can be
+  created (the last step), so no learner reaches an empty page with no way to add a source.
 - `api.ts`: `type Source = { id: string; name: string; languageLevel: string }`,
   `useSources()` (`useQuery(["sources"], fetchApi("/api/sources"))`) and `useCreateSource()`
   (`useMutation` posting JSON, `onSuccess` invalidates `["sources"]`). Reason: TanStack Query for
@@ -217,6 +218,9 @@ How the tests arrange and assert:
   row; then `same-origin` → 201 and the row exists. Permission: `getReaderAccessToken()` posting
   "Forbidden Source" → 403 and no `forbidden-source`; `getAccessTokenWithoutRoles()` listing → 403.
   Card types: `cardTypes: []` for "No Card Types" → 400 and no `no-card-types`.
+  Name: "refuses a source with an empty name" (`name: ""`) and "refuses a source with a name
+  longer than 255 characters" (256 × "a") → each 400 and `sourceIds()` stays `[]`. They guard
+  the server-side name rule (see Open questions), which no scenario states.
 - The data-request tests now open `/sources` and route `**/api/sources` (503
   `{"error":"Service unavailable"}`, or 429 with `Retry-After` `1`, `0` or a past HTTP date, then
   fall back to the server); the result shown is the "No sources yet" heading.
