@@ -39,6 +39,7 @@ export type CardsCheck =
 
 const requiredFields = ["id", "frontText", "backText"] as const
 const optionalFields = ["topic", "category"] as const
+const knownFields = new Set<string>([...requiredFields, ...optionalFields])
 
 const invalid = (...problems: string[]): CardsCheck => ({
   kind: "invalid",
@@ -66,14 +67,15 @@ export function checkCards(text: string): CardsCheck {
   if (!entries.length) {
     return invalid("The array contains no cards.")
   }
+  const fieldOrders = pastedFieldOrders(text)
   const problems = entries.flatMap((entry: unknown, index) =>
-    entryProblems(entry).map((problem) => `Card ${index + 1}: ${problem}`)
+    entryProblems(entry, fieldOrders[index] ?? []).map(
+      (problem) => `Card ${index + 1}: ${problem}`
+    )
   )
   if (problems.length) {
     return invalid(...problems)
   }
-  // Entries are kept whole, so a field the client does not check yet still
-  // reaches the server, which refuses unknown fields.
   const cards = entries as SimpleCard[]
   const ids = new Set(cards.map((card) => card.id.trim()))
   if (ids.size < cards.length) {
@@ -82,8 +84,11 @@ export function checkCards(text: string): CardsCheck {
   return { kind: "valid", cards }
 }
 
-/** The problems of one entry, in the order the learner should fix them. */
-function entryProblems(entry: unknown): string[] {
+/**
+ * The problems of one entry, in the order the learner should fix them. Unknown
+ * fields follow `fieldOrder`, the entry's fields as pasted.
+ */
+function entryProblems(entry: unknown, fieldOrder: string[]): string[] {
   if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
     return ["expected an object."]
   }
@@ -95,7 +100,54 @@ function entryProblems(entry: unknown): string[] {
     ...optionalFields
       .filter((field) => field in fields && !isText(fields[field]))
       .map((field) => `"${field}" must be a string.`),
+    ...fieldOrder
+      .filter((field) => !knownFields.has(field))
+      .map((field) => `unexpected field "${field}".`),
   ]
+}
+
+/**
+ * The field names of each object entry of a valid JSON array, in the order they
+ * were pasted, indexed like the entries. `JSON.parse` cannot give this order:
+ * objects list integer-like keys first, in ascending order. A name given twice
+ * counts once, where it first appears.
+ */
+function pastedFieldOrders(json: string): string[][] {
+  const orders: string[][] = []
+  const open: string[] = []
+  let entry = 0
+  let expectingName = false
+  for (let at = 0; at < json.length; at++) {
+    const char = json[at]
+    if (char === '"') {
+      let end = at + 1
+      while (json[end] !== '"') {
+        end += json[end] === "\\" ? 2 : 1
+      }
+      if (expectingName && open.length === 2) {
+        const name: string = JSON.parse(json.slice(at, end + 1))
+        if (!orders[entry].includes(name)) {
+          orders[entry].push(name)
+        }
+      }
+      expectingName = false
+      at = end
+    } else if (char === "{" || char === "[") {
+      open.push(char)
+      expectingName = char === "{"
+      if (char === "{" && open.length === 2) {
+        orders[entry] = []
+      }
+    } else if (char === "}" || char === "]") {
+      open.pop()
+    } else if (char === ",") {
+      expectingName = open.at(-1) === "{"
+      if (open.length === 1) {
+        entry++
+      }
+    }
+  }
+  return orders
 }
 
 function isText(value: unknown): value is string {

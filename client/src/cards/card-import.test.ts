@@ -164,13 +164,81 @@ describe("checkCards", () => {
     })
   })
 
-  it("keeps fields it does not know so the server can refuse them", () => {
+  it("rejects a field simple cards do not have", () => {
     expect(
       checkCards('[{"id":"card-1","frontText":"Q","backText":"A","hint":"H"}]')
-    ).toEqual({
-      kind: "valid",
-      cards: [{ id: "card-1", frontText: "Q", backText: "A", hint: "H" }],
-    })
+    ).toEqual(invalid('Card 1: unexpected field "hint".'))
+  })
+
+  it("lists unknown fields in the entry's own order", () => {
+    expect(
+      checkCards(
+        '[{"level":"easy","id":"card-1","hint":"H","frontText":"Q","backText":"A","Topic":"T"}]'
+      )
+    ).toEqual(
+      invalid(
+        'Card 1: unexpected field "level".',
+        'Card 1: unexpected field "hint".',
+        'Card 1: unexpected field "Topic".'
+      )
+    )
+  })
+
+  it("keeps the pasted order of integer-like unknown fields", () => {
+    expect(
+      checkCards(
+        '[{"id":"card-1","frontText":"Q","b":"x","2":"y","backText":"A","1":"z","a\\"]{":"w"}]'
+      )
+    ).toEqual(
+      invalid(
+        'Card 1: unexpected field "b".',
+        'Card 1: unexpected field "2".',
+        'Card 1: unexpected field "1".',
+        'Card 1: unexpected field "a"]{".'
+      )
+    )
+  })
+
+  it("finds each entry's pasted field order next to other values", () => {
+    expect(
+      checkCards(
+        '[ "text", {"id":"card-1","frontText":{"9":1,"8":2},"backText":"A","10":[{"x":1}],"3":null} ]'
+      )
+    ).toEqual(
+      invalid(
+        "Card 1: expected an object.",
+        'Card 2: "frontText" must be a non-empty string.',
+        'Card 2: unexpected field "10".',
+        'Card 2: unexpected field "3".'
+      )
+    )
+  })
+
+  it("rejects an unknown field even when its value is null", () => {
+    expect(
+      checkCards('[{"id":"card-1","frontText":"Q","backText":"A","hint":null}]')
+    ).toEqual(invalid('Card 1: unexpected field "hint".'))
+  })
+
+  it("lists missing fields, then wrong optional ones, then unknown ones", () => {
+    expect(
+      checkCards('[{"id":"","frontText":"Q","topic":null,"level":"easy"}]')
+    ).toEqual(
+      invalid(
+        'Card 1: "id" must be a non-empty string.',
+        'Card 1: "backText" must be a non-empty string.',
+        'Card 1: "topic" must be a string.',
+        'Card 1: unexpected field "level".'
+      )
+    )
+  })
+
+  it("reports unknown fields instead of duplicate ids", () => {
+    expect(
+      checkCards(
+        '[{"id":"card-1","frontText":"Q1","backText":"A1"},{"id":"card-1","frontText":"Q2","backText":"A2","hint":"H"}]'
+      )
+    ).toEqual(invalid('Card 2: unexpected field "hint".'))
   })
 
   it("rejects ids that are the same after trimming", () => {

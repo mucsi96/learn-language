@@ -276,6 +276,15 @@ test("wrong shapes and missing required fields are reported", async ({ page }) =
   await expect(importButton(page)).toBeDisabled();
 });
 
+test("unknown fields are rejected", async ({ page }) => {
+  await openImportDialogOfNewSource(page);
+
+  await cardsJson(page).fill('[{"id":"card-1","frontText":"Q","backText":"A","hint":"H"}]');
+
+  await expect(problems(page)).toHaveText('Card 1: unexpected field "hint".');
+  await expect(importButton(page)).toBeDisabled();
+});
+
 test("a required field of only white space is missing", async ({ page }) => {
   await openImportDialogOfNewSource(page);
 
@@ -291,6 +300,20 @@ test("an entry that is not an object is reported", async ({ page }) => {
   await cardsJson(page).fill('[{"id":"card-1","frontText":"Q","backText":"A"},"card-2"]');
 
   await expect(problems(page)).toHaveText("Card 2: expected an object.");
+  await expect(importButton(page)).toBeDisabled();
+});
+
+test("several problems of one card are listed in order", async ({ page }) => {
+  await openImportDialogOfNewSource(page);
+
+  await cardsJson(page).fill('[{"id":"","frontText":"Q","topic":null,"level":"easy"}]');
+
+  await expect.poll(() => textLines(problems(page))).toEqual([
+    'Card 1: "id" must be a non-empty string.',
+    'Card 1: "backText" must be a non-empty string.',
+    'Card 1: "topic" must be a string.',
+    'Card 1: unexpected field "level".',
+  ]);
   await expect(importButton(page)).toBeDisabled();
 });
 
