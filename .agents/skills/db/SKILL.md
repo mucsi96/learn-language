@@ -1,47 +1,23 @@
 ---
 name: db
-description: Database schema and migrations for server/. Use when designing a data model, writing migrations, queries or models, regenerating schema.rs, or arranging test data in the database.
+description: Database schema. Use when designing a data model, writing a migration or query, or seeding test data.
 ---
 
 # Database schema
 
-[`schema.sql`](schema.sql) is the schema (`learn_language`, PostgreSQL 18).
+[`schema.sql`](schema.sql) is the contract. Every table, column, constraint and index comes from it verbatim: names, types, nullability, defaults, keys and `ON DELETE` actions.
 
-## Rules
+## Designing a change
 
-- Follow `schema.sql` exactly: names, types, nullability, defaults, identities, checks, foreign keys, `ON DELETE` actions.
-- A design names the tables it uses from `schema.sql`.
-- Never rename, retype, drop or re-key anything.
-- Keep the JSONB payload shapes and status strings as they are.
-- New tables, columns or indexes only when a design needs them:
-  - New columns are nullable or have a default.
-  - Add them to `schema.sql` in the same PR.
+- Name the `schema.sql` tables the change uses.
+- Keep every existing definition, JSONB shape and status string as written.
+- When the product needs something new, add it to `schema.sql` in the same PR. A new column is nullable or has a default.
 
-## Migrations
+## Writing a migration
 
-- Create a table when the first change needs it.
-- Every migration is idempotent:
-  - `CREATE TABLE IF NOT EXISTS`, with the constraints and constraint names from `schema.sql`
-  - `CREATE [UNIQUE] INDEX IF NOT EXISTS`
-  - `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`
-  - Foreign key inline if the referenced table exists
-  - Otherwise the later migration adds it in a `DO` block that checks `pg_constraint` by name
+Done when the migration runs cleanly both on an empty database and on one that already has its tables.
 
-## Diesel types
-
-| PostgreSQL | Diesel | Rust |
-| --- | --- | --- |
-| `varchar`, `text` | `Varchar`, `Text` | `String` |
-| `integer`, `bigint` | `Int4`, `Int8` | `i32`, `i64` |
-| `real`, `double precision` | `Float4`, `Float8` | `f32`, `f64` |
-| `numeric(10,6)` | `Numeric` | `bigdecimal::BigDecimal` |
-| `boolean` | `Bool` | `bool` |
-| `timestamp` | `Timestamp` | `chrono::NaiveDateTime` |
-| `timestamptz` | `Timestamptz` | `chrono::DateTime<Utc>` |
-| `uuid` | `Uuid` | `uuid::Uuid` |
-| `jsonb` | `Jsonb` | Serde type via `serde_json::Value` |
-| `bytea` | `Binary` | `Vec<u8>` |
-
-- Enable a Diesel feature (`chrono`, `uuid`, `serde_json`, `numeric`) with the first column that needs it.
-- Keyword columns (`cards.type`, `position`) get `#[sql_name]` from `print-schema`.
-- Never edit `schema.rs` by hand.
+- Create a table in the first change that uses it.
+- `CREATE TABLE IF NOT EXISTS`, with constraints named as in `schema.sql`.
+- `CREATE [UNIQUE] INDEX IF NOT EXISTS` and `ADD COLUMN IF NOT EXISTS`.
+- Write a foreign key inline when its referenced table exists. Otherwise the migration that creates the referenced table adds it, in a `DO` block guarded by a `pg_constraint` lookup on the name.

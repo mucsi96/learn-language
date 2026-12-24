@@ -53,15 +53,9 @@ The project's own skills are committed:
   and Tower, so cross-cutting concerns such as token validation (`axum-jwt-auth`) and CSRF
   (`tower-sec-fetch`) come from maintained crates instead of in-house code. The installed `axum` and
   `rust-axum` skills cover the framework itself. Follow it for every change in `server/`.
-- `.agents/skills/db` holds the database schema (`schema.sql`) that every table, migration and
-  query follows, and how migrations build it.
-- `.agents/skills/fsrs` holds review scheduling with the `fsrs` crate
-  ([fsrs-rs](https://github.com/open-spaced-repetition/fsrs-rs)): FSRS-6 parameters, the learning
-  steps and graduation rules the crate leaves to the app, and the reference reviews the scheduler
-  must reproduce.
-- `.agents/skills/auth` holds the authentication model: the gateway-managed Entra
-  session, the bearer token the API checks, roles, CSRF expectations and the routes outside the
-  gateway. Follow it for any change to access rules, the signed-in user or how tests sign in.
+- `.agents/skills/db`: the schema (`schema.sql`) and migrations.
+- `.agents/skills/fsrs`: review scheduling with the `fsrs` crate.
+- `.agents/skills/auth`: gateway sign-in, tokens, roles and routes outside the session.
 - `.agents/skills/testing` is the testing strategy, based on the Testing Trophy. Behavior is tested e2e against the Podman test pod (`podman kube play`):
   UI tests in Playwright Test with semantic (role-based) locators, and a few API tests in Vitest for what no UI can reach, with state reset before every test. The only other tests are unit tests for complex utilities, client and server alike.
   Follow it for every test.
@@ -101,6 +95,7 @@ Releases and deployment are switched off: every job that can publish or deploy i
 | Testing | `vitest` (Vitest runner, config, mocking; generated from the Vitest docs) | antfu/skills |
 | Testing | `tdd` (red-green-refactor) | mattpocock/skills |
 | Architecture | `software-design-philosophy` (deep modules, strategic programming), `clean-code` | wondelai/skills |
+| Skill authoring | `writing-for-agents` (skills and AGENTS.md: pointers, disclosure, pruning) | mattpocock/skills |
 | Architecture | `codebase-design` (deep-module vocabulary, used by `tdd`) | mattpocock/skills |
 | Architecture | `architecture` (house principles, committed) | this repo |
 | Delivery | `delivery` (CI, hosting, versioning, deployment, templates) | mucsi96/delivery-skill |

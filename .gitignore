@@ -32,6 +32,7 @@
 /.agents/skills/vitest
 /.agents/skills/vitest-testing
 /.agents/skills/web-design-guidelines
+/.agents/skills/writing-for-agents
 # skills:end
 
 # Test suite
