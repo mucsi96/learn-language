@@ -1,7 +1,7 @@
 // The telemetry route's own checks: the browser test stands in for the gateway
 // with a valid token from the same site, so rejections can only be seen here.
 import { describe, expect, test } from "vitest";
-import { getAccessToken } from "../auth.ts";
+import { getAccessToken, getAccessTokenWithoutRoles } from "../auth.ts";
 import { pod } from "../pod.ts";
 
 const telemetryUrl = `${pod.baseUrl}/api/telemetry`;
@@ -53,6 +53,17 @@ describe("usage telemetry route", () => {
     });
 
     expect(response.status).toBe(403);
+  });
+
+  test("refuses usage from a learner without the readDecks role", async () => {
+    const response = await sendUsage({
+      authorization: `Bearer ${await getAccessTokenWithoutRoles()}`,
+      "sec-fetch-site": "same-origin",
+      origin: pod.baseUrl,
+    });
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "Forbidden" });
   });
 
   test("refuses a malformed usage event", async () => {

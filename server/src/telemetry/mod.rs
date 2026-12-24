@@ -35,7 +35,7 @@ struct UsageEvent {
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(deny_unknown_fields)]
 struct UsageEventInput {
     service: String,
     event: String,

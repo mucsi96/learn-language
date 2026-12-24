@@ -53,6 +53,30 @@ export async function getAccessToken(): Promise<string> {
   return access_token;
 }
 
+/**
+ * A valid access token that carries no roles: the mock issues it in its
+ * `missing_api_role` mode, which is switched back off before this returns.
+ */
+export async function getAccessTokenWithoutRoles(): Promise<string> {
+  await setOidcMode("missing_api_role");
+  try {
+    return await getAccessToken();
+  } finally {
+    await setOidcMode("normal");
+  }
+}
+
+async function setOidcMode(mode: "normal" | "missing_api_role"): Promise<void> {
+  const response = await fetch(`${pod.oidcUrl}/test/mode`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ mode }),
+  });
+  if (!response.ok) {
+    throw new Error(`Mock OIDC mode change failed: ${response.status}`);
+  }
+}
+
 const apiRoutes = "**/api/**";
 const userInfoRoute = "**/oauth2/userinfo";
 
