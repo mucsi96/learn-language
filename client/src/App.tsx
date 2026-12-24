@@ -10,9 +10,11 @@ import {
 import { usePathname } from "@/lib/location"
 import { pageTitle } from "@/lib/title"
 import { ProfileMenu } from "@/profile/ProfileMenu"
+import { useUsageTelemetry } from "@/usage/telemetry"
 
 export function App() {
   const pathname = usePathname()
+  useUsageTelemetry()
 
   return (
     <div className="flex min-h-svh flex-col">

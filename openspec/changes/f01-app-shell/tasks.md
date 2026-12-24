@@ -25,7 +25,7 @@
 ## 6. Usage telemetry
 
 - [x] 6.1 Add the `ReadDecks` role extractor in `server/src/auth.rs`, grant `readDecks` to the test user in `test/mock-oidc.json`, and add `server/src/telemetry/mod.rs` (`POST /api/telemetry`, validated `UsageEvent`, one `client_usage` log line, 204). Tests: the route's 401 (no token, token "invalid"), 403 (cross-site) and 204 (same-origin) in `test/tests/telemetry.api.test.ts`. Scenarios: Telemetry goes to the app's own site (the receiving route).
-- [ ] 6.2 Add `useUsageTelemetry()` in `client/src/usage/telemetry.ts`, called in `App`, sending a page view as "learn-language-client" to `/api/telemetry` on start and on every page change. Test "usage telemetry goes to the app's own site" in `test/tests/telemetry.ui.test.ts`. Scenarios: Telemetry goes to the app's own site.
+- [x] 6.2 Add `useUsageTelemetry()` in `client/src/usage/telemetry.ts`, called in `App`, sending a page view as "learn-language-client" to `/api/telemetry` on start and on every page change. Test "usage telemetry goes to the app's own site" in `test/tests/telemetry.ui.test.ts`. Scenarios: Telemetry goes to the app's own site.
 
 ## Workflow follow-up
 

@@ -1,4 +1,4 @@
-import type { Page, Request } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { answerUserInfo } from "../auth.ts";
 import { expect, test } from "../fixtures.ts";
 
@@ -101,9 +101,12 @@ test("removes stored sign-in entries and holds no sign-in in the browser", async
     }
   }, storedEntries);
 
-  const requests: Request[] = [];
+  // Each request's URL and the headers the page itself sent, taken before the
+  // gateway stand-in adds its token.
+  const requests: { url: string; headers: Record<string, string> }[] = [];
   await page.route("**/*", (route) => {
-    requests.push(route.request());
+    const request = route.request();
+    requests.push({ url: request.url(), headers: { ...request.headers() } });
     return route.fallback();
   });
 
@@ -123,11 +126,10 @@ test("removes stored sign-in entries and holds no sign-in in the browser", async
 
   // Every request stays on the app's own site, so none reached the sign-in provider.
   const appOrigin = new URL(page.url()).origin;
-  const urls = requests.map((request) => request.url());
+  const urls = requests.map((request) => request.url);
   expect(urls.filter((url) => !url.startsWith(`${appOrigin}/`))).toEqual([]);
   expect(urls).toContainEqual(expect.stringContaining("/oauth2/userinfo"));
-  // The headers the page itself sent, before the gateway stand-in adds its token.
-  expect(requests.filter((request) => "authorization" in request.headers())).toEqual([]);
+  expect(requests.filter((request) => "authorization" in request.headers)).toEqual([]);
 });
 
 function homeHeading(page: Page) {
