@@ -1,10 +1,13 @@
 // The source list's security checks and the legacy JSON format of each stored
 // setting: the Sources page shows only names and levels, so the rest of the
 // contract is checked here.
+import fs from "node:fs";
+import path from "node:path";
 import { expect, test } from "vitest";
-import { getAccessToken, withoutReadDecks } from "../auth.ts";
+import { getAccessToken, withoutCreateDeck, withoutReadDecks } from "../auth.ts";
 import { createCard, createDefaultSources, createSource, setNewCardIntroduction } from "../db.ts";
 import { pod } from "../pod.ts";
+import { STORAGE_DIR, storedFile } from "../storage.ts";
 
 const url = `${pod.baseUrl}/api/sources`;
 
@@ -321,4 +324,113 @@ test("Count follows marking as known", async () => {
   await markKnown(["hund", "katze"]);
 
   expect((await source("goethe-a1"))?.suggestedKnownCardCount).toBe(0);
+});
+
+// The PDF upload of the new source dialog (legacy `POST /api/source/upload`). The dialog only shows
+// "Upload failed" for any error, so its status codes, bodies and stored files are checked here.
+
+const uploadUrl = `${pod.baseUrl}/api/source/upload`;
+
+function pdfForm(fileName: string, content: string | Uint8Array<ArrayBuffer> = "PDF content", part = "file"): FormData {
+  const form = new FormData();
+  form.append(part, new Blob([content]), fileName);
+  return form;
+}
+
+async function upload(form: FormData, { token }: { token?: string | null } = {}): Promise<Response> {
+  const bearer = token === undefined ? await getAccessToken() : token;
+  return fetch(uploadUrl, {
+    method: "POST",
+    headers: bearer === null ? {} : { Authorization: `Bearer ${bearer}` },
+    body: form,
+  });
+}
+
+test("Uploading a PDF", async () => {
+  const response = await upload(pdfForm("test-file.pdf"));
+
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ fileName: "test-file.pdf", detail: "File uploaded successfully" });
+  expect(storedFile("sources/test-file.pdf")?.toString()).toBe("PDF content");
+});
+
+test("Uploading a PDF replaces a stored file of that name", async () => {
+  await upload(pdfForm("test-file.pdf", "old content"));
+
+  const response = await upload(pdfForm("test-file.pdf", "new"));
+
+  expect(response.status).toBe(200);
+  expect(storedFile("sources/test-file.pdf")?.toString()).toBe("new");
+});
+
+test("Upload without the createDeck role", async () => {
+  const token = await getAccessToken(withoutCreateDeck);
+
+  const response = await upload(pdfForm("test-file.pdf"), { token });
+
+  expect(response.status).toBe(403);
+  expect(storedFile("sources/test-file.pdf")).toBeUndefined();
+});
+
+test("Upload without a token", async () => {
+  const response = await upload(pdfForm("test-file.pdf"), { token: null });
+
+  expect(response.status).toBe(401);
+  expect(storedFile("sources/test-file.pdf")).toBeUndefined();
+});
+
+test("Upload with an invalid token", async () => {
+  const response = await upload(pdfForm("test-file.pdf"), { token: "invalid" });
+
+  expect(response.status).toBe(401);
+});
+
+test("Not a PDF", async () => {
+  const response = await upload(pdfForm("notes.txt"));
+
+  expect(response.status).toBe(400);
+  expect(await response.json()).toEqual({ error: "Only PDF files are allowed" });
+  expect(storedFile("sources/notes.txt")).toBeUndefined();
+});
+
+test("Upper-case extension", async () => {
+  const response = await upload(pdfForm("SCAN.PDF"));
+
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ fileName: "SCAN.PDF", detail: "File uploaded successfully" });
+  expect(storedFile("sources/SCAN.PDF")?.toString()).toBe("PDF content");
+});
+
+test("Upload without a file part", async () => {
+  const response = await upload(pdfForm("test-file.pdf", "PDF content", "document"));
+
+  expect(response.status).toBe(400);
+  expect(storedFile("sources/test-file.pdf")).toBeUndefined();
+});
+
+test("Too large", async () => {
+  const response = await upload(pdfForm("large.pdf", new Uint8Array(11_000_000)));
+
+  expect(response.status).toBe(413);
+  expect(storedFile("sources/large.pdf")).toBeUndefined();
+});
+
+test("Escaping the storage directory", async () => {
+  const response = await upload(pdfForm("../../escape.pdf"));
+
+  expect(response.status).toBe(500);
+  expect(fs.existsSync(path.join(STORAGE_DIR, "..", "escape.pdf"))).toBe(false);
+  expect(fs.readdirSync(STORAGE_DIR)).toEqual([]);
+});
+
+test("One level up stays inside the storage", async () => {
+  try {
+    const response = await upload(pdfForm("../up.pdf"));
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ fileName: "../up.pdf", detail: "File uploaded successfully" });
+    expect(storedFile("up.pdf")?.toString()).toBe("PDF content");
+  } finally {
+    fs.rmSync(path.join(STORAGE_DIR, "up.pdf"), { force: true });
+  }
 });

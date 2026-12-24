@@ -1,4 +1,5 @@
 use axum::Json;
+use axum::extract::multipart::{MultipartError, MultipartRejection};
 use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
@@ -76,6 +77,24 @@ impl From<JsonRejection> for AppError {
         match rejection.status() {
             StatusCode::PAYLOAD_TOO_LARGE => Self::PayloadTooLarge,
             _ => Self::BadRequest,
+        }
+    }
+}
+
+impl From<MultipartRejection> for AppError {
+    fn from(_: MultipartRejection) -> Self {
+        Self::BadRequest
+    }
+}
+
+/// A malformed body is the caller's fault, an over-long one is refused with
+/// 413 (`DefaultBodyLimit`), and anything else is ours.
+impl From<MultipartError> for AppError {
+    fn from(error: MultipartError) -> Self {
+        match error.status() {
+            StatusCode::PAYLOAD_TOO_LARGE => Self::PayloadTooLarge,
+            StatusCode::BAD_REQUEST => Self::BadRequest,
+            _ => Self::internal(error),
         }
     }
 }

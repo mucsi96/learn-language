@@ -7,9 +7,12 @@ import { fileURLToPath } from "node:url";
 
 export const STORAGE_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "storage");
 
-/** Removes the stored images, audio and content assets, as the legacy fixture does before every test. */
+/**
+ * Removes the stored images, audio and content assets, as the legacy fixture does before every test,
+ * and the uploaded source files.
+ */
 export function cleanupStorage(): void {
-  for (const directory of ["content-assets", "images", "audio"]) {
+  for (const directory of ["content-assets", "images", "audio", "sources"]) {
     fs.rmSync(path.join(STORAGE_DIR, directory), { recursive: true, force: true });
   }
 }
@@ -23,6 +26,12 @@ export function uploadMockImage(imageData: Buffer): string {
   fs.writeFileSync(path.join(imagesDir, `${id}.webp`), imageData);
 
   return id;
+}
+
+/** The bytes of a stored file, by its path in the storage directory, or `undefined` when there is none. */
+export function storedFile(relativePath: string): Buffer | undefined {
+  const file = path.join(STORAGE_DIR, relativePath);
+  return fs.existsSync(file) ? fs.readFileSync(file) : undefined;
 }
 
 // 10x10 PNGs of one colour each, the legacy test images.
