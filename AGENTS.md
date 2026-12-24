@@ -95,9 +95,9 @@ Releases and deployment are switched off: every job that can publish or deploy i
 | Testing | `vitest` (Vitest runner, config, mocking; generated from the Vitest docs) | antfu/skills |
 | Testing | `tdd` (red-green-refactor) | mattpocock/skills |
 | Architecture | `software-design-philosophy` (deep modules, strategic programming), `clean-code` | wondelai/skills |
-| Skill authoring | `writing-for-agents` (skills and AGENTS.md: pointers, disclosure, pruning) | mattpocock/skills |
 | Architecture | `codebase-design` (deep-module vocabulary, used by `tdd`) | mattpocock/skills |
 | Architecture | `architecture` (house principles, committed) | this repo |
+| Skill authoring | `writing-for-agents` (skills and AGENTS.md: pointers, disclosure, pruning) | mattpocock/skills |
 | Delivery | `delivery` (CI, hosting, versioning, deployment, templates) | mucsi96/delivery-skill |
 
 ## Design
