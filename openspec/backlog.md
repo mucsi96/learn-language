@@ -24,7 +24,7 @@ make them ready and study them with spaced repetition.
   - Scope: "Cards" action on each source; "Cards" page listing card id, readiness, learning state and repetition count; drafts are hidden unless the draft view is chosen; draft rows do not open anything. Editing from a row comes in F15, filters and sorting in F35–F37.
   - Notes: Depends on: F03.
 - [ ] **F05 `card-management` (extend)** - Make simple drafts ready: the learner selects draft cards and completes them, and simple cards become ready to study.
-  - Scope: row selection and a header checkbox that selects every card matching the current filter (selection clears when the filter changes); "Complete N cards" only for selections of drafts; completing simple cards makes them ready with their text unchanged and reports "N card(s) completed". AI completion of other card types comes in F51.
+  - Scope: row selection and a header checkbox that selects every card matching the current filter (selection clears when the filter changes); "Complete N cards" only for selections of drafts; completing simple cards makes them ready with their text unchanged and reports "N card(s) completed". AI completion of other card types comes in F56.
   - Notes: Depends on: F04.
 - [ ] **F06 `card-study` (new)** - Study simple cards: the learner starts a study session, flips each due card and grades it Correct or Incorrect, scheduled with FSRS-6.
   - Scope: per-source study page with "Ready to study?" and "Start study session"; simple cards render front and back as Markdown with highlighted code blocks; clicking the card reveals the answer; Incorrect and Correct appear only after reveal; grading schedules the card with FSRS-6 (default weights, 90% desired retention, 1 and 10 minute learning steps, 10 minute relearning step, no fuzz, 36,500-day maximum interval) and remembers every grading (grade, time, how long the learner took to reveal); "All caught up" empty state when nothing is left. Session rules come in F07.
@@ -59,7 +59,7 @@ All four card types can be imported, studied and edited, and sources can be main
   - Scope: Hungarian translation above the sentence on both sides; gaps hidden on the front and highlighted on reveal; German hint above the sentence when present; grammar topic on both sides when present; card keeps the size of image cards.
   - Notes: Depends on: F10, F06.
 - [ ] **F15 `card-editing` (new)** - Edit vocabulary cards: the learner opens a card from the cards table and corrects its word, translations, word type, gender, forms and examples.
-  - Scope: "Edit Card" page opened from a cards table row; fields for German, Hungarian, Swiss German and English; word type and noun gender; forms list (add, insert, remove); examples with a choice of which one the card shows; changes stay local until "Update" saves them; delete with confirmation. Images come in F62.
+  - Scope: "Edit Card" page opened from a cards table row; fields for German, Hungarian, Swiss German and English; word type and noun gender; forms list (add, insert, remove); examples with a choice of which one the card shows; changes stay local until "Update" saves them; delete with confirmation. Images come in F53.
   - Notes: Depends on: F12, F04.
 - [ ] **F16 `card-editing` (extend)** - Edit sentence and simple cards.
   - Scope: sentence form (German sentence, Hungarian and English); simple card form (category, topic, front and back Markdown with a live preview).
@@ -167,7 +167,9 @@ All four card types can be imported, studied and edited, and sources can be main
   - Scope: External interface - known-cards export: words of every card (any readiness) in the chosen groups, or all sources, plus known words, lowercased, deduplicated, sorted; a missing token is refused and a token for another purpose is forbidden.
   - Notes: Depends on: F47, F45, F44.
 
-## Milestone 5 - AI assistance and the e-book dictionary
+## Milestone 5 - From AI-completed drafts to cards ready to study
+
+AI completes draft cards, and the learner illustrates, approves and voices them, so completed cards reach study without waiting on later increments.
 
 - [ ] **F49 `ai-model-settings` (new)** - Choose AI models per task: the learner enables which chat models may be used for each AI task.
   - Scope: "Data Models" settings page with a matrix of chat models by provider and tasks (translation, extraction, classification, duplicate detection, image description, explanation, answer check, lesson description, card generation); toggles update at once; "Enable all models" per task.
@@ -175,102 +177,106 @@ All four card types can be imported, studied and edited, and sources can be main
 - [ ] **F50 `ai-model-settings` (extend)** - Primary model per task: one enabled model per task is primary and its answer is used.
   - Scope: primary choice only for enabled models, shown with an indicator; every enabled model answers each request and the primary's answer is used, another successful one when the primary fails.
   - Notes: Depends on: F49.
-- [ ] **F51 `draft-completion` (new)** - AI completion of drafts: completing vocabulary, sentence and grammar drafts fills in what is missing and sends them to review.
-  - Scope: completion fills word type, noun gender and missing translations (Hungarian, English, Swiss German, sentence translations) and keeps translations already present; a progress dialog shows each card; completed cards wait in review.
-  - Notes: Depends on: F50, F05, F10.
-- [ ] **F52 `ebook-dictionary` (new)** - E-book dictionary lookup: the learner's e-reader plugin looks up a highlighted word in its sentence and shows the translation, an example and the forms.
-  - Scope: External interface - KOReader dictionary plugin: request with book title, author, sentence, highlighted word and target language (English or Hungarian), authorised by a dictionary token; plain-text answer in the reader's bold markup with translation, a new example at the book's level with its translation, and forms (noun plural, verb present/past/perfect, adjective comparative and superlative); missing, invalid or deleted tokens are refused, export tokens forbidden.
-  - Notes: Depends on: F47, F50.
-- [ ] **F53 `ebook-dictionary` (extend)** - Looked-up words become draft cards in a source per book.
-  - Scope: each book gets its own source (level A2 at first, then whatever the learner sets; a source without a level refuses lookups); each looked-up word becomes one draft vocabulary card with its forms and the German example, never twice; drafts can be completed from the cards page.
-  - Notes: Depends on: F52, F51.
-- [ ] **F54 `ai-usage-tracking` (new)** - AI usage log: the learner sees every AI call with its cost and time.
+- [ ] **F51 `ai-usage-tracking` (new)** - AI usage log: the learner sees every AI call with its cost and time.
   - Scope: "Model usage" in the profile menu; log of chat, image and audio calls with model, task, usage, cost, "per $1" and seconds, filters by date, type and task, an expandable response, clearing a day's logs; model summary per task with calls, ratings and total cost.
-  - Notes: Depends on: F51.
-- [ ] **F55 `ai-usage-tracking` (extend)** - Rate and compare model answers.
-  - Scope: 1–5 star rating for chat calls (clicking the same star clears it), copied to identical answers of the same request; calls of one request grouped with the primary marked; differences against the primary, or "identical"; copy to clipboard.
-  - Notes: Depends on: F54.
-- [ ] **F56 `provider-billing-alerts` (new)** - Billing alerts: when an AI provider refuses work for billing reasons, a persistent alert tells the learner and links to that provider's billing page.
-  - Scope: one alert per provider with its message and last occurrence, "Open <provider> billing" and "I've resolved billing"; temporary rate limiting is not an alert; a later success does not hide it; resolving an older occurrence keeps a newer one; providers are independent.
-  - Notes: Depends on: F51.
-- [ ] **F57 `card-tutor` (new)** - Ask AI about a card while studying.
-  - Scope: "Ask AI" in the card menu opens a chat about the current card, in the source's AI interaction language, with German words highlighted.
-  - Notes: Depends on: F50, F18.
-- [ ] **F58 `card-tutor` (extend)** - Ask AI by voice.
-  - Scope: microphone input that stops after silence or 15 seconds, is transcribed (Hungarian) and sent; transcription billing failures raise the billing alert.
-  - Notes: Depends on: F57, F56.
-- [ ] **F59 `typing-practice` (new)** - Typing the answer to simple cards.
-  - Scope: with typing practice on, a "Your answer" field is focused for each card, Enter reveals, typed text keeps code typography; a notice when the answer cannot be checked.
-  - Notes: Depends on: F19, F06.
-- [ ] **F60 `typing-practice` (extend)** - AI checks the typed answer.
-  - Scope: after reveal a green tick for a matching answer, otherwise the AI's explanation in red or a fallback message.
-  - Notes: Depends on: F59, F50.
-
-## Milestone 6 - Pictures and reviewing new cards
-
-- [ ] **F61 `card-images` (new)** - Image model settings: the learner chooses how many images each image model makes per example.
+  - Notes: Depends on: F49. Comes before the first AI calls ship, so every later item that makes AI calls logs them from its first release.
+- [ ] **F52 `card-images` (new)** - Image model settings: the learner chooses how many images each image model makes per example.
   - Scope: "Image Models" settings page with the four GPT Image models (2.6 and 2.5, Sunburst and Flare) and an image count each; zero disables a model.
   - Notes: Depends on: F22.
-- [ ] **F62 `card-images` (extend)** - Illustrate examples: the learner generates images for an example and picks favourites.
-  - Scope: "Add image" per example generates images with every enabled model; each image shows its model; favourite toggle; the card is saved after generating; image billing failures raise the billing alert; favourite images show on study cards.
-  - Notes: Depends on: F61, F15, F56.
-- [ ] **F63 `card-images` (extend)** - Images with extra context.
-  - Scope: "Add image with context" dialog; several images of one request show distinct scenes, each described once.
-  - Notes: Depends on: F62.
-- [ ] **F64 `card-images` (extend)** - Image generation limits.
-  - Scope: requests per minute, maximum concurrent requests and daily limit (0 means none) on the image settings page; reaching the daily limit disables generating with "Daily image limit reached (x/y)".
-  - Notes: Depends on: F62.
-- [ ] **F65 `card-approval` (new)** - Review new cards: the learner checks cards waiting in review and approves them.
-  - Scope: "Review cards" in the profile menu; "Cards In Review" page with an edit form per card, empty state; "Mark as reviewed" only when the chosen example has a favourite image, saving edits; reviewed cards stay highlighted; delete.
-  - Notes: Depends on: F62, F51.
-- [ ] **F66 `card-approval` (extend)** - Review sentence and simple cards, with a remaining counter.
-  - Scope: sentence cards need a favourite image, grammar cards a gap, simple cards front and back; floating remaining count hidden when all are reviewed.
-  - Notes: Depends on: F65.
-
-## Milestone 7 - Hearing German
-
-- [ ] **F67 `card-audio` (new)** - Voices: the learner picks text-to-speech voices per language.
+- [ ] **F53 `card-images` (extend)** - Illustrate examples: the learner generates images for an example and picks favourites.
+  - Scope: "Add image" per example generates images with every enabled model; each image shows its model; favourite toggle; the card is saved after generating; image calls appear in the usage log; favourite images show on study cards.
+  - Notes: Depends on: F52, F15, F51.
+- [ ] **F54 `card-audio` (new)** - Voices: the learner picks text-to-speech voices per language.
   - Scope: "Voice Settings" (from the profile menu's Settings) with voices grouped by German and Hungarian, name, category, model and enabled toggle; add a voice with a required Male or Female gender (a voice without a gender is never used), language, model (Eleven v4 by default) and display name; delete; loading skeleton; empty state.
   - Notes: Depends on: F22.
-- [ ] **F68 `card-audio` (extend)** - Preview voices, including Gemini voices.
+- [ ] **F55 `card-audio` (extend)** - Preview voices, including Gemini voices.
   - Scope: Gemini text-to-speech voices; preview panel with up to ten vocabulary cards (recently reviewed first) read in each voice's language, previous/next; Play disabled without text; an explained empty preview.
-  - Notes: Depends on: F67.
-- [ ] **F69 `card-audio` (extend)** - Generate audio for cards: one action creates the missing audio of reviewed cards and makes them ready.
-  - Scope: "Generate audio for N cards" for reviewed and ready cards missing audio (not drafts or known cards); progress dialog per card; partial failures reported; cards with all audio become ready.
-  - Notes: Depends on: F67, F65.
-- [ ] **F70 `card-audio` (extend)** - Voices and card types in audio generation.
-  - Scope: only enabled voices; one voice per language within a card, round-robin across cards; every voice model works; sentence and grammar cards (gap markers removed); audio calls appear in the usage log.
-  - Notes: Depends on: F69, F54.
-- [ ] **F71 `card-audio` (extend)** - Newly ready cards join today's session.
+  - Notes: Depends on: F54.
+- [ ] **F56 `draft-completion` (new)** - AI completion of drafts: completing vocabulary, sentence and grammar drafts fills in what is missing and sends them to review.
+  - Scope: completion fills word type, noun gender and missing translations (Hungarian, English, Swiss German, sentence translations) and keeps translations already present; a progress dialog shows each card; completed cards wait in review, where F57 lets the learner approve them; completion calls appear in the usage log.
+  - Notes: Depends on: F50, F05, F10, F51.
+- [ ] **F57 `card-approval` (new)** - Review new cards: the learner checks cards waiting in review and approves them.
+  - Scope: "Review cards" in the profile menu; "Cards In Review" page with an edit form per card, empty state; "Mark as reviewed" only when the chosen example has a favourite image, saving edits; reviewed cards stay highlighted; delete.
+  - Notes: Depends on: F53, F56. A favourite image stays required even when the learner has set every image model to zero: they enable a model again on the Image Models page to illustrate the example.
+- [ ] **F58 `card-approval` (extend)** - Review sentence and simple cards, with a remaining counter.
+  - Scope: sentence cards need a favourite image, grammar cards a gap, simple cards front and back; floating remaining count hidden when all are reviewed.
+  - Notes: Depends on: F57.
+- [ ] **F59 `card-audio` (extend)** - Generate audio for cards: one action creates the missing audio of reviewed cards and makes them ready.
+  - Scope: "Generate audio for N cards" for reviewed and ready cards missing audio (not drafts or known cards); progress dialog per card; partial failures reported; cards with all audio become ready; audio calls appear in the usage log.
+  - Notes: Depends on: F54, F57, F51.
+- [ ] **F60 `card-audio` (extend)** - Voices and card types in audio generation.
+  - Scope: only enabled voices; one voice per language within a card, round-robin across cards; every voice model works; sentence and grammar cards (gap markers removed).
+  - Notes: Depends on: F59, F58.
+- [ ] **F61 `card-audio` (extend)** - Newly ready cards join today's session.
   - Scope: cards made ready join today's existing session within its limits; no session is no error; the audio action appears once every card in review is reviewed.
-  - Notes: Depends on: F69, F20.
+  - Notes: Depends on: F59, F20.
+
+## Milestone 6 - AI assistance and the e-book dictionary
+
+Billing alerts, the e-book reader's dictionary, comparing model answers and AI help while studying.
+
+- [ ] **F62 `provider-billing-alerts` (new)** - Billing alerts: when an AI provider refuses work for billing reasons, a persistent alert tells the learner and links to that provider's billing page.
+  - Scope: one alert per provider with its message and last occurrence, "Open <provider> billing" and "I've resolved billing"; temporary rate limiting is not an alert; a later success does not hide it; resolving an older occurrence keeps a newer one; providers are independent; image billing failures raise the alert too.
+  - Notes: Depends on: F56, F53.
+- [ ] **F63 `ebook-dictionary` (new)** - E-book dictionary lookup: the learner's e-reader plugin looks up a highlighted word in its sentence and shows the translation, an example and the forms.
+  - Scope: External interface - KOReader dictionary plugin: request with book title, author, sentence, highlighted word and target language (English or Hungarian), authorised by a dictionary token; plain-text answer in the reader's bold markup with translation, a new example at the book's level with its translation, and forms (noun plural, verb present/past/perfect, adjective comparative and superlative); missing, invalid or deleted tokens are refused, export tokens forbidden.
+  - Notes: Depends on: F47, F50.
+- [ ] **F64 `ebook-dictionary` (extend)** - Looked-up words become draft cards in a source per book.
+  - Scope: each book gets its own source (level A2 at first, then whatever the learner sets; a source without a level refuses lookups); each looked-up word becomes one draft vocabulary card with its forms and the German example, never twice; drafts can be completed from the cards page.
+  - Notes: Depends on: F63, F56.
+- [ ] **F65 `ai-usage-tracking` (extend)** - Rate and compare model answers.
+  - Scope: 1–5 star rating for chat calls (clicking the same star clears it), copied to identical answers of the same request; calls of one request grouped with the primary marked; differences against the primary, or "identical"; copy to clipboard.
+  - Notes: Depends on: F51.
+- [ ] **F66 `card-tutor` (new)** - Ask AI about a card while studying.
+  - Scope: "Ask AI" in the card menu opens a chat about the current card, in the source's AI interaction language, with German words highlighted.
+  - Notes: Depends on: F50, F18.
+- [ ] **F67 `card-tutor` (extend)** - Ask AI by voice.
+  - Scope: microphone input that stops after silence or 15 seconds, is transcribed (Hungarian) and sent; transcription billing failures raise the billing alert.
+  - Notes: Depends on: F66, F62.
+- [ ] **F68 `typing-practice` (new)** - Typing the answer to simple cards.
+  - Scope: with typing practice on, a "Your answer" field is focused for each card, Enter reveals, typed text keeps code typography; a notice when the answer cannot be checked.
+  - Notes: Depends on: F19, F06.
+- [ ] **F69 `typing-practice` (extend)** - AI checks the typed answer.
+  - Scope: after reveal a green tick for a matching answer, otherwise the AI's explanation in red or a fallback message.
+  - Notes: Depends on: F68, F50.
+
+## Milestone 7 - Richer pictures and sound
+
+More control over images and audio, and hearing cards while studying.
+
+- [ ] **F70 `card-images` (extend)** - Images with extra context.
+  - Scope: "Add image with context" dialog; several images of one request show distinct scenes, each described once.
+  - Notes: Depends on: F53.
+- [ ] **F71 `card-images` (extend)** - Image generation limits.
+  - Scope: requests per minute, maximum concurrent requests and daily limit (0 means none) on the image settings page; reaching the daily limit disables generating with "Daily image limit reached (x/y)".
+  - Notes: Depends on: F53.
 - [ ] **F72 `card-audio` (extend)** - Turn off front-side audio.
   - Scope: "Front audio" switch on the voices page; when off, front-side texts need no audio and are not generated.
-  - Notes: Depends on: F69.
+  - Notes: Depends on: F59.
 - [ ] **F73 `card-audio` (extend)** - Speaker gender for example sentences.
   - Scope: completion records a speaker gender hint only when the sentence clearly identifies its speaker; audio for hinted sentences uses a voice of that gender, and fails visibly for that card when none is enabled; changing the German sentence clears the hint.
-  - Notes: Depends on: F70, F51.
+  - Notes: Depends on: F60, F56.
 - [ ] **F74 `card-audio` (extend)** - Hear cards while studying.
   - Scope: audio plays automatically with the card's selected voices, word then example, in sequence; the front is silent when front audio is off; resetting the Pomodoro does not interrupt it.
-  - Notes: Depends on: F69, F31.
+  - Notes: Depends on: F59, F31.
 - [ ] **F75 `card-audio` (extend)** - Choose a card's voice.
   - Scope: "Voice Selection" in the card menu lists enabled voices per language with their model, previews them and saves the choice; empty and error states.
   - Notes: Depends on: F74.
 - [ ] **F76 `card-audio` (extend)** - Audio generation limits.
   - Scope: requests per minute, maximum concurrent requests and daily limit on the voices page; reaching the daily limit disables generating.
-  - Notes: Depends on: F69.
+  - Notes: Depends on: F59.
 - [ ] **F77 `card-management` (extend)** - Delete card audio.
   - Scope: "Delete audio N" for selected cards after confirmation.
-  - Notes: Depends on: F69, F38.
+  - Notes: Depends on: F59, F38.
 - [ ] **F78 `provider-billing-alerts` (extend)** - Billing alerts for every provider.
   - Scope: billing failures of every provider and kind (chat, image, audio) are attributed correctly; temporary quota errors are not alerts.
-  - Notes: Depends on: F70, F62.
+  - Notes: Depends on: F60, F53.
 - [ ] **F79 `service-health` (new)** - Readiness reflects the voice provider: the service reports itself not ready while it cannot load voices, and recovers by itself.
   - Scope: readiness checked about every 15 seconds; not ready when the check fails, takes over 3 seconds or is older than 45 seconds; liveness unaffected.
-  - Notes: Depends on: F67.
+  - Notes: Depends on: F54.
 - [ ] **F80 `media-retention` (new)** - Remove unused media.
   - Scope: on start the product deletes audio, images and documents nothing refers to, keeps only favourite images of reviewed and ready cards and none of known cards; cards in review keep all images.
-  - Notes: Depends on: F69, F62.
+  - Notes: Depends on: F59, F53.
 
 ## Milestone 8 - Cards from PDF textbooks
 
@@ -291,10 +297,10 @@ All four card types can be imported, studied and edited, and sources can be main
   - Notes: Depends on: F83, F44.
 - [ ] **F86 `page-card-extraction` (extend)** - Create vocabulary cards from a page.
   - Scope: "Create N Cards" completes each new word with the enabled models (classification, translation), shows progress and a "Review cards" link, creates cards in review with their page and new scheduling; usage is logged.
-  - Notes: Depends on: F85, F51, F65.
+  - Notes: Depends on: F85, F56, F57.
 - [ ] **F87 `page-card-extraction` (extend)** - Images and failures during card creation.
   - Scope: images per model's count (none for zero); creation disabled past the daily image limit; a failed translation marks the word; billing failures explained in the progress dialog and the banner.
-  - Notes: Depends on: F86, F64.
+  - Notes: Depends on: F86, F71.
 - [ ] **F88 `page-card-extraction` (extend)** - Remember extracted regions per page and document.
   - Scope: regions used for cards are outlined on later visits, per document.
   - Notes: Depends on: F86, F82.
@@ -345,7 +351,7 @@ All four card types can be imported, studied and edited, and sources can be main
 
 - [ ] **F101 `story-listening` (new)** - Audio story collections: an audio collection source lists the stories stored in its folder.
   - Scope: Audio Collection source type with a fixed collection folder; "Stories" table in numbered order, read from storage on every visit ("Refresh catalogue"), incomplete stories and storage failures reported; opening a story prepares its vocabulary; the new-card introduction setting is available for every source type.
-  - Notes: Depends on: F32, F51.
+  - Notes: Depends on: F32, F56.
 - [ ] **F102 `story-listening` (extend)** - Reliable story preparation.
   - Scope: preparation runs once, survives restarts, retries without fetching the text again, accepts stories with nothing to learn, is shared by sources of the same collection.
   - Notes: Depends on: F101.
@@ -354,7 +360,7 @@ All four card types can be imported, studied and edited, and sources can be main
   - Notes: Depends on: F102, F44.
 - [ ] **F104 `story-listening` (extend)** - Draft cards from a story.
   - Scope: "Create drafts" for missing words with the dictionary's examples at the source's level; nouns need an article; failures save nothing; cards of other groups are never overwritten.
-  - Notes: Depends on: F103, F53.
+  - Notes: Depends on: F103, F64.
 - [ ] **F105 `story-listening` (extend)** - Listen to a story.
   - Scope: "Listen" from the home page; player with play, pause, seek and "Continue from m:ss"; locked stories never load audio; audio failures shown.
   - Notes: Depends on: F103.
