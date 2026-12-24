@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Learn Language monogram: a white "L" on the primary blue. The glyph stays inside the
+       central 80 % so the maskable renders, drawn without the rounded corners, keep it whole. -->
+  <rect width="512" height="512" rx="112" fill="hsl(220, 89%, 53%)"/>
+  <path d="M168 128h68v188h108v68H168z" fill="#ffffff"/>
+</svg>
