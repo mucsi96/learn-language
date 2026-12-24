@@ -72,7 +72,9 @@ export function checkCards(text: string): CardsCheck {
   if (problems.length) {
     return invalid(...problems)
   }
-  const cards = (entries as Record<string, string>[]).map(toCard)
+  // Entries are kept whole, so a field the client does not check yet still
+  // reaches the server, which refuses unknown fields.
+  const cards = entries as SimpleCard[]
   const ids = new Set(cards.map((card) => card.id.trim()))
   if (ids.size < cards.length) {
     return invalid("Card ids must be unique within an import.")
@@ -98,18 +100,4 @@ function entryProblems(entry: unknown): string[] {
 
 function isText(value: unknown): value is string {
   return typeof value === "string"
-}
-
-function toCard(entry: Record<string, string>): SimpleCard {
-  const card: SimpleCard = {
-    id: entry.id,
-    frontText: entry.frontText,
-    backText: entry.backText,
-  }
-  for (const field of optionalFields) {
-    if (field in entry) {
-      card[field] = entry[field]
-    }
-  }
-  return card
 }

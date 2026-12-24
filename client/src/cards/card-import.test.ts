@@ -164,6 +164,15 @@ describe("checkCards", () => {
     })
   })
 
+  it("keeps fields it does not know so the server can refuse them", () => {
+    expect(
+      checkCards('[{"id":"card-1","frontText":"Q","backText":"A","hint":"H"}]')
+    ).toEqual({
+      kind: "valid",
+      cards: [{ id: "card-1", frontText: "Q", backText: "A", hint: "H" }],
+    })
+  })
+
   it("rejects ids that are the same after trimming", () => {
     expect(
       checkCards(

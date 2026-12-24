@@ -28,6 +28,12 @@ export function useImportCards(sourceId: string) {
     }): Promise<ImportResult> => {
       let failed = 0
       for (const card of cards) {
+        // A card's own "sourceId" or "type" is not one of its fields, and the
+        // request's would replace it, so such a card fails instead.
+        if ("sourceId" in card || "type" in card) {
+          failed += 1
+          continue
+        }
         try {
           await fetchApi("/api/cards", {
             method: "POST",
