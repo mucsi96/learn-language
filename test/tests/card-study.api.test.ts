@@ -2,44 +2,14 @@
 // token that may read decks, so a refusal can only be seen here.
 import { describe, expect, test } from "vitest";
 import { getAccessTokenWithoutRoles, getReaderAccessToken } from "../auth.ts";
-import { createCard, createSource, getCard, getReviewLogs } from "../db.ts";
+import { createCard, createSource, createStudySession, getCard, getReviewLogs } from "../db.ts";
 import { pod } from "../pod.ts";
 
-/** Asks for the next card to study as the app does, from its own site, signed in with `token`. */
-function nextCard(sourceId: string, dueBefore: Date, token: string): Promise<Response> {
-  const query = new URLSearchParams({ sourceId, dueBefore: dueBefore.toISOString() });
-  return fetch(`${pod.baseUrl}/api/study/next-card?${query}`, {
-    headers: {
-      authorization: `Bearer ${token}`,
-      "sec-fetch-site": "same-origin",
-      "sec-fetch-mode": "cors",
-      "sec-fetch-dest": "empty",
-      origin: pod.baseUrl,
-    },
-  });
-}
+const day = 24 * 60 * 60 * 1000;
 
-describe("starting a study session", () => {
-  test("refuses to start a study session without permission to read decks", async () => {
-    await createSource({ id: "ckad-prep", name: "CKAD Prep", languageLevel: "A1" });
-    await createCard({
-      id: "ckad-pod",
-      sourceId: "ckad-prep",
-      readiness: "READY",
-      frontText: "What is a Pod?",
-      backText: "The smallest deployable unit.",
-    });
-
-    const response = await nextCard("ckad-prep", new Date(Date.now() + 24 * 60 * 60 * 1000), await getAccessTokenWithoutRoles());
-
-    expect(response.status).toBe(403);
-    expect(await response.json()).toEqual({ error: "Forbidden" });
-  });
-});
-
-/** Grades a card as the app does, from its own site, signed in with `token`. */
-function gradeCard(cardId: string, grade: string, token: string): Promise<Response> {
-  return fetch(`${pod.baseUrl}/api/study/grades`, {
+/** Posts `body` to `path` under the API as the app does, from its own site, signed in with `token`. */
+function post(path: string, body: unknown, token: string): Promise<Response> {
+  return fetch(`${pod.baseUrl}/api${path}`, {
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -49,22 +19,52 @@ function gradeCard(cardId: string, grade: string, token: string): Promise<Respon
       "sec-fetch-dest": "empty",
       origin: pod.baseUrl,
     },
-    body: JSON.stringify({ cardId, grade }),
+    body: JSON.stringify(body),
   });
 }
 
+async function createCkadPrepWithPod(): Promise<void> {
+  await createSource({ id: "ckad-prep", name: "CKAD Prep", languageLevel: "A1" });
+  await createCard({
+    id: "ckad-pod",
+    sourceId: "ckad-prep",
+    readiness: "READY",
+    frontText: "What is a Pod?",
+    backText: "The smallest deployable unit.",
+  });
+}
+
+describe("starting a study session", () => {
+  test("refuses to start a study session without permission to read decks", async () => {
+    await createCkadPrepWithPod();
+    const dayStart = new Date(Date.now() - day / 2);
+
+    const response = await post(
+      "/study/sessions",
+      {
+        sourceId: "ckad-prep",
+        dayStart: dayStart.toISOString(),
+        dayEnd: new Date(dayStart.getTime() + day).toISOString(),
+      },
+      await getAccessTokenWithoutRoles(),
+    );
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "Forbidden" });
+  });
+});
+
 describe("grading cards", () => {
   test("refuses to grade without permission to create decks", async () => {
-    await createSource({ id: "ckad-prep", name: "CKAD Prep", languageLevel: "A1" });
-    await createCard({
-      id: "ckad-pod",
-      sourceId: "ckad-prep",
-      readiness: "READY",
-      frontText: "What is a Pod?",
-      backText: "The smallest deployable unit.",
-    });
+    await createCkadPrepWithPod();
+    const sessionId = "6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b";
+    await createStudySession({ id: sessionId, sourceId: "ckad-prep", createdAt: new Date(), cardIds: ["ckad-pod"] });
 
-    const response = await gradeCard("ckad-pod", "CORRECT", await getReaderAccessToken());
+    const response = await post(
+      `/study/sessions/${sessionId}/grades`,
+      { cardId: "ckad-pod", grade: "CORRECT" },
+      await getReaderAccessToken(),
+    );
 
     expect(response.status).toBe(403);
     expect(await response.json()).toEqual({ error: "Forbidden" });

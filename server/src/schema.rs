@@ -81,8 +81,43 @@ pub mod learn_language {
         }
     }
 
+    diesel::table! {
+        learn_language.study_session_cards (id) {
+            id -> Int4,
+            #[max_length = 255]
+            session_id -> Varchar,
+            #[max_length = 255]
+            card_id -> Varchar,
+            position -> Int4,
+            learning_partner_id -> Nullable<Int4>,
+            version -> Nullable<Int4>,
+            swap_applies -> Bool,
+        }
+    }
+
+    diesel::table! {
+        learn_language.study_sessions (id) {
+            #[max_length = 255]
+            id -> Varchar,
+            #[max_length = 255]
+            source_id -> Varchar,
+            created_at -> Timestamp,
+            #[max_length = 50]
+            study_mode -> Varchar,
+        }
+    }
+
     diesel::joinable!(cards -> sources (source_id));
     diesel::joinable!(review_logs -> cards (card_id));
+    diesel::joinable!(study_session_cards -> cards (card_id));
+    diesel::joinable!(study_session_cards -> study_sessions (session_id));
+    diesel::joinable!(study_sessions -> sources (source_id));
 
-    diesel::allow_tables_to_appear_in_same_query!(cards, review_logs, sources,);
+    diesel::allow_tables_to_appear_in_same_query!(
+        cards,
+        review_logs,
+        sources,
+        study_session_cards,
+        study_sessions,
+    );
 }
