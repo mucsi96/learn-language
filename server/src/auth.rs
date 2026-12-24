@@ -135,3 +135,19 @@ where
         Ok(Self)
     }
 }
+
+/// A signed-in learner with the `createDeck` role, needed for every change.
+pub struct CreateDeck;
+
+impl<S> FromRequestParts<S> for CreateDeck
+where
+    Auth: FromRef<S>,
+    S: Send + Sync,
+{
+    type Rejection = AppError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        require_role(parts, state, "createDeck").await?;
+        Ok(Self)
+    }
+}
