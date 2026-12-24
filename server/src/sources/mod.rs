@@ -115,13 +115,13 @@ impl SourceType {
 /// The kinds of cards a source holds.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
 #[serde(rename_all = "UPPERCASE")]
-enum CardType {
+pub(crate) enum CardType {
     /// A question and its answer.
     Simple,
 }
 
 impl CardType {
-    fn as_str(self) -> &'static str {
+    pub(crate) fn as_str(self) -> &'static str {
         match self {
             Self::Simple => "SIMPLE",
         }

@@ -31,6 +31,7 @@ pub fn app(state: AppState) -> Router {
     // from a sibling-origin form post. Feature routers are merged here, inside
     // the layer.
     let api = Router::new()
+        .merge(cards::routes())
         .merge(sources::routes())
         .merge(telemetry::routes())
         .layer(SecFetchLayer::new(|policy| {

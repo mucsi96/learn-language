@@ -1,10 +1,16 @@
-use diesel::{ExpressionMethods, QueryDsl};
+use chrono::NaiveDateTime;
+use diesel::{ExpressionMethods, Insertable, QueryDsl};
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
+use serde::Serialize;
 
+use super::NewCard;
 use crate::schema::learn_language::cards;
 
 /// A card that is still being written and is not offered for study.
 const DRAFT: &str = "DRAFT";
+
+/// The learning state of a card that has never been studied.
+const NEW: &str = "NEW";
 
 /// How many of the source's cards are ready to study, i.e. are not drafts.
 pub async fn count_ready(
@@ -17,4 +23,81 @@ pub async fn count_ready(
         .count()
         .get_result(conn)
         .await
+}
+
+/// Saves `card` as a draft that has never been studied, due at `now` (UTC).
+/// Fails with a foreign-key violation when its source does not exist and with
+/// a unique violation when another card has its id.
+pub async fn add_draft(
+    conn: &mut AsyncPgConnection,
+    card: &NewCard,
+    now: NaiveDateTime,
+) -> diesel::QueryResult<()> {
+    diesel::insert_into(cards::table)
+        .values(new_draft(card, now))
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+#[derive(Insertable)]
+#[diesel(table_name = cards)]
+struct CardRow<'a> {
+    id: &'a str,
+    source_id: &'a str,
+    source_page_number: i32,
+    data: serde_json::Value,
+    readiness: &'a str,
+    due: NaiveDateTime,
+    stability: f32,
+    difficulty: f32,
+    elapsed_days: f32,
+    scheduled_days: f32,
+    learning_steps: i32,
+    reps: i32,
+    lapses: i32,
+    state: &'a str,
+    last_review: Option<NaiveDateTime>,
+    type_: &'a str,
+}
+
+/// A simple card's texts as stored in `data`, in the import's own field names.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SimpleCardData<'a> {
+    front_text: &'a str,
+    back_text: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    topic: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    category: Option<&'a str>,
+}
+
+/// The row of a new draft card: a new card's schedule, due at `now`, and no
+/// page, since a JSON source has none.
+fn new_draft(card: &NewCard, now: NaiveDateTime) -> CardRow<'_> {
+    let data = SimpleCardData {
+        front_text: &card.front_text,
+        back_text: &card.back_text,
+        topic: card.topic.as_deref(),
+        category: card.category.as_deref(),
+    };
+    CardRow {
+        id: &card.id,
+        source_id: &card.source_id,
+        source_page_number: 0,
+        data: serde_json::to_value(data).expect("card texts serialize to JSON"),
+        readiness: DRAFT,
+        due: now,
+        stability: 0.0,
+        difficulty: 0.0,
+        elapsed_days: 0.0,
+        scheduled_days: 0.0,
+        learning_steps: 0,
+        reps: 0,
+        lapses: 0,
+        state: NEW,
+        last_review: None,
+        type_: card.card_type.as_str(),
+    }
 }
