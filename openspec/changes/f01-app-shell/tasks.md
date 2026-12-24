@@ -20,7 +20,7 @@
 ## 5. Fresh app and installation
 
 - [x] 5.1 Add `Cache-Control: public, max-age=31536000, immutable` for `/assets/` to `test/nginx.conf` (documents keep Traefik's `no-cache`, mirroring the gateway; the pipeline's `index.html` upload stays `no-store`). Tests "start page is served as no-cache", "home page address is served as no-cache" and "referenced scripts and styles are immutable" in `test/tests/app-shell.api.test.ts`. Scenarios: Start page is revalidated; Page addresses are revalidated; Fingerprinted assets are cached long-term.
-- [ ] 5.2 Add `client/public/manifest.webmanifest` (Learn Language, Learn, description, `/`, standalone, portrait) with the original monogram icon (`icon.svg` rendered to 192 and 512 px PNGs, plain and maskable), link it from `index.html`, serve it `no-cache` in `test/nginx.conf` and upload it `no-cache` in the pipeline. Tests "install manifest is served as no-cache" and "offers the app for installation as Learn Language" in `app-shell.api.test.ts`. Scenarios: Install manifest is revalidated; Installing the app.
+- [x] 5.2 Add `client/public/manifest.webmanifest` (Learn Language, Learn, description, `/`, standalone, portrait) with the original monogram icon (`icon.svg` rendered to 192 and 512 px PNGs, plain and maskable), link it from `index.html`, serve it `no-cache` in `test/nginx.conf` and upload it `no-cache` in the pipeline. Tests "install manifest is served as no-cache" and "offers the app for installation as Learn Language" in `app-shell.api.test.ts`. Scenarios: Install manifest is revalidated; Installing the app.
 
 ## 6. Usage telemetry
 
