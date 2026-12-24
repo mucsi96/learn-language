@@ -55,8 +55,8 @@ function CardTable({
       <TableBody>
         {cards.map((card) => (
           <TableRow key={card.id}>
-            {/* A long identifier wraps, so only a table wider than the screen scrolls, inside itself. */}
-            <TableCell className="break-all whitespace-normal">
+            {/* A long identifier wraps, and a table still wider than the screen scrolls inside itself. */}
+            <TableCell className="break-words whitespace-normal">
               {card.id}
             </TableCell>
             <TableCell>{card.readiness}</TableCell>
