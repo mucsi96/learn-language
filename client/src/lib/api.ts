@@ -1,6 +1,21 @@
+/** A request the service answered with a status other than 2xx. */
+export class ApiError extends Error {
+  readonly status: number
+  /** The raw `Retry-After` header: how long the service asks to wait. */
+  readonly retryAfter: string | null
+
+  constructor(status: number, reason: string, retryAfter: string | null) {
+    super(reason)
+    this.name = "ApiError"
+    this.status = status
+    this.retryAfter = retryAfter
+  }
+}
+
 /**
  * Calls the API and returns its JSON answer, or `undefined` for 204 No
- * Content. Any status other than 2xx is thrown, for TanStack Query to report.
+ * Content. Any status other than 2xx is thrown as an `ApiError`, for TanStack
+ * Query to report.
  */
 export async function fetchApi<T>(
   path: string,
@@ -8,9 +23,29 @@ export async function fetchApi<T>(
 ): Promise<T> {
   const response = await fetch(path, init)
   if (!response.ok) {
-    throw new Error(
-      `${init?.method ?? "GET"} ${path} answered ${response.status}`
+    throw new ApiError(
+      response.status,
+      await failureReason(response),
+      response.headers.get("Retry-After")
     )
   }
   return response.status === 204 ? (undefined as T) : response.json()
+}
+
+/**
+ * The server's own reason (the JSON body's `error` field), else the status
+ * text, else the status code.
+ */
+async function failureReason(response: Response): Promise<string> {
+  const body: unknown = await response.json().catch(() => undefined)
+  if (
+    typeof body === "object" &&
+    body !== null &&
+    "error" in body &&
+    typeof body.error === "string" &&
+    body.error.trim()
+  ) {
+    return body.error
+  }
+  return response.statusText || `Request failed with status ${response.status}`
 }
