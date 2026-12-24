@@ -1,4 +1,5 @@
-import { useId } from "react"
+import { useId, useState } from "react"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Spinner } from "@/components/ui/spinner"
 import {
   Table,
@@ -21,7 +22,6 @@ export function CardsPage({ sourceId }: { sourceId: string }) {
     new URLSearchParams(useSearch()).get("readiness") === "draft"
       ? "draft"
       : "ready"
-  const { data: cards, isPending } = useCards(sourceId, view)
   const headingId = useId()
 
   return (
@@ -33,27 +33,86 @@ export function CardsPage({ sourceId }: { sourceId: string }) {
       >
         Cards
       </h1>
-      {isPending ? (
-        <Spinner aria-label="Loading cards" className="size-6 self-center" />
-      ) : (
-        // The failure is reported as a notification; an unread list is not an empty one.
-        cards && <CardTable cards={cards} labelledBy={headingId} />
-      )}
+      {/* Keyed by the view, so switching views starts with nothing selected. */}
+      <CardList
+        key={view}
+        sourceId={sourceId}
+        view={view}
+        labelledBy={headingId}
+      />
     </section>
+  )
+}
+
+/** The view's cards, and which of them the learner has selected. */
+function CardList({
+  sourceId,
+  view,
+  labelledBy,
+}: {
+  sourceId: string
+  view: CardView
+  labelledBy: string
+}) {
+  const { data: cards, isPending } = useCards(sourceId, view)
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
+
+  if (isPending) {
+    return <Spinner aria-label="Loading cards" className="size-6 self-center" />
+  }
+  // The failure is reported as a notification; an unread list is not an empty one.
+  if (!cards) return null
+
+  return (
+    <CardTable
+      cards={cards}
+      selected={selected}
+      onSelect={setSelected}
+      labelledBy={labelledBy}
+    />
   )
 }
 
 function CardTable({
   cards,
+  selected,
+  onSelect,
   labelledBy,
 }: {
   cards: CardSummary[]
+  selected: ReadonlySet<string>
+  onSelect: (selected: ReadonlySet<string>) => void
   labelledBy: string
 }) {
+  const selectedCount = cards.filter((card) => selected.has(card.id)).length
+  const allSelected = cards.length > 0 && selectedCount === cards.length
+
+  function toggleAll() {
+    onSelect(
+      selectedCount > 0 ? new Set() : new Set(cards.map((card) => card.id))
+    )
+  }
+
+  function toggle(id: string, checked: boolean) {
+    const next = new Set(selected)
+    if (checked) next.add(id)
+    else next.delete(id)
+    onSelect(next)
+  }
+
   return (
     <Table aria-labelledby={labelledBy}>
       <TableHeader>
         <TableRow>
+          {/* The column has no header text; its checkbox carries the name. */}
+          <TableHead className="w-10">
+            <Checkbox
+              aria-label={`Select all ${cards.length} cards`}
+              checked={allSelected}
+              indeterminate={selectedCount > 0 && !allSelected}
+              onCheckedChange={toggleAll}
+            />
+          </TableHead>
           <TableHead>ID</TableHead>
           <TableHead>Readiness</TableHead>
           <TableHead>State</TableHead>
@@ -62,7 +121,17 @@ function CardTable({
       </TableHeader>
       <TableBody>
         {cards.map((card) => (
-          <TableRow key={card.id}>
+          <TableRow
+            key={card.id}
+            data-state={selected.has(card.id) ? "selected" : undefined}
+          >
+            <TableCell>
+              <Checkbox
+                aria-label="Select card"
+                checked={selected.has(card.id)}
+                onCheckedChange={(checked) => toggle(card.id, checked)}
+              />
+            </TableCell>
             {/* A long identifier wraps, and a table still wider than the screen scrolls inside itself. */}
             <TableCell className="break-words whitespace-normal">
               {card.id}
