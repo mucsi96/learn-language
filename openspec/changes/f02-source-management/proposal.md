@@ -14,11 +14,12 @@ first page of the app beyond the home page and the first data the learner reads 
   "Sources | Learn language".
 - The Sources page lists every source with its name and language level, in a fixed order, and shows
   "No sources yet" with a hint when there are none.
-- An "Add Source" dialog asks for a name, the source type (only JSON for now), the card types (only
-  Simple for now), the language level (A1 to C2) and, for JSON sources, whether to practice typing
+- An "Add Source" dialog asks for a name, the card types (only Simple for now), the language level
+  (A1 to C2), the source type (only JSON for now) and, for JSON sources, whether to practice typing
   the answer. Create is offered only when everything required is filled in; Cancel creates nothing.
 - Every new source gets a readable identifier made from its name, used later to address the
-  source; a name whose identifier is already taken is refused.
+  source; adding a source under an identifier that is already taken replaces that source's name,
+  type, card types, level and settings while keeping its cards.
 - A new source starts with sensible study defaults that later items let the learner change.
 - Editing and deleting sources, other source types and other card types come in later items.
 

@@ -66,14 +66,20 @@ the "Sources" table.
 
 ### Requirement: Add Source dialog
 
-The "Add Source" button SHALL open a dialog titled "Add New Source" with these fields, all empty
-or unset at first:
+The "Add Source" button SHALL open a dialog titled "Add New Source" with these sections and fields,
+in this order, all empty or unset at first:
 
-- "Name": free text.
-- "Source Type": a single choice; the only option is "JSON". Later items add other source types.
-- "Card Types": a choice of one or more card types; the only option is "Simple" (question and
-  answer cards). Later items add other card types.
-- "Language Level": a single choice (see "Language levels").
+- "General":
+  - "Name": free text.
+- "Classification":
+  - "Card Types": a choice of one or more card types; the only option is "Simple" (question and
+    answer cards). Later items add other card types.
+  - "Language Level": a single choice (see "Language levels").
+  - "Source Type": a single choice; the only option is "JSON". Later items add other source types.
+- "Content": for a JSON source, the text "Cards are added by importing a JSON array after creating
+  the source." (see "JSON source options").
+- "Study Settings": for a JSON source, the "Practice typing the answer" checkbox (see "JSON source
+  options").
 
 The dialog SHALL end with a "Cancel" and a "Create" button.
 
@@ -128,10 +134,10 @@ when its content is taller than the screen it SHALL scroll inside itself while "
 ### Requirement: Required fields when adding a source
 
 The "Create" button SHALL be disabled until a name, a source type, at least one card type and a
-language level are given, and SHALL be enabled once all four are given. A name SHALL only count as
-given when it contains at least one letter or digit, so that it yields an identifier. The product
-SHALL never create a source without at least one card type, a source type, a language level or a
-name, even when asked to without the dialog; such a request is refused and nothing is created.
+language level are given, and SHALL be enabled once all four are given. Any name that is not empty
+counts as given, including one made only of spaces or punctuation. The product SHALL never create a
+source without at least one card type, even when asked to without the dialog: such a request is
+refused as invalid and nothing is created.
 
 #### Scenario: Create is enabled only when required fields are filled
 
@@ -152,12 +158,6 @@ name, even when asked to without the dialog; such a request is refused and nothi
 - **THEN** the "Create" button is disabled
 - **WHEN** the learner chooses the card type "Simple" again
 - **THEN** the "Create" button is enabled
-
-#### Scenario: A name without letters or digits is not enough
-
-- **GIVEN** a signed-in learner who chose the source type "JSON", the card type "Simple" and the language level "A1" in the "Add Source" dialog
-- **WHEN** the learner enters the name "   " and then the name "!?"
-- **THEN** the "Create" button stays disabled in both cases
 
 #### Scenario: A source without card types is refused
 
@@ -185,7 +185,9 @@ source or changing the list.
 Every new source SHALL get a fixed identifier made from its name, used later in the addresses of
 its pages: accented letters lose their accents, "ß" becomes "ss", letters become lower case, every
 run of characters other than a-z and 0-9 becomes one "-", and leading and trailing "-" are removed.
-The result is cut to at most 50 characters, removing a "-" left at the end.
+The result is cut to at most 50 characters, removing a "-" left at the end. A name with nothing
+left after these steps (for example "!?" or a name written only in a non-Latin script) gets an empty
+identifier, and the source is still created.
 
 #### Scenario: Identifier from a simple name
 
@@ -205,18 +207,19 @@ The result is cut to at most 50 characters, removing a "-" left at the end.
 - **WHEN** the learner adds a JSON source named "Deutsch lernen mit Spaß und Freude im Alltag und Beruf Teil 1"
 - **THEN** its identifier is deutsch-lernen-mit-spass-und-freude-im-alltag-und (49 characters, the trailing "-" after cutting at 50 removed)
 
-### Requirement: Source identifiers are unique
+### Requirement: Adding a source under a taken identifier
 
-Adding a source whose identifier is already used by another source SHALL be refused: the existing
-source keeps its name, level and settings, no second source appears, and the learner is shown the
-failure notification "An error occurred." with its reason.
+Each identifier belongs to at most one source. Adding a source whose identifier already belongs to
+another source SHALL replace that source's name, source type, card types, language level, typing
+practice and study settings with the new values. Its cards are kept, no error is shown, and the
+Sources page lists one source with that identifier under the new name and level.
 
-#### Scenario: A name whose identifier is taken is refused
+#### Scenario: A name whose identifier is taken replaces the existing source
 
 - **GIVEN** a signed-in learner with a source "CKAD Prep" (identifier ckad-prep, level A1)
 - **WHEN** the learner adds a JSON source named "ckad prep!" with the card type "Simple" and the level "C1"
-- **THEN** a notification beginning with "An error occurred." is shown
-- **AND** the Sources page still lists exactly one source with the identifier ckad-prep, named "CKAD Prep" with the level "A1"
+- **THEN** no "An error occurred." notification is shown
+- **AND** the Sources page lists exactly one source with the identifier ckad-prep, named "ckad prep!" with the level "C1"
 
 ### Requirement: Defaults of a new source
 
