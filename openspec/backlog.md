@@ -20,7 +20,7 @@ make them ready and study them with spaced repetition.
 - [x] **F03 `json-card-import` (new)** - Import simple cards from JSON: the learner pastes a JSON array of question/answer cards into a JSON source and gets them as draft cards.
   - Scope: a JSON source's page with an "Import JSON" action; import dialog that shows the expected structure (id, frontText, backText, optional topic and category), validates as the learner types (invalid JSON, missing or non-string fields, unknown fields, duplicate ids), shows "Import N cards" and reports "Imported N cards as drafts" and the cards that failed. Other card types come in F10.
   - Notes: Depends on: F02.
-- [~] **F04 `card-management` (new)** - Cards page of a source: the learner sees a table of a source's cards with their readiness and learning state.
+- [x] **F04 `card-management` (new)** - Cards page of a source: the learner sees a table of a source's cards with their readiness and learning state.
   - Scope: "Cards" action on each source; "Cards" page listing card id, readiness, learning state and repetition count; drafts are hidden unless the draft view is chosen; draft rows do not open anything. Editing from a row comes in F15, filters and sorting in F35–F37.
   - Notes: Depends on: F03.
 - [ ] **F05 `card-management` (extend)** - Make simple drafts ready: the learner selects draft cards and completes them, and simple cards become ready to study.
