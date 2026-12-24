@@ -1,6 +1,8 @@
-use diesel::{QueryDsl, Queryable, Selectable, SelectableHelper};
+use diesel::upsert::excluded;
+use diesel::{ExpressionMethods, Insertable, QueryDsl, Queryable, Selectable, SelectableHelper};
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 
+use super::NewSource;
 use crate::schema::learn_language::sources;
 
 #[derive(Queryable, Selectable)]
@@ -15,4 +17,59 @@ pub struct Source {
 /// Every source, in no particular order.
 pub async fn list(conn: &mut AsyncPgConnection) -> diesel::QueryResult<Vec<Source>> {
     sources::table.select(Source::as_select()).load(conn).await
+}
+
+#[derive(Insertable)]
+#[diesel(table_name = sources)]
+struct SourceRow<'a> {
+    id: &'a str,
+    name: &'a str,
+    source_type: &'a str,
+    card_types: String,
+    language_level: &'a str,
+    typing_practice: bool,
+    card_limit: i32,
+    new_card_limit: i32,
+    new_card_introduction: &'a str,
+    ai_language: &'a str,
+}
+
+/// Saves `source` under its identifier. A source that already has the
+/// identifier gets the new values; its other columns and its cards are kept.
+pub async fn save(conn: &mut AsyncPgConnection, source: &NewSource) -> diesel::QueryResult<Source> {
+    let row = SourceRow {
+        id: &source.id,
+        name: &source.name,
+        source_type: source.source_type.as_str(),
+        card_types: source
+            .card_types
+            .iter()
+            .map(|card_type| card_type.as_str())
+            .collect::<Vec<_>>()
+            .join(","),
+        language_level: source.language_level.as_str(),
+        typing_practice: source.typing_practice,
+        card_limit: source.card_limit,
+        new_card_limit: source.new_card_limit,
+        new_card_introduction: source.new_card_introduction.as_str(),
+        ai_language: source.ai_language.as_str(),
+    };
+    diesel::insert_into(sources::table)
+        .values(&row)
+        .on_conflict(sources::id)
+        .do_update()
+        .set((
+            sources::name.eq(excluded(sources::name)),
+            sources::source_type.eq(excluded(sources::source_type)),
+            sources::card_types.eq(excluded(sources::card_types)),
+            sources::language_level.eq(excluded(sources::language_level)),
+            sources::typing_practice.eq(excluded(sources::typing_practice)),
+            sources::card_limit.eq(excluded(sources::card_limit)),
+            sources::new_card_limit.eq(excluded(sources::new_card_limit)),
+            sources::new_card_introduction.eq(excluded(sources::new_card_introduction)),
+            sources::ai_language.eq(excluded(sources::ai_language)),
+        ))
+        .returning(Source::as_returning())
+        .get_result(conn)
+        .await
 }

@@ -8,6 +8,14 @@
       "api_audience": "mock-api-client-id",
       "api_scope": null,
       "allowed_users": ["owner"],
+      "roles": { "owner": ["readDecks", "createDeck"] }
+    },
+    "learn-language-e2e-reader": {
+      "secret": "learn-language-e2e-reader-secret",
+      "redirect_uri": "http://localhost/test",
+      "api_audience": "mock-api-client-id",
+      "api_scope": null,
+      "allowed_users": ["owner"],
       "roles": { "owner": ["readDecks"] }
     }
   }

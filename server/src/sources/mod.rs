@@ -1,19 +1,22 @@
 //! The learner's learning sources: the textbooks, word lists and card sets
 //! their flashcards come from.
 
+use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Json, Router};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::AppState;
-use crate::auth::ReadDecks;
+use crate::auth::{CreateDeck, ReadDecks};
 use crate::db::DbConn;
 use crate::error::AppError;
+use crate::extract;
 
+mod identifier;
 mod store;
 
 pub fn routes() -> Router<AppState> {
-    Router::new().route("/sources", get(list))
+    Router::new().route("/sources", get(list).post(create))
 }
 
 /// A source as the Sources page lists it.
@@ -43,4 +46,159 @@ async fn list(
     // By code point, so the order never depends on the database's collation.
     sources.sort_by(|a, b| a.id.cmp(&b.id));
     Ok(Json(sources.into_iter().map(SourceSummary::from).collect()))
+}
+
+/// Adds the source, or replaces the one that already has its identifier.
+async fn create(
+    _: CreateDeck,
+    DbConn(mut conn): DbConn,
+    extract::Json(source): extract::Json<NewSource>,
+) -> Result<(StatusCode, Json<SourceSummary>), AppError> {
+    let saved = store::save(&mut conn, &source).await?;
+    Ok((StatusCode::CREATED, Json(saved.into())))
+}
+
+/// Where a source's cards come from.
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
+enum SourceType {
+    /// Cards imported from a JSON array.
+    Json,
+}
+
+impl SourceType {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Json => "JSON",
+        }
+    }
+}
+
+/// The kinds of cards a source holds.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
+enum CardType {
+    /// A question and its answer.
+    Simple,
+}
+
+impl CardType {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Simple => "SIMPLE",
+        }
+    }
+}
+
+/// The CEFR level of a source's language.
+#[derive(Clone, Copy, Deserialize)]
+enum LanguageLevel {
+    A1,
+    A2,
+    B1,
+    B2,
+    C1,
+    C2,
+}
+
+impl LanguageLevel {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::A1 => "A1",
+            Self::A2 => "A2",
+            Self::B1 => "B1",
+            Self::B2 => "B2",
+            Self::C1 => "C1",
+            Self::C2 => "C2",
+        }
+    }
+}
+
+/// How a study session brings in cards the learner has not seen yet.
+#[derive(Clone, Copy)]
+enum NewCardIntroduction {
+    /// New cards are studied at once, without a preview.
+    Direct,
+}
+
+impl NewCardIntroduction {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Direct => "DIRECT",
+        }
+    }
+}
+
+/// The language the AI talks to the learner in about a source's cards.
+#[derive(Clone, Copy)]
+enum AiLanguage {
+    Hungarian,
+}
+
+impl AiLanguage {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Hungarian => "HUNGARIAN",
+        }
+    }
+}
+
+/// Longest source name, in characters, as the database stores it.
+const MAX_NAME_LEN: usize = 255;
+
+/// A source to add, with the study settings every new source starts with.
+#[derive(Deserialize)]
+#[serde(try_from = "NewSourceInput")]
+struct NewSource {
+    id: String,
+    name: String,
+    source_type: SourceType,
+    card_types: Vec<CardType>,
+    language_level: LanguageLevel,
+    typing_practice: bool,
+    /// Most cards in a day's study session.
+    card_limit: i32,
+    /// Most new cards in a study session.
+    new_card_limit: i32,
+    new_card_introduction: NewCardIntroduction,
+    ai_language: AiLanguage,
+}
+
+/// What the Add Source dialog sends.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct NewSourceInput {
+    name: String,
+    source_type: SourceType,
+    card_types: Vec<CardType>,
+    language_level: LanguageLevel,
+    typing_practice: bool,
+}
+
+impl TryFrom<NewSourceInput> for NewSource {
+    type Error = &'static str;
+
+    fn try_from(input: NewSourceInput) -> Result<Self, Self::Error> {
+        if input.name.is_empty() || input.name.chars().count() > MAX_NAME_LEN {
+            return Err("a source name must have 1 to 255 characters");
+        }
+        let mut card_types = input.card_types;
+        card_types.sort_unstable();
+        card_types.dedup();
+        if card_types.is_empty() {
+            return Err("a source needs at least one card type");
+        }
+        Ok(Self {
+            id: identifier::source_id(&input.name),
+            name: input.name,
+            source_type: input.source_type,
+            card_types,
+            language_level: input.language_level,
+            typing_practice: input.typing_practice,
+            card_limit: 50,
+            new_card_limit: 50,
+            new_card_introduction: NewCardIntroduction::Direct,
+            ai_language: AiLanguage::Hungarian,
+        })
+    }
 }

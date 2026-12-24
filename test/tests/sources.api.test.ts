@@ -1,8 +1,8 @@
 // The sources routes' own checks: the browser tests stand in for the gateway
 // with a valid token from the same site, so rejections can only be seen here.
 import { describe, expect, test } from "vitest";
-import { getAccessToken, getAccessTokenWithoutRoles } from "../auth.ts";
-import { createSource } from "../db.ts";
+import { getAccessToken, getAccessTokenWithoutRoles, getReaderAccessToken } from "../auth.ts";
+import { createSource, getSource, sourceIds } from "../db.ts";
 import { pod } from "../pod.ts";
 
 const sourcesUrl = `${pod.baseUrl}/api/sources`;
@@ -17,6 +17,31 @@ function listSources(headers: Record<string, string> = {}): Promise<Response> {
       origin: pod.baseUrl,
       ...headers,
     },
+  });
+}
+
+/** What the Add Source dialog sends for a JSON source with simple cards. */
+function newSource(name: string): Record<string, unknown> {
+  return { name, sourceType: "JSON", cardTypes: ["SIMPLE"], languageLevel: "A1", typingPractice: false };
+}
+
+/** Asks to create a source with the given headers, by default as the app does, from its own site. */
+function postSource(body: unknown, headers: Record<string, string>): Promise<Response> {
+  return fetch(sourcesUrl, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...headers },
+    body: JSON.stringify(body),
+  });
+}
+
+/** Asks to create a source as the app does, from its own site, signed in with `token`. */
+function createSourceFromApp(body: unknown, token: string): Promise<Response> {
+  return postSource(body, {
+    authorization: `Bearer ${token}`,
+    "sec-fetch-site": "same-origin",
+    "sec-fetch-mode": "cors",
+    "sec-fetch-dest": "empty",
+    origin: pod.baseUrl,
   });
 }
 
@@ -44,5 +69,84 @@ describe("listing sources", () => {
 
     expect(response.status).toBe(403);
     expect(await response.json()).toEqual({ error: "Forbidden" });
+  });
+});
+
+describe("adding a source", () => {
+  test("refuses a source without card types", async () => {
+    const response = await createSourceFromApp(
+      { ...newSource("No Card Types"), cardTypes: [] },
+      await getAccessToken(),
+    );
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "Bad request" });
+    expect(await getSource("no-card-types")).toBeUndefined();
+  });
+
+  test("refuses a source with an empty name", async () => {
+    const response = await createSourceFromApp(newSource(""), await getAccessToken());
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "Bad request" });
+    expect(await sourceIds()).toEqual([]);
+  });
+
+  test("refuses a source with a name longer than 255 characters", async () => {
+    const response = await createSourceFromApp(newSource("a".repeat(256)), await getAccessToken());
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "Bad request" });
+    expect(await sourceIds()).toEqual([]);
+  });
+
+  test("refuses to create a source without permission to create decks", async () => {
+    const response = await createSourceFromApp(newSource("Forbidden Source"), await getReaderAccessToken());
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "Forbidden" });
+    expect(await getSource("forbidden-source")).toBeUndefined();
+  });
+
+  test("creating a source from another site is refused", async () => {
+    const authorization = `Bearer ${await getAccessToken()}`;
+    const lookalikeOrigin = `${pod.baseUrl}.attacker.example`;
+    const fromElsewhere: Record<string, string>[] = [
+      { authorization },
+      { authorization, "sec-fetch-site": "cross-site", origin: "null" },
+      { authorization, "sec-fetch-site": "cross-site", origin: "https://attacker.example" },
+      { authorization, "sec-fetch-site": "cross-site", origin: lookalikeOrigin },
+      {
+        authorization,
+        "sec-fetch-site": "cross-site",
+        origin: lookalikeOrigin,
+        "x-forwarded-host": "attacker.example",
+        "x-forwarded-proto": "https",
+      },
+    ];
+
+    for (const headers of fromElsewhere) {
+      const response = await postSource(newSource("Cross Site"), headers);
+
+      expect(response.status, JSON.stringify(headers)).toBe(403);
+      expect(await getSource("cross-site")).toBeUndefined();
+    }
+
+    const fromOwnSite = await createSourceFromApp(newSource("Cross Site"), await getAccessToken());
+
+    expect(fromOwnSite.status).toBe(201);
+    expect(await fromOwnSite.json()).toEqual({ id: "cross-site", name: "Cross Site", languageLevel: "A1" });
+    expect(await getSource("cross-site")).toEqual({
+      id: "cross-site",
+      name: "Cross Site",
+      sourceType: "JSON",
+      cardTypes: "SIMPLE",
+      languageLevel: "A1",
+      typingPractice: false,
+      cardLimit: 50,
+      newCardLimit: 50,
+      newCardIntroduction: "DIRECT",
+      aiLanguage: "HUNGARIAN",
+    });
   });
 });

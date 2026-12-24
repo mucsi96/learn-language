@@ -5,21 +5,35 @@ import type { BrowserContext } from "@playwright/test";
 import { pod } from "./pod.ts";
 
 const issuer = `${pod.oidcUrl}/default`;
-// The client registered in mock-oidc.json.
-const clientId = "learn-language-e2e";
-const clientSecret = "learn-language-e2e-secret";
+/** A client registered in mock-oidc.json; the mock grants roles per client. */
+type Client = { id: string; secret: string };
+
+/** The learner's usual sign-in: may read and create decks. */
+const learner: Client = { id: "learn-language-e2e", secret: "learn-language-e2e-secret" };
+/** A sign-in that may read decks but not create them. */
+const reader: Client = { id: "learn-language-e2e-reader", secret: "learn-language-e2e-reader-secret" };
 // Only compared by the mock; the helper never follows the redirect.
 const redirectUri = "http://localhost/test";
 
+/** A valid access token with the learner's roles, set in mock-oidc.json. */
+export function getAccessToken(): Promise<string> {
+  return requestAccessToken(learner);
+}
+
+/** A valid access token that may read decks but not create them. */
+export function getReaderAccessToken(): Promise<string> {
+  return requestAccessToken(reader);
+}
+
 /**
  * Runs the authorization code flow with PKCE, which the mock approves without
- * a login. The token has the owner's roles, set in mock-oidc.json.
+ * a login. The token has the roles mock-oidc.json gives the owner for `client`.
  */
-export async function getAccessToken(): Promise<string> {
+async function requestAccessToken(client: Client): Promise<string> {
   const verifier = randomBytes(32).toString("base64url");
   const authorize = new URL(`${issuer}/authorize`);
   authorize.search = new URLSearchParams({
-    client_id: clientId,
+    client_id: client.id,
     redirect_uri: redirectUri,
     response_type: "code",
     scope: "openid offline_access",
@@ -39,8 +53,8 @@ export async function getAccessToken(): Promise<string> {
     method: "POST",
     body: new URLSearchParams({
       grant_type: "authorization_code",
-      client_id: clientId,
-      client_secret: clientSecret,
+      client_id: client.id,
+      client_secret: client.secret,
       redirect_uri: redirectUri,
       code,
       code_verifier: verifier,
