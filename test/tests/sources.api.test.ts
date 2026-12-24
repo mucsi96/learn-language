@@ -5,7 +5,15 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "vitest";
 import { getAccessToken, withoutCreateDeck, withoutReadDecks } from "../auth.ts";
-import { createCard, createDefaultSources, createSource, setNewCardIntroduction } from "../db.ts";
+import {
+  createCard,
+  createDefaultSources,
+  createSource,
+  getDocuments,
+  getSource,
+  query,
+  setNewCardIntroduction,
+} from "../db.ts";
 import { pod } from "../pod.ts";
 import { STORAGE_DIR, storedFile } from "../storage.ts";
 
@@ -433,4 +441,188 @@ test("One level up stays inside the storage", async () => {
   } finally {
     fs.rmSync(path.join(STORAGE_DIR, "up.pdf"), { force: true });
   }
+});
+
+// Creating a source (legacy `POST /api/source`). The dialog sends one shape of request, so the
+// defaults, the code matching and replacing an existing id are checked here.
+
+const createUrl = `${pod.baseUrl}/api/source`;
+
+async function create(body: unknown, { token }: { token?: string | null } = {}): Promise<Response> {
+  const bearer = token === undefined ? await getAccessToken() : token;
+  return fetch(createUrl, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(bearer === null ? {} : { Authorization: `Bearer ${bearer}` }),
+    },
+    body: JSON.stringify(body),
+  });
+}
+
+async function storedSourceIds(): Promise<string[]> {
+  const rows = await query<{ id: string }>("SELECT id FROM learn_language.sources ORDER BY id");
+  return rows.map(({ id }) => id);
+}
+
+async function newCardIntroduction(id: string): Promise<string | undefined> {
+  const rows = await query<{ value: string }>(
+    `SELECT new_card_introduction AS value FROM learn_language.sources WHERE id = $1`,
+    [id],
+  );
+  return rows[0]?.value;
+}
+
+const testSource = { id: "test-source", name: "Test Source", sourceType: "pdf", cardTypes: ["vocabulary"] };
+
+test("Creation without a token", async () => {
+  const response = await create(testSource, { token: null });
+
+  expect(response.status).toBe(401);
+  expect(await storedSourceIds()).toEqual([]);
+});
+
+test("Creation with an invalid token", async () => {
+  const response = await create(testSource, { token: "invalid" });
+
+  expect(response.status).toBe(401);
+  expect(await storedSourceIds()).toEqual([]);
+});
+
+test("Creation without the createDeck role", async () => {
+  const token = await getAccessToken(withoutCreateDeck);
+
+  const response = await create(testSource, { token });
+
+  expect(response.status).toBe(403);
+  expect(await storedSourceIds()).toEqual([]);
+});
+
+test("Creating through the API", async () => {
+  const response = await create({
+    id: "api-source",
+    name: "API Source",
+    sourceType: "pdf",
+    fileName: "api.pdf",
+    startPage: 3,
+    languageLevel: "C1",
+    cardTypes: ["vocabulary"],
+    formatType: "flowingText",
+    cardLimit: 20,
+    newCardLimit: 5,
+    newCardIntroduction: "TABLE",
+    typingPractice: true,
+    aiLanguage: "english",
+  });
+
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({});
+  expect(await getSource("api-source")).toEqual({
+    id: "api-source",
+    name: "API Source",
+    startPage: 3,
+    languageLevel: "C1",
+    cardTypes: ["VOCABULARY"],
+    formatType: "FLOWING_TEXT",
+    sourceType: "PDF",
+    bookmarkedPage: null,
+    bookmarkedDocumentId: null,
+    cardLimit: 20,
+    newCardLimit: 5,
+    typingPractice: true,
+    aiLanguage: "ENGLISH",
+    learningPartnerId: null,
+    groupId: null,
+  });
+  expect(await newCardIntroduction("api-source")).toBe("TABLE");
+  expect(await getDocuments("api-source")).toEqual([{ id: expect.any(Number), fileName: "api.pdf", pageNumber: null }]);
+});
+
+test("Minimal request", async () => {
+  const response = await create({ id: "minimal", name: "Minimal", sourceType: "pdf", cardTypes: ["vocabulary"] });
+
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({});
+  expect(await getSource("minimal")).toEqual({
+    id: "minimal",
+    name: "Minimal",
+    startPage: 1,
+    languageLevel: null,
+    cardTypes: ["VOCABULARY"],
+    formatType: null,
+    sourceType: "PDF",
+    bookmarkedPage: null,
+    bookmarkedDocumentId: null,
+    cardLimit: null,
+    newCardLimit: null,
+    typingPractice: false,
+    aiLanguage: "HUNGARIAN",
+    learningPartnerId: null,
+    groupId: null,
+  });
+  expect(await newCardIntroduction("minimal")).toBe("DIRECT");
+  expect(await getDocuments("minimal")).toEqual([]);
+});
+
+test("Unknown level", async () => {
+  const response = await create({ ...testSource, fileName: "test-file.pdf", languageLevel: "D1" });
+
+  expect(response.status).toBe(400);
+  expect(await storedSourceIds()).toEqual([]);
+  expect(await query("SELECT id FROM learn_language.documents")).toEqual([]);
+});
+
+test("Codes in another case", async () => {
+  const response = await create({
+    id: "cased",
+    name: "Cased",
+    sourceType: "PDF",
+    languageLevel: "b1",
+    cardTypes: ["VOCABULARY"],
+    formatType: "FLOWINGTEXT",
+    aiLanguage: "English",
+  });
+
+  expect(response.status).toBe(200);
+  const cased = await getSource("cased");
+  expect(cased?.sourceType).toBe("PDF");
+  expect(cased?.languageLevel).toBe("B1");
+  expect(cased?.cardTypes).toEqual(["VOCABULARY"]);
+  expect(cased?.formatType).toBe("FLOWING_TEXT");
+  expect(cased?.aiLanguage).toBe("ENGLISH");
+});
+
+test("Lower-case new card introduction", async () => {
+  const response = await create({ ...testSource, newCardIntroduction: "direct" });
+
+  expect(response.status).toBe(400);
+  expect(await storedSourceIds()).toEqual([]);
+});
+
+test("Creating over goethe-a1", async () => {
+  await createDefaultSources();
+
+  const response = await create({
+    id: "goethe-a1",
+    name: "Goethe A1 neu",
+    sourceType: "pdf",
+    fileName: "neu.pdf",
+    startPage: 2,
+    languageLevel: "A2",
+    cardTypes: ["vocabulary"],
+    formatType: "wordListWithExamples",
+  });
+
+  expect(response.status).toBe(200);
+  const source = await getSource("goethe-a1");
+  expect(source?.name).toBe("Goethe A1 neu");
+  expect(source?.startPage).toBe(2);
+  expect(source?.languageLevel).toBe("A2");
+  expect(source?.formatType).toBe("WORD_LIST_WITH_EXAMPLES");
+  expect(source?.bookmarkedPage).toBeNull();
+  expect(source?.cardLimit).toBeNull();
+  expect((await getDocuments("goethe-a1")).map(({ fileName }) => fileName).sort()).toEqual([
+    "A1_SD1_Wortliste_02.pdf",
+    "neu.pdf",
+  ]);
 });

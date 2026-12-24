@@ -1,8 +1,9 @@
 //! The source list (legacy `GET /api/sources`) and the due card counts per
-//! source, and the upload of a new source's PDF. The list holds the stored settings and the suggested-known card
+//! source, the upload of a new source's PDF and the creation of a source. The list holds the stored settings and the suggested-known card
 //! count so far; the other card counts, `pendingWordImportCount` and
 //! `pageCount` arrive with the features that compute them.
 
+mod create;
 mod due_counts;
 pub mod store;
 mod upload;
@@ -25,6 +26,7 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/sources", get(list))
         .route("/sources/due-cards-count", get(due_counts::due_cards_count))
+        .route("/source", post(create::create))
         .route(
             "/source/upload",
             post(upload::upload).layer(DefaultBodyLimit::max(upload::MAX_UPLOAD_BYTES)),
@@ -79,7 +81,7 @@ struct SourceResponse {
 // The legacy enums: stored as their Java constant names (`@Enumerated(STRING)`,
 // `EBOOK_DICTIONARY`), written as their `@JsonValue` codes (`ebookDictionary`).
 
-#[derive(Debug, PartialEq, Deserialize, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all(deserialize = "SCREAMING_SNAKE_CASE", serialize = "camelCase"))]
 pub enum SourceType {
     Pdf,
@@ -90,7 +92,7 @@ pub enum SourceType {
     AudioCollection,
 }
 
-#[derive(Debug, PartialEq, Deserialize, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all(deserialize = "SCREAMING_SNAKE_CASE", serialize = "camelCase"))]
 pub enum CardType {
     Vocabulary,
@@ -99,7 +101,7 @@ pub enum CardType {
     Simple,
 }
 
-#[derive(Debug, PartialEq, Deserialize, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all(deserialize = "SCREAMING_SNAKE_CASE", serialize = "camelCase"))]
 pub enum SourceFormatType {
     WordListWithExamples,
@@ -107,7 +109,7 @@ pub enum SourceFormatType {
     FlowingText,
 }
 
-#[derive(Debug, PartialEq, Deserialize, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all(deserialize = "SCREAMING_SNAKE_CASE", serialize = "camelCase"))]
 pub enum AiLanguage {
     Hungarian,
@@ -115,7 +117,7 @@ pub enum AiLanguage {
 }
 
 /// Stored and written the same way.
-#[derive(Debug, PartialEq, Deserialize, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
 pub enum LanguageLevel {
     A1,
     A2,
@@ -126,12 +128,81 @@ pub enum LanguageLevel {
 }
 
 /// Stored and written the same way.
-#[derive(Debug, PartialEq, Deserialize, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 enum NewCardIntroduction {
     Direct,
     Table,
 }
+
+/// A legacy enum's wire code (`@JsonValue`) and stored name
+/// (`@Enumerated(STRING)`), for reading requests and writing rows.
+pub trait Coded: Sized + Copy + 'static {
+    const ALL: &'static [Self];
+    fn code(self) -> &'static str;
+    fn stored(self) -> &'static str;
+}
+
+macro_rules! coded {
+    ($enum:ty { $($variant:ident => $code:literal, $stored:literal;)+ }) => {
+        impl Coded for $enum {
+            const ALL: &'static [Self] = &[$(Self::$variant),+];
+
+            fn code(self) -> &'static str {
+                match self {
+                    $(Self::$variant => $code),+
+                }
+            }
+
+            fn stored(self) -> &'static str {
+                match self {
+                    $(Self::$variant => $stored),+
+                }
+            }
+        }
+    };
+}
+
+coded!(SourceType {
+    Pdf => "pdf", "PDF";
+    Images => "images", "IMAGES";
+    EbookDictionary => "ebookDictionary", "EBOOK_DICTIONARY";
+    Json => "json", "JSON";
+    WordTriage => "wordTriage", "WORD_TRIAGE";
+    AudioCollection => "audioCollection", "AUDIO_COLLECTION";
+});
+
+coded!(CardType {
+    Vocabulary => "vocabulary", "VOCABULARY";
+    Speech => "speech", "SPEECH";
+    Grammar => "grammar", "GRAMMAR";
+    Simple => "simple", "SIMPLE";
+});
+
+coded!(SourceFormatType {
+    WordListWithExamples => "wordListWithExamples", "WORD_LIST_WITH_EXAMPLES";
+    WordListWithFormsAndExamples => "wordListWithFormsAndExamples", "WORD_LIST_WITH_FORMS_AND_EXAMPLES";
+    FlowingText => "flowingText", "FLOWING_TEXT";
+});
+
+coded!(AiLanguage {
+    Hungarian => "hungarian", "HUNGARIAN";
+    English => "english", "ENGLISH";
+});
+
+coded!(LanguageLevel {
+    A1 => "A1", "A1";
+    A2 => "A2", "A2";
+    B1 => "B1", "B1";
+    B2 => "B2", "B2";
+    C1 => "C1", "C1";
+    C2 => "C2", "C2";
+});
+
+coded!(NewCardIntroduction {
+    Direct => "DIRECT", "DIRECT";
+    Table => "TABLE", "TABLE";
+});
 
 /// A stored value outside the legacy set, which legacy JPA also fails on.
 #[derive(Debug, PartialEq, thiserror::Error)]
@@ -352,6 +423,27 @@ mod tests {
             });
             assert_eq!(source["cardTypes"], serde_json::json!(codes), "{stored:?}");
         }
+    }
+
+    fn same_as_serde<T: Coded + Serialize + DeserializeOwned + PartialEq + std::fmt::Debug>() {
+        for &variant in T::ALL {
+            assert_eq!(serde_json::to_value(variant).unwrap(), variant.code());
+            assert_eq!(parse::<T>("test", variant.stored()), Ok(variant));
+        }
+    }
+
+    #[test]
+    fn codes_and_stored_names_are_the_ones_read_and_written() {
+        same_as_serde::<SourceType>();
+        same_as_serde::<CardType>();
+        same_as_serde::<SourceFormatType>();
+        same_as_serde::<AiLanguage>();
+        same_as_serde::<LanguageLevel>();
+        same_as_serde::<NewCardIntroduction>();
+        assert_eq!(SourceType::ALL.len(), 6);
+        assert_eq!(CardType::ALL.len(), 4);
+        assert_eq!(SourceFormatType::ALL.len(), 3);
+        assert_eq!(LanguageLevel::ALL.len(), 6);
     }
 
     #[test]

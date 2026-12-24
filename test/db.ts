@@ -107,6 +107,70 @@ export async function createDocument(params: {
   return result.rows[0]!.id;
 }
 
+/** Legacy `getSource`: the stored source with its card types split on `,`, or `null`. */
+export async function getSource(id: string): Promise<{
+  id: string;
+  name: string;
+  startPage: number;
+  languageLevel: string;
+  cardTypes: string[];
+  formatType: string;
+  sourceType: string | null;
+  bookmarkedPage: number | null;
+  bookmarkedDocumentId: number | null;
+  cardLimit: number | null;
+  newCardLimit: number | null;
+  typingPractice: boolean;
+  aiLanguage: string;
+  learningPartnerId: number | null;
+  groupId: string | null;
+} | null> {
+  const result = await pool.query(
+    `SELECT id, name, start_page as "startPage",
+            language_level as "languageLevel", card_types as "cardTypes",
+            format_type as "formatType", source_type as "sourceType",
+            bookmarked_page as "bookmarkedPage",
+            bookmarked_document_id as "bookmarkedDocumentId",
+            card_limit as "cardLimit",
+            new_card_limit as "newCardLimit",
+            typing_practice as "typingPractice",
+            ai_language as "aiLanguage",
+            learning_partner_id as "learningPartnerId",
+            group_id as "groupId"
+     FROM learn_language.sources
+     WHERE id = $1`,
+    [id],
+  );
+
+  if (result.rows.length === 0) {
+    return null;
+  }
+
+  const row = result.rows[0];
+  return {
+    ...row,
+    cardTypes: row.cardTypes ? row.cardTypes.split(",") : [],
+  };
+}
+
+/** Legacy `getDocuments`: the source's documents, PDFs (no page number) first. */
+export async function getDocuments(sourceId: string): Promise<
+  Array<{
+    id: number;
+    fileName: string;
+    pageNumber: number | null;
+  }>
+> {
+  const result = await pool.query(
+    `SELECT id, file_name as "fileName", page_number as "pageNumber"
+     FROM learn_language.documents
+     WHERE source_id = $1
+     ORDER BY page_number NULLS FIRST`,
+    [sourceId],
+  );
+  return result.rows;
+}
+
 /** The sources and PDF documents the legacy suite seeds before every UI test. */
 export async function createDefaultSources(): Promise<void> {
   await createSource({
