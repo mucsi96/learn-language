@@ -34,7 +34,7 @@ test("profile menu shows the learner's full name", async ({ page }) => {
 
   await profileMenuButton(page).click();
 
-  await expect(page.getByRole("menu")).toHaveText("Test User");
+  await expect(menuGroups(page)).toHaveText(["Test User", "Sources"]);
 });
 
 test("initials of a longer, lower-case name", async ({ context, page }) => {
@@ -46,7 +46,7 @@ test("initials of a longer, lower-case name", async ({ context, page }) => {
 
   await expect(profileMenuButton(page)).toHaveText("AMS");
   await profileMenuButton(page).click();
-  await expect(page.getByRole("menu")).toHaveText("anna maria Schmidt");
+  await expect(menuGroups(page)).toHaveText(["anna maria Schmidt", "Sources"]);
 });
 
 test("without a full name the user name, then the email address is shown", async ({
@@ -57,14 +57,14 @@ test("without a full name the user name, then the email address is shown", async
   await page.goto("/");
 
   await profileMenuButton(page).click();
-  await expect(page.getByRole("menu")).toHaveText("lena.k");
+  await expect(menuGroups(page)).toHaveText(["lena.k", "Sources"]);
   await expect(profileMenuButton(page)).toHaveText("L");
 
   await answerUserInfo(context, { email: "lena@example.com" });
   await page.reload();
 
   await profileMenuButton(page).click();
-  await expect(page.getByRole("menu")).toHaveText("lena@example.com");
+  await expect(menuGroups(page)).toHaveText(["lena@example.com", "Sources"]);
   await expect(profileMenuButton(page)).toHaveText("L");
 });
 
@@ -81,7 +81,7 @@ test("a blank full name shows no name and no initials", async ({ context, page }
   await expect(profileMenuButton(page)).toHaveText("");
   await profileMenuButton(page).click();
   await expect(page.getByRole("menu")).toBeVisible();
-  await expect(page.getByRole("menu")).toHaveText("");
+  await expect(menuGroups(page)).toHaveText(["Sources"]);
 });
 
 test("removes stored sign-in entries and holds no sign-in in the browser", async ({ page }) => {
@@ -139,6 +139,11 @@ function homeHeading(page: Page) {
 /** Every entry of the page's local and session storage. */
 function storedEntriesOf(page: Page) {
   return page.evaluate(() => ({ local: { ...localStorage }, session: { ...sessionStorage } }));
+}
+
+/** The profile menu's sections: the learner's name, when known, then the entries. */
+function menuGroups(page: Page) {
+  return page.getByRole("menu").getByRole("group");
 }
 
 function profileMenuButton(page: Page) {
