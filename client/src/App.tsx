@@ -1,4 +1,5 @@
 import type { ReactNode } from "react"
+import { CardsPage } from "@/cards/CardsPage"
 import { AppLink, NavLink } from "@/components/nav-link"
 import {
   Empty,
@@ -41,19 +42,29 @@ function page(pathname: string): ReactNode {
   if (pathname === "/sources") {
     return <SourcesPage />
   }
-  // The identifier may be empty, so the segment may be too.
-  const jsonPage = /^\/sources\/([^/]*)\/json$/.exec(pathname)
-  const sourceId = jsonPage && decodedSegment(jsonPage[1])
-  if (sourceId !== null) {
-    return <JsonSourcePage key={sourceId} sourceId={sourceId} />
+  const jsonPageOf = sourceIdIn(pathname, "json")
+  if (jsonPageOf !== null) {
+    return <JsonSourcePage key={jsonPageOf} sourceId={jsonPageOf} />
+  }
+  const cardsPageOf = sourceIdIn(pathname, "cards")
+  if (cardsPageOf !== null) {
+    return <CardsPage key={cardsPageOf} sourceId={cardsPageOf} />
   }
   return <NotFound />
 }
 
-/** An address segment as text, or `null` when it is not validly encoded. */
-function decodedSegment(segment: string): string | null {
+/**
+ * The identifier of the source whose page `/sources/<id>/<page>` the path is,
+ * or `null` when it is not that page or the identifier is not validly encoded.
+ * The identifier may be empty, so the segment may be too.
+ */
+function sourceIdIn(pathname: string, page: string): string | null {
+  const match = new RegExp(`^/sources/([^/]*)/${page}$`).exec(pathname)
+  if (!match) {
+    return null
+  }
   try {
-    return decodeURIComponent(segment)
+    return decodeURIComponent(match[1])
   } catch {
     return null
   }

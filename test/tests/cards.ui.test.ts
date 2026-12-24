@@ -1,0 +1,185 @@
+import type { Page } from "@playwright/test";
+import { expectNoSidewaysScrolling, tableData } from "../app.ts";
+import { createCard, createSource } from "../db.ts";
+import { expect, test } from "../fixtures.ts";
+
+const cardsTable = (page: Page) => page.getByRole("table", { name: "Cards", exact: true });
+const cardRow = (page: Page, id: string) => cardsTable(page).getByRole("row").filter({ hasText: id });
+const title = "Cards | Learn language";
+const headers = ["ID", "Readiness", "State", "Reps"];
+const day = 24 * 60 * 60 * 1000;
+
+const goetheA1 = { id: "goethe-a1", name: "Goethe A1", languageLevel: "A1" };
+
+/** Adds a card ready to study to the source, by default new and due now. */
+async function createReadyCard(
+  sourceId: string,
+  id: string,
+  schedule: { state?: string; reps?: number; due?: Date; lastReview?: Date | null } = {},
+): Promise<void> {
+  await createCard({ id, sourceId, readiness: "READY", frontText: "Q", backText: "A", ...schedule });
+}
+
+/** The identifiers in the table's rows, from top to bottom. */
+async function rowIds(page: Page): Promise<string[]> {
+  return (await tableData(cardsTable(page))).map((row) => row.ID);
+}
+
+/** Waits for the table's headers, then checks that it has no rows. */
+async function expectEmptyTable(page: Page): Promise<void> {
+  await expect(cardsTable(page).getByRole("columnheader")).toHaveText(headers);
+  await expect.poll(() => tableData(cardsTable(page))).toEqual([]);
+}
+
+test("the Cards page opened by its address shows its title and table", async ({ page }) => {
+  await createSource(goetheA1);
+
+  await page.goto("/sources/goethe-a1/cards");
+
+  await expect(page).toHaveTitle(title);
+  await expect(cardsTable(page)).toBeVisible();
+});
+
+test("the Cards page survives a reload", async ({ page }) => {
+  await createSource(goetheA1);
+  await createReadyCard("goethe-a1", "hund");
+  await page.goto("/sources/goethe-a1/cards");
+  await expect(cardRow(page, "hund")).toBeVisible();
+
+  await page.reload();
+
+  await expect(page).toHaveURL("/sources/goethe-a1/cards");
+  await expect(page).toHaveTitle(title);
+  await expect(cardRow(page, "hund")).toBeVisible();
+});
+
+test("lists each card's id, readiness, state and repetitions", async ({ page }) => {
+  const now = new Date();
+  await createSource(goetheA1);
+  await createReadyCard("goethe-a1", "test-card-1", { due: now });
+  await createReadyCard("goethe-a1", "test-card-2", {
+    state: "REVIEW",
+    reps: 5,
+    lastReview: now,
+    due: new Date(now.getTime() + day),
+  });
+
+  await page.goto("/sources/goethe-a1/cards");
+
+  await expect
+    .poll(() => tableData(cardsTable(page)))
+    .toEqual([
+      { ID: "test-card-1", Readiness: "READY", State: "NEW", Reps: "0" },
+      { ID: "test-card-2", Readiness: "READY", State: "REVIEW", Reps: "5" },
+    ]);
+});
+
+test("lists only the source's own cards", async ({ page }) => {
+  await createSource(goetheA1);
+  await createSource({ id: "goethe-a2", name: "Goethe A2", languageLevel: "A2" });
+  await createReadyCard("goethe-a1", "hund");
+  await createReadyCard("goethe-a2", "katze");
+
+  await page.goto("/sources/goethe-a1/cards");
+
+  await expect.poll(() => rowIds(page)).toEqual(["hund"]);
+});
+
+test("a source without cards shows an empty table", async ({ page }) => {
+  await createSource({ id: "ckad-prep", name: "CKAD Prep", languageLevel: "B1" });
+
+  await page.goto("/sources/ckad-prep/cards");
+
+  await expectEmptyTable(page);
+});
+
+test("the Cards page of an unknown source shows an empty table", async ({ page }) => {
+  await page.goto("/sources/no-such-source/cards");
+
+  await expect(page).toHaveTitle(title);
+  await expectEmptyTable(page);
+});
+
+test("every card of a large source can be reached without paging", async ({ page }) => {
+  await createSource({ id: "big-deck", name: "Big Deck", languageLevel: "A1" });
+  const ids = Array.from({ length: 250 }, (_, i) => `big-${String(i + 1).padStart(3, "0")}`);
+  const start = Date.now() - day;
+  // Inserted last-due first, so the order shown is not the order stored.
+  for (const [i, id] of [...ids.entries()].reverse()) {
+    await createReadyCard("big-deck", id, { due: new Date(start + i * 60_000) });
+  }
+
+  await page.goto("/sources/big-deck/cards");
+
+  await expect.poll(() => rowIds(page)).toEqual(ids);
+  const last = cardRow(page, "big-250");
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport();
+  await expect(page.getByRole("navigation", { name: /pagination/i })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /next|previous|page \d/i })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /next|previous|page \d/i })).toHaveCount(0);
+});
+
+test("the Cards page fits a phone screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await createSource(goetheA1);
+  await createReadyCard("goethe-a1", "test-card-1");
+
+  await page.goto("/sources/goethe-a1/cards");
+
+  const row = cardRow(page, "test-card-1");
+  await expect(row).toBeVisible();
+  await expectNoSidewaysScrolling(page);
+  const reps = row.getByRole("cell").nth(3);
+  await reps.scrollIntoViewIfNeeded();
+  await expect(reps).toBeInViewport();
+  await expect(reps).toHaveText("0");
+  await expectNoSidewaysScrolling(page);
+});
+
+test("lists the earliest due card first", async ({ page }) => {
+  const now = Date.now();
+  await createSource(goetheA1);
+  await createReadyCard("goethe-a1", "morgen", { due: new Date(now + day) });
+  await createReadyCard("goethe-a1", "gestern", { due: new Date(now - day) });
+  await createReadyCard("goethe-a1", "heute", { due: new Date(now) });
+
+  await page.goto("/sources/goethe-a1/cards");
+
+  await expect.poll(() => rowIds(page)).toEqual(["gestern", "heute", "morgen"]);
+});
+
+test("cards due at the same moment are ordered by identifier", async ({ page }) => {
+  const yesterday = new Date(Date.now() - day);
+  await createSource(goetheA1);
+  await createReadyCard("goethe-a1", "card-b", { due: yesterday });
+  await createReadyCard("goethe-a1", "card-a", { due: yesterday });
+
+  await page.goto("/sources/goethe-a1/cards");
+
+  await expect.poll(() => rowIds(page)).toEqual(["card-a", "card-b"]);
+});
+
+test("hides draft cards by default", async ({ page }) => {
+  await createSource(goetheA1);
+  await createCard({ id: "draft-card", sourceId: "goethe-a1", readiness: "DRAFT", frontText: "Q", backText: "A" });
+  await createReadyCard("goethe-a1", "ready-card");
+
+  await page.goto("/sources/goethe-a1/cards");
+
+  await expect.poll(() => rowIds(page)).toEqual(["ready-card"]);
+});
+
+test("the Cards page of a source with an empty identifier lists its cards", async ({ page }) => {
+  await createSource({ id: "", name: "!?", languageLevel: "A1" });
+  await createSource(goetheA1);
+  await createReadyCard("", "empty-id-card");
+  await createReadyCard("goethe-a1", "other-card");
+
+  await page.goto("/sources//cards");
+
+  await expect(page).toHaveTitle(title);
+  await expect
+    .poll(() => tableData(cardsTable(page)))
+    .toEqual([{ ID: "empty-id-card", Readiness: "READY", State: "NEW", Reps: "0" }]);
+});
