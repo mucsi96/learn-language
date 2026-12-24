@@ -129,6 +129,14 @@ export async function signOut(context: BrowserContext): Promise<void> {
 }
 
 /**
+ * Stands in for the gateway of a learner who may read decks but not create
+ * them: every API request carries the reader's token.
+ */
+export async function signInAsReader(context: BrowserContext): Promise<void> {
+  await sendTokenWithApiRequests(context, await getReaderAccessToken());
+}
+
+/**
  * Stands in for the gateway of a learner who is signed in but has no roles:
  * every API request carries a valid token without roles.
  */
