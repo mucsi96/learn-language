@@ -5,7 +5,7 @@
 Every source SHALL have a Cards page, reachable directly by an address naming the source's
 identifier and surviving a reload. Its browser tab title SHALL be "Cards | Learn language". It SHALL
 show a table named "Cards" of the source's cards (see "Cards table"). While the cards are loading it
-SHALL show a loading indicator named "Loading cards".
+SHALL show a loading indicator.
 
 #### Scenario: Page title shows Cards
 
@@ -100,8 +100,8 @@ moment SHALL be in ascending order of their identifiers.
 
 ### Requirement: Default view
 
-Opened without choosing a view, the Cards page SHALL show only the source's cards that are ready to
-study, and SHALL NOT show draft cards.
+Opened by its plain address (not the draft view's address), the Cards page SHALL show only the
+source's cards that are ready to study, and SHALL NOT show draft cards.
 
 #### Scenario: Draft cards are hidden by default
 
@@ -127,7 +127,7 @@ the draft view.
 - **GIVEN** a signed-in learner who imported into the JSON source "CKAD Prep" (identifier ckad-prep) one simple card with id "ckad-pod", frontText "What is a Pod?" and backText "The smallest deployable unit."
 - **WHEN** the learner opens the draft view of the Cards page of ckad-prep
 - **THEN** the "Cards" table has exactly one row, with ID "ckad-pod", Readiness "DRAFT", State "NEW" and Reps "0"
-- **WHEN** the learner opens the Cards page of ckad-prep without choosing a view
+- **WHEN** the learner opens the Cards page of ckad-prep by its plain address
 - **THEN** the "Cards" table has no rows
 
 #### Scenario: The draft view survives a reload
@@ -135,28 +135,6 @@ the draft view.
 - **GIVEN** a signed-in learner on the draft view of the Cards page of the JSON source "Goethe A1" (identifier goethe-a1), which holds the draft card draft-card and the ready card ready-card
 - **WHEN** the learner reloads the page
 - **THEN** the "Cards" table still has exactly one row, with ID "draft-card"
-
-### Requirement: Choosing the view
-
-Above the "Cards" table the page SHALL offer a choice of view named "Card view" with the two
-options "Ready cards" (the default view) and "Draft cards" (the draft view), the option of the view
-on show marked as chosen. Choosing an option shows that view on the same page and changes the
-page's address to that view's address, so reloading keeps the view chosen.
-
-#### Scenario: Switching between the default view and the draft view
-
-- **GIVEN** a signed-in learner with the JSON source "Goethe A1" (identifier goethe-a1) holding the draft card draft-card and the card ready-card that is ready to study
-- **WHEN** the learner opens the Cards page of goethe-a1 from the source's "Cards" action
-- **THEN** the "Card view" choice has "Ready cards" chosen
-- **AND** the "Cards" table has exactly one row, with ID "ready-card"
-- **WHEN** the learner chooses "Draft cards"
-- **THEN** the "Card view" choice has "Draft cards" chosen
-- **AND** the "Cards" table has exactly one row, with ID "draft-card"
-- **WHEN** the learner reloads the page
-- **THEN** the "Card view" choice still has "Draft cards" chosen
-- **AND** the "Cards" table still has exactly one row, with ID "draft-card"
-- **WHEN** the learner chooses "Ready cards"
-- **THEN** the "Cards" table has exactly one row, with ID "ready-card"
 
 ### Requirement: Clicking a row
 
