@@ -90,7 +90,7 @@ listing, editing or completing cards (F04, F05), studying (F06), the source's ot
     `{"sourceId":"ckad-import","type":"SIMPLE","id":"ckad-import-pod","frontText":"What is a **Pod**?","backText":"The smallest deployable unit.","topic":"Pods","category":"Workloads"}`,
     `topic` and `category` optional; `sourceId` is taken as given (it may be empty, see above).
     `try_from` trims every text, refuses an empty `id`,
-    `frontText` or `backText` and an `id` longer than 255 characters (the column's size) with
+    `frontText` or `backText` and an `id` or `sourceId` longer than 255 characters (the columns' size) with
     400 `{"error":"Bad request"}`, and turns an empty `topic` or `category` into "absent". Reason:
     the trimming rule lives in one place, where cards are saved, and no invalid card reaches the
     store.

@@ -45,7 +45,7 @@ async fn create(
     Ok((StatusCode::CREATED, Json(CreatedCard { id: card.id })))
 }
 
-/// Longest card id, in characters, as the database stores it.
+/// Longest card or source id, in characters, as the database stores it.
 const MAX_ID_LEN: usize = 255;
 
 /// A simple card to add, with every text trimmed and empty optional texts left out.
@@ -92,6 +92,9 @@ impl TryFrom<NewCardInput> for NewCard {
             text.map(|text| text.trim().to_owned())
                 .filter(|text| !text.is_empty())
         };
+        if input.source_id.chars().count() > MAX_ID_LEN {
+            return Err("a source id must have at most 255 characters");
+        }
         let id = required(input.id, "a card needs an id")?;
         if id.chars().count() > MAX_ID_LEN {
             return Err("a card id must have at most 255 characters");

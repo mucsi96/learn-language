@@ -78,6 +78,14 @@ describe("adding a card", () => {
     expect(await cardIds("ckad-import")).toEqual([]);
   });
 
+  test("refuses a card whose source identifier is too long", async () => {
+    const response = await addCard(simpleCard("s".repeat(256), "long-source-card"), await getAccessToken());
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "Bad request" });
+    expect(await getCard("long-source-card")).toBeUndefined();
+  });
+
   test("adds a card to a source with an empty identifier", async () => {
     await createSource({ id: "", name: "!?", languageLevel: "A1" });
 
