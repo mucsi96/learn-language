@@ -1,12 +1,14 @@
 use chrono::NaiveDateTime;
 use diesel::sql_types::{BigInt, Text, Timestamp};
 use diesel::{
-    ExpressionMethods, QueryDsl, QueryResult, Queryable, QueryableByName, Selectable,
-    SelectableHelper,
+    AsChangeset, ExpressionMethods, Insertable, QueryDsl, QueryResult, Queryable, QueryableByName,
+    Selectable, SelectableHelper,
 };
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 
-use crate::schema::learn_language::{cards, sources, study_session_cards, study_sessions};
+use crate::schema::learn_language::{
+    cards, documents, sources, study_session_cards, study_sessions,
+};
 
 /// A `sources` row as stored: enum columns hold the legacy constant names.
 #[derive(Queryable, Selectable)]
@@ -29,6 +31,61 @@ pub struct SourceRow {
     pub ai_language: String,
     pub learning_partner_id: Option<i32>,
     pub group_id: Option<String>,
+}
+
+/// Every column of a `sources` row, as legacy JPA writes a whole entity:
+/// `None` is written as `NULL`, never left to a column default.
+#[derive(Debug, PartialEq, Insertable, AsChangeset)]
+#[diesel(table_name = sources)]
+#[diesel(treat_none_as_default_value = false, treat_none_as_null = true)]
+pub struct NewSource {
+    pub id: String,
+    pub name: Option<String>,
+    pub source_type: Option<&'static str>,
+    pub collection_path: Option<String>,
+    pub start_page: Option<i32>,
+    pub bookmarked_page: Option<i32>,
+    pub bookmarked_document_id: Option<i32>,
+    pub language_level: Option<&'static str>,
+    pub card_types: String,
+    pub format_type: Option<&'static str>,
+    pub card_limit: Option<i32>,
+    pub new_card_limit: Option<i32>,
+    pub new_card_introduction: &'static str,
+    pub typing_practice: bool,
+    pub ai_language: &'static str,
+    pub learning_partner_id: Option<i32>,
+    pub group_id: Option<String>,
+}
+
+/// Legacy `sourceRepository.save` with an assigned id (JPA `merge`): inserts
+/// the source, or overwrites every column of the stored one.
+pub async fn upsert(conn: &mut AsyncPgConnection, source: &NewSource) -> QueryResult<()> {
+    diesel::insert_into(sources::table)
+        .values(source)
+        .on_conflict(sources::id)
+        .do_update()
+        .set(source)
+        .execute(conn)
+        .await
+        .map(drop)
+}
+
+/// A PDF document of the source (`page_number` `NULL`).
+pub async fn insert_pdf_document(
+    conn: &mut AsyncPgConnection,
+    source_id: &str,
+    file_name: &str,
+) -> QueryResult<()> {
+    diesel::insert_into(documents::table)
+        .values((
+            documents::source_id.eq(source_id),
+            documents::file_name.eq(file_name),
+            documents::page_number.eq(None::<i32>),
+        ))
+        .execute(conn)
+        .await
+        .map(drop)
 }
 
 /// Every source, by id (legacy `findAllByOrderByIdAsc`).
