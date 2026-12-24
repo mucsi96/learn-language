@@ -98,6 +98,8 @@ impl From<Grade> for schedule::Rating {
 struct Grading {
     card_id: String,
     grade: Grade,
+    /// Milliseconds from the card being shown to its answer last revealed.
+    reveal_duration_ms: Option<u32>,
 }
 
 /// Schedules the card from how the learner remembered it, and records the
@@ -105,10 +107,14 @@ struct Grading {
 async fn grade(
     _: CreateDeck,
     DbConn(mut conn): DbConn,
-    extract::Json(Grading { card_id, grade }): extract::Json<Grading>,
+    extract::Json(Grading {
+        card_id,
+        grade,
+        reveal_duration_ms,
+    }): extract::Json<Grading>,
 ) -> Result<StatusCode, AppError> {
     let now = Utc::now();
-    let graded = store::grade(&mut conn, &card_id, grade.into(), now)
+    let graded = store::grade(&mut conn, &card_id, grade.into(), reveal_duration_ms, now)
         .await
         .map_err(AppError::internal)?;
     if !graded {

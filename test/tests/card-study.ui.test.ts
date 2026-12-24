@@ -570,6 +570,26 @@ test("grading creates a record of the grading", async ({ page }) => {
   expect(log.difficulty).toBeGreaterThan(0);
 });
 
+test("remembers how long the learner took to reveal", async ({ page }) => {
+  await createSource(ckadPrep);
+  await createCkadCard({ id: "ckad-pod", frontText: "What is a Pod?" });
+  // The browser's clock stands still while its timers keep running, so the
+  // only time that passes on it is the 4 seconds the learner takes.
+  const shown = Date.now();
+  await page.clock.setFixedTime(shown);
+  await startStudying(page, "ckad-prep");
+  await expect(flashcard(page)).toContainText("What is a Pod?");
+
+  await page.clock.setFixedTime(shown + 4000);
+  await flashcard(page).click();
+  await correctButton(page).click();
+  await expect(gradingButtons(page)).toHaveCount(0);
+
+  const logs = await getReviewLogs("ckad-pod");
+  expect(logs).toHaveLength(1);
+  expect(logs[0].reviewDuration).toBe(4000);
+});
+
 test("a learning card returns until it is learned", async ({ page }) => {
   await createSource(ckadPrep);
   await createCkadCard({ id: "ckad-last", frontText: "What is the last step?", backText: "Graduating to review." });

@@ -43,11 +43,16 @@ export type Grade = "INCORRECT" | "CORRECT"
 export function useGradeCard(sourceId: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ cardId, grade }: { cardId: string; grade: Grade }) =>
+    mutationFn: (grading: {
+      cardId: string
+      grade: Grade
+      /** Milliseconds from the card being shown to its answer last revealed. */
+      revealDurationMs: number
+    }) =>
       fetchApi<void>("/api/study/grades", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cardId, grade }),
+        body: JSON.stringify(grading),
       }),
     onSuccess: () =>
       Promise.all([
