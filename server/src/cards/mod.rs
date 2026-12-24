@@ -1,7 +1,7 @@
 //! The learner's flashcards.
 
 use axum::http::StatusCode;
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use diesel::result::{DatabaseErrorKind, Error as DieselError};
 use serde::{Deserialize, Serialize};
@@ -18,7 +18,9 @@ pub mod store;
 pub fn routes() -> Router<AppState> {
     // The source identifier travels in the query: an empty one is allowed,
     // and a path segment could not carry it.
-    Router::new().route("/cards", get(list).post(create))
+    Router::new()
+        .route("/cards", get(list).post(create))
+        .route("/cards/complete", post(complete))
 }
 
 /// Whether a card is offered for study.
@@ -117,6 +119,35 @@ async fn create(
             error => error.into(),
         })?;
     Ok((StatusCode::CREATED, Json(CreatedCard { id: card.id })))
+}
+
+/// The card a learner asks to make ready to study.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct CardToComplete {
+    id: String,
+}
+
+#[derive(Serialize)]
+struct CompletedCard {
+    id: String,
+    readiness: Readiness,
+}
+
+/// Makes a simple draft ready to study, leaving its texts and schedule as
+/// they are. Any other card is no draft that can be completed here.
+async fn complete(
+    _: CreateDeck,
+    DbConn(mut conn): DbConn,
+    extract::Json(CardToComplete { id }): extract::Json<CardToComplete>,
+) -> Result<Json<CompletedCard>, AppError> {
+    if !store::make_ready(&mut conn, &id).await? {
+        return Err(AppError::NotFound);
+    }
+    Ok(Json(CompletedCard {
+        id,
+        readiness: Readiness::Ready,
+    }))
 }
 
 /// Longest card or source id, in characters, as the database stores it.

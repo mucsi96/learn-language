@@ -5,9 +5,13 @@ use serde::Serialize;
 
 use super::{NewCard, Readiness};
 use crate::schema::learn_language::cards;
+use crate::sources::CardType;
 
 /// A card that is still being written and is not offered for study.
 pub(super) const DRAFT: &str = "DRAFT";
+
+/// A card offered for study.
+const READY: &str = "READY";
 
 /// The learning state of a card that has never been studied.
 const NEW: &str = "NEW";
@@ -73,6 +77,19 @@ pub async fn add_draft(
         .execute(conn)
         .await?;
     Ok(())
+}
+
+/// Makes the simple draft `id` ready to study, touching nothing else of it.
+/// Returns whether there was such a draft.
+pub async fn make_ready(conn: &mut AsyncPgConnection, id: &str) -> diesel::QueryResult<bool> {
+    let changed = diesel::update(cards::table)
+        .filter(cards::id.eq(id))
+        .filter(cards::readiness.eq(DRAFT))
+        .filter(cards::type_.eq(CardType::Simple.as_str()))
+        .set(cards::readiness.eq(READY))
+        .execute(conn)
+        .await?;
+    Ok(changed == 1)
 }
 
 #[derive(Insertable)]
