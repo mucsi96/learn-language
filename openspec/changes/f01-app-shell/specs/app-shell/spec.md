@@ -3,7 +3,9 @@
 ### Requirement: App header
 
 Every page of the app SHALL show a header with a link named "Learn language" that leads to the home
-page, and a button named "Profile menu" that opens the profile menu.
+page, and a button named "Profile menu" that opens the profile menu. This item delivers only the
+home page; the scenario that starts on another page is verified with the first page other than the
+home page that a later item adds, and every later page SHALL satisfy it.
 
 #### Scenario: Header links to the home page
 
@@ -14,7 +16,7 @@ page, and a button named "Profile menu" that opens the profile menu.
 
 #### Scenario: Header link returns home from another page
 
-- **GIVEN** a signed-in learner on a page other than the home page
+- **GIVEN** a signed-in learner on a page other than the home page (the first such page a later item adds)
 - **WHEN** the learner follows the "Learn language" link
 - **THEN** the home page is shown
 
@@ -46,9 +48,11 @@ show no initials.
 
 ### Requirement: Displayed name
 
-The learner's displayed name SHALL be their full name; when the sign-in provides no full name,
-their user name; when it provides neither, their email address. Surrounding whitespace SHALL be
-ignored.
+The learner's displayed name SHALL be their full name; only when the sign-in provides no full name
+at all, their user name; only when it provides neither, their email address. Surrounding whitespace
+SHALL be ignored. A full name or user name that is provided but empty or only whitespace SHALL NOT
+fall back to the next one: the chosen value is then blank, and the profile menu shows no name and
+the "Profile menu" button shows no initials.
 
 #### Scenario: No full name falls back to the user name, then the email address
 
@@ -57,10 +61,19 @@ ignored.
 - **THEN** the menu shows "lena.k" and the button shows "L"
 - **AND** for a learner with neither full name nor user name and the email address "lena@example.com", the menu shows "lena@example.com" and the button shows "L"
 
+#### Scenario: A blank full name does not fall back
+
+- **GIVEN** a learner whose full name is "   ", with the user name "lena.k" and the email address "lena@example.com"
+- **WHEN** the learner opens the home page
+- **THEN** the "Profile menu" button shows no initials
+- **AND** the profile menu shows no name
+
 ### Requirement: Page titles
 
 The browser tab title SHALL be "Learn language" on the home page and "<page title> | Learn language"
-on every other page, where each page names its own title (for example "Sources | Learn language").
+on every other page, where each page names its own title. This item delivers only the home page;
+every page a later item adds SHALL name its title and show it in this form, and that item states
+the title.
 
 #### Scenario: Home page title
 
@@ -68,24 +81,17 @@ on every other page, where each page names its own title (for example "Sources |
 - **WHEN** the learner opens the home page
 - **THEN** the browser tab title is "Learn language"
 
-#### Scenario: Title of a named page
-
-- **GIVEN** a signed-in learner and a page whose title is "Sources"
-- **WHEN** the learner opens that page
-- **THEN** the browser tab title is "Sources | Learn language"
-
 ### Requirement: Signing in happens before the app loads
 
-The learner SHALL be signed in by the hosting gateway before any page of the app is shown. The app
-itself SHALL NOT start a sign-in, SHALL NOT keep sign-in secrets in the browser and SHALL NOT attach
-credentials to its own data requests. Opening a page's address directly, and reloading any page,
-SHALL show that page to a signed-in learner. When the app starts, browser-stored entries whose names
-begin with "oidc." SHALL be removed, and every other stored entry SHALL be kept.
+The learner SHALL be signed in by the hosting gateway before any page is shown. The app SHALL NOT
+start a sign-in, keep sign-in secrets in the browser or add credentials to its data requests.
+Opening any page's address directly, however deeply nested, or reloading it SHALL show that page.
+At start, stored entries whose names begin with "oidc." SHALL be removed; all others are kept.
 
 #### Scenario: Deep link and reload work without browser-held sign-in tokens
 
 - **GIVEN** a signed-in learner whose browser holds the stored entries "oidc.user:learner" with an access token "old-token", "oidc.state" with "old-state" and "unrelated-preference" with "keep"
-- **WHEN** the learner opens a page's address directly (any page of the app, for example the home page)
+- **WHEN** the learner opens directly the address of a page other than the home page, nested at least two levels below it (this item has only the home page, so this is verified with the first such page a later item adds, and every later page satisfies it)
 - **THEN** that page is shown with its heading
 - **AND** the "Profile menu" button shows "TU"
 - **AND** the app never contacted the sign-in provider from the browser
@@ -100,16 +106,16 @@ begin with "oidc." SHALL be removed, and every other stored entry SHALL be kept.
 Every request to read or change the learner's data SHALL be refused as not signed in unless it
 carries a valid sign-in of a learner with access to the app. Reading data with a valid sign-in SHALL
 succeed. Only interfaces explicitly specified for callers outside the app may use other
-authentication.
+authentication. The rule applies to every request that reads or changes data.
 
 #### Scenario: Reading requires a valid sign-in
 
-- **GIVEN** the app runs at http://localhost:8170
-- **WHEN** the learner's data is read without any sign-in
+- **GIVEN** the app runs at http://localhost:8170, and a request that reads data (this item adds no data of its own, so this is verified with the first read a later item adds, and every later read satisfies it)
+- **WHEN** any request that reads data is sent without any sign-in
 - **THEN** the request is refused as not signed in
-- **WHEN** it is read with the invalid sign-in token "invalid"
+- **WHEN** it is sent with the invalid sign-in token "invalid"
 - **THEN** the request is refused as not signed in
-- **WHEN** it is read with a valid sign-in
+- **WHEN** it is sent with a valid sign-in
 - **THEN** the request succeeds
 
 ### Requirement: Changes only from the app's own site
@@ -118,50 +124,58 @@ A request that changes data SHALL be refused as forbidden, even with a valid sig
 demonstrably comes from the app's own site. No stated origin, an empty ("null") origin, another
 website, an address that only begins like the app's own, and a claim of having been forwarded for
 another host SHALL all be refused. A change from the app's own site with a valid sign-in SHALL
-succeed.
+succeed. The rule applies to every request that changes data.
 
 #### Scenario: Changes from another site are refused
 
-- **GIVEN** the app runs at http://localhost:8170 and a valid sign-in
-- **WHEN** a change to the learner's data carrying the text "gateway-origin-test" is sent with that sign-in and no origin, with the origin "null", with the origin "https://attacker.example" and with the origin "http://localhost:8170.attacker.example"
+- **GIVEN** the app runs at http://localhost:8170, a valid sign-in, and a request that changes data (this item adds no change of its own, so this is verified with the first change a later item adds, and every later change satisfies it)
+- **WHEN** any request that changes data is sent with that sign-in and no origin, with the origin "null", with the origin "https://attacker.example" and with the origin "http://localhost:8170.attacker.example"
 - **THEN** each of the four requests is refused as forbidden
-- **WHEN** the change is sent with the origin "https://attacker.example" while claiming to have been forwarded for the host "attacker.example" over https
+- **AND** nothing is changed
+- **WHEN** the same request is sent with the origin "https://attacker.example" while claiming to have been forwarded for the host "attacker.example" over https
 - **THEN** it is refused as forbidden
-- **WHEN** the change is sent with that sign-in from the origin http://localhost:8170
+- **WHEN** the same request is sent with that sign-in from the origin http://localhost:8170
 - **THEN** it succeeds
 
 ### Requirement: Failed requests are reported
 
-When a data request fails, the app SHALL show a notification beginning with "An error occurred."
-followed by the reason.
+When any request the app makes for data fails, the app SHALL show a notification beginning with
+"An error occurred." followed by the reason.
 
 #### Scenario: A failed request is reported
 
-- **GIVEN** a signed-in learner
-- **WHEN** a data request fails with the reason "Service unavailable"
-- **THEN** a notification shows "An error occurred." followed by the reason
+- **GIVEN** a signed-in learner on a page that requests data (verified with the first such page a later item adds)
+- **WHEN** any request the app makes for data fails with the reason "Service unavailable"
+- **THEN** a notification shows "An error occurred." followed by the reason "Service unavailable"
 
 ### Requirement: Rate-limited requests are retried quietly
 
-When the service turns a data request away because requests are too frequent, the app SHALL retry
-it up to 6 times. Before each retry it waits as long as the service asks, at most 30 seconds;
-otherwise a random delay between half and all of 1, 2, 4, 8, 16 and then 30 seconds for the
-successive retries. A retry that succeeds SHALL show no error; only when all retries are used up is
-the failure shown.
+When the service turns a data request away as too frequent, the app SHALL retry it up to 6 times.
+Before each retry it SHALL wait as long as the service asks, given in seconds or as a date and
+time, at most 30 seconds; a time already past means at once. Without such a request it SHALL wait a
+random delay between half and all of 1, 2, 4, 8, 16, then 30 seconds. A successful retry SHALL show
+no error; only when all retries are used up is the failure shown.
 
 #### Scenario: A rate-limited request is retried without an error
 
-- **GIVEN** a signed-in learner
-- **WHEN** a data request is turned away twice for being too frequent, with the service asking to wait 1 second, and then succeeds
+- **GIVEN** a signed-in learner on a page that requests data (verified with the first such page a later item adds)
+- **WHEN** any request the app makes for data is turned away twice for being too frequent, with the service asking to wait 1 second, and then succeeds
 - **THEN** the request's result is shown
 - **AND** no error notification appears
 
 #### Scenario: Retries are limited
 
-- **GIVEN** a signed-in learner
-- **WHEN** a data request is turned away for being too frequent 7 times in a row
-- **THEN** the app stops retrying after the 6th retry
+- **GIVEN** a signed-in learner on a page that requests data (verified with the first such page a later item adds)
+- **WHEN** any request the app makes for data is turned away for being too frequent 7 times in a row, each time with the service asking to wait 0 seconds
+- **THEN** the request is sent 7 times in all: once, then 6 retries, and no more
 - **AND** a notification beginning with "An error occurred." is shown
+
+#### Scenario: A requested wait given as a past date and time
+
+- **GIVEN** a signed-in learner on a page that requests data (verified with the first such page a later item adds)
+- **WHEN** any request the app makes for data is turned away once for being too frequent, with the service asking to wait until a date and time already past, and then succeeds
+- **THEN** the request is retried at once
+- **AND** the request's result is shown without an error notification
 
 ### Requirement: Fresh app after a release
 
@@ -219,4 +233,4 @@ the app SHALL NOT receive telemetry settings or sign-in client details from the 
 - **WHEN** the learner opens the home page
 - **THEN** usage telemetry is sent to the same site the app is served from
 - **AND** it identifies the app as "learn-language-client"
-- **AND** the settings the app loads from the server contain no telemetry address and no sign-in client identity
+- **AND** nothing the server sends at run time carries a telemetry address or a sign-in client identity

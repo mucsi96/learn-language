@@ -22,6 +22,10 @@ item builds that frame first so each following increment only adds its own page 
 - After a release, the next visit loads the new app; unchanged versioned asset files stay cached.
 - The app can be installed to a device's home screen as "Learn Language".
 - Client usage telemetry is sent to the app's own site under the name learn-language-client.
+- This item delivers only the home page and no data of its own. The rules for other pages (deep
+  links, the return-home link, "<page> | Learn language" titles) and for data requests (sign-in
+  and same-site checks, error notification, rate-limit retries) apply to every later page and
+  request, and are verified with the first page, read and change a later item adds.
 
 ## Capabilities
 
