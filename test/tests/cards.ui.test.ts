@@ -162,7 +162,7 @@ test("cards due at the same moment are ordered by identifier", async ({ page }) 
 
 test("hides draft cards by default", async ({ page }) => {
   await createSource(goetheA1);
-  await createCard({ id: "draft-card", sourceId: "goethe-a1", readiness: "DRAFT", frontText: "Q", backText: "A" });
+  await createDraftCard("goethe-a1", "draft-card");
   await createReadyCard("goethe-a1", "ready-card");
 
   await page.goto("/sources/goethe-a1/cards");
@@ -182,4 +182,76 @@ test("the Cards page of a source with an empty identifier lists its cards", asyn
   await expect
     .poll(() => tableData(cardsTable(page)))
     .toEqual([{ ID: "empty-id-card", Readiness: "READY", State: "NEW", Reps: "0" }]);
+});
+
+/** Adds a draft card to the source. */
+async function createDraftCard(sourceId: string, id: string): Promise<void> {
+  await createCard({ id, sourceId, readiness: "DRAFT", frontText: "Q", backText: "A" });
+}
+
+test("the draft view shows only draft cards", async ({ page }) => {
+  await createSource(goetheA1);
+  await createDraftCard("goethe-a1", "draft-card");
+  await createReadyCard("goethe-a1", "ready-card");
+
+  await page.goto("/sources/goethe-a1/cards?readiness=draft");
+
+  await expect
+    .poll(() => tableData(cardsTable(page)))
+    .toEqual([{ ID: "draft-card", Readiness: "DRAFT", State: "NEW", Reps: "0" }]);
+});
+
+test("imported cards appear in the draft view", async ({ page }) => {
+  await createSource({ id: "ckad-prep", name: "CKAD Prep", languageLevel: "A1" });
+  await page.goto("/sources/ckad-prep/json");
+  await page.getByRole("button", { name: "Import JSON", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Import cards from JSON" });
+  await dialog
+    .getByRole("textbox", { name: "Cards JSON", exact: true })
+    .fill('[{"id":"ckad-pod","frontText":"What is a Pod?","backText":"The smallest deployable unit."}]');
+  await dialog.getByRole("button", { name: "Import 1 card", exact: true }).click();
+  await expect(
+    page
+      .getByRole("region", { name: /^Notifications/ })
+      .getByRole("listitem")
+      .filter({ hasText: "Imported 1 cards as drafts" }),
+  ).toBeVisible();
+
+  await page.goto("/sources/ckad-prep/cards?readiness=draft");
+
+  await expect
+    .poll(() => tableData(cardsTable(page)))
+    .toEqual([{ ID: "ckad-pod", Readiness: "DRAFT", State: "NEW", Reps: "0" }]);
+
+  await page.goto("/sources/ckad-prep/cards");
+
+  await expectEmptyTable(page);
+});
+
+test("the draft view survives a reload", async ({ page }) => {
+  await createSource(goetheA1);
+  await createDraftCard("goethe-a1", "draft-card");
+  await createReadyCard("goethe-a1", "ready-card");
+  await page.goto("/sources/goethe-a1/cards?readiness=draft");
+  await expect.poll(() => rowIds(page)).toEqual(["draft-card"]);
+
+  await page.reload();
+
+  await expect(page).toHaveURL("/sources/goethe-a1/cards?readiness=draft");
+  await expect(page).toHaveTitle(title);
+  await expect.poll(() => rowIds(page)).toEqual(["draft-card"]);
+});
+
+test("clicking a draft card's row stays on the Cards page", async ({ page }) => {
+  await createSource(goetheA1);
+  await createDraftCard("goethe-a1", "draft-click-card");
+  await page.goto("/sources/goethe-a1/cards?readiness=draft");
+  await expect.poll(() => rowIds(page)).toEqual(["draft-click-card"]);
+
+  await cardRow(page, "draft-click-card").click();
+
+  await expect(page).toHaveTitle(title);
+  await expect(page).toHaveURL("/sources/goethe-a1/cards?readiness=draft");
+  await expect(cardRow(page, "draft-click-card")).toBeVisible();
+  await expect.poll(() => rowIds(page)).toEqual(["draft-click-card"]);
 });

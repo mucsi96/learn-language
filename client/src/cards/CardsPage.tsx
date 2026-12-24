@@ -8,12 +8,20 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { useSearch } from "@/lib/location"
 import { pageTitle } from "@/lib/title"
-import { useCards, type CardSummary } from "./api"
+import { useCards, type CardSummary, type CardView } from "./api"
 
-/** A source's cards that are ready to study, in a table. */
+/**
+ * A source's cards in a table: by default those ready to study, and with
+ * `?readiness=draft` only the drafts, so the draft view has its own address.
+ */
 export function CardsPage({ sourceId }: { sourceId: string }) {
-  const { data: cards, isPending } = useCards(sourceId, "ready")
+  const view: CardView =
+    new URLSearchParams(useSearch()).get("readiness") === "draft"
+      ? "draft"
+      : "ready"
+  const { data: cards, isPending } = useCards(sourceId, view)
   const headingId = useId()
 
   return (
