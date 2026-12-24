@@ -1,11 +1,59 @@
 import type { Page } from "@playwright/test";
 import { expectNoSidewaysScrolling, tableData } from "../app.ts";
 import { signInWithoutRoles } from "../auth.ts";
-import { createSource } from "../db.ts";
+import { createSource, getSource, sourceIds } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 
 const heading = (page: Page) => page.getByRole("heading", { level: 1, name: "Sources", exact: true });
 const sourcesTable = (page: Page) => page.getByRole("table", { name: "Sources" });
+const addSourceButton = (page: Page) => page.getByRole("button", { name: "Add Source" });
+const dialog = (page: Page) => page.getByRole("dialog", { name: "Add New Source" });
+const nameInput = (page: Page) => dialog(page).getByRole("textbox", { name: "Name" });
+const simpleCheckbox = (page: Page) => dialog(page).getByRole("checkbox", { name: "Simple" });
+const jsonRadio = (page: Page) => dialog(page).getByRole("radio", { name: "JSON" });
+const levelSelect = (page: Page) => dialog(page).getByRole("combobox", { name: "Language Level" });
+const typingCheckbox = (page: Page) =>
+  dialog(page).getByRole("checkbox", { name: "Practice typing the answer" });
+const createButton = (page: Page) => dialog(page).getByRole("button", { name: "Create" });
+const cancelButton = (page: Page) => dialog(page).getByRole("button", { name: "Cancel" });
+const notifications = (page: Page) => page.getByRole("region", { name: /^Notifications/ });
+const contentText = "Cards are added by importing a JSON array after creating the source.";
+
+const levels = [
+  "A1 - Beginner",
+  "A2 - Elementary",
+  "B1 - Intermediate",
+  "B2 - Upper Intermediate",
+  "C1 - Advanced",
+  "C2 - Proficient",
+];
+
+async function chooseLevel(page: Page, level: string): Promise<void> {
+  await levelSelect(page).click();
+  await page.getByRole("option", { name: level, exact: true }).click();
+  await expect(levelSelect(page)).toHaveText(level);
+}
+
+/** Opens the dialog on the Sources page and fills it in as a JSON source with simple cards. */
+async function fillInSource(page: Page, { name, level }: { name: string; level: string }): Promise<void> {
+  await addSourceButton(page).click();
+  await nameInput(page).fill(name);
+  await jsonRadio(page).check();
+  await simpleCheckbox(page).check();
+  await chooseLevel(page, level);
+}
+
+/** Adds a JSON source with simple cards through the dialog, from the Sources page. */
+async function addSource(page: Page, source: { name: string; level: string }): Promise<void> {
+  await fillInSource(page, source);
+  await createButton(page).click();
+  await expect(dialog(page)).toHaveCount(0);
+}
+
+async function openSourcesPage(page: Page): Promise<void> {
+  await page.goto("/sources");
+  await expect(addSourceButton(page)).toBeVisible();
+}
 
 test("lists every source with its level", async ({ page }) => {
   await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1" });
@@ -76,4 +124,240 @@ test("the Sources page fits a phone screen", async ({ page }) => {
       { Name: "Zahlen und Farben", Level: "C2" },
     ]);
   await expectNoSidewaysScrolling(page);
+});
+
+test("opening the Sources page by its address shows its title, heading and Add Source button", async ({ page }) => {
+  await page.goto("/sources");
+
+  await expect(page).toHaveTitle("Sources | Learn language");
+  await expect(heading(page)).toBeVisible();
+  await expect(page.getByText("Manage your learning sources", { exact: true })).toBeVisible();
+  await expect(addSourceButton(page)).toBeVisible();
+
+  await page.reload();
+
+  await expect(page).toHaveTitle("Sources | Learn language");
+  await expect(heading(page)).toBeVisible();
+  await expect(page.getByText("Manage your learning sources", { exact: true })).toBeVisible();
+  await expect(addSourceButton(page)).toBeVisible();
+});
+
+test("shows the empty state without sources", async ({ page }) => {
+  await page.goto("/sources");
+
+  await expect(page.getByRole("heading", { name: "No sources yet" })).toBeVisible();
+  await expect(
+    page.getByText("Create your first source to start adding cards.", { exact: true }),
+  ).toBeVisible();
+  await expect(addSourceButton(page)).toBeVisible();
+  await expect(sourcesTable(page)).toHaveCount(0);
+});
+
+test("creates a JSON source with simple cards", async ({ page }) => {
+  await openSourcesPage(page);
+
+  await addSourceButton(page).click();
+  await nameInput(page).fill("CKAD Prep");
+  await jsonRadio(page).check();
+  await simpleCheckbox(page).check();
+  await chooseLevel(page, "A1 - Beginner");
+
+  await expect(dialog(page).getByText(contentText, { exact: true })).toBeVisible();
+
+  await typingCheckbox(page).check();
+  await createButton(page).click();
+
+  await expect(dialog(page)).toHaveCount(0);
+  await expect.poll(() => tableData(sourcesTable(page))).toEqual([{ Name: "CKAD Prep", Level: "A1" }]);
+  expect(await getSource("ckad-prep")).toMatchObject({
+    id: "ckad-prep",
+    name: "CKAD Prep",
+    sourceType: "JSON",
+    cardTypes: "SIMPLE",
+    languageLevel: "A1",
+    typingPractice: true,
+  });
+});
+
+test("offers all six language levels", async ({ page }) => {
+  await openSourcesPage(page);
+  await addSourceButton(page).click();
+
+  await levelSelect(page).click();
+
+  await expect(page.getByRole("option")).toHaveText(levels);
+
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("option")).toHaveCount(0);
+  await nameInput(page).fill("Profi Deutsch");
+  await jsonRadio(page).check();
+  await simpleCheckbox(page).check();
+  await chooseLevel(page, "C2 - Proficient");
+  await createButton(page).click();
+
+  await expect(dialog(page)).toHaveCount(0);
+  await expect.poll(() => tableData(sourcesTable(page))).toEqual([{ Name: "Profi Deutsch", Level: "C2" }]);
+});
+
+test("typing practice is off unless chosen", async ({ page }) => {
+  await openSourcesPage(page);
+
+  await fillInSource(page, { name: "Kubernetes Basics", level: "B2 - Upper Intermediate" });
+  await expect(typingCheckbox(page)).not.toBeChecked();
+  await createButton(page).click();
+
+  await expect(dialog(page)).toHaveCount(0);
+  await expect
+    .poll(() => tableData(sourcesTable(page)))
+    .toEqual([{ Name: "Kubernetes Basics", Level: "B2" }]);
+  expect(await getSource("kubernetes-basics")).toMatchObject({ typingPractice: false });
+});
+
+test("typing practice is offered only once JSON is chosen", async ({ page }) => {
+  await openSourcesPage(page);
+  await addSourceButton(page).click();
+
+  await expect(dialog(page)).toBeVisible();
+  await expect(typingCheckbox(page)).toHaveCount(0);
+  await expect(dialog(page).getByText(contentText, { exact: true })).toHaveCount(0);
+
+  await jsonRadio(page).check();
+
+  await expect(typingCheckbox(page)).toBeVisible();
+  await expect(dialog(page).getByText(contentText, { exact: true })).toBeVisible();
+});
+
+test("Create is enabled only when the required fields are filled", async ({ page }) => {
+  await openSourcesPage(page);
+
+  await addSourceButton(page).click();
+
+  await expect(createButton(page)).toBeDisabled();
+
+  await simpleCheckbox(page).check();
+  await jsonRadio(page).check();
+
+  await expect(createButton(page)).toBeDisabled();
+
+  await nameInput(page).fill("Test Name");
+  await chooseLevel(page, "A1 - Beginner");
+
+  await expect(createButton(page)).toBeEnabled();
+});
+
+test("each required field is needed", async ({ page }) => {
+  await openSourcesPage(page);
+  await fillInSource(page, { name: "Test Name", level: "A1 - Beginner" });
+  await expect(createButton(page)).toBeEnabled();
+
+  await nameInput(page).clear();
+
+  await expect(createButton(page)).toBeDisabled();
+
+  await nameInput(page).fill("Test Name");
+  await simpleCheckbox(page).uncheck();
+
+  await expect(createButton(page)).toBeDisabled();
+
+  await simpleCheckbox(page).check();
+
+  await expect(createButton(page)).toBeEnabled();
+});
+
+test("cancelling creates nothing", async ({ page }) => {
+  await openSourcesPage(page);
+
+  await addSourceButton(page).click();
+  await nameInput(page).fill("Test Cancelled");
+  await cancelButton(page).click();
+
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByText("Test Cancelled")).toHaveCount(0);
+  expect(await getSource("test-cancelled")).toBeUndefined();
+});
+
+test("identifier from a simple name", async ({ page }) => {
+  await openSourcesPage(page);
+
+  await addSource(page, { name: "CKAD Prep", level: "A1 - Beginner" });
+
+  await expect.poll(() => tableData(sourcesTable(page))).toEqual([{ Name: "CKAD Prep", Level: "A1" }]);
+  expect(await sourceIds()).toEqual(["ckad-prep"]);
+});
+
+test("identifier from a name with umlauts, ß and punctuation", async ({ page }) => {
+  await openSourcesPage(page);
+
+  await addSource(page, { name: "Größe & Übung: A1!", level: "A1 - Beginner" });
+
+  await expect
+    .poll(() => tableData(sourcesTable(page)))
+    .toEqual([{ Name: "Größe & Übung: A1!", Level: "A1" }]);
+  expect(await sourceIds()).toEqual(["grosse-ubung-a1"]);
+});
+
+test("identifier of a long name is shortened", async ({ page }) => {
+  const name = "Deutsch lernen mit Spaß und Freude im Alltag und Beruf Teil 1";
+  await openSourcesPage(page);
+
+  await addSource(page, { name, level: "A1 - Beginner" });
+
+  await expect.poll(() => tableData(sourcesTable(page))).toEqual([{ Name: name, Level: "A1" }]);
+  expect(await sourceIds()).toEqual(["deutsch-lernen-mit-spass-und-freude-im-alltag-und"]);
+});
+
+test("a name without letters or digits gets an empty identifier", async ({ page }) => {
+  await openSourcesPage(page);
+
+  await addSource(page, { name: "!?", level: "A1 - Beginner" });
+
+  await expect.poll(() => tableData(sourcesTable(page))).toEqual([{ Name: "!?", Level: "A1" }]);
+  expect(await sourceIds()).toEqual([""]);
+});
+
+test("a name whose identifier is taken replaces the existing source", async ({ page }) => {
+  await createSource({ id: "ckad-prep", name: "CKAD Prep", languageLevel: "A1" });
+  await openSourcesPage(page);
+  await expect.poll(() => tableData(sourcesTable(page))).toEqual([{ Name: "CKAD Prep", Level: "A1" }]);
+
+  await addSource(page, { name: "ckad prep!", level: "C1 - Advanced" });
+
+  await expect.poll(() => tableData(sourcesTable(page))).toEqual([{ Name: "ckad prep!", Level: "C1" }]);
+  await expect(notifications(page).getByText("An error occurred.")).toHaveCount(0);
+  expect(await sourceIds()).toEqual(["ckad-prep"]);
+});
+
+test("a new source gets the default study settings", async ({ page }) => {
+  await openSourcesPage(page);
+
+  await addSource(page, { name: "CKAD Prep", level: "A1 - Beginner" });
+
+  await expect.poll(() => tableData(sourcesTable(page))).toEqual([{ Name: "CKAD Prep", Level: "A1" }]);
+  expect(await getSource("ckad-prep")).toMatchObject({
+    cardLimit: 50,
+    newCardLimit: 50,
+    newCardIntroduction: "DIRECT",
+    aiLanguage: "HUNGARIAN",
+  });
+});
+
+test("the Add Source dialog fits a phone screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 500 });
+  await openSourcesPage(page);
+
+  await addSourceButton(page).click();
+  await jsonRadio(page).check();
+
+  await expectNoSidewaysScrolling(page);
+  await expect(cancelButton(page)).toBeInViewport();
+  await expect(createButton(page)).toBeInViewport();
+
+  // The last field is reached by scrolling inside the dialog; its buttons stay in view.
+  await typingCheckbox(page).scrollIntoViewIfNeeded();
+  await expect(typingCheckbox(page)).toBeInViewport();
+  await expect(cancelButton(page)).toBeInViewport();
+  await expect(createButton(page)).toBeInViewport();
+  await expect(nameInput(page)).not.toBeInViewport();
 });
