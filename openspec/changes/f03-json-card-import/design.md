@@ -68,21 +68,28 @@ listing, editing or completing cards (F04, F05), studying (F06), the source's ot
 
 ### Server
 
-- `sources/mod.rs` gains `GET /api/sources/{id}` - `ReadDecks`, `extract::Path<String>`. 200 with
+- `sources/mod.rs` gains `GET /api/source?id=<identifier>` - `ReadDecks`,
+  `extract::Query<SourceQuery { id: String }>`. 200 with
   `{"id":"ckad-import","name":"CKAD Import","cardTypes":["SIMPLE"],"cardCount":0}`; 404
-  `{"error":"Not found"}` when no source has the identifier. `cardTypes` is the stored list split
-  at ","; `cardCount` counts the source's cards that are not drafts (`store::find` for the source,
-  `cards::store::count_ready` for the count). Reason: one read gives the page everything it shows.
+  `{"error":"Not found"}` when no source has the identifier; 400 when `id` is missing. `cardTypes`
+  is the stored list split at ","; `cardCount` counts the source's cards that are not drafts
+  (`store::find` for the source, `cards::store::count_ready` for the count). Reason: one read gives
+  the page everything it shows.
+- The source's identifier travels in a query parameter or the body, never as a path segment of an
+  API route. Reason: `source-management` allows an empty identifier (a name such as "!?"), and
+  Axum's `{id}` path parameter does not match an empty segment, so `/api/sources//...` would never
+  reach a handler and such a source could neither be shown nor receive cards. `?id=` and
+  `"sourceId": ""` carry the empty identifier like any other.
 - `CardType` in `sources/mod.rs` becomes `pub(crate)` (with `as_str`), so the cards module reuses
   the one definition of the card types instead of a second enum.
 - New feature module `server/src/cards/`:
-  - `mod.rs`: `routes()` with `POST /sources/{source_id}/cards`, merged into the `/api` router in
-    `lib.rs` inside the CSRF layer. Handler: `CreateDeck`, `DbConn`,
-    `extract::Path<String>`, `extract::Json<NewCard>`, then `store::add_draft`. Answers 201 with
-    `{"id":"ckad-import-pod"}`.
+  - `mod.rs`: `routes()` with `POST /cards`, merged into the `/api` router in `lib.rs` inside the
+    CSRF layer. Handler: `CreateDeck`, `DbConn`, `extract::Json<NewCard>`, then
+    `store::add_draft`. Answers 201 with `{"id":"ckad-import-pod"}`.
   - Body (camelCase, `deny_unknown_fields`, parsed with `#[serde(try_from)]`):
-    `{"type":"SIMPLE","id":"ckad-import-pod","frontText":"What is a **Pod**?","backText":"The smallest deployable unit.","topic":"Pods","category":"Workloads"}`,
-    `topic` and `category` optional. `try_from` trims every text, refuses an empty `id`,
+    `{"sourceId":"ckad-import","type":"SIMPLE","id":"ckad-import-pod","frontText":"What is a **Pod**?","backText":"The smallest deployable unit.","topic":"Pods","category":"Workloads"}`,
+    `topic` and `category` optional; `sourceId` is taken as given (it may be empty, see above).
+    `try_from` trims every text, refuses an empty `id`,
     `frontText` or `backText` and an `id` longer than 255 characters (the column's size) with
     400 `{"error":"Bad request"}`, and turns an empty `topic` or `category` into "absent". Reason:
     the trimming rule lives in one place, where cards are saved, and no invalid card reaches the
@@ -104,7 +111,8 @@ listing, editing or completing cards (F04, F05), studying (F06), the source's ot
   the other source helpers.
 - `sources/api.ts` gains `type SourceDetails = { id; name; cardTypes: string[]; cardCount: number }`
   and `useSource(id)` (`useQuery(["sources", id])`). Its `queryFn` turns a 404 `ApiError` into
-  `null`, so an unknown source is a normal state, not a reported failure.
+  `null`, so an unknown source is a normal state, not a reported failure. It requests
+  `/api/source?id=${encodeURIComponent(id)}`, so an empty identifier is looked up like any other.
 - `sources/JsonSourcePage.tsx`:
   - `<title>{pageTitle(`JSON / ${sourceId}`)}</title>`;
   - an `AppLink` "Back to sources" to `/sources`;
@@ -133,7 +141,7 @@ listing, editing or completing cards (F04, F05), studying (F06), the source's ot
     trimming, non-object entries (string, number, array, `null`). Reason: a parser of an external
     format with many edge cases, which the `testing` skill unit-tests.
 - `cards/api.ts`: `useImportCards(sourceId)` - a `useMutation` whose `mutationFn` saves the cards
-  one after another with `fetchApi` (`POST /api/sources/<id>/cards`), catching each failure, and
+  one after another with `fetchApi` (`POST /api/cards` with `sourceId` in the body), catching each failure, and
   resolves to `{ imported, failed }`; it never rejects, so a failed card is not reported as
   "An error occurred.". `onSuccess` shows the notification (`toast.success("Imported <N> cards as
   drafts")` or `toast.error("Failed to import <F> of <N> cards")`, both with
@@ -176,7 +184,7 @@ listing, editing or completing cards (F04, F05), studying (F06), the source's ot
   (`due` and `last_review` read with `AT TIME ZONE 'UTC'`, so they are correct `Date`s whatever
   the test machine's time zone), and `cardIds(sourceId)` (ascending).
 - No external service is added, so no new mock. Connection loss and slow saving are arranged with
-  Playwright's `page.route` on `**/api/sources/<id>/cards` (`route.abort("connectionfailed")` for
+  Playwright's `page.route` on `**/api/cards` (`route.abort("connectionfailed")` for
   the first request, then `route.fallback()`; for slow saving the handler waits for a promise the
   test resolves after its assertions).
 
@@ -251,11 +259,16 @@ How the tests arrange and assert:
   (`{ Name: "CKAD Prep", Level: "A1", Actions: "" }`), as the button has only an accessible name.
 - API tests send `authorization: Bearer <token>` with `sec-fetch-site: same-origin` and
   `origin: pod.baseUrl`, as `sources.api.test.ts` does: the reader token posting
-  `{"type":"SIMPLE","id":"forbidden-card","frontText":"Q","backText":"A"}` to `ckad-import`
-  → 403 and `cardIds("ckad-import")` is `[]`; the learner's token posting `orphan-card` to
-  `no-such-source` → 404 and `getCard("orphan-card")` is `undefined`. Two more guard server rules
-  no scenario states: "refuses a card whose id is taken" (409, the first card unchanged) and
-  "refuses a card with an empty front" (`frontText: "   "` → 400, no card).
+  `{"sourceId":"ckad-import","type":"SIMPLE","id":"forbidden-card","frontText":"Q","backText":"A"}`
+  to `/api/cards` → 403 and `cardIds("ckad-import")` is `[]`; the learner's token posting
+  `orphan-card` with `sourceId` `no-such-source` → 404 and `getCard("orphan-card")` is
+  `undefined`. Three more guard server rules no scenario states: "refuses a card whose id is
+  taken" (409, the first card unchanged), "refuses a card with an empty front"
+  (`frontText: "   "` → 400, no card) and "adds a card to a source with an empty identifier"
+  (`sourceId: ""` → 201, `cardIds("")` is the card).
+- The empty identifier on the page (guard, no scenario): "the JSON page of a source with an empty
+  identifier shows the source" opens `/sources//json` for a source `{ id: "", name: "!?" }` and
+  expects the `h1` "!?" (an unknown source would show the empty identifier instead).
 
 Unit tests: `client/src/cards/card-import.test.ts` (Vitest), see above.
 
@@ -282,9 +295,9 @@ them. Forward-only; nothing to roll back beyond the release.
 - Page address: `/sources/<identifier>/json`, nested two levels below home, so it also proves the
   deferred `app-shell` deep-link scenario. The spec only requires an address naming the identifier.
 - A source with an empty identifier (allowed by `source-management`): its page address is
-  `/sources//json`; the server's `/api/sources/{id}` route does not match an empty segment, so the
-  page shows it as an unknown source (empty heading, 0 cards, import disabled). No scenario covers
-  it; reported in the PR.
+  `/sources//json` (the client's pattern accepts the empty segment), and the API reaches it through
+  `?id=` and `sourceId`, so its page works like any other. No scenario covers it; the guard tests
+  above do.
 - What "ready to study" is stored as: the spec only says drafts are not counted. Drafts are
   `readiness = 'DRAFT'`; anything else counts, and tests arrange ready cards as `'READY'` (the
   value F05 will write when it makes a card ready).
