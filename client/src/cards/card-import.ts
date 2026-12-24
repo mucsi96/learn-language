@@ -39,6 +39,7 @@ export type CardsCheck =
 
 const requiredFields = ["id", "frontText", "backText"] as const
 const optionalFields = ["topic", "category"] as const
+const knownFields = new Set<string>([...requiredFields, ...optionalFields])
 
 const invalid = (...problems: string[]): CardsCheck => ({
   kind: "invalid",
@@ -72,8 +73,6 @@ export function checkCards(text: string): CardsCheck {
   if (problems.length) {
     return invalid(...problems)
   }
-  // Entries are kept whole, so a field the client does not check yet still
-  // reaches the server, which refuses unknown fields.
   const cards = entries as SimpleCard[]
   const ids = new Set(cards.map((card) => card.id.trim()))
   if (ids.size < cards.length) {
@@ -95,6 +94,9 @@ function entryProblems(entry: unknown): string[] {
     ...optionalFields
       .filter((field) => field in fields && !isText(fields[field]))
       .map((field) => `"${field}" must be a string.`),
+    ...Object.keys(fields)
+      .filter((field) => !knownFields.has(field))
+      .map((field) => `unexpected field "${field}".`),
   ]
 }
 

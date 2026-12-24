@@ -164,13 +164,51 @@ describe("checkCards", () => {
     })
   })
 
-  it("keeps fields it does not know so the server can refuse them", () => {
+  it("rejects a field simple cards do not have", () => {
     expect(
       checkCards('[{"id":"card-1","frontText":"Q","backText":"A","hint":"H"}]')
-    ).toEqual({
-      kind: "valid",
-      cards: [{ id: "card-1", frontText: "Q", backText: "A", hint: "H" }],
-    })
+    ).toEqual(invalid('Card 1: unexpected field "hint".'))
+  })
+
+  it("lists unknown fields in the entry's own order", () => {
+    expect(
+      checkCards(
+        '[{"level":"easy","id":"card-1","hint":"H","frontText":"Q","backText":"A","Topic":"T"}]'
+      )
+    ).toEqual(
+      invalid(
+        'Card 1: unexpected field "level".',
+        'Card 1: unexpected field "hint".',
+        'Card 1: unexpected field "Topic".'
+      )
+    )
+  })
+
+  it("rejects an unknown field even when its value is null", () => {
+    expect(
+      checkCards('[{"id":"card-1","frontText":"Q","backText":"A","hint":null}]')
+    ).toEqual(invalid('Card 1: unexpected field "hint".'))
+  })
+
+  it("lists missing fields, then wrong optional ones, then unknown ones", () => {
+    expect(
+      checkCards('[{"id":"","frontText":"Q","topic":null,"level":"easy"}]')
+    ).toEqual(
+      invalid(
+        'Card 1: "id" must be a non-empty string.',
+        'Card 1: "backText" must be a non-empty string.',
+        'Card 1: "topic" must be a string.',
+        'Card 1: unexpected field "level".'
+      )
+    )
+  })
+
+  it("reports unknown fields instead of duplicate ids", () => {
+    expect(
+      checkCards(
+        '[{"id":"card-1","frontText":"Q1","backText":"A1"},{"id":"card-1","frontText":"Q2","backText":"A2","hint":"H"}]'
+      )
+    ).toEqual(invalid('Card 2: unexpected field "hint".'))
   })
 
   it("rejects ids that are the same after trimming", () => {
