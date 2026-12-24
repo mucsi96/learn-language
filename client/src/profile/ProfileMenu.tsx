@@ -6,9 +6,11 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { AppLink } from "@/components/nav-link"
 import { fetchApi } from "@/lib/api"
 import { displayedName, initials, type UserInfo } from "./user"
 
@@ -48,6 +50,11 @@ export function ProfileMenu() {
             </DropdownMenuLabel>
           </DropdownMenuGroup>
         )}
+        <DropdownMenuGroup>
+          <DropdownMenuItem render={<AppLink href="/sources" />}>
+            Sources
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   )

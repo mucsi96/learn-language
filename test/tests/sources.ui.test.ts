@@ -383,3 +383,28 @@ test("the Add Source dialog fits a phone screen", async ({ page }) => {
   await expect(createButton(page)).toBeInViewport();
   await expect(nameInput(page)).not.toBeInViewport();
 });
+
+test("the profile menu leads to the Sources page", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1, name: "Learn Language", exact: true })).toBeVisible();
+
+  await page.getByRole("banner").getByRole("button", { name: "Profile menu", exact: true }).click();
+
+  const sourcesEntry = page.getByRole("menu").getByRole("menuitem", { name: "Sources", exact: true });
+  await expect(sourcesEntry).toHaveAttribute("href", "/sources");
+
+  await sourcesEntry.click();
+
+  await expect(page).toHaveURL("/sources");
+  await expect(heading(page)).toBeVisible();
+});
+
+test("header link returns home from the Sources page", async ({ page }) => {
+  await openSourcesPage(page);
+
+  await page.getByRole("banner").getByRole("link", { name: "Learn language", exact: true }).click();
+
+  await expect(page).toHaveURL("/");
+  await expect(page.getByRole("heading", { level: 1, name: "Learn Language", exact: true })).toBeVisible();
+  await expect(heading(page)).toHaveCount(0);
+});
