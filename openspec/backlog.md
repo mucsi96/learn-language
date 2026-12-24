@@ -23,7 +23,7 @@ make them ready and study them with spaced repetition.
 - [x] **F04 `card-management` (new)** - Cards page of a source: the learner sees a table of a source's cards with their readiness and learning state.
   - Scope: "Cards" action on each source; "Cards" page listing card id, readiness, learning state and repetition count; drafts are hidden unless the draft view is chosen; draft rows do not open anything. Editing from a row comes in F15, filters and sorting in F35–F37.
   - Notes: Depends on: F03.
-- [~] **F05 `card-management` (extend)** - Make simple drafts ready: the learner selects draft cards and completes them, and simple cards become ready to study.
+- [x] **F05 `card-management` (extend)** - Make simple drafts ready: the learner selects draft cards and completes them, and simple cards become ready to study.
   - Scope: row selection and a header checkbox that selects every card matching the current filter (selection clears when the filter changes); "Complete N cards" only for selections of drafts; completing simple cards makes them ready with their text unchanged and reports "N card(s) completed". AI completion of other card types comes in F56.
   - Notes: Depends on: F04.
 - [ ] **F06 `card-study` (new)** - Study simple cards: the learner starts a study session, flips each due card and grades it Correct or Incorrect, scheduled with FSRS-6.

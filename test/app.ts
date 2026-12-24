@@ -8,17 +8,23 @@ import { expect, type Locator, type Page } from "@playwright/test";
  * `cell`s. Use it with `expect.poll`, so the read retries until the list settles.
  * It never throws: `expect.poll` would fail at once instead of retrying, for
  * example when the headers are read while the list is still loading.
+ * All body cells are read in one call, so a table of hundreds of rows is read
+ * well within one poll, and split into rows by the number of headers.
  */
 export async function tableData(table: Locator): Promise<Record<string, string>[]> {
   const headers = (await table.getByRole("columnheader").allInnerTexts()).map((text) => text.trim());
-  const rows = await table.getByRole("row").filter({ has: table.page().getByRole("cell") }).all();
-  return Promise.all(
-    rows.map(async (row) => {
-      const cells = await row.getByRole("cell").allInnerTexts();
-      return Object.fromEntries(
-        cells.flatMap((text, i) => (headers[i] ? [[headers[i], text.trim()]] : [])),
-      );
-    }),
+  const cells = await table
+    .getByRole("row")
+    .filter({ has: table.page().getByRole("cell") })
+    .getByRole("cell")
+    .allInnerTexts();
+  if (headers.length === 0) return [];
+  return Array.from({ length: Math.ceil(cells.length / headers.length) }, (_, row) =>
+    Object.fromEntries(
+      cells
+        .slice(row * headers.length, (row + 1) * headers.length)
+        .flatMap((text, i) => (headers[i] ? [[headers[i], text.trim()]] : [])),
+    ),
   );
 }
 
