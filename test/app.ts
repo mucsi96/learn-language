@@ -3,7 +3,8 @@ import { expect, type Locator, type Page } from "@playwright/test";
 
 /**
  * One object per body row, keyed by the column headers, with each cell's
- * visible text. Found by role only: `columnheader`, then the rows that have
+ * visible text. Columns whose header has no text, such as a selection column,
+ * are left out. Found by role only: `columnheader`, then the rows that have
  * `cell`s. Use it with `expect.poll`, so the read retries until the list settles.
  * It never throws: `expect.poll` would fail at once instead of retrying, for
  * example when the headers are read while the list is still loading.
@@ -14,7 +15,9 @@ export async function tableData(table: Locator): Promise<Record<string, string>[
   return Promise.all(
     rows.map(async (row) => {
       const cells = await row.getByRole("cell").allInnerTexts();
-      return Object.fromEntries(cells.map((text, i) => [headers[i], text.trim()]));
+      return Object.fromEntries(
+        cells.flatMap((text, i) => (headers[i] ? [[headers[i], text.trim()]] : [])),
+      );
     }),
   );
 }
