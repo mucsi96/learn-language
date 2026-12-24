@@ -11,7 +11,7 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` archived · `[-]` skipped (reas
 The thinnest loop through the product's core value: create a source, put flashcards into it,
 make them ready and study them with spaced repetition.
 
-- [ ] **F01 `app-shell` (new)** - Signed-in app shell: the signed-in learner sees the app header, their profile and correct page titles, and only signed-in, same-site requests can read or change data.
+- [~] **F01 `app-shell` (new)** - Signed-in app shell: the signed-in learner sees the app header, their profile and correct page titles, and only signed-in, same-site requests can read or change data.
   - Scope: header with the "Learn language" home link; profile menu showing the user's initials and full name; browser tab titles ("Learn language", "<page> | Learn language"); deep links and reloads work for a signed-in user without the app holding any sign-in secrets; requests without a valid sign-in are refused and changes coming from another website are refused; the app shell is always fetched fresh after a release while its versioned assets are cached long-term; client usage telemetry goes to the app's own site under the name learn-language-client. Later items add the menu entries.
   - Notes: Depends on: nothing. Extends the shell the walking skeleton already has.
 - [ ] **F02 `source-management` (new)** - Sources page and JSON sources: the learner can list their learning sources and add a source whose cards come from a JSON file.
