@@ -1,4 +1,5 @@
 import { useId, useState } from "react"
+import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
 import {
@@ -22,6 +23,7 @@ import { pageTitle } from "@/lib/title"
 import {
   cardStates,
   useCards,
+  useCompleteCards,
   type CardState,
   type CardSummary,
   type CardView,
@@ -71,6 +73,7 @@ function CardList({
   const { data: cards, isPending } = useCards(sourceId, view)
   const [stateFilter, setStateFilter] = useState<StateFilter>("ALL")
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
+  const complete = useCompleteCards(sourceId)
 
   // The selection only ever holds cards the learner can see.
   function filterBy(filter: StateFilter) {
@@ -88,11 +91,28 @@ function CardList({
     stateFilter === "ALL"
       ? cards
       : cards.filter((card) => card.state === stateFilter)
+  const selectedCards = shown.filter((card) => selected.has(card.id))
+  const selectedDrafts = selectedCards
+    .filter((card) => card.readiness === "DRAFT")
+    .map((card) => card.id)
 
   return (
     <>
       <div className="flex flex-wrap items-center gap-3">
         <StateFilterSelect value={stateFilter} onChange={filterBy} />
+        {selectedDrafts.length > 0 && (
+          <Button
+            aria-label="Complete draft cards"
+            disabled={complete.isPending}
+            onClick={() =>
+              complete.mutate(selectedDrafts, {
+                onSettled: () => setSelected(new Set()),
+              })
+            }
+          >
+            Complete {selectedCards.length} cards
+          </Button>
+        )}
       </div>
       <CardTable
         cards={shown}

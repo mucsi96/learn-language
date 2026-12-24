@@ -152,3 +152,8 @@ export async function cardIds(sourceId: string): Promise<string[]> {
   );
   return rows.map(({ id }) => id);
 }
+
+/** Removes the card with the identifier `id`, if there is one. */
+export async function deleteCard(id: string): Promise<void> {
+  await pool.query(`DELETE FROM learn_language.cards WHERE id = $1`, [id]);
+}

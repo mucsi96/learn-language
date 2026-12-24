@@ -107,3 +107,40 @@ export function useImportCards(sourceId: string) {
       ]),
   })
 }
+
+/**
+ * Makes the selected drafts ready to study, one request per card, so a card
+ * that cannot be completed (deleted meanwhile, or the request failed) stays a
+ * draft without stopping the others. Resolves to how many were completed.
+ */
+export function useCompleteCards(sourceId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (ids: string[]): Promise<number> => {
+      let completed = 0
+      for (const id of ids) {
+        try {
+          await fetchApi("/api/cards/complete", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ id }),
+          })
+          completed += 1
+        } catch {
+          // The card stays a draft and the refreshed draft view still lists it.
+        }
+      }
+      return completed
+    },
+    onSuccess: (completed) => {
+      if (completed > 0) toast.success(`${completed} card(s) completed`, notice)
+    },
+    onSettled: () =>
+      Promise.all([
+        // Completed cards move from the draft view to the default view.
+        queryClient.invalidateQueries({ queryKey: ["cards", sourceId] }),
+        // The source's card count counts cards ready to study.
+        queryClient.invalidateQueries({ queryKey: ["sources", sourceId] }),
+      ]),
+  })
+}

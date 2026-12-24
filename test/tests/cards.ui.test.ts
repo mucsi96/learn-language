@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expectNoSidewaysScrolling, tableData } from "../app.ts";
-import { createCard, createSource } from "../db.ts";
+import { cardIds, createCard, createSource, deleteCard, getCard } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 
 const cardsTable = (page: Page) => page.getByRole("table", { name: "Cards", exact: true });
@@ -412,4 +412,223 @@ test("changing the state filter clears the selection", async ({ page }) => {
   await expect(selectedCheckboxes(page)).toHaveCount(0);
   await expect(rowCheckbox(page, "reset-select-1")).not.toBeChecked();
   await expect(selectAll(page, 1)).not.toBeChecked();
+});
+
+const completeButton = (page: Page) => page.getByRole("button", { name: "Complete draft cards", exact: true });
+const notification = (page: Page, text: string) =>
+  page.getByRole("region", { name: /^Notifications/ }).getByRole("listitem").filter({ hasText: text });
+
+const ckadPrep = { id: "ckad-prep", name: "CKAD Prep", languageLevel: "A1" };
+
+/** Adds the draft simple cards to the source, due a minute apart in the given order. */
+async function createDrafts(
+  sourceId: string,
+  cards: { id: string; frontText?: string; backText?: string }[],
+): Promise<void> {
+  const start = Date.now() - day;
+  for (const [i, { id, frontText = "Q", backText = "A" }] of cards.entries()) {
+    await createCard({ id, sourceId, readiness: "DRAFT", frontText, backText, due: new Date(start + i * 60_000) });
+  }
+}
+
+/** Opens the draft view of the source's Cards page and waits for its rows. */
+async function openDraftView(page: Page, sourceId: string, ids: string[]): Promise<void> {
+  await page.goto(`/sources/${sourceId}/cards?readiness=draft`);
+  await expect.poll(() => rowIds(page)).toEqual(ids);
+}
+
+test("selecting a ready card offers no completion", async ({ page }) => {
+  await createSource(goetheA1);
+  await createReadyCard("goethe-a1", "non-draft-card");
+
+  await page.goto("/sources/goethe-a1/cards");
+
+  await expect.poll(async () => (await rowIds(page))[0]).toBe("non-draft-card");
+
+  await rowCheckbox(page, "non-draft-card").click();
+
+  await expect(rowCheckbox(page, "non-draft-card")).toBeChecked();
+  await expect(completeButton(page)).toHaveCount(0);
+});
+
+test("selecting drafts offers completing them with their count", async ({ page }) => {
+  await createSource(ckadPrep);
+  await createDrafts("ckad-prep", [{ id: "ckad-pod" }, { id: "ckad-service" }, { id: "ckad-deployment" }]);
+  await openDraftView(page, "ckad-prep", ["ckad-pod", "ckad-service", "ckad-deployment"]);
+
+  await expect(completeButton(page)).toHaveCount(0);
+
+  await rowCheckbox(page, "ckad-pod").click();
+
+  await expect(completeButton(page)).toHaveText("Complete 1 cards");
+
+  await rowCheckbox(page, "ckad-service").click();
+
+  await expect(completeButton(page)).toHaveText("Complete 2 cards");
+
+  await rowCheckbox(page, "ckad-pod").click();
+  await rowCheckbox(page, "ckad-service").click();
+
+  await expect(completeButton(page)).toHaveCount(0);
+});
+
+test("select all includes cards not scrolled to yet", async ({ page }) => {
+  await createSource({ id: "big-deck", name: "Big Deck", languageLevel: "A1" });
+  const ids = Array.from({ length: 250 }, (_, i) => `big-${String(i + 1).padStart(3, "0")}`);
+  await createDrafts(
+    "big-deck",
+    ids.map((id) => ({ id })),
+  );
+  await openDraftView(page, "big-deck", ids);
+  await expect(cardRow(page, "big-250")).not.toBeInViewport();
+
+  await selectAll(page, 250).click();
+
+  await expect(completeButton(page)).toHaveText("Complete 250 cards");
+
+  const last = cardRow(page, "big-250");
+  await last.scrollIntoViewIfNeeded();
+
+  await expect(last).toBeInViewport();
+  await expect(rowCheckbox(page, "big-250")).toBeChecked();
+});
+
+test("changing the state filter in the draft view hides the completion button", async ({ page }) => {
+  await createSource(ckadPrep);
+  await createDrafts("ckad-prep", [{ id: "ckad-pod" }, { id: "ckad-service" }]);
+  await openDraftView(page, "ckad-prep", ["ckad-pod", "ckad-service"]);
+
+  await selectAll(page, 2).click();
+
+  await expect(completeButton(page)).toHaveText("Complete 2 cards");
+
+  await filterByState(page, "NEW");
+
+  await expect(selectedCheckboxes(page)).toHaveCount(0);
+  await expect(completeButton(page)).toHaveCount(0);
+});
+
+test("completing selected simple drafts makes them ready to study", async ({ page }) => {
+  await createSource({ id: "ckad-complete", name: "CKAD Complete", languageLevel: "A1" });
+  await createDrafts("ckad-complete", [
+    { id: "ckad-complete-pod", frontText: "What is a Pod?", backText: "The smallest deployable unit." },
+    {
+      id: "ckad-complete-service",
+      frontText: "What is a Service?",
+      backText: "A stable endpoint for a set of pods.",
+    },
+  ]);
+  await openDraftView(page, "ckad-complete", ["ckad-complete-pod", "ckad-complete-service"]);
+
+  await selectAll(page, 2).click();
+  await completeButton(page).click();
+
+  await expect(notification(page, "2 card(s) completed")).toBeVisible();
+  expect(await cardIds("ckad-complete")).toEqual(["ckad-complete-pod", "ckad-complete-service"]);
+  expect(await getCard("ckad-complete-pod")).toMatchObject({
+    readiness: "READY",
+    data: { frontText: "What is a Pod?", backText: "The smallest deployable unit." },
+  });
+  expect(await getCard("ckad-complete-service")).toMatchObject({
+    readiness: "READY",
+    data: { frontText: "What is a Service?", backText: "A stable endpoint for a set of pods." },
+  });
+});
+
+test("completed cards leave the draft view and become ready", async ({ page }) => {
+  await createSource(ckadPrep);
+  await page.goto("/sources/ckad-prep/json");
+  await page.getByRole("button", { name: "Import JSON", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Import cards from JSON" });
+  await dialog.getByRole("textbox", { name: "Cards JSON", exact: true }).fill(
+    JSON.stringify([
+      {
+        id: "ckad-pod",
+        frontText: "What is a Pod?",
+        backText: "The smallest deployable unit.",
+        topic: "Pods",
+        category: "Workloads",
+      },
+    ]),
+  );
+  await dialog.getByRole("button", { name: "Import 1 card", exact: true }).click();
+  await expect(notification(page, "Imported 1 cards as drafts")).toBeVisible();
+  const imported = await getCard("ckad-pod");
+  await openDraftView(page, "ckad-prep", ["ckad-pod"]);
+
+  await rowCheckbox(page, "ckad-pod").click();
+  await completeButton(page).click();
+
+  await expect(notification(page, "1 card(s) completed")).toBeVisible();
+  await expectEmptyTable(page);
+  await expect(selectedCheckboxes(page)).toHaveCount(0);
+  await expect(selectAll(page, 0)).not.toBeChecked();
+
+  await page.goto("/sources/ckad-prep/cards");
+
+  await expect
+    .poll(() => tableData(cardsTable(page)))
+    .toEqual([{ ID: "ckad-pod", Readiness: "READY", State: "NEW", Reps: "0" }]);
+  expect(await getCard("ckad-pod")).toEqual({
+    ...imported,
+    readiness: "READY",
+    data: {
+      frontText: "What is a Pod?",
+      backText: "The smallest deployable unit.",
+      topic: "Pods",
+      category: "Workloads",
+    },
+  });
+
+  await page.goto("/sources/ckad-prep/json");
+
+  await expect(
+    page.getByRole("region", { name: "Cards", exact: true }).getByText("1 cards in this source", { exact: true }),
+  ).toBeVisible();
+});
+
+test("completes only the selected drafts", async ({ page }) => {
+  await createSource(ckadPrep);
+  await createDrafts("ckad-prep", [{ id: "ckad-pod" }, { id: "ckad-service" }]);
+  await openDraftView(page, "ckad-prep", ["ckad-pod", "ckad-service"]);
+
+  await rowCheckbox(page, "ckad-pod").click();
+  await completeButton(page).click();
+
+  await expect(notification(page, "1 card(s) completed")).toBeVisible();
+  await expect
+    .poll(() => tableData(cardsTable(page)))
+    .toEqual([{ ID: "ckad-service", Readiness: "DRAFT", State: "NEW", Reps: "0" }]);
+  expect((await getCard("ckad-service"))?.readiness).toBe("DRAFT");
+});
+
+test("a card that cannot be completed does not stop the others", async ({ page }) => {
+  await createSource(ckadPrep);
+  await createDrafts("ckad-prep", [{ id: "ckad-pod" }, { id: "ckad-service" }]);
+  await openDraftView(page, "ckad-prep", ["ckad-pod", "ckad-service"]);
+  await rowCheckbox(page, "ckad-pod").click();
+  await rowCheckbox(page, "ckad-service").click();
+  await expect(completeButton(page)).toHaveText("Complete 2 cards");
+  await deleteCard("ckad-service");
+
+  await completeButton(page).click();
+
+  await expect(notification(page, "1 card(s) completed")).toBeVisible();
+  expect((await getCard("ckad-pod"))?.readiness).toBe("READY");
+});
+
+test("completing nothing shows no success message", async ({ page }) => {
+  await createSource(ckadPrep);
+  await createDrafts("ckad-prep", [{ id: "ckad-pod" }]);
+  await openDraftView(page, "ckad-prep", ["ckad-pod"]);
+  await rowCheckbox(page, "ckad-pod").click();
+  await expect(completeButton(page)).toHaveText("Complete 1 cards");
+  await deleteCard("ckad-pod");
+
+  await completeButton(page).click();
+
+  await expectEmptyTable(page);
+  await expect(selectedCheckboxes(page)).toHaveCount(0);
+  await expect(completeButton(page)).toHaveCount(0);
+  await expect(notification(page, "card(s) completed")).toHaveCount(0);
 });
