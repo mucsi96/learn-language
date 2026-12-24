@@ -1,0 +1,123 @@
+use std::env;
+
+use azure_identity::WorkloadIdentityCredential;
+use azure_security_keyvault_secrets::SecretClient;
+use url::Url;
+
+/// Settings read at startup. A missing value stops the server.
+pub struct Config {
+    /// Holds the database password, so it is never logged.
+    pub database_url: String,
+    /// The access tokens' issuer, which also serves the OIDC discovery document.
+    pub oidc_issuer: String,
+    /// The API's app registration, the audience of its access tokens.
+    pub api_client_id: String,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ConfigError {
+    #[error("environment variable {0} is required")]
+    Missing(&'static str),
+    #[error("Key Vault secret {0} is required")]
+    MissingSecret(&'static str),
+    #[error("reading Key Vault secret {name} failed: {source}")]
+    KeyVault {
+        name: &'static str,
+        source: azure_core::Error,
+    },
+    #[error("DB_URL must be a postgres:// URL with a host")]
+    InvalidDbUrl,
+    #[error("OIDC_ISSUER must be an HTTPS URL, or HTTP on localhost")]
+    InvalidOidcIssuer,
+}
+
+impl Config {
+    /// In production `AZURE_KEYVAULT_ENDPOINT` is set and the settings come from
+    /// the app's Key Vault through workload identity. Elsewhere (the test pod)
+    /// they come from environment variables.
+    pub async fn load() -> Result<Self, ConfigError> {
+        match optional("AZURE_KEYVAULT_ENDPOINT") {
+            Some(endpoint) => Self::from_key_vault(&endpoint).await,
+            None => Self::from_env(),
+        }
+    }
+
+    fn from_env() -> Result<Self, ConfigError> {
+        Ok(Self {
+            database_url: database_url(
+                &required("DB_URL")?,
+                &required("DB_USERNAME")?,
+                &required("DB_PASSWORD")?,
+            )?,
+            oidc_issuer: oidc_issuer(required("OIDC_ISSUER")?)?,
+            api_client_id: required("API_CLIENT_ID")?,
+        })
+    }
+
+    async fn from_key_vault(endpoint: &str) -> Result<Self, ConfigError> {
+        let key_vault_error = |source| ConfigError::KeyVault {
+            name: "AZURE_KEYVAULT_ENDPOINT",
+            source,
+        };
+        let credential = WorkloadIdentityCredential::new(None).map_err(key_vault_error)?;
+        let client = SecretClient::new(endpoint, credential, None).map_err(key_vault_error)?;
+        Ok(Self {
+            database_url: database_url(
+                &secret(&client, "db-url").await?,
+                &secret(&client, "db-username").await?,
+                &secret(&client, "db-password").await?,
+            )?,
+            oidc_issuer: oidc_issuer(entra_issuer(&secret(&client, "tenant-id").await?))?,
+            api_client_id: secret(&client, "api-client-id").await?,
+        })
+    }
+}
+
+fn optional(name: &str) -> Option<String> {
+    env::var(name).ok().filter(|value| !value.is_empty())
+}
+
+fn required(name: &'static str) -> Result<String, ConfigError> {
+    optional(name).ok_or(ConfigError::Missing(name))
+}
+
+async fn secret(client: &SecretClient, name: &'static str) -> Result<String, ConfigError> {
+    let error = |source| ConfigError::KeyVault { name, source };
+    client
+        .get_secret(name, None)
+        .await
+        .map_err(error)?
+        .into_model()
+        .map_err(error)?
+        .value
+        .filter(|value| !value.trim().is_empty())
+        .ok_or(ConfigError::MissingSecret(name))
+}
+
+/// The issuer of the v2.0 access tokens Microsoft Entra ID issues for the tenant.
+fn entra_issuer(tenant_id: &str) -> String {
+    format!("https://login.microsoftonline.com/{tenant_id}/v2.0")
+}
+
+/// Adds the credentials to the URL and selects the app's schema, so that the
+/// unqualified names in the migrations and Diesel's migration table land in it.
+fn database_url(base: &str, username: &str, password: &str) -> Result<String, ConfigError> {
+    let mut url = Url::parse(base).map_err(|_| ConfigError::InvalidDbUrl)?;
+    url.set_username(username)
+        .and_then(|()| url.set_password(Some(password)))
+        .map_err(|()| ConfigError::InvalidDbUrl)?;
+    url.query_pairs_mut()
+        .append_pair("options", "-csearch_path=learn_language");
+    Ok(url.into())
+}
+
+/// Tokens are only trusted from an issuer reached over TLS, except in the test pod.
+fn oidc_issuer(issuer: String) -> Result<String, ConfigError> {
+    let url = Url::parse(&issuer).map_err(|_| ConfigError::InvalidOidcIssuer)?;
+    let local = matches!(url.host_str(), Some("localhost" | "127.0.0.1"));
+    match url.scheme() {
+        "https" => Ok(issuer),
+        "http" if local => Ok(issuer),
+        _ => Err(ConfigError::InvalidOidcIssuer),
+    }
+}

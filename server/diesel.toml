@@ -1,0 +1,8 @@
+# Point DATABASE_URL at a database whose search_path is learn_language, for example
+# postgres://user:password@localhost:5432/db?options=-csearch_path%3Dlearn_language
+[print_schema]
+file = "src/schema.rs"
+schema = "learn_language"
+
+[migrations_directory]
+dir = "migrations"

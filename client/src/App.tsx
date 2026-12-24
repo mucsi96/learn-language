@@ -1,0 +1,67 @@
+import type { ReactNode } from "react"
+import { AppLink, NavLink } from "@/components/nav-link"
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "@/components/ui/empty"
+import { usePathname } from "@/lib/location"
+import { ProfileMenu } from "@/profile/ProfileMenu"
+
+export function App() {
+  const pathname = usePathname()
+
+  return (
+    <div className="flex min-h-svh flex-col">
+      <header className="flex items-center justify-between gap-4 border-b px-4 py-4 sm:px-6">
+        <AppLink
+          href="/"
+          className="rounded-lg font-heading text-lg font-semibold text-strong-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        >
+          Learn Language
+        </AppLink>
+        <ProfileMenu />
+      </header>
+      <main className="mx-auto w-full max-w-7xl p-6">{page(pathname)}</main>
+    </div>
+  )
+}
+
+function page(pathname: string): ReactNode {
+  if (pathname === "/") {
+    return <HomePage />
+  }
+  return <NotFound />
+}
+
+function HomePage() {
+  return (
+    <section className="flex flex-col gap-2">
+      <h1 className="font-heading text-2xl font-semibold text-strong-foreground">
+        Learn Language
+      </h1>
+      <p className="text-muted-foreground">
+        Learn German with spaced-repetition flashcards created from learning
+        sources such as PDF textbooks.
+      </p>
+    </section>
+  )
+}
+
+function NotFound() {
+  return (
+    <Empty>
+      <EmptyHeader>
+        <EmptyTitle>Page not found</EmptyTitle>
+        <EmptyDescription>There is no page at this address.</EmptyDescription>
+      </EmptyHeader>
+      <EmptyContent>
+        <NavLink href="/" current={false}>
+          Go to the home page
+        </NavLink>
+      </EmptyContent>
+    </Empty>
+  )
+}
