@@ -51,4 +51,11 @@ describe("fresh app after a release", () => {
       expect(cacheDirectives(response), asset.pathname).toContain("immutable");
     }
   });
+
+  test("missing asset is not cached as immutable", async () => {
+    const response = await fetch(appUrl("/assets/missing-0000000000.js"));
+
+    expect(response.status).toBe(404);
+    expect(cacheDirectives(response)).not.toContain("immutable");
+  });
 });
