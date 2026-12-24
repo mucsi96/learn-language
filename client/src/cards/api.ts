@@ -3,11 +3,22 @@ import { toast } from "sonner"
 import { fetchApi } from "@/lib/api"
 import type { CardType, SimpleCard } from "./card-import"
 
+/** Where a card is in its learning. */
+export type CardState = "NEW" | "LEARNING" | "REVIEW" | "RELEARNING"
+
+/** The learning states, in the order the Cards page offers them as filters. */
+export const cardStates: readonly CardState[] = [
+  "NEW",
+  "LEARNING",
+  "REVIEW",
+  "RELEARNING",
+]
+
 /** A card as the Cards page lists it. */
 export type CardSummary = {
   id: string
   readiness: "READY" | "DRAFT"
-  state: string
+  state: CardState
   reps: number
 }
 

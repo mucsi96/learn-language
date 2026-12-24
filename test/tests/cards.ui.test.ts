@@ -338,3 +338,78 @@ test("a partly checked header checkbox clears the selection", async ({ page }) =
   await expect(selectedCheckboxes(page)).toHaveCount(0);
   await expect(selectAll(page, 3)).not.toBeChecked();
 });
+
+const stateFilter = (page: Page) => page.getByRole("combobox", { name: "Filter by state", exact: true });
+
+/** Chooses the option in the "State" filter. */
+async function filterByState(page: Page, state: string): Promise<void> {
+  await stateFilter(page).click();
+  await page.getByRole("option", { name: state, exact: true }).click();
+}
+
+test("filters the cards by learning state", async ({ page }) => {
+  const now = Date.now();
+  await createSource(goetheA1);
+  await createReadyCard("goethe-a1", "filter-new", { due: new Date(now) });
+  await createReadyCard("goethe-a1", "filter-review", { state: "REVIEW", reps: 3, due: new Date(now + day) });
+
+  await page.goto("/sources/goethe-a1/cards");
+
+  await expect(stateFilter(page)).toHaveText("All");
+  await expect.poll(() => rowIds(page)).toEqual(["filter-new", "filter-review"]);
+
+  await filterByState(page, "NEW");
+
+  await expect.poll(() => rowIds(page)).toEqual(["filter-new"]);
+
+  await filterByState(page, "All");
+
+  await expect.poll(() => rowIds(page)).toEqual(["filter-new", "filter-review"]);
+});
+
+test("select all selects only the filtered cards", async ({ page }) => {
+  const now = Date.now();
+  await createSource(goetheA1);
+  await createReadyCard("goethe-a1", "filter-select-new", { due: new Date(now) });
+  await createReadyCard("goethe-a1", "filter-select-review", {
+    state: "REVIEW",
+    reps: 3,
+    due: new Date(now + day),
+  });
+
+  await page.goto("/sources/goethe-a1/cards");
+
+  await expect.poll(() => rowIds(page)).toHaveLength(2);
+
+  await filterByState(page, "NEW");
+
+  await expect.poll(() => rowIds(page)).toEqual(["filter-select-new"]);
+  await expect(selectAll(page, 1)).toBeVisible();
+
+  await selectAll(page, 1).click();
+
+  await expect(selectedCheckboxes(page)).toHaveCount(1);
+  await expect(rowCheckbox(page, "filter-select-new")).toBeChecked();
+
+  await filterByState(page, "All");
+
+  await expect(rowCheckbox(page, "filter-select-review")).not.toBeChecked();
+});
+
+test("changing the state filter clears the selection", async ({ page }) => {
+  const now = Date.now();
+  await createSource(goetheA1);
+  await createReadyCard("goethe-a1", "reset-select-1", { due: new Date(now) });
+  await createReadyCard("goethe-a1", "reset-select-2", { state: "REVIEW", reps: 2, due: new Date(now + day) });
+
+  await page.goto("/sources/goethe-a1/cards");
+  await selectAll(page, 2).click();
+
+  await expect(selectedCheckboxes(page)).toHaveCount(2);
+
+  await filterByState(page, "NEW");
+
+  await expect(selectedCheckboxes(page)).toHaveCount(0);
+  await expect(rowCheckbox(page, "reset-select-1")).not.toBeChecked();
+  await expect(selectAll(page, 1)).not.toBeChecked();
+});

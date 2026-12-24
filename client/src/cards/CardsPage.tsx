@@ -1,5 +1,13 @@
 import { useId, useState } from "react"
 import { Checkbox } from "@/components/ui/checkbox"
+import { Label } from "@/components/ui/label"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
 import {
   Table,
@@ -11,7 +19,13 @@ import {
 } from "@/components/ui/table"
 import { useSearch } from "@/lib/location"
 import { pageTitle } from "@/lib/title"
-import { useCards, type CardSummary, type CardView } from "./api"
+import {
+  cardStates,
+  useCards,
+  type CardState,
+  type CardSummary,
+  type CardView,
+} from "./api"
 
 /**
  * A source's cards in a table: by default those ready to study, and with
@@ -55,7 +69,14 @@ function CardList({
   labelledBy: string
 }) {
   const { data: cards, isPending } = useCards(sourceId, view)
+  const [stateFilter, setStateFilter] = useState<StateFilter>("ALL")
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
+
+  // The selection only ever holds cards the learner can see.
+  function filterBy(filter: StateFilter) {
+    setStateFilter(filter)
+    setSelected(new Set())
+  }
 
   if (isPending) {
     return <Spinner aria-label="Loading cards" className="size-6 self-center" />
@@ -63,13 +84,63 @@ function CardList({
   // The failure is reported as a notification; an unread list is not an empty one.
   if (!cards) return null
 
+  const shown =
+    stateFilter === "ALL"
+      ? cards
+      : cards.filter((card) => card.state === stateFilter)
+
   return (
-    <CardTable
-      cards={cards}
-      selected={selected}
-      onSelect={setSelected}
-      labelledBy={labelledBy}
-    />
+    <>
+      <div className="flex flex-wrap items-center gap-3">
+        <StateFilterSelect value={stateFilter} onChange={filterBy} />
+      </div>
+      <CardTable
+        cards={shown}
+        selected={selected}
+        onSelect={setSelected}
+        labelledBy={labelledBy}
+      />
+    </>
+  )
+}
+
+type StateFilter = "ALL" | CardState
+
+const stateFilters: { value: StateFilter; label: string }[] = [
+  { value: "ALL", label: "All" },
+  ...cardStates.map((state) => ({ value: state, label: state })),
+]
+
+function StateFilterSelect({
+  value,
+  onChange,
+}: {
+  value: StateFilter
+  onChange: (filter: StateFilter) => void
+}) {
+  const id = useId()
+  return (
+    <div className="flex items-center gap-2">
+      <Label htmlFor={id}>State</Label>
+      <Select
+        items={stateFilters}
+        value={value}
+        onValueChange={(filter) => {
+          if (filter) onChange(filter)
+        }}
+      >
+        <SelectTrigger id={id} aria-label="Filter by state" className="w-40">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {stateFilters.map((filter) => (
+            <SelectItem key={filter.value} value={filter.value}>
+              {filter.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
   )
 }
 
