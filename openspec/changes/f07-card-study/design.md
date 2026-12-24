@@ -196,6 +196,9 @@ in the same change as the client that called them.
 
 - The readiness of a card waiting in review is not named by any spec yet; `IN_REVIEW` is used, and
   only `READY` cards are studied.
+  `cards::Readiness::of` (card management) still reads every non-draft value as `READY`; nothing
+  stores `IN_REVIEW` yet, so card management is aligned (an `InReview` variant) in the change that
+  first produces it.
 - "Due before the end of the learner's day" for a card shown again: the session filter uses the
   current browser day's end, so after midnight an open page keeps working on the old session until
   it is reloaded, when "Ready to study?" is offered. The spec does not cover an open page across
