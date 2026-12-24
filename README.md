@@ -13,7 +13,7 @@ project's rules and skills.
 
 | Part | Stack |
 | --- | --- |
-| `server/` | Rust: Axum on Tokio, Diesel (`diesel-async`) on PostgreSQL |
+| `server/` | Rust: Axum on Tokio, Diesel (`diesel-async`) on PostgreSQL, review scheduling with [FSRS](https://github.com/open-spaced-repetition/fsrs-rs) (`fsrs` crate) |
 | `client/` | React with TanStack Query, shadcn/ui and Tailwind CSS, built with Vite |
 | `test/` | End-to-end tests against a Podman test pod: Playwright Test (`ui`) and Vitest (`api`) |
 

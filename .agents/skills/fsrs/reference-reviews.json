@@ -1,0 +1,384 @@
+[
+  {
+    "name": "new card, Good x3",
+    "reviews": [
+      {
+        "rating": "Good",
+        "now": "2026-01-01T08:00:00.000Z",
+        "after": {
+          "state": "LEARNING",
+          "learningSteps": 1,
+          "stability": 2.3065,
+          "difficulty": 2.1181,
+          "scheduledDays": 0,
+          "reps": 1,
+          "lapses": 0,
+          "lastReview": "2026-01-01T08:00:00.000Z",
+          "due": "2026-01-01T08:10:00.000Z",
+          "elapsedDays": 0
+        }
+      },
+      {
+        "rating": "Good",
+        "now": "2026-01-01T08:01:00.000Z",
+        "after": {
+          "state": "REVIEW",
+          "learningSteps": 0,
+          "stability": 2.3065,
+          "difficulty": 2.1112,
+          "scheduledDays": 2,
+          "reps": 2,
+          "lapses": 0,
+          "lastReview": "2026-01-01T08:01:00.000Z",
+          "due": "2026-01-03T08:01:00.000Z",
+          "elapsedDays": 0
+        }
+      },
+      {
+        "rating": "Good",
+        "now": "2026-01-01T08:11:00.000Z",
+        "after": {
+          "state": "REVIEW",
+          "learningSteps": 0,
+          "stability": 2.3065,
+          "difficulty": 2.1043,
+          "scheduledDays": 3,
+          "reps": 3,
+          "lapses": 0,
+          "lastReview": "2026-01-01T08:11:00.000Z",
+          "due": "2026-01-04T08:11:00.000Z",
+          "elapsedDays": 0
+        }
+      }
+    ]
+  },
+  {
+    "name": "new card, Again then Good",
+    "reviews": [
+      {
+        "rating": "Again",
+        "now": "2026-01-01T08:00:00.000Z",
+        "after": {
+          "state": "LEARNING",
+          "learningSteps": 0,
+          "stability": 0.212,
+          "difficulty": 6.4133,
+          "scheduledDays": 0,
+          "reps": 1,
+          "lapses": 0,
+          "lastReview": "2026-01-01T08:00:00.000Z",
+          "due": "2026-01-01T08:01:00.000Z",
+          "elapsedDays": 0
+        }
+      },
+      {
+        "rating": "Good",
+        "now": "2026-01-01T08:01:00.000Z",
+        "after": {
+          "state": "LEARNING",
+          "learningSteps": 1,
+          "stability": 0.2467,
+          "difficulty": 6.4021,
+          "scheduledDays": 0,
+          "reps": 2,
+          "lapses": 0,
+          "lastReview": "2026-01-01T08:01:00.000Z",
+          "due": "2026-01-01T08:11:00.000Z",
+          "elapsedDays": 0
+        }
+      }
+    ]
+  },
+  {
+    "name": "new card, Hard, Easy",
+    "reviews": [
+      {
+        "rating": "Hard",
+        "now": "2026-01-01T08:00:00.000Z",
+        "after": {
+          "state": "LEARNING",
+          "learningSteps": 0,
+          "stability": 1.2931,
+          "difficulty": 5.1122,
+          "scheduledDays": 0,
+          "reps": 1,
+          "lapses": 0,
+          "lastReview": "2026-01-01T08:00:00.000Z",
+          "due": "2026-01-01T08:05:30.000Z",
+          "elapsedDays": 0
+        }
+      },
+      {
+        "rating": "Easy",
+        "now": "2026-01-01T08:06:00.000Z",
+        "after": {
+          "state": "REVIEW",
+          "learningSteps": 0,
+          "stability": 2.2982,
+          "difficulty": 3.4642,
+          "scheduledDays": 2,
+          "reps": 2,
+          "lapses": 0,
+          "lastReview": "2026-01-01T08:06:00.000Z",
+          "due": "2026-01-03T08:06:00.000Z",
+          "elapsedDays": 0
+        }
+      }
+    ]
+  },
+  {
+    "name": "new card, Easy",
+    "reviews": [
+      {
+        "rating": "Easy",
+        "now": "2026-01-01T08:00:00.000Z",
+        "after": {
+          "state": "REVIEW",
+          "learningSteps": 0,
+          "stability": 8.2956,
+          "difficulty": 1,
+          "scheduledDays": 8,
+          "reps": 1,
+          "lapses": 0,
+          "lastReview": "2026-01-01T08:00:00.000Z",
+          "due": "2026-01-09T08:00:00.000Z",
+          "elapsedDays": 0
+        }
+      }
+    ]
+  },
+  {
+    "name": "graduated card reviewed on time, then late, then forgotten, relearned",
+    "reviews": [
+      {
+        "rating": "Good",
+        "now": "2026-01-01T08:00:00.000Z",
+        "after": {
+          "state": "LEARNING",
+          "learningSteps": 1,
+          "stability": 2.3065,
+          "difficulty": 2.1181,
+          "scheduledDays": 0,
+          "reps": 1,
+          "lapses": 0,
+          "lastReview": "2026-01-01T08:00:00.000Z",
+          "due": "2026-01-01T08:10:00.000Z",
+          "elapsedDays": 0
+        }
+      },
+      {
+        "rating": "Good",
+        "now": "2026-01-01T08:01:00.000Z",
+        "after": {
+          "state": "REVIEW",
+          "learningSteps": 0,
+          "stability": 2.3065,
+          "difficulty": 2.1112,
+          "scheduledDays": 2,
+          "reps": 2,
+          "lapses": 0,
+          "lastReview": "2026-01-01T08:01:00.000Z",
+          "due": "2026-01-03T08:01:00.000Z",
+          "elapsedDays": 0
+        }
+      },
+      {
+        "rating": "Good",
+        "now": "2026-01-01T08:11:00.000Z",
+        "after": {
+          "state": "REVIEW",
+          "learningSteps": 0,
+          "stability": 2.3065,
+          "difficulty": 2.1043,
+          "scheduledDays": 3,
+          "reps": 3,
+          "lapses": 0,
+          "lastReview": "2026-01-01T08:11:00.000Z",
+          "due": "2026-01-04T08:11:00.000Z",
+          "elapsedDays": 0
+        }
+      },
+      {
+        "rating": "Good",
+        "now": "2026-01-04T21:00:00.000Z",
+        "after": {
+          "state": "REVIEW",
+          "learningSteps": 0,
+          "stability": 13.8448,
+          "difficulty": 2.0974,
+          "scheduledDays": 14,
+          "reps": 4,
+          "lapses": 0,
+          "lastReview": "2026-01-04T21:00:00.000Z",
+          "due": "2026-01-18T21:00:00.000Z",
+          "elapsedDays": 3
+        }
+      },
+      {
+        "rating": "Good",
+        "now": "2026-02-10T07:00:00.000Z",
+        "after": {
+          "state": "REVIEW",
+          "learningSteps": 0,
+          "stability": 93.5075,
+          "difficulty": 2.0905,
+          "scheduledDays": 94,
+          "reps": 5,
+          "lapses": 0,
+          "lastReview": "2026-02-10T07:00:00.000Z",
+          "due": "2026-05-15T07:00:00.000Z",
+          "elapsedDays": 37
+        }
+      },
+      {
+        "rating": "Again",
+        "now": "2026-06-01T12:00:00.000Z",
+        "after": {
+          "state": "RELEARNING",
+          "learningSteps": 0,
+          "stability": 3.9344,
+          "difficulty": 7.3854,
+          "scheduledDays": 0,
+          "reps": 6,
+          "lapses": 1,
+          "lastReview": "2026-06-01T12:00:00.000Z",
+          "due": "2026-06-01T12:10:00.000Z",
+          "elapsedDays": 111
+        }
+      },
+      {
+        "rating": "Good",
+        "now": "2026-06-01T12:10:00.000Z",
+        "after": {
+          "state": "REVIEW",
+          "learningSteps": 0,
+          "stability": 3.9344,
+          "difficulty": 7.3732,
+          "scheduledDays": 4,
+          "reps": 7,
+          "lapses": 1,
+          "lastReview": "2026-06-01T12:10:00.000Z",
+          "due": "2026-06-05T12:10:00.000Z",
+          "elapsedDays": 0
+        }
+      },
+      {
+        "rating": "Good",
+        "now": "2026-06-02T12:00:00.000Z",
+        "after": {
+          "state": "REVIEW",
+          "learningSteps": 0,
+          "stability": 5.9439,
+          "difficulty": 7.3611,
+          "scheduledDays": 6,
+          "reps": 8,
+          "lapses": 1,
+          "lastReview": "2026-06-02T12:00:00.000Z",
+          "due": "2026-06-08T12:00:00.000Z",
+          "elapsedDays": 1
+        }
+      }
+    ]
+  },
+  {
+    "name": "review card, Again twice same day",
+    "reviews": [
+      {
+        "rating": "Good",
+        "now": "2026-01-01T08:00:00.000Z",
+        "after": {
+          "state": "LEARNING",
+          "learningSteps": 1,
+          "stability": 2.3065,
+          "difficulty": 2.1181,
+          "scheduledDays": 0,
+          "reps": 1,
+          "lapses": 0,
+          "lastReview": "2026-01-01T08:00:00.000Z",
+          "due": "2026-01-01T08:10:00.000Z",
+          "elapsedDays": 0
+        }
+      },
+      {
+        "rating": "Good",
+        "now": "2026-01-01T08:01:00.000Z",
+        "after": {
+          "state": "REVIEW",
+          "learningSteps": 0,
+          "stability": 2.3065,
+          "difficulty": 2.1112,
+          "scheduledDays": 2,
+          "reps": 2,
+          "lapses": 0,
+          "lastReview": "2026-01-01T08:01:00.000Z",
+          "due": "2026-01-03T08:01:00.000Z",
+          "elapsedDays": 0
+        }
+      },
+      {
+        "rating": "Good",
+        "now": "2026-01-01T08:11:00.000Z",
+        "after": {
+          "state": "REVIEW",
+          "learningSteps": 0,
+          "stability": 2.3065,
+          "difficulty": 2.1043,
+          "scheduledDays": 3,
+          "reps": 3,
+          "lapses": 0,
+          "lastReview": "2026-01-01T08:11:00.000Z",
+          "due": "2026-01-04T08:11:00.000Z",
+          "elapsedDays": 0
+        }
+      },
+      {
+        "rating": "Again",
+        "now": "2026-01-05T23:59:00.000Z",
+        "after": {
+          "state": "RELEARNING",
+          "learningSteps": 0,
+          "stability": 0.6617,
+          "difficulty": 7.39,
+          "scheduledDays": 0,
+          "reps": 4,
+          "lapses": 1,
+          "lastReview": "2026-01-05T23:59:00.000Z",
+          "due": "2026-01-06T00:09:00.000Z",
+          "elapsedDays": 4
+        }
+      },
+      {
+        "rating": "Again",
+        "now": "2026-01-06T00:05:00.000Z",
+        "after": {
+          "state": "RELEARNING",
+          "learningSteps": 0,
+          "stability": 0.2325,
+          "difficulty": 9.1273,
+          "scheduledDays": 0,
+          "reps": 5,
+          "lapses": 1,
+          "lastReview": "2026-01-06T00:05:00.000Z",
+          "due": "2026-01-06T00:15:00.000Z",
+          "elapsedDays": 1
+        }
+      },
+      {
+        "rating": "Hard",
+        "now": "2026-01-06T00:20:00.000Z",
+        "after": {
+          "state": "RELEARNING",
+          "learningSteps": 0,
+          "stability": 0.2325,
+          "difficulty": 9.4059,
+          "scheduledDays": 0,
+          "reps": 6,
+          "lapses": 1,
+          "lastReview": "2026-01-06T00:20:00.000Z",
+          "due": "2026-01-06T00:35:00.000Z",
+          "elapsedDays": 0
+        }
+      }
+    ]
+  }
+]

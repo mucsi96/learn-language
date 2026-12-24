@@ -53,6 +53,9 @@ The project's own skills are committed:
   and Tower, so cross-cutting concerns such as token validation (`axum-jwt-auth`) and CSRF
   (`tower-sec-fetch`) come from maintained crates instead of in-house code. The installed `axum` and
   `rust-axum` skills cover the framework itself. Follow it for every change in `server/`.
+- `.agents/skills/db`: the schema (`schema.sql`) and migrations.
+- `.agents/skills/fsrs`: review scheduling with the `fsrs` crate.
+- `.agents/skills/auth`: gateway sign-in, tokens, roles and routes outside the session.
 - `.agents/skills/testing` is the testing strategy, based on the Testing Trophy. Behavior is tested e2e against the Podman test pod (`podman kube play`):
   UI tests in Playwright Test with semantic (role-based) locators, and a few API tests in Vitest for what no UI can reach, with state reset before every test. The only other tests are unit tests for complex utilities, client and server alike.
   Follow it for every test.
@@ -71,6 +74,9 @@ Releases and deployment are switched off: every job that can publish or deploy i
 | --- | --- | --- |
 | Rust | `rust-best-practices` | apollographql/skills |
 | Rust server stack | `server-stack` (project rules for Axum 0.8 + Tower + Diesel on PostgreSQL + Serde, committed) | this repo |
+| Database schema | `db` (the schema the data model follows, idempotent migrations, committed) | this repo |
+| Spaced repetition | `fsrs` (scheduling with the `fsrs` crate, reference reviews, committed) | this repo |
+| Authentication | `auth` (gateway-managed sessions, bearer token, roles, machine routes, committed) | this repo |
 | Axum | `axum` (Axum 0.8 API: routing, extractors, middleware, tower-http, 0.7 → 0.8 migration) | melonask/axum-skills |
 | Rust backend / Tokio | `rust-tokio`, `rust-axum`, `rust-errors`, `rust-reliability`, `rust-observability`, `rust-security`, `rust-testing` | dankosik/rust-backend-skills |
 | Rust database | `rust-diesel` (schema, models, queries, transactions, migrations; the server runs them through `diesel-async`, see `server-stack`) | uswuth/rustoria |
@@ -91,6 +97,7 @@ Releases and deployment are switched off: every job that can publish or deploy i
 | Architecture | `software-design-philosophy` (deep modules, strategic programming), `clean-code` | wondelai/skills |
 | Architecture | `codebase-design` (deep-module vocabulary, used by `tdd`) | mattpocock/skills |
 | Architecture | `architecture` (house principles, committed) | this repo |
+| Skill authoring | `writing-for-agents` (skills and AGENTS.md: pointers, disclosure, pruning) | mattpocock/skills |
 | Delivery | `delivery` (CI, hosting, versioning, deployment, templates) | mucsi96/delivery-skill |
 
 ## Design

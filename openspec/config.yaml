@@ -23,7 +23,7 @@ context: |
   the other rust-* skills.
   Persistence: Diesel 2 on PostgreSQL through diesel-async (AsyncPgConnection,
   bb8 pool, generated schema.rs, embedded forward-only migrations), following
-  the rust-diesel skill.
+  the rust-diesel skill. The data model follows the db skill's schema.sql exactly.
   CI, hosting, versioning and deployment follow the delivery skill. Every job that can deploy is
   gated by `if: vars.DEPLOY_ENABLED == 'true'`, which only the owner sets.
   Frontend: React with TanStack Query for all server state, and shadcn/ui
