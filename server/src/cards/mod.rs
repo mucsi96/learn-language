@@ -1,13 +1,13 @@
 //! The learner's flashcards.
 
 use axum::http::StatusCode;
-use axum::routing::post;
+use axum::routing::get;
 use axum::{Json, Router};
 use diesel::result::{DatabaseErrorKind, Error as DieselError};
 use serde::{Deserialize, Serialize};
 
 use crate::AppState;
-use crate::auth::CreateDeck;
+use crate::auth::{CreateDeck, ReadDecks};
 use crate::db::DbConn;
 use crate::error::AppError;
 use crate::extract;
@@ -16,7 +16,81 @@ use crate::sources::CardType;
 pub mod store;
 
 pub fn routes() -> Router<AppState> {
-    Router::new().route("/cards", post(create))
+    // The source identifier travels in the query: an empty one is allowed,
+    // and a path segment could not carry it.
+    Router::new().route("/cards", get(list).post(create))
+}
+
+/// Whether a card is offered for study.
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "UPPERCASE")]
+pub enum Readiness {
+    /// Still being written.
+    Draft,
+    /// Ready to study.
+    Ready,
+}
+
+impl Readiness {
+    /// The readiness a stored value means: every card that is not a draft is
+    /// ready to study.
+    fn of(stored: &str) -> Self {
+        if stored == store::DRAFT {
+            Self::Draft
+        } else {
+            Self::Ready
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CardsQuery {
+    /// The source's identifier, which may be empty.
+    source_id: String,
+    readiness: Readiness,
+}
+
+/// A card as the Cards page lists it.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CardSummary {
+    id: String,
+    readiness: Readiness,
+    state: String,
+    reps: i32,
+}
+
+impl From<store::CardListing> for CardSummary {
+    fn from(card: store::CardListing) -> Self {
+        Self {
+            readiness: Readiness::of(&card.readiness),
+            id: card.id,
+            state: card.state,
+            reps: card.reps,
+        }
+    }
+}
+
+/// Every card of the source with the given readiness, earliest due first. An
+/// unknown source simply has none.
+async fn list(
+    _: ReadDecks,
+    DbConn(mut conn): DbConn,
+    extract::Query(CardsQuery {
+        source_id,
+        readiness,
+    }): extract::Query<CardsQuery>,
+) -> Result<Json<Vec<CardSummary>>, AppError> {
+    let mut cards = store::list(&mut conn, &source_id, readiness).await?;
+    in_due_order(&mut cards);
+    Ok(Json(cards.into_iter().map(CardSummary::from).collect()))
+}
+
+/// Sorts by when each card is next due, then by identifier by code point, so
+/// the order never depends on the database's collation.
+fn in_due_order(cards: &mut [store::CardListing]) {
+    cards.sort_by(|a, b| (a.due, &a.id).cmp(&(b.due, &b.id)));
 }
 
 #[derive(Serialize)]

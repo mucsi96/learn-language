@@ -1,16 +1,21 @@
 use chrono::NaiveDateTime;
-use diesel::{ExpressionMethods, Insertable, QueryDsl};
+use diesel::{ExpressionMethods, Insertable, QueryDsl, Queryable, Selectable, SelectableHelper};
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 use serde::Serialize;
 
-use super::NewCard;
+use super::{NewCard, Readiness};
 use crate::schema::learn_language::cards;
 
 /// A card that is still being written and is not offered for study.
-const DRAFT: &str = "DRAFT";
+pub(super) const DRAFT: &str = "DRAFT";
 
 /// The learning state of a card that has never been studied.
 const NEW: &str = "NEW";
+
+/// Cards ready to study: every stored readiness other than a draft's.
+fn not_a_draft() -> diesel::dsl::NotEq<cards::readiness, &'static str> {
+    cards::readiness.ne(DRAFT)
+}
 
 /// How many of the source's cards are ready to study, i.e. are not drafts.
 pub async fn count_ready(
@@ -19,10 +24,40 @@ pub async fn count_ready(
 ) -> diesel::QueryResult<i64> {
     cards::table
         .filter(cards::source_id.eq(source_id))
-        .filter(cards::readiness.ne(DRAFT))
+        .filter(not_a_draft())
         .count()
         .get_result(conn)
         .await
+}
+
+/// What the card list shows of a card, and when it is due (UTC).
+#[derive(Queryable, Selectable)]
+#[diesel(table_name = cards)]
+#[diesel(check_for_backend(diesel::pg::Pg))]
+pub struct CardListing {
+    pub id: String,
+    /// As stored; see `Readiness::of`.
+    pub readiness: String,
+    pub state: String,
+    pub reps: i32,
+    pub due: NaiveDateTime,
+}
+
+/// The source's cards with the given readiness, in no particular order.
+pub async fn list(
+    conn: &mut AsyncPgConnection,
+    source_id: &str,
+    readiness: Readiness,
+) -> diesel::QueryResult<Vec<CardListing>> {
+    let query = cards::table
+        .filter(cards::source_id.eq(source_id))
+        .select(CardListing::as_select())
+        .into_boxed();
+    let query = match readiness {
+        Readiness::Draft => query.filter(cards::readiness.eq(DRAFT)),
+        Readiness::Ready => query.filter(not_a_draft()),
+    };
+    query.load(conn).await
 }
 
 /// Saves `card` as a draft that has never been studied, due at `now` (UTC).
