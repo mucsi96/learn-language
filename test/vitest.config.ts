@@ -12,7 +12,5 @@ export default defineConfig({
     fileParallelism: false,
     retry: ci ? 2 : 0,
     allowOnly: !ci,
-    // Until the first feature needs an `api` test, `npm test` still runs the `ui` tests.
-    passWithNoTests: true,
   },
 });
