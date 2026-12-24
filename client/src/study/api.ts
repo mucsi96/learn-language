@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { fetchApi } from "@/lib/api"
 
 /** A simple card as the study page shows it. */
@@ -17,7 +17,7 @@ export type StudyCard = {
  */
 export function useNextCard(sourceId: string, enabled: boolean) {
   return useQuery({
-    queryKey: ["study", sourceId, "next-card"],
+    queryKey: nextCardKey(sourceId),
     queryFn: () => {
       const query = new URLSearchParams({
         sourceId,
@@ -30,6 +30,35 @@ export function useNextCard(sourceId: string, enabled: boolean) {
     // The card on screen stays until the learner is done with it.
     refetchOnWindowFocus: false,
   })
+}
+
+/** How the learner remembered a card: they did not know it, or they did. */
+export type Grade = "INCORRECT" | "CORRECT"
+
+/**
+ * Grades a studied card. Once saved, the next card is fetched afresh, so it
+ * starts hidden behind the loading placeholder, and the Cards page's lists
+ * show the card's new schedule.
+ */
+export function useGradeCard(sourceId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ cardId, grade }: { cardId: string; grade: Grade }) =>
+      fetchApi<void>("/api/study/grades", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cardId, grade }),
+      }),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.resetQueries({ queryKey: nextCardKey(sourceId) }),
+        queryClient.invalidateQueries({ queryKey: ["cards", sourceId] }),
+      ]),
+  })
+}
+
+function nextCardKey(sourceId: string) {
+  return ["study", sourceId, "next-card"]
 }
 
 /** Midnight at the end of `now`'s day, in the browser's time zone. */

@@ -1,27 +1,26 @@
 //! Studying a source's cards.
 
-use axum::routing::get;
+use axum::http::StatusCode;
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::AppState;
-use crate::auth::ReadDecks;
+use crate::auth::{CreateDeck, ReadDecks};
 use crate::db::DbConn;
 use crate::error::AppError;
 use crate::extract;
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "grading cards schedules them with it")
-)]
 mod schedule;
 mod store;
 
 pub fn routes() -> Router<AppState> {
     // The source identifier travels in the query: an empty one is allowed,
     // and a path segment could not carry it.
-    Router::new().route("/study/next-card", get(next_card))
+    Router::new()
+        .route("/study/next-card", get(next_card))
+        .route("/study/grades", post(grade))
 }
 
 #[derive(Deserialize)]
@@ -72,4 +71,48 @@ async fn next_card(
         .await
         .map_err(AppError::internal)?;
     Ok(Json(card.map(StudyCard::from)))
+}
+
+/// How the learner says they remembered a card.
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
+enum Grade {
+    /// They did not know it.
+    Incorrect,
+    /// They knew it.
+    Correct,
+}
+
+impl From<Grade> for schedule::Rating {
+    fn from(grade: Grade) -> Self {
+        match grade {
+            Grade::Incorrect => Self::Again,
+            Grade::Correct => Self::Good,
+        }
+    }
+}
+
+/// A grading of a card the learner studied.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Grading {
+    card_id: String,
+    grade: Grade,
+}
+
+/// Schedules the card from how the learner remembered it, and records the
+/// grading. Drafts are not studied, so they cannot be graded either.
+async fn grade(
+    _: CreateDeck,
+    DbConn(mut conn): DbConn,
+    extract::Json(Grading { card_id, grade }): extract::Json<Grading>,
+) -> Result<StatusCode, AppError> {
+    let now = Utc::now();
+    let graded = store::grade(&mut conn, &card_id, grade.into(), now)
+        .await
+        .map_err(AppError::internal)?;
+    if !graded {
+        return Err(AppError::NotFound);
+    }
+    Ok(StatusCode::NO_CONTENT)
 }

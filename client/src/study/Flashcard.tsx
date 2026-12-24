@@ -1,15 +1,21 @@
-import { useState } from "react"
 import { Separator } from "@/components/ui/separator"
 import type { StudyCard } from "./api"
 import { Markdown } from "./Markdown"
 
 /**
- * A simple card: its category and topic when it has them, then the question.
- * Clicking it reveals the answer below a line, and clicking again hides it.
- * Every card starts with its answer hidden.
+ * A simple card: its category and topic when it has them, then the question,
+ * and once `revealed` the answer below a line. Clicking it asks to reveal or
+ * hide the answer.
  */
-export function Flashcard({ card }: { card: StudyCard }) {
-  const [revealed, setRevealed] = useState(false)
+export function Flashcard({
+  card,
+  revealed,
+  onToggle,
+}: {
+  card: StudyCard
+  revealed: boolean
+  onToggle: () => void
+}) {
   const labels = [
     { term: "Category", value: card.category },
     { term: "Topic", value: card.topic },
@@ -18,7 +24,7 @@ export function Flashcard({ card }: { card: StudyCard }) {
   return (
     <section
       aria-label="Flashcard"
-      onClick={() => setRevealed((shown) => !shown)}
+      onClick={onToggle}
       className="flex min-h-48 cursor-pointer flex-col gap-4 rounded-xl border bg-card p-6 text-card-foreground shadow-sm"
     >
       {labels.length > 0 && (
