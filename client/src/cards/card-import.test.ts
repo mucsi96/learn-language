@@ -184,6 +184,36 @@ describe("checkCards", () => {
     )
   })
 
+  it("keeps the pasted order of integer-like unknown fields", () => {
+    expect(
+      checkCards(
+        '[{"id":"card-1","frontText":"Q","b":"x","2":"y","backText":"A","1":"z","a\\"]{":"w"}]'
+      )
+    ).toEqual(
+      invalid(
+        'Card 1: unexpected field "b".',
+        'Card 1: unexpected field "2".',
+        'Card 1: unexpected field "1".',
+        'Card 1: unexpected field "a"]{".'
+      )
+    )
+  })
+
+  it("finds each entry's pasted field order next to other values", () => {
+    expect(
+      checkCards(
+        '[ "text", {"id":"card-1","frontText":{"9":1,"8":2},"backText":"A","10":[{"x":1}],"3":null} ]'
+      )
+    ).toEqual(
+      invalid(
+        "Card 1: expected an object.",
+        'Card 2: "frontText" must be a non-empty string.',
+        'Card 2: unexpected field "10".',
+        'Card 2: unexpected field "3".'
+      )
+    )
+  })
+
   it("rejects an unknown field even when its value is null", () => {
     expect(
       checkCards('[{"id":"card-1","frontText":"Q","backText":"A","hint":null}]')
