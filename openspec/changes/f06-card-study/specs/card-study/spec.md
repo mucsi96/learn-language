@@ -201,7 +201,7 @@ stays) in review.
 
 #### Scenario: A new card graded Correct is learning for 10 minutes
 
-- **GIVEN** a signed-in learner with the JSON source "CKAD Prep" (identifier ckad-prep, card type Simple) holding the ready simple card v6-new-correct with the front "What is a Pod?", in the new state with 0 repetitions, due now
+- **GIVEN** a signed-in learner with the JSON source "CKAD Prep" (identifier ckad-prep, card type Simple) holding the ready simple card v6-new-correct with the front "What is a Pod?", in the new state with a stability of 0, a difficulty of 0 and 0 repetitions, last graded 3 days ago and remembered with 99 elapsed days and 2 scheduled days, due now
 - **WHEN** the learner studies ckad-prep, reveals the card and presses "Correct"
 - **THEN** the product remembers v6-new-correct in the learning state with 1 repetition and 0 elapsed days
 - **AND** last graded at the moment of grading and due 10 minutes later
@@ -209,7 +209,7 @@ stays) in review.
 
 #### Scenario: A new card graded Incorrect is learning for 1 minute
 
-- **GIVEN** a signed-in learner with the JSON source "CKAD Prep" (identifier ckad-prep, card type Simple) holding the ready simple card v6-new-incorrect with the front "What is a Pod?", in the new state with 0 repetitions, due now
+- **GIVEN** a signed-in learner with the JSON source "CKAD Prep" (identifier ckad-prep, card type Simple) holding the ready simple card v6-new-incorrect with the front "What is a Pod?", in the new state with a stability of 0, a difficulty of 0 and 0 repetitions, last graded 3 days ago and remembered with 99 elapsed days and 2 scheduled days, due now
 - **WHEN** the learner studies ckad-prep, reveals the card and presses "Incorrect"
 - **THEN** the product remembers v6-new-incorrect in the learning state with 1 repetition and 0 elapsed days
 - **AND** last graded at the moment of grading and due 1 minute later
@@ -327,8 +327,8 @@ its answer was last revealed.
 ### Requirement: Cards come back the same day
 
 After a grading, a card that is next due before the end of the learner's current day SHALL stay in
-the session and be shown again once it is the earliest due; a card next due later than that SHALL
-leave the session.
+the session and be shown again later in it; a card next due later than that SHALL leave the
+session. Its place in the session's order is not part of this requirement.
 
 #### Scenario: A learning card returns until it is learned
 
