@@ -115,6 +115,26 @@ The Cards page SHALL offer a draft view that shows only the source's draft cards
 SHALL have its own address, so it can be opened directly, linked, bookmarked and reloaded and stays
 the draft view.
 
+Above the "Cards" table the page SHALL offer a choice of view named "Card view" with the two
+options "Ready cards" (the default view) and "Draft cards" (the draft view), the option of the view
+on show marked as chosen. Choosing an option shows that view on the same page and changes the
+page's address to that view's address, so reloading keeps the view chosen.
+
+#### Scenario: Switching between the default view and the draft view
+
+- **GIVEN** a signed-in learner with the JSON source "Goethe A1" (identifier goethe-a1) holding the draft card draft-card and the card ready-card that is ready to study
+- **WHEN** the learner opens the Cards page of goethe-a1 from the source's "Cards" action
+- **THEN** the "Card view" choice has "Ready cards" chosen
+- **AND** the "Cards" table has exactly one row, with ID "ready-card"
+- **WHEN** the learner chooses "Draft cards"
+- **THEN** the "Card view" choice has "Draft cards" chosen
+- **AND** the "Cards" table has exactly one row, with ID "draft-card"
+- **WHEN** the learner reloads the page
+- **THEN** the "Card view" choice still has "Draft cards" chosen
+- **AND** the "Cards" table still has exactly one row, with ID "draft-card"
+- **WHEN** the learner chooses "Ready cards"
+- **THEN** the "Cards" table has exactly one row, with ID "ready-card"
+
 #### Scenario: Draft view shows only draft cards
 
 - **GIVEN** a signed-in learner with the JSON source "Goethe A1" (identifier goethe-a1) holding the draft card draft-card and the card ready-card that is ready to study

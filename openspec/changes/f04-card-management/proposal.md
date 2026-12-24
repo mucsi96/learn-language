@@ -17,6 +17,8 @@ and maintain them (F35–F40).
   columns "ID", "Readiness", "State" and "Reps", one row per card, earliest due first.
 - By default the table shows the source's cards that are ready to study and hides drafts. A draft
   view, with its own address so it can be linked, bookmarked and reloaded, shows only the drafts.
+  A "Card view" choice above the table ("Ready cards" or "Draft cards") switches between the two
+  views, so the learner reaches their drafts from within the app.
 - Clicking a row does not open anything yet; clicking a draft row never will. Editing from a row
   comes in F15, filters and sorting in F35–F37.
 
