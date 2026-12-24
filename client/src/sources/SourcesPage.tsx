@@ -1,5 +1,14 @@
 import { useState, type ReactNode } from "react"
+import { MoreHorizontalIcon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
+import { AppLink } from "@/components/nav-link"
 import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import {
   Empty,
   EmptyContent,
@@ -18,7 +27,7 @@ import {
 } from "@/components/ui/table"
 import { pageTitle } from "@/lib/title"
 import { AddSourceDialog } from "./AddSourceDialog"
-import { useSources, type Source } from "./api"
+import { jsonPagePath, useSources, type Source } from "./api"
 
 export function SourcesPage() {
   const { data: sources, isPending, isError } = useSources()
@@ -95,6 +104,9 @@ function SourceTable({ sources }: { sources: Source[] }) {
         <TableRow>
           <TableHead>Name</TableHead>
           <TableHead className="w-0">Level</TableHead>
+          <TableHead className="w-0">
+            <span className="sr-only">Actions</span>
+          </TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -104,9 +116,36 @@ function SourceTable({ sources }: { sources: Source[] }) {
               {source.name}
             </TableCell>
             <TableCell>{source.languageLevel}</TableCell>
+            <TableCell>
+              <SourceActions source={source} />
+            </TableCell>
           </TableRow>
         ))}
       </TableBody>
     </Table>
+  )
+}
+
+/** The actions on one source. Every source is a JSON source, so each has its JSON page. */
+function SourceActions({ source }: { source: Source }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={`Actions for ${source.name}`}
+          />
+        }
+      >
+        <HugeiconsIcon icon={MoreHorizontalIcon} strokeWidth={2} />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-auto">
+        <DropdownMenuItem render={<AppLink href={jsonPagePath(source.id)} />}>
+          Pages
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }

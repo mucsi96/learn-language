@@ -12,4 +12,4 @@
 
 ## 3. Reaching a source's page
 
-- [ ] 3.1 Add the actions column to the "Sources" table (visually hidden header "Actions"; per row a `DropdownMenu` whose trigger is named "Actions for <source name>" and whose "Pages" item is an `AppLink` to `jsonPagePath(id)`), and update the existing table assertions in `test/tests/sources.ui.test.ts` with `Actions: ""`. Test "the actions menu opens a new JSON source's page" in `sources.ui.test.ts`. Scenarios: source-management Opening a new JSON source's page from the Sources table.
+- [x] 3.1 Add the actions column to the "Sources" table (visually hidden header "Actions"; per row a `DropdownMenu` whose trigger is named "Actions for <source name>" and whose "Pages" item is an `AppLink` to `jsonPagePath(id)`), and update the existing table assertions in `test/tests/sources.ui.test.ts` with `Actions: ""`. Test "the actions menu opens a new JSON source's page" in `sources.ui.test.ts`. Scenarios: source-management Opening a new JSON source's page from the Sources table.

@@ -66,9 +66,9 @@ test("lists every source with its level", async ({ page }) => {
   await expect
     .poll(() => tableData(sourcesTable(page)))
     .toEqual([
-      { Name: "Goethe A1", Level: "A1" },
-      { Name: "Goethe A2", Level: "A2" },
-      { Name: "Goethe B1", Level: "B1" },
+      { Name: "Goethe A1", Level: "A1", Actions: "" },
+      { Name: "Goethe A2", Level: "A2", Actions: "" },
+      { Name: "Goethe B1", Level: "B1", Actions: "" },
     ]);
 });
 
@@ -82,9 +82,9 @@ test("lists sources in order of their identifiers", async ({ page }) => {
   await expect
     .poll(() => tableData(sourcesTable(page)))
     .toEqual([
-      { Name: "Alltag Deutsch", Level: "B2" },
-      { Name: "Beruf", Level: "C1" },
-      { Name: "Zahlen und Farben", Level: "A1" },
+      { Name: "Alltag Deutsch", Level: "B2", Actions: "" },
+      { Name: "Beruf", Level: "C1", Actions: "" },
+      { Name: "Zahlen und Farben", Level: "A1", Actions: "" },
     ]);
 });
 
@@ -119,9 +119,9 @@ test("the Sources page fits a phone screen", async ({ page }) => {
   await expect
     .poll(() => tableData(sourcesTable(page)))
     .toEqual([
-      { Name: "Deutsch lernen mit Spaß und Freude im Alltag und Beruf Teil 1", Level: "B1" },
-      { Name: "Goethe A1", Level: "A1" },
-      { Name: "Zahlen und Farben", Level: "C2" },
+      { Name: "Deutsch lernen mit Spaß und Freude im Alltag und Beruf Teil 1", Level: "B1", Actions: "" },
+      { Name: "Goethe A1", Level: "A1", Actions: "" },
+      { Name: "Zahlen und Farben", Level: "C2", Actions: "" },
     ]);
   await expectNoSidewaysScrolling(page);
 });
@@ -168,7 +168,7 @@ test("creates a JSON source with simple cards", async ({ page }) => {
   await createButton(page).click();
 
   await expect(dialog(page)).toHaveCount(0);
-  await expect.poll(() => tableData(sourcesTable(page))).toEqual([{ Name: "CKAD Prep", Level: "A1" }]);
+  await expect.poll(() => tableData(sourcesTable(page))).toEqual([{ Name: "CKAD Prep", Level: "A1", Actions: "" }]);
   expect(await getSource("ckad-prep")).toMatchObject({
     id: "ckad-prep",
     name: "CKAD Prep",
@@ -196,7 +196,7 @@ test("offers all six language levels", async ({ page }) => {
   await createButton(page).click();
 
   await expect(dialog(page)).toHaveCount(0);
-  await expect.poll(() => tableData(sourcesTable(page))).toEqual([{ Name: "Profi Deutsch", Level: "C2" }]);
+  await expect.poll(() => tableData(sourcesTable(page))).toEqual([{ Name: "Profi Deutsch", Level: "C2", Actions: "" }]);
 });
 
 test("typing practice is off unless chosen", async ({ page }) => {
@@ -209,7 +209,7 @@ test("typing practice is off unless chosen", async ({ page }) => {
   await expect(dialog(page)).toHaveCount(0);
   await expect
     .poll(() => tableData(sourcesTable(page)))
-    .toEqual([{ Name: "Kubernetes Basics", Level: "B2" }]);
+    .toEqual([{ Name: "Kubernetes Basics", Level: "B2", Actions: "" }]);
   expect(await getSource("kubernetes-basics")).toMatchObject({ typingPractice: false });
 });
 
@@ -283,8 +283,27 @@ test("identifier from a simple name", async ({ page }) => {
 
   await addSource(page, { name: "CKAD Prep", level: "A1 - Beginner" });
 
-  await expect.poll(() => tableData(sourcesTable(page))).toEqual([{ Name: "CKAD Prep", Level: "A1" }]);
+  await expect.poll(() => tableData(sourcesTable(page))).toEqual([{ Name: "CKAD Prep", Level: "A1", Actions: "" }]);
   expect(await sourceIds()).toEqual(["ckad-prep"]);
+});
+
+test("the actions menu opens a new JSON source's page", async ({ page }) => {
+  await openSourcesPage(page);
+  await addSource(page, { name: "CKAD Prep", level: "A1 - Beginner" });
+  await expect
+    .poll(() => tableData(sourcesTable(page)))
+    .toEqual([{ Name: "CKAD Prep", Level: "A1", Actions: "" }]);
+
+  await sourcesTable(page).getByRole("button", { name: "Actions for CKAD Prep", exact: true }).click();
+
+  const pagesEntry = page.getByRole("menu").getByRole("menuitem", { name: "Pages", exact: true });
+  await expect(pagesEntry).toBeVisible();
+
+  await pagesEntry.click();
+
+  await expect(page).toHaveURL("/sources/ckad-prep/json");
+  await expect(page.getByRole("heading", { level: 1, name: "CKAD Prep", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Import JSON", exact: true })).toBeVisible();
 });
 
 test("identifier from a name with umlauts, ß and punctuation", async ({ page }) => {
@@ -294,7 +313,7 @@ test("identifier from a name with umlauts, ß and punctuation", async ({ page })
 
   await expect
     .poll(() => tableData(sourcesTable(page)))
-    .toEqual([{ Name: "Größe & Übung: A1!", Level: "A1" }]);
+    .toEqual([{ Name: "Größe & Übung: A1!", Level: "A1", Actions: "" }]);
   expect(await sourceIds()).toEqual(["grosse-ubung-a1"]);
 });
 
@@ -304,7 +323,7 @@ test("identifier of a long name is shortened", async ({ page }) => {
 
   await addSource(page, { name, level: "A1 - Beginner" });
 
-  await expect.poll(() => tableData(sourcesTable(page))).toEqual([{ Name: name, Level: "A1" }]);
+  await expect.poll(() => tableData(sourcesTable(page))).toEqual([{ Name: name, Level: "A1", Actions: "" }]);
   expect(await sourceIds()).toEqual(["deutsch-lernen-mit-spass-und-freude-im-alltag-und"]);
 });
 
@@ -313,18 +332,18 @@ test("a name without letters or digits gets an empty identifier", async ({ page 
 
   await addSource(page, { name: "!?", level: "A1 - Beginner" });
 
-  await expect.poll(() => tableData(sourcesTable(page))).toEqual([{ Name: "!?", Level: "A1" }]);
+  await expect.poll(() => tableData(sourcesTable(page))).toEqual([{ Name: "!?", Level: "A1", Actions: "" }]);
   expect(await sourceIds()).toEqual([""]);
 });
 
 test("a name whose identifier is taken replaces the existing source", async ({ page }) => {
   await createSource({ id: "ckad-prep", name: "CKAD Prep", languageLevel: "A1" });
   await openSourcesPage(page);
-  await expect.poll(() => tableData(sourcesTable(page))).toEqual([{ Name: "CKAD Prep", Level: "A1" }]);
+  await expect.poll(() => tableData(sourcesTable(page))).toEqual([{ Name: "CKAD Prep", Level: "A1", Actions: "" }]);
 
   await addSource(page, { name: "ckad prep!", level: "C1 - Advanced" });
 
-  await expect.poll(() => tableData(sourcesTable(page))).toEqual([{ Name: "ckad prep!", Level: "C1" }]);
+  await expect.poll(() => tableData(sourcesTable(page))).toEqual([{ Name: "ckad prep!", Level: "C1", Actions: "" }]);
   await expect(notifications(page).getByText("An error occurred.")).toHaveCount(0);
   expect(await sourceIds()).toEqual(["ckad-prep"]);
 });
@@ -356,7 +375,7 @@ test("a new source gets the default study settings", async ({ page }) => {
 
   await addSource(page, { name: "CKAD Prep", level: "A1 - Beginner" });
 
-  await expect.poll(() => tableData(sourcesTable(page))).toEqual([{ Name: "CKAD Prep", Level: "A1" }]);
+  await expect.poll(() => tableData(sourcesTable(page))).toEqual([{ Name: "CKAD Prep", Level: "A1", Actions: "" }]);
   expect(await getSource("ckad-prep")).toMatchObject({
     cardLimit: 50,
     newCardLimit: 50,
