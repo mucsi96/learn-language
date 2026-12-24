@@ -11,6 +11,11 @@ use crate::db::DbConn;
 use crate::error::AppError;
 use crate::extract;
 
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "grading cards schedules them with it")
+)]
+mod schedule;
 mod store;
 
 pub fn routes() -> Router<AppState> {
