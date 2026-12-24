@@ -73,7 +73,10 @@ export async function sourceIds(): Promise<string[]> {
   return rows.map(({ id }) => id);
 }
 
-/** A card as the tests arrange it: a new, never-studied simple card. */
+/**
+ * A card as the tests arrange it: a simple card, by default new, never
+ * studied and due now.
+ */
 export type CardRow = {
   id: string;
   sourceId: string;
@@ -81,16 +84,36 @@ export type CardRow = {
   readiness: string;
   frontText: string;
   backText: string;
+  /** `NEW`, `LEARNING`, `REVIEW` or `RELEARNING`; `NEW` by default. */
+  state?: string;
+  /** How many times it was graded; 0 by default. */
+  reps?: number;
+  /** When it is next due; now by default. */
+  due?: Date;
+  /** When it was last graded; never (`null`) by default. */
+  lastReview?: Date | null;
 };
 
-/** Adds a simple card with a new card's schedule, due now. */
-export async function createCard({ id, sourceId, readiness, frontText, backText }: CardRow): Promise<void> {
+/** Adds a simple card with the given schedule, by default a new card's, due now. */
+export async function createCard({
+  id,
+  sourceId,
+  readiness,
+  frontText,
+  backText,
+  state = "NEW",
+  reps = 0,
+  due = new Date(),
+  lastReview = null,
+}: CardRow): Promise<void> {
+  // The columns hold UTC without a time zone.
   await pool.query(
     `INSERT INTO learn_language.cards
        (id, source_id, source_page_number, data, readiness, due, stability, difficulty,
         elapsed_days, scheduled_days, learning_steps, reps, lapses, state, last_review, type)
-     VALUES ($1, $2, 0, $3, $4, now() AT TIME ZONE 'UTC', 0, 0, 0, 0, 0, 0, 0, 'NEW', NULL, 'SIMPLE')`,
-    [id, sourceId, JSON.stringify({ frontText, backText }), readiness],
+     VALUES ($1, $2, 0, $3, $4, $5::timestamptz AT TIME ZONE 'UTC', 0, 0, 0, 0, 0, $6, 0, $7,
+             $8::timestamptz AT TIME ZONE 'UTC', 'SIMPLE')`,
+    [id, sourceId, JSON.stringify({ frontText, backText }), readiness, due, reps, state, lastReview],
   );
 }
 
