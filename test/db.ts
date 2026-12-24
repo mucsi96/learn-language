@@ -84,6 +84,10 @@ export type CardRow = {
   readiness: string;
   frontText: string;
   backText: string;
+  /** What the card is about; none by default. */
+  topic?: string;
+  /** The card's group; none by default. */
+  category?: string;
   /** `NEW`, `LEARNING`, `REVIEW` or `RELEARNING`; `NEW` by default. */
   state?: string;
   /** How many times it was graded; 0 by default. */
@@ -101,6 +105,8 @@ export async function createCard({
   readiness,
   frontText,
   backText,
+  topic,
+  category,
   state = "NEW",
   reps = 0,
   due = new Date(),
@@ -113,7 +119,7 @@ export async function createCard({
         elapsed_days, scheduled_days, learning_steps, reps, lapses, state, last_review, type)
      VALUES ($1, $2, 0, $3, $4, $5::timestamptz AT TIME ZONE 'UTC', 0, 0, 0, 0, 0, $6, 0, $7,
              $8::timestamptz AT TIME ZONE 'UTC', 'SIMPLE')`,
-    [id, sourceId, JSON.stringify({ frontText, backText }), readiness, due, reps, state, lastReview],
+    [id, sourceId, JSON.stringify({ frontText, backText, topic, category }), readiness, due, reps, state, lastReview],
   );
 }
 

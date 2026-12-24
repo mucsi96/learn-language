@@ -17,7 +17,7 @@ const READY: &str = "READY";
 const NEW: &str = "NEW";
 
 /// Cards ready to study: every stored readiness other than a draft's.
-fn not_a_draft() -> diesel::dsl::NotEq<cards::readiness, &'static str> {
+pub(crate) fn not_a_draft() -> diesel::dsl::NotEq<cards::readiness, &'static str> {
     cards::readiness.ne(DRAFT)
 }
 

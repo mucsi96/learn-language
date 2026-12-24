@@ -13,6 +13,7 @@ import { pageTitle } from "@/lib/title"
 import { ProfileMenu } from "@/profile/ProfileMenu"
 import { JsonSourcePage } from "@/sources/JsonSourcePage"
 import { SourcesPage } from "@/sources/SourcesPage"
+import { StudyPage } from "@/study/StudyPage"
 import { useUsageTelemetry } from "@/usage/telemetry"
 
 export function App() {
@@ -49,6 +50,10 @@ function page(pathname: string): ReactNode {
   const cardsPageOf = sourceIdIn(pathname, "cards")
   if (cardsPageOf !== null) {
     return <CardsPage key={cardsPageOf} sourceId={cardsPageOf} />
+  }
+  const studyPageOf = sourceIdIn(pathname, "study")
+  if (studyPageOf !== null) {
+    return <StudyPage key={studyPageOf} sourceId={studyPageOf} />
   }
   return <NotFound />
 }
