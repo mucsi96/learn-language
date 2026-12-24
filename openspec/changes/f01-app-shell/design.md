@@ -117,10 +117,14 @@ service worker or offline mode: installability needs only the manifest. No sign-
   `Cache-Control: public, max-age=31536000, immutable` (Vite's fingerprinted output);
   `location = /manifest.webmanifest` adds `Cache-Control: no-cache`. Documents keep Traefik's
   `private, no-cache, no-store`, which mirrors the gateway and includes `no-cache`.
-- Production (`.github/workflows/pipeline.yml`, publish step): the document blob is uploaded with
-  `no-cache` instead of `no-store`, and `manifest.webmanifest` with `no-cache` instead of immutable.
-  Other assets stay immutable. Reason: the spec asks for revalidation, which keeps the browser
-  cache usable while always checking for a release.
+- Production: documents are served by the gateway with `private, no-cache, no-store` (Traefik
+  mirrors it in the pod), which already gives the start page and page addresses `no-cache`. The
+  pipeline's publish step (`.github/workflows/pipeline.yml`) keeps uploading `index.html` last with
+  `no-store`, as the `delivery` skill requires, and other assets stay immutable.
+- The one change to the publish step: `manifest.webmanifest` is uploaded with `no-cache` instead
+  of immutable. This is the only departure from the `delivery` skill, and the "Install manifest is
+  revalidated" scenario requires it: the manifest's address is not fingerprinted, so an immutable
+  manifest would never be refreshed after a release.
 
 ### Installable app
 
@@ -215,7 +219,7 @@ How the tests arrange things:
 
 ## Migration Plan
 
-Nothing to migrate: no data. The pipeline's cache-control change applies from the next publish;
+Nothing to migrate: no data. The manifest's new cache-control applies from the next publish;
 rolling back the release restores the previous headers.
 
 ## Open Questions
@@ -226,5 +230,11 @@ rolling back the release restores the previous headers.
   in case as the spec states; both are kept.
 - The test user gets the `readDecks` role now, for the telemetry route; `createDeck` comes with the
   first change.
+- The telemetry route is guarded by `readDecks` although a usage event is neither a read nor a
+  change of learning data: the `auth` skill defines only `readDecks` and `createDeck`, and
+  `readDecks` is the least-privileged role every learner has, so every signed-in learner can report
+  usage without a new role. `readDecks` is already one of the access token's declared roles (the
+  `auth` skill's "Access token" section), so no p07 role change is needed; only the test user's
+  grant in `test/mock-oidc.json` is added.
 - The 30-second cap applies to the requested wait; the backoff's last step is 30 seconds, so every
   wait is at most 30 seconds.

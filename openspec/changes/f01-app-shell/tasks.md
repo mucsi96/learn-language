@@ -19,12 +19,13 @@
 
 ## 5. Fresh app and installation
 
-- [ ] 5.1 Add `Cache-Control: public, max-age=31536000, immutable` for `/assets/` to `test/nginx.conf`, and upload the document with `no-cache` in the pipeline's publish step. Tests "start page is served as no-cache", "home page address is served as no-cache" and "referenced scripts and styles are immutable" in `test/tests/app-shell.api.test.ts`. Scenarios: Start page is revalidated; Page addresses are revalidated; Fingerprinted assets are cached long-term.
+- [ ] 5.1 Add `Cache-Control: public, max-age=31536000, immutable` for `/assets/` to `test/nginx.conf` (documents keep Traefik's `no-cache`, mirroring the gateway; the pipeline's `index.html` upload stays `no-store`). Tests "start page is served as no-cache", "home page address is served as no-cache" and "referenced scripts and styles are immutable" in `test/tests/app-shell.api.test.ts`. Scenarios: Start page is revalidated; Page addresses are revalidated; Fingerprinted assets are cached long-term.
 - [ ] 5.2 Add `client/public/manifest.webmanifest` (Learn Language, Learn, description, `/`, standalone, portrait) with the original monogram icon (`icon.svg` rendered to 192 and 512 px PNGs, plain and maskable), link it from `index.html`, serve it `no-cache` in `test/nginx.conf` and upload it `no-cache` in the pipeline. Tests "install manifest is served as no-cache" and "offers the app for installation as Learn Language" in `app-shell.api.test.ts`. Scenarios: Install manifest is revalidated; Installing the app.
 
 ## 6. Usage telemetry
 
-- [ ] 6.1 Add the `ReadDecks` role extractor in `server/src/auth.rs`, grant `readDecks` to the test user in `test/mock-oidc.json`, add `server/src/telemetry/mod.rs` (`POST /api/telemetry`, validated `UsageEvent`, one `client_usage` log line, 204), and `useUsageTelemetry()` in `client/src/usage/telemetry.ts` sending a page view as "learn-language-client" on start and on every page change. Tests: "usage telemetry goes to the app's own site" in `test/tests/telemetry.ui.test.ts`, and the route's 401 (no token, token "invalid"), 403 (cross-site) and 204 (same-origin) in `test/tests/telemetry.api.test.ts`. Scenarios: Telemetry goes to the app's own site.
+- [ ] 6.1 Add the `ReadDecks` role extractor in `server/src/auth.rs`, grant `readDecks` to the test user in `test/mock-oidc.json`, and add `server/src/telemetry/mod.rs` (`POST /api/telemetry`, validated `UsageEvent`, one `client_usage` log line, 204). Tests: the route's 401 (no token, token "invalid"), 403 (cross-site) and 204 (same-origin) in `test/tests/telemetry.api.test.ts`. Scenarios: Telemetry goes to the app's own site (the receiving route).
+- [ ] 6.2 Add `useUsageTelemetry()` in `client/src/usage/telemetry.ts`, called in `App`, sending a page view as "learn-language-client" to `/api/telemetry` on start and on every page change. Test "usage telemetry goes to the app's own site" in `test/tests/telemetry.ui.test.ts`. Scenarios: Telemetry goes to the app's own site.
 
 ## Workflow follow-up
 
