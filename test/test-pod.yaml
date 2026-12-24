@@ -106,7 +106,14 @@ spec:
           value: mock-api-client-id
         - name: STORAGE_DIRECTORY
           value: /app/storage
-      # The test helpers write and remove the stored files in test/storage.
+      # The test helpers write and remove the stored files in test/storage, and
+      # the server writes uploads there. Rootless Podman maps the container's
+      # root to the host user who owns test/storage; the image's nonroot user
+      # would be a sub-UID that can neither write there nor leave files the
+      # helpers can remove.
+      securityContext:
+        runAsUser: 0
+        runAsGroup: 0
       volumeMounts:
         - name: storage
           mountPath: /app/storage

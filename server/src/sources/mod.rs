@@ -1,12 +1,14 @@
 //! The source list (legacy `GET /api/sources`) and the due card counts per
-//! source. The list holds the stored settings and the suggested-known card
+//! source, and the upload of a new source's PDF. The list holds the stored settings and the suggested-known card
 //! count so far; the other card counts, `pendingWordImportCount` and
 //! `pageCount` arrive with the features that compute them.
 
 mod due_counts;
 pub mod store;
+mod upload;
 
-use axum::routing::get;
+use axum::extract::DefaultBodyLimit;
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::de::value::{Error as ValueError, StrDeserializer};
 use serde::de::{DeserializeOwned, IntoDeserializer};
@@ -23,6 +25,10 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/sources", get(list))
         .route("/sources/due-cards-count", get(due_counts::due_cards_count))
+        .route(
+            "/source/upload",
+            post(upload::upload).layer(DefaultBodyLimit::max(upload::MAX_UPLOAD_BYTES)),
+        )
 }
 
 async fn list(
