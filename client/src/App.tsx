@@ -10,6 +10,7 @@ import {
 import { usePathname } from "@/lib/location"
 import { pageTitle } from "@/lib/title"
 import { ProfileMenu } from "@/profile/ProfileMenu"
+import { JsonSourcePage } from "@/sources/JsonSourcePage"
 import { SourcesPage } from "@/sources/SourcesPage"
 import { useUsageTelemetry } from "@/usage/telemetry"
 
@@ -40,7 +41,22 @@ function page(pathname: string): ReactNode {
   if (pathname === "/sources") {
     return <SourcesPage />
   }
+  // The identifier may be empty, so the segment may be too.
+  const jsonPage = /^\/sources\/([^/]*)\/json$/.exec(pathname)
+  const sourceId = jsonPage && decodedSegment(jsonPage[1])
+  if (sourceId !== null) {
+    return <JsonSourcePage key={sourceId} sourceId={sourceId} />
+  }
   return <NotFound />
+}
+
+/** An address segment as text, or `null` when it is not validly encoded. */
+function decodedSegment(segment: string): string | null {
+  try {
+    return decodeURIComponent(segment)
+  } catch {
+    return null
+  }
 }
 
 function HomePage() {

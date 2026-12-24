@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::AppState;
 use crate::auth::{CreateDeck, ReadDecks};
+use crate::cards;
 use crate::db::DbConn;
 use crate::error::AppError;
 use crate::extract;
@@ -16,7 +17,11 @@ mod identifier;
 mod store;
 
 pub fn routes() -> Router<AppState> {
-    Router::new().route("/sources", get(list).post(create))
+    // The identifier travels in the query: an empty one is allowed, and a
+    // path segment could not carry it.
+    Router::new()
+        .route("/sources", get(list).post(create))
+        .route("/source", get(show))
 }
 
 /// A source as the Sources page lists it.
@@ -36,6 +41,39 @@ impl From<store::Source> for SourceSummary {
             language_level: source.language_level.unwrap_or_default(),
         }
     }
+}
+
+/// A source with what its own page shows.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SourceDetails {
+    id: String,
+    name: String,
+    card_types: Vec<String>,
+    /// Cards ready to study; drafts are not counted.
+    card_count: i64,
+}
+
+#[derive(Deserialize)]
+struct SourceQuery {
+    id: String,
+}
+
+async fn show(
+    _: ReadDecks,
+    DbConn(mut conn): DbConn,
+    extract::Query(SourceQuery { id }): extract::Query<SourceQuery>,
+) -> Result<Json<SourceDetails>, AppError> {
+    let source = store::find(&mut conn, &id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let card_count = cards::store::count_ready(&mut conn, &source.id).await?;
+    Ok(Json(SourceDetails {
+        card_types: source.card_types.split(',').map(String::from).collect(),
+        name: source.name.unwrap_or_default(),
+        id: source.id,
+        card_count,
+    }))
 }
 
 async fn list(

@@ -72,3 +72,60 @@ export async function sourceIds(): Promise<string[]> {
   );
   return rows.map(({ id }) => id);
 }
+
+/** A card as the tests arrange it: a new, never-studied simple card. */
+export type CardRow = {
+  id: string;
+  sourceId: string;
+  /** `DRAFT`, or `READY` for a card ready to study. */
+  readiness: string;
+  frontText: string;
+  backText: string;
+};
+
+/** Adds a simple card with a new card's schedule, due now. */
+export async function createCard({ id, sourceId, readiness, frontText, backText }: CardRow): Promise<void> {
+  await pool.query(
+    `INSERT INTO learn_language.cards
+       (id, source_id, source_page_number, data, readiness, due, stability, difficulty,
+        elapsed_days, scheduled_days, learning_steps, reps, lapses, state, last_review, type)
+     VALUES ($1, $2, 0, $3, $4, now() AT TIME ZONE 'UTC', 0, 0, 0, 0, 0, 0, 0, 'NEW', NULL, 'SIMPLE')`,
+    [id, sourceId, JSON.stringify({ frontText, backText }), readiness],
+  );
+}
+
+/** What the product remembers about a card. */
+export type StoredCard = {
+  id: string;
+  sourceId: string;
+  type: string;
+  readiness: string;
+  data: unknown;
+  state: string;
+  reps: number;
+  lapses: number;
+  lastReview: Date | null;
+  due: Date;
+};
+
+/** The card with the identifier `id`, or `undefined` when there is none. */
+export async function getCard(id: string): Promise<StoredCard | undefined> {
+  // The columns hold UTC without a time zone; reading them as UTC gives the
+  // right moment whatever the test machine's time zone.
+  const { rows } = await pool.query<StoredCard>(
+    `SELECT id, source_id AS "sourceId", type, readiness, data, state, reps, lapses,
+            last_review AT TIME ZONE 'UTC' AS "lastReview", due AT TIME ZONE 'UTC' AS due
+     FROM learn_language.cards WHERE id = $1`,
+    [id],
+  );
+  return rows[0];
+}
+
+/** The identifiers of the source's cards, in ascending order. */
+export async function cardIds(sourceId: string): Promise<string[]> {
+  const { rows } = await pool.query<{ id: string }>(
+    `SELECT id FROM learn_language.cards WHERE source_id = $1 ORDER BY id COLLATE "C"`,
+    [sourceId],
+  );
+  return rows.map(({ id }) => id);
+}
