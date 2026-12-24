@@ -119,7 +119,7 @@ describe("adding a source", () => {
       {
         authorization,
         "sec-fetch-site": "cross-site",
-        origin: lookalikeOrigin,
+        origin: "https://attacker.example",
         "x-forwarded-host": "attacker.example",
         "x-forwarded-proto": "https",
       },
