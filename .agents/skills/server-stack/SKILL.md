@@ -17,7 +17,8 @@ connection pool or runtime.
 | Errors | one `thiserror` enum, `AppError` |
 
 For Axum APIs, use the `axum` skill. For layer order and rejection review, use `rust-axum`. For
-the schema, query DSL and migrations, use `rust-diesel`. The `architecture` skill applies: features
+the query DSL and migrations, use `rust-diesel`. Tables, columns and migrations follow the `db`
+skill's `schema.sql`. The `architecture` skill applies: features
 are folders, domain logic is pure, and I/O stays at the edges.
 
 ## Overrides
