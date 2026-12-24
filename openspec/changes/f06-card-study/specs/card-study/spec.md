@@ -5,9 +5,7 @@
 Every source SHALL have a study page, reachable directly by an address naming the source's
 identifier and surviving a reload. Its browser tab title SHALL be "Study | Learn language". Before a
 session is started the page SHALL show the heading "Ready to study?", the text "Click start to begin
-your study session." and a button named "Start study session". While the page is finding out what
-to show, and while a session is being started or the next card is being fetched, it SHALL show a
-loading placeholder in place of the card.
+your study session." and a button named "Start study session".
 
 #### Scenario: Study page shows the start button initially
 
@@ -23,6 +21,19 @@ loading placeholder in place of the card.
 - **WHEN** the learner opens the study page of goethe-a1 and reloads the page
 - **THEN** the browser tab title is "Study | Learn language"
 - **AND** the button "Start study session" is shown
+
+### Requirement: Loading placeholder
+
+While the study page is finding out what to show, and while a session is being started or the next
+card is being fetched, it SHALL show a loading placeholder in place of the card, and no grading
+button.
+
+#### Scenario: A placeholder is shown while the next card is fetched
+
+- **GIVEN** a signed-in learner with the JSON source "CKAD Prep" (identifier ckad-prep, card type Simple) holding the ready simple card ckad-pod with the front "What is a Pod?", due now, and the product answering slowly
+- **WHEN** the learner opens the study page of ckad-prep and presses "Start study session"
+- **THEN** a loading placeholder is shown until the flashcard showing "What is a Pod?" appears
+- **AND** no grading button is shown meanwhile
 
 ### Requirement: Starting a study session
 
@@ -58,13 +69,20 @@ end of the day, the page SHALL show the empty state (see "All caught up").
 A simple card SHALL be shown as a flashcard. Its front shows, above the question, the card's
 category (labelled "Category") and topic (labelled "Topic") when the card has them, and then the
 front text. Once revealed, the back text is shown below the front, separated from it by a line;
-before that the back text is not shown. Front and back texts SHALL be shown as formatted text
-written in Markdown (GitHub-flavoured: emphasis, lists, tables, links and fenced code blocks; a
-single line break inside a paragraph is kept as a line break). A fenced code block that names its
-language SHALL be shown as code with syntax highlighting for that language, so that, for example,
-the keyword `const` of a TypeScript block is highlighted differently from the names around it; a
-block without a known language is shown as plain code. A simple card SHALL NOT offer an answer
-field while typing practice is not offered for it.
+before that the back text is not shown. A simple card SHALL NOT offer an answer field.
+
+#### Scenario: A card without category and topic shows only its front
+
+- **GIVEN** a signed-in learner with the JSON source "CKAD Prep" (identifier ckad-prep, card type Simple) holding the ready simple card ckad-pod with the front "What is a Pod?" and the back "The smallest deployable unit.", without topic or category, due now
+- **WHEN** the learner opens the study page of ckad-prep and presses "Start study session"
+- **THEN** the flashcard shows "What is a Pod?"
+- **AND** nothing labelled "Topic" or "Category" is shown
+
+### Requirement: Formatted card text
+
+Front and back texts SHALL be shown as formatted text written in GitHub-flavoured Markdown
+(emphasis, lists, tables, links and fenced code blocks); a single line break inside a paragraph is
+kept as a line break.
 
 #### Scenario: Study mode renders a simple card front and back as Markdown
 
@@ -77,6 +95,12 @@ field while typing practice is not offered for it.
 - **WHEN** the learner reveals the card
 - **THEN** the flashcard shows "A Pod is the smallest deployable unit." and a list with the items "holds containers" and "shares network"
 
+### Requirement: Highlighted code blocks
+
+A fenced code block that names its language SHALL be shown as code of that language with syntax
+highlighting, so that, for example, the keyword `const` of a TypeScript block is highlighted
+differently from the names around it. A block without a known language is shown as plain code.
+
 #### Scenario: Study mode syntax-highlights code blocks in simple cards
 
 - **GIVEN** a signed-in learner with the JSON source "CKAD Code" (identifier ckad-code, card type Simple) holding the ready simple card ckad-code-1 with the front "How do you read a pod name in TypeScript?", the topic "Pods" and the back "Like this:" followed by a fenced code block in the language typescript holding `const podName: string = pod.metadata.name;`, in the new state and due now
@@ -85,13 +109,6 @@ field while typing practice is not offered for it.
 - **THEN** the flashcard shows a code block containing "pod.metadata.name"
 - **AND** the code block is marked as TypeScript code
 - **AND** the word "const" in it is highlighted as a keyword
-
-#### Scenario: A card without category and topic shows only its front
-
-- **GIVEN** a signed-in learner with the JSON source "CKAD Prep" (identifier ckad-prep, card type Simple) holding the ready simple card ckad-pod with the front "What is a Pod?" and the back "The smallest deployable unit.", without topic or category, due now
-- **WHEN** the learner opens the study page of ckad-prep and presses "Start study session"
-- **THEN** the flashcard shows "What is a Pod?"
-- **AND** nothing labelled "Topic" or "Category" is shown
 
 ### Requirement: Revealing the answer
 
@@ -122,9 +139,7 @@ With the answer revealed, the learner SHALL grade the card with "Incorrect" (the
 the FSRS grade Again) or "Correct" (they knew it, the FSRS grade Good). Grading SHALL schedule the
 card (see "Scheduling with FSRS-6"), record the grading (see "Record of every grading") and then
 show the session's next card with its answer hidden. While a grading is being saved both grading
-buttons SHALL be disabled, so a card is graded only once per press. If saving the grading fails, the
-failure is reported as every failed request is, and the same card stays shown and revealed so the
-learner can grade it again.
+buttons SHALL be disabled, so a card is graded only once per press.
 
 #### Scenario: Incorrect button grades the card and shows the next one
 
@@ -150,6 +165,11 @@ learner can grade it again.
 - **THEN** the product remembers ckad-db in the learning state with 1 repetition
 - **AND** with a memory stability greater than 0 and a difficulty greater than 0
 
+### Requirement: A failed grading
+
+If saving a grading fails, the failure SHALL be reported as every failed request is, and the same
+card stays shown and revealed, unchanged, so the learner can grade it again.
+
 #### Scenario: A failed grading keeps the card
 
 - **GIVEN** a signed-in learner studying the JSON source "CKAD Prep" (identifier ckad-prep) with the revealed simple card ckad-pod, front "What is a Pod?", in the new state
@@ -163,26 +183,21 @@ learner can grade it again.
 Each grading SHALL compute the card's next schedule with FSRS-6 using its default 21 weights, a
 desired retention of 90%, learning steps of 1 minute and 10 minutes, one relearning step of 10
 minutes, no fuzz, and a maximum interval of 36,500 days. Intervals of a day or more are whole
-calendar days counted in UTC. The schedule starts from what the product remembers of the card (its
-learning state, memory stability, difficulty, learning step, repetitions, lapses and when it was
-last graded) and the moment of grading, and yields:
+calendar days counted in UTC. The schedule starts from what the product remembers of the card and
+the moment of grading, so a card's progress carries across gradings.
 
-- **Learning state**: a new card graded Incorrect or Correct becomes learning; a learning card
-  graded Incorrect stays learning; a card in review or relearning graded Incorrect becomes
-  relearning; a learning or relearning card graded Correct after its last step, and a card in
-  review graded Correct, is (or stays) in review.
-- **Due**: a grading that takes a learning or relearning step makes the card due that step later
-  (Incorrect takes the first step; Correct takes the next step while one is left); any other
-  grading makes it due after the interval FSRS-6 computes, rounded to whole days and at least one
-  day.
-- **Elapsed days**: 0 for a new card, otherwise the number of calendar days (UTC) from its last
-  grading to this one, whatever was remembered before.
-- **Repetitions** grow by 1 with every grading; **lapses** grow by 1 when a card in review is graded
-  Incorrect.
-- **Last graded** becomes the moment of this grading.
+#### Scenario: A review card keeps its progress when graded
 
-A card's progress SHALL carry across gradings: grading never resets the stability, difficulty,
-repetitions or lapses the product already remembers for the card, except as FSRS-6 updates them.
+- **GIVEN** a signed-in learner with the JSON source "CKAD Prep" (identifier ckad-prep, card type Simple) holding the ready simple card ckad-pod with the front "What is a Pod?", in the review state with a stability of 10, a difficulty of 5 and 3 repetitions, last graded 3 days ago, due now
+- **WHEN** the learner studies ckad-prep, reveals the card and presses "Correct"
+- **THEN** the product remembers ckad-pod with 4 repetitions, a stability greater than 10 and a difficulty between 1 and 10
+
+### Requirement: Learning state after grading
+
+A new card graded Incorrect or Correct SHALL become learning. A learning card graded Incorrect stays
+learning. A card in review or relearning graded Incorrect becomes relearning. A learning or
+relearning card graded Correct after its last step, and a card in review graded Correct, is (or
+stays) in review.
 
 #### Scenario: A new card graded Correct is learning for 10 minutes
 
@@ -248,14 +263,46 @@ repetitions or lapses the product already remembers for the card, except as FSRS
 - **AND** last graded at the moment of grading and due 10 minutes later
 - **AND** exactly one grading of v6-relearning-incorrect, with the grade Incorrect
 
+### Requirement: When a graded card is next due
+
+A grading that takes a learning or relearning step SHALL make the card due that step later:
+Incorrect takes the first step, Correct takes the next step while one is left. Any other grading
+makes it due after the interval FSRS-6 computes, rounded to whole days and at least one day.
+
+#### Scenario: Learning and relearning steps set the next due moment
+
+- **GIVEN** a signed-in learner with the JSON source "CKAD Prep" (identifier ckad-prep, card type Simple) holding two ready simple cards: ckad-new in the new state with the front "What is a Pod?", due one hour ago, and ckad-lapse in the review state with a stability of 10, a difficulty of 5 and 3 repetitions, last graded 3 days ago, with the front "What is a Service?", due half an hour ago
+- **WHEN** the learner studies ckad-prep and grades "What is a Pod?" Incorrect at 09:00 and "What is a Service?" Incorrect at 09:01
+- **THEN** the product remembers ckad-new due at 09:01
+- **AND** ckad-lapse due at 09:11
+
+#### Scenario: A graded review card is due at least a day later
+
+- **GIVEN** a signed-in learner with the JSON source "CKAD Prep" (identifier ckad-prep, card type Simple) holding the ready simple card ckad-pod in the review state with a stability of 10, a difficulty of 5 and 3 repetitions, last graded 3 days ago, with the front "What is a Pod?", due now
+- **WHEN** the learner studies ckad-prep, reveals the card and presses "Correct"
+- **THEN** the product remembers ckad-pod due a whole number of days later, at least 1 and at most 36,500
+- **AND** remembers as its scheduled days that same number of days
+
+### Requirement: Counters after grading
+
+Each grading SHALL set the card's elapsed days to 0 for a new card and otherwise to the calendar days
+(UTC) from its last grading to this one, whatever was remembered before. Repetitions grow by 1 with
+every grading; lapses grow by 1 when a card in review is graded Incorrect. The moment of grading
+becomes the card's last grading.
+
+#### Scenario: Elapsed days come from the last grading and a forgotten review card counts a lapse
+
+- **GIVEN** a signed-in learner with the JSON source "CKAD Prep" (identifier ckad-prep, card type Simple) holding the ready simple card ckad-pod in the review state with a stability of 10, a difficulty of 5, 3 repetitions and 2 lapses, last graded 3 days ago and remembered with 99 elapsed days, with the front "What is a Pod?", due now
+- **WHEN** the learner studies ckad-prep, reveals the card and presses "Incorrect"
+- **THEN** the product remembers ckad-pod with 3 elapsed days, 4 repetitions and 3 lapses
+- **AND** last graded at the moment of grading
+
 ### Requirement: Record of every grading
 
-Every grading SHALL be remembered permanently as its own record, in addition to updating the card:
-which card was graded, the grade (Incorrect or Correct), the moment it happened, how long the
-learner took to reveal the answer (from the moment the card was shown to the moment its answer was
-last revealed, in milliseconds), and the card's schedule resulting from the grading: its learning
-state, when it is next due, its memory stability, difficulty, elapsed days, scheduled days and
-learning step. A grading by the learner on their own is recorded without a study partner.
+Every grading SHALL be remembered permanently as its own record: which card, the grade, the moment,
+how long the learner took to reveal the answer, and the resulting learning state, next due moment,
+memory stability, difficulty, elapsed days, scheduled days and learning step. A grading by the
+learner on their own is recorded without a study partner.
 
 #### Scenario: Grading a card creates a record of the grading
 
@@ -265,6 +312,11 @@ learning step. A grading by the learner on their own is recorded without a study
 - **AND** that grading has the grade Correct and the resulting learning state learning
 - **AND** a memory stability greater than 0 and a difficulty greater than 0
 - **AND** no study partner
+
+### Requirement: Time to reveal
+
+The time to reveal SHALL be measured in milliseconds from the moment the card was shown to the moment
+its answer was last revealed.
 
 #### Scenario: The grading remembers how long the learner took to reveal the answer
 
