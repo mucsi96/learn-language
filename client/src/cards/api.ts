@@ -89,6 +89,10 @@ export function useImportCards(sourceId: string) {
       }
     },
     onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: ["sources", sourceId] }),
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["sources", sourceId] }),
+        // Imported cards are drafts, so a cached draft view would miss them.
+        queryClient.invalidateQueries({ queryKey: ["cards", sourceId] }),
+      ]),
   })
 }
