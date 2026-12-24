@@ -191,6 +191,13 @@ How the tests arrange and assert:
   `/sources/goethe-a1/cards?readiness=draft` and the table still has the row `draft-click-card`.
 - Menu: `expect(page.getByRole("menu").getByRole("menuitem")).toHaveText(["Cards", "Pages"])`,
   click "Cards", then the URL, title and table.
+- The empty identifier (guard, no scenario): "the Cards page of a source with an empty identifier
+  lists its cards" arranges a source `{ id: "", name: "!?", languageLevel: "A1" }` with the ready
+  card `empty-id-card` and a ready card `other-card` of another source, opens `/sources//cards`
+  and expects the title "Cards | Learn language" and the table to equal
+  `[{ ID: "empty-id-card", Readiness: "READY", State: "NEW", Reps: "0" }]`. It proves that the
+  route pattern accepts the empty segment and that `sourceId=` reaches the API as an empty
+  identifier (not a missing parameter, which would leave no table).
 - API test: `GET ${pod.baseUrl}/api/cards?sourceId=goethe-a1&readiness=READY` with
   `getAccessTokenWithoutRoles()`, `sec-fetch-site: same-origin` and `origin: pod.baseUrl` →
   403 `{"error":"Forbidden"}`, the ready card `hund` arranged first.
@@ -223,4 +230,6 @@ None: no schema change. The new route and page ship with the next release.
 - Loading indicator: a spinner labelled "Loading cards" in place of the table; a failed read shows
   no table and the usual "An error occurred." notification.
 - A source with an empty identifier: its Cards page is `/sources//cards` and the API takes
-  `sourceId=`; no scenario covers it.
+  `sourceId=`. No scenario covers it, so a guard test in `cards.ui.test.ts` ("the Cards page of a
+  source with an empty identifier lists its cards") keeps that source's cards reachable, as F03
+  did for its JSON page.
