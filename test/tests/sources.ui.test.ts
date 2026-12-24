@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expectNoSidewaysScrolling, tableData } from "../app.ts";
+import { signInWithoutRoles } from "../auth.ts";
 import { createSource } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 
@@ -37,6 +38,20 @@ test("lists sources in order of their identifiers", async ({ page }) => {
       { Name: "Beruf", Level: "C1" },
       { Name: "Zahlen und Farben", Level: "A1" },
     ]);
+});
+
+test("a source list that could not be read is reported, not shown as empty", async ({ context, page }) => {
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1" });
+  await signInWithoutRoles(context);
+
+  await page.goto("/sources");
+
+  await expect(
+    page.getByRole("region", { name: /^Notifications/ }).getByRole("listitem"),
+  ).toHaveText(/^An error occurred\.\s*Forbidden$/);
+  await expect(heading(page)).toBeVisible();
+  await expect(page.getByText("No sources yet", { exact: true })).toHaveCount(0);
+  await expect(sourcesTable(page)).toHaveCount(0);
 });
 
 test("the Sources page fits a phone screen", async ({ page }) => {

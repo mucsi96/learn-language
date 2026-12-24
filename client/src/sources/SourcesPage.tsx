@@ -32,14 +32,18 @@ export function SourcesPage() {
 }
 
 function SourceList() {
-  const { data: sources, isPending } = useSources()
+  const { data: sources, isPending, isError } = useSources()
 
   if (isPending) {
     return (
       <Spinner aria-label="Loading sources" className="size-6 self-center" />
     )
   }
-  if (!sources?.length) {
+  // The failure is reported as a notification; an unread list is not an empty one.
+  if (isError) {
+    return null
+  }
+  if (!sources.length) {
     return (
       <Empty>
         <EmptyHeader>
