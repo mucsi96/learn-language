@@ -48,6 +48,15 @@ test("a source without cards has 0 cards", async ({ page }) => {
   await expect(backLink(page)).toHaveAttribute("href", "/sources");
 });
 
+test("the JSON page of an unknown source shows its identifier and 0 cards", async ({ page }) => {
+  await page.goto("/sources/no-such-source/json");
+
+  await expect(heading(page, "no-such-source")).toBeVisible();
+  await expect(page).toHaveTitle("JSON / no-such-source | Learn language");
+  await expect(cardsSection(page).getByText("0 cards in this source", { exact: true })).toBeVisible();
+  await expect(backLink(page)).toHaveAttribute("href", "/sources");
+});
+
 test("the JSON page fits a phone screen", async ({ page }) => {
   const name = "Certified Kubernetes Application Developer Preparation With A Very Long Name";
   await createSource({
