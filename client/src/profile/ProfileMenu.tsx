@@ -10,30 +10,19 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { fetchApi } from "@/lib/api"
+import { displayedName, initials, type UserInfo } from "./user"
 
-/** The gateway's answer for the signed-in owner. */
-type UserInfo = { email: string; additionalClaims?: { name?: string } }
-
-function useProfileName() {
+function useDisplayedName() {
   return useQuery({
     queryKey: ["profile"],
     queryFn: () => fetchApi<UserInfo>("/oauth2/userinfo"),
-    select: (user) => user.additionalClaims?.name?.trim() || undefined,
+    select: displayedName,
     staleTime: Infinity,
   })
 }
 
-/** "Test User" gives "TU". */
-function initials(name: string): string {
-  return name
-    .split(/\s+/)
-    .map((part) => part[0])
-    .join("")
-    .toUpperCase()
-}
-
 export function ProfileMenu() {
-  const { data: name } = useProfileName()
+  const { data: name } = useDisplayedName()
 
   return (
     <DropdownMenu>
@@ -52,11 +41,13 @@ export function ProfileMenu() {
         </Avatar>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-auto">
-        <DropdownMenuGroup>
-          <DropdownMenuLabel className="text-sm text-strong-foreground">
-            {name ?? "Signed in"}
-          </DropdownMenuLabel>
-        </DropdownMenuGroup>
+        {name && (
+          <DropdownMenuGroup>
+            <DropdownMenuLabel className="text-sm text-strong-foreground">
+              {name}
+            </DropdownMenuLabel>
+          </DropdownMenuGroup>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )

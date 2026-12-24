@@ -6,7 +6,7 @@
 
 ## 2. Learner profile
 
-- [ ] 2.1 Add `displayedName()` and `initials()` in `client/src/profile/user.ts` (full name, else user name, else email address; trimmed; blank does not fall back) and use them in `ProfileMenu` (no initials and no name when blank; drop the "Signed in" placeholder). Add `answerUserInfo(context, userInfo)` to `test/auth.ts` and use it in `signIn`. Tests in `app-shell.ui.test.ts`. Scenarios: Initials in the header; Full name in the profile menu; Initials of a longer, lower-case name; No full name falls back to the user name, then the email address; A blank full name does not fall back.
+- [x] 2.1 Add `displayedName()` and `initials()` in `client/src/profile/user.ts` (full name, else user name, else email address; trimmed; blank does not fall back) and use them in `ProfileMenu` (no initials and no name when blank; drop the "Signed in" placeholder). Add `answerUserInfo(context, userInfo)` to `test/auth.ts` and use it in `signIn`. Tests in `app-shell.ui.test.ts`. Scenarios: Initials in the header; Full name in the profile menu; Initials of a longer, lower-case name; No full name falls back to the user name, then the email address; A blank full name does not fall back.
 
 ## 3. Data requests
 

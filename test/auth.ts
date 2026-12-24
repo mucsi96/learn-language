@@ -68,11 +68,26 @@ export async function signIn(context: BrowserContext): Promise<void> {
       headers: { ...request.headers(), authorization: `Bearer ${token}` },
     });
   });
-  await context.route(userInfoRoute, (route) =>
-    route.fulfill({
-      json: { email: "test-user@example.com", additionalClaims: { name: "Test User" } },
-    }),
-  );
+  await answerUserInfo(context, {
+    email: "test-user@example.com",
+    additionalClaims: { name: "Test User" },
+  });
+}
+
+/** The profile the gateway answers for the signed-in learner. */
+export type UserInfo = {
+  email?: string;
+  preferredUsername?: string;
+  additionalClaims?: { name?: string };
+};
+
+/**
+ * Makes the gateway stand-in answer the profile with `userInfo`, replacing
+ * any earlier answer.
+ */
+export async function answerUserInfo(context: BrowserContext, userInfo: UserInfo): Promise<void> {
+  await context.unroute(userInfoRoute);
+  await context.route(userInfoRoute, (route) => route.fulfill({ json: userInfo }));
 }
 
 /** Removes the gateway stand-in, so the app is seen signed out. */
