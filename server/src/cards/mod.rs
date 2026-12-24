@@ -1,3 +1,109 @@
 //! The learner's flashcards.
 
+use axum::http::StatusCode;
+use axum::routing::post;
+use axum::{Json, Router};
+use diesel::result::{DatabaseErrorKind, Error as DieselError};
+use serde::{Deserialize, Serialize};
+
+use crate::AppState;
+use crate::auth::CreateDeck;
+use crate::db::DbConn;
+use crate::error::AppError;
+use crate::extract;
+use crate::sources::CardType;
+
 pub mod store;
+
+pub fn routes() -> Router<AppState> {
+    Router::new().route("/cards", post(create))
+}
+
+#[derive(Serialize)]
+struct CreatedCard {
+    id: String,
+}
+
+/// Adds a draft card to a source, refusing an id another card already has.
+async fn create(
+    _: CreateDeck,
+    DbConn(mut conn): DbConn,
+    extract::Json(card): extract::Json<NewCard>,
+) -> Result<(StatusCode, Json<CreatedCard>), AppError> {
+    let now = chrono::Utc::now().naive_utc();
+    store::add_draft(&mut conn, &card, now)
+        .await
+        .map_err(|error| match error {
+            DieselError::DatabaseError(DatabaseErrorKind::ForeignKeyViolation, _) => {
+                AppError::NotFound
+            }
+            DieselError::DatabaseError(DatabaseErrorKind::UniqueViolation, _) => {
+                AppError::Conflict("A card with this id already exists")
+            }
+            error => error.into(),
+        })?;
+    Ok((StatusCode::CREATED, Json(CreatedCard { id: card.id })))
+}
+
+/// Longest card id, in characters, as the database stores it.
+const MAX_ID_LEN: usize = 255;
+
+/// A simple card to add, with every text trimmed and empty optional texts left out.
+#[derive(Deserialize)]
+#[serde(try_from = "NewCardInput")]
+pub struct NewCard {
+    /// The source's identifier, which may be empty.
+    source_id: String,
+    card_type: CardType,
+    id: String,
+    front_text: String,
+    back_text: String,
+    topic: Option<String>,
+    category: Option<String>,
+}
+
+/// What the import dialog sends for each card.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct NewCardInput {
+    source_id: String,
+    #[serde(rename = "type")]
+    card_type: CardType,
+    id: String,
+    front_text: String,
+    back_text: String,
+    topic: Option<String>,
+    category: Option<String>,
+}
+
+impl TryFrom<NewCardInput> for NewCard {
+    type Error = &'static str;
+
+    fn try_from(input: NewCardInput) -> Result<Self, Self::Error> {
+        let required = |text: String, problem| {
+            let text = text.trim().to_owned();
+            if text.is_empty() {
+                Err(problem)
+            } else {
+                Ok(text)
+            }
+        };
+        let optional = |text: Option<String>| {
+            text.map(|text| text.trim().to_owned())
+                .filter(|text| !text.is_empty())
+        };
+        let id = required(input.id, "a card needs an id")?;
+        if id.chars().count() > MAX_ID_LEN {
+            return Err("a card id must have at most 255 characters");
+        }
+        Ok(Self {
+            source_id: input.source_id,
+            card_type: input.card_type,
+            id,
+            front_text: required(input.front_text, "a card needs a front")?,
+            back_text: required(input.back_text, "a card needs a back")?,
+            topic: optional(input.topic),
+            category: optional(input.category),
+        })
+    }
+}

@@ -1,0 +1,90 @@
+// The card routes' own checks: the import dialog never sends a card the
+// server must refuse, so these refusals can only be seen here.
+import { describe, expect, test } from "vitest";
+import { getAccessToken, getReaderAccessToken } from "../auth.ts";
+import { cardIds, createCard, createSource, getCard } from "../db.ts";
+import { pod } from "../pod.ts";
+
+/** Asks to add a card as the app does, from its own site, signed in with `token`. */
+function addCard(body: unknown, token: string): Promise<Response> {
+  return fetch(`${pod.baseUrl}/api/cards`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      authorization: `Bearer ${token}`,
+      "sec-fetch-site": "same-origin",
+      "sec-fetch-mode": "cors",
+      "sec-fetch-dest": "empty",
+      origin: pod.baseUrl,
+    },
+    body: JSON.stringify(body),
+  });
+}
+
+/** A simple card with the given id, front "Q" and back "A", for the source `sourceId`. */
+function simpleCard(sourceId: string, id: string): Record<string, unknown> {
+  return { sourceId, type: "SIMPLE", id, frontText: "Q", backText: "A" };
+}
+
+describe("adding a card", () => {
+  test("refuses to add a card without permission to create decks", async () => {
+    await createSource({ id: "ckad-import", name: "CKAD Import", languageLevel: "A1" });
+
+    const response = await addCard(simpleCard("ckad-import", "forbidden-card"), await getReaderAccessToken());
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "Forbidden" });
+    expect(await cardIds("ckad-import")).toEqual([]);
+  });
+
+  test("refuses to add a card to an unknown source", async () => {
+    const response = await addCard(simpleCard("no-such-source", "orphan-card"), await getAccessToken());
+
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error: "Not found" });
+    expect(await getCard("orphan-card")).toBeUndefined();
+  });
+
+  test("refuses a card whose id is taken", async () => {
+    await createSource({ id: "ckad-import", name: "CKAD Import", languageLevel: "A1" });
+    await createCard({
+      id: "ckad-import-pod",
+      sourceId: "ckad-import",
+      readiness: "READY",
+      frontText: "What is a Pod?",
+      backText: "The smallest deployable unit.",
+    });
+
+    const response = await addCard(simpleCard("ckad-import", "ckad-import-pod"), await getAccessToken());
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: "A card with this id already exists" });
+    expect(await getCard("ckad-import-pod")).toMatchObject({
+      readiness: "READY",
+      data: { frontText: "What is a Pod?", backText: "The smallest deployable unit." },
+    });
+  });
+
+  test("refuses a card with an empty front", async () => {
+    await createSource({ id: "ckad-import", name: "CKAD Import", languageLevel: "A1" });
+
+    const response = await addCard(
+      { ...simpleCard("ckad-import", "empty-front"), frontText: "   " },
+      await getAccessToken(),
+    );
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "Bad request" });
+    expect(await cardIds("ckad-import")).toEqual([]);
+  });
+
+  test("adds a card to a source with an empty identifier", async () => {
+    await createSource({ id: "", name: "!?", languageLevel: "A1" });
+
+    const response = await addCard(simpleCard("", "unnamed-card"), await getAccessToken());
+
+    expect(response.status).toBe(201);
+    expect(await response.json()).toEqual({ id: "unnamed-card" });
+    expect(await cardIds("")).toEqual(["unnamed-card"]);
+  });
+});
