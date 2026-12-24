@@ -8,7 +8,7 @@
       "api_audience": "mock-api-client-id",
       "api_scope": null,
       "allowed_users": ["owner"],
-      "roles": { "owner": [] }
+      "roles": { "owner": ["readDecks"] }
     }
   }
 }
