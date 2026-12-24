@@ -6,6 +6,7 @@ use crate::auth::Auth;
 use crate::db::DbPool;
 
 pub mod auth;
+mod cards;
 pub mod config;
 pub mod db;
 pub mod error;

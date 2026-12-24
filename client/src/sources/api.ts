@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { fetchApi } from "@/lib/api"
+import { ApiError, fetchApi } from "@/lib/api"
 
 /** A learning source as the Sources page lists it. */
 export type Source = {
@@ -44,4 +44,40 @@ export function useCreateSource() {
       }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: sourcesKey }),
   })
+}
+
+/** A source with what its own page shows. */
+export type SourceDetails = {
+  id: string
+  name: string
+  cardTypes: string[]
+  /** Cards ready to study; drafts are not counted. */
+  cardCount: number
+}
+
+/**
+ * The source with the identifier `id`, or `null` when there is none. The
+ * identifier goes in the query, so an empty one is looked up like any other.
+ */
+export function useSource(id: string) {
+  return useQuery({
+    queryKey: [...sourcesKey, id],
+    queryFn: async () => {
+      try {
+        return await fetchApi<SourceDetails>(
+          `/api/source?id=${encodeURIComponent(id)}`
+        )
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) {
+          return null
+        }
+        throw error
+      }
+    },
+  })
+}
+
+/** The address of a source's JSON page. */
+export function jsonPagePath(id: string): string {
+  return `/sources/${encodeURIComponent(id)}/json`
 }

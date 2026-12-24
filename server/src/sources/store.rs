@@ -1,5 +1,8 @@
 use diesel::upsert::excluded;
-use diesel::{ExpressionMethods, Insertable, QueryDsl, Queryable, Selectable, SelectableHelper};
+use diesel::{
+    ExpressionMethods, Insertable, OptionalExtension, QueryDsl, Queryable, Selectable,
+    SelectableHelper,
+};
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 
 use super::NewSource;
@@ -12,11 +15,23 @@ pub struct Source {
     pub id: String,
     pub name: Option<String>,
     pub language_level: Option<String>,
+    /// The card types, comma-separated.
+    pub card_types: String,
 }
 
 /// Every source, in no particular order.
 pub async fn list(conn: &mut AsyncPgConnection) -> diesel::QueryResult<Vec<Source>> {
     sources::table.select(Source::as_select()).load(conn).await
+}
+
+/// The source with the identifier `id`, if there is one.
+pub async fn find(conn: &mut AsyncPgConnection, id: &str) -> diesel::QueryResult<Option<Source>> {
+    sources::table
+        .find(id)
+        .select(Source::as_select())
+        .first(conn)
+        .await
+        .optional()
 }
 
 #[derive(Insertable)]

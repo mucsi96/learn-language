@@ -11,12 +11,14 @@ axum-jwt-auth = "0.8"
 azure_core = "1"
 azure_identity = "1"
 azure_security_keyvault_secrets = "1"
-diesel = { version = "2", default-features = false, features = ["postgres_backend", "32-column-tables"] }
+chrono = { version = "0.4", default-features = false, features = ["now"] }
+diesel = { version = "2", default-features = false, features = ["postgres_backend", "32-column-tables", "chrono", "serde_json"] }
 diesel-async = { version = "0.10", features = ["postgres", "bb8", "migrations"] }
 diesel_migrations = "2"
 jsonwebtoken = { version = "12", default-features = false, features = ["rust_crypto"] }
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"] }
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 thiserror = "2"
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 tower-http = { version = "0.6", features = ["trace"] }
