@@ -22,9 +22,13 @@ pub struct AppState {
 /// Every route. Used by `main` and shared with anything that builds the app.
 pub fn app(state: AppState) -> Router {
     // Browsers send Fetch Metadata the page cannot forge, so requests another
-    // site makes with the user's gateway session are rejected (CSRF). Feature
-    // routers are merged here, inside the layer.
-    let api = Router::new().layer(SecFetchLayer::default());
+    // site makes with the user's gateway session are rejected (CSRF). Requests
+    // without it are rejected too: a browser that omits it can't be told apart
+    // from a sibling-origin form post. Feature routers are merged here, inside
+    // the layer.
+    let api = Router::new().layer(SecFetchLayer::new(|policy| {
+        policy.reject_missing_metadata();
+    }));
     Router::new()
         .merge(health::routes())
         .nest("/api", api)

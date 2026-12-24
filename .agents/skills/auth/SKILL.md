@@ -36,7 +36,7 @@ A per-app gateway owns sign-in: oauth2-proxy behind Traefik ForwardAuth, holding
 ## Server
 
 - Verify tokens as described in `server-stack` "Authentication". Identity comes only from the verified token.
-- CSRF protection follows `server-stack` "CSRF".
+- CSRF protection follows `server-stack` "CSRF": `/api` accepts only same-origin Fetch Metadata, so a request without it is rejected too.
 - Use one role extractor per role.
 - Vault secrets beyond what `config.rs` reads: `token-encryption-key` (API tokens) and `hostname`.
 
@@ -60,7 +60,7 @@ Add one only when a spec requires it.
     - random, encrypted with `token-encryption-key`
     - one scope each (`DICTIONARY`, `KNOWN_CARDS_EXPORT`)
     - created by `createDeck` users
-  - The route verifies the token in its own extractor. When a browser extension calls the route, its exact path is also exempt from CSRF.
+  - The route verifies the token in its own extractor, and its exact path is exempt from the CSRF layer.
 - **`/internal/*`**: cluster-internal and served without sign-in, e.g. `GET /internal/known-lemmas`. These routes stay outside `/api`.
 
 ## Overrides
