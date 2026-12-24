@@ -63,7 +63,7 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` archived · `[-]` skipped (reas
   - Tests: `test/tests/study-layout.spec.ts` › "long mobile vocabulary cards retain their image while scrolling"
   - Sources: `client/src/app/study/learn-vocabulary-card/`, `client/src/app/study/image-card.css`
   - Notes: Depends on: F04. Data: none. "vocabulary study fits the safe viewport at ${width}x${height}" ends by opening the profile menu and expecting its "Settings" item, which only arrives with the settings page, so that test is ported with F31; until then a target-only test holds its layout assertions (F31 replaces it).
-- [ ] **F11 `source-management` (extend)** - Create a PDF source: the Add Source dialog creates a PDF source with a name, uploaded document, level and format, validates required fields and can be cancelled.
+- [~] **F11 `source-management` (extend)** - Create a PDF source: the Add Source dialog creates a PDF source with a name, uploaded document, level and format, validates required fields and can be cancelled.
   - Scope: Source dialog for the PDF type with one card type (vocabulary); PDF upload to storage (`POST /api/source/upload`). Other source types, multiple card types, groups, partners and limits come later.
   - Tests: `test/tests/sources.spec.ts` › "can create a new source", "can cancel source creation", "validates required fields when creating source"
   - Sources: `client/src/app/shared/source-dialog/`, `client/src/app/admin/`, `server/src/main/java/io/github/mucsi96/learnlanguage/controller/SourceController.java`, `server/src/main/java/io/github/mucsi96/learnlanguage/service/SourceService.java`, `server/src/main/java/io/github/mucsi96/learnlanguage/service/FileStorageService.java`
