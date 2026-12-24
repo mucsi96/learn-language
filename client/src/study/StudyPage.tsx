@@ -47,7 +47,8 @@ function StudySession({ sourceId }: { sourceId: string }) {
   // A failure is reported as a notification; there is no card to show.
   if (card === undefined) return null
   if (card === null) return <AllCaughtUp />
-  return <Flashcard card={card} />
+  // Keyed by card, so each card shown starts with its answer hidden.
+  return <Flashcard key={card.id} card={card} />
 }
 
 function LoadingCard() {
