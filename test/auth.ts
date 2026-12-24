@@ -85,13 +85,7 @@ const userInfoRoute = "**/oauth2/userinfo";
  * answers the profile.
  */
 export async function signIn(context: BrowserContext): Promise<void> {
-  const token = await getAccessToken();
-  await context.route(apiRoutes, (route) => {
-    const request = route.request();
-    return route.continue({
-      headers: { ...request.headers(), authorization: `Bearer ${token}` },
-    });
-  });
+  await sendTokenWithApiRequests(context, await getAccessToken());
   await answerUserInfo(context, {
     email: "test-user@example.com",
     additionalClaims: { name: "Test User" },
@@ -118,4 +112,23 @@ export async function answerUserInfo(context: BrowserContext, userInfo: UserInfo
 export async function signOut(context: BrowserContext): Promise<void> {
   await context.unroute(apiRoutes);
   await context.unroute(userInfoRoute);
+}
+
+/**
+ * Stands in for the gateway of a learner who is signed in but has no roles:
+ * every API request carries a valid token without roles.
+ */
+export async function signInWithoutRoles(context: BrowserContext): Promise<void> {
+  await sendTokenWithApiRequests(context, await getAccessTokenWithoutRoles());
+}
+
+/** Adds `token` to every API request, replacing any token added before. */
+async function sendTokenWithApiRequests(context: BrowserContext, token: string): Promise<void> {
+  await context.unroute(apiRoutes);
+  await context.route(apiRoutes, (route) => {
+    const request = route.request();
+    return route.continue({
+      headers: { ...request.headers(), authorization: `Bearer ${token}` },
+    });
+  });
 }

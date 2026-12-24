@@ -11,6 +11,8 @@ pub mod db;
 pub mod error;
 pub mod extract;
 mod health;
+mod schema;
+mod sources;
 mod telemetry;
 
 /// What handlers share. Each field is extracted on its own with `State<T>`.
@@ -28,6 +30,7 @@ pub fn app(state: AppState) -> Router {
     // from a sibling-origin form post. Feature routers are merged here, inside
     // the layer.
     let api = Router::new()
+        .merge(sources::routes())
         .merge(telemetry::routes())
         .layer(SecFetchLayer::new(|policy| {
             policy.reject_missing_metadata();

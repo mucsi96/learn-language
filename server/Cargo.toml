@@ -11,7 +11,7 @@ axum-jwt-auth = "0.8"
 azure_core = "1"
 azure_identity = "1"
 azure_security_keyvault_secrets = "1"
-diesel = { version = "2", default-features = false, features = ["postgres_backend"] }
+diesel = { version = "2", default-features = false, features = ["postgres_backend", "32-column-tables"] }
 diesel-async = { version = "0.10", features = ["postgres", "bb8", "migrations"] }
 diesel_migrations = "2"
 jsonwebtoken = { version = "12", default-features = false, features = ["rust_crypto"] }
