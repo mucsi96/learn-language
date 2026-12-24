@@ -25,6 +25,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { cardsPagePath } from "@/cards/api"
 import { pageTitle } from "@/lib/title"
 import { AddSourceDialog } from "./AddSourceDialog"
 import { jsonPagePath, useSources, type Source } from "./api"
@@ -126,7 +127,10 @@ function SourceTable({ sources }: { sources: Source[] }) {
   )
 }
 
-/** The actions on one source. Every source is a JSON source, so each has its JSON page. */
+/**
+ * The actions on one source. Every source has cards, and every source is a JSON source,
+ * so each has its JSON page.
+ */
 function SourceActions({ source }: { source: Source }) {
   return (
     <DropdownMenu>
@@ -142,6 +146,9 @@ function SourceActions({ source }: { source: Source }) {
         <HugeiconsIcon icon={MoreHorizontalIcon} strokeWidth={2} />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-auto">
+        <DropdownMenuItem render={<AppLink href={cardsPagePath(source.id)} />}>
+          Cards
+        </DropdownMenuItem>
         <DropdownMenuItem render={<AppLink href={jsonPagePath(source.id)} />}>
           Pages
         </DropdownMenuItem>

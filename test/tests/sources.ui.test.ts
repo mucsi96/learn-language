@@ -306,6 +306,22 @@ test("the actions menu opens a new JSON source's page", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Import JSON", exact: true })).toBeVisible();
 });
 
+test("the actions menu offers Cards before Pages and opens the Cards page", async ({ page }) => {
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1" });
+  await openSourcesPage(page);
+
+  await sourcesTable(page).getByRole("button", { name: "Actions for Goethe A1", exact: true }).click();
+
+  const menu = page.getByRole("menu");
+  await expect(menu.getByRole("menuitem")).toHaveText(["Cards", "Pages"]);
+
+  await menu.getByRole("menuitem", { name: "Cards", exact: true }).click();
+
+  await expect(page).toHaveURL("/sources/goethe-a1/cards");
+  await expect(page).toHaveTitle("Cards | Learn language");
+  await expect(page.getByRole("table", { name: "Cards", exact: true })).toBeVisible();
+});
+
 test("identifier from a name with umlauts, ß and punctuation", async ({ page }) => {
   await openSourcesPage(page);
 
