@@ -8,4 +8,4 @@
 
 ## 2. Reaching the Cards page
 
-- [ ] 2.1 Add "Cards" as the first entry of the source actions menu in `client/src/sources/SourcesPage.tsx` (an `AppLink` to `cardsPagePath(source.id)`, before "Pages"). Test in `test/tests/sources.ui.test.ts`: "the actions menu offers Cards before Pages and opens the Cards page"; the existing "the actions menu opens a new JSON source's page" keeps passing. Scenarios: source-management Cards action navigates to cards table; source-management Opening a new JSON source's page from the Sources table.
+- [x] 2.1 Add "Cards" as the first entry of the source actions menu in `client/src/sources/SourcesPage.tsx` (an `AppLink` to `cardsPagePath(source.id)`, before "Pages"). Test in `test/tests/sources.ui.test.ts`: "the actions menu offers Cards before Pages and opens the Cards page"; the existing "the actions menu opens a new JSON source's page" keeps passing. Scenarios: source-management Cards action navigates to cards table; source-management Opening a new JSON source's page from the Sources table.
