@@ -33,6 +33,25 @@ pub enum CardState {
     Relearning,
 }
 
+impl CardState {
+    /// The state as the database stores it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::New => "NEW",
+            Self::Learning => "LEARNING",
+            Self::Review => "REVIEW",
+            Self::Relearning => "RELEARNING",
+        }
+    }
+
+    /// The state a stored value names, if any.
+    pub fn parse(stored: &str) -> Option<Self> {
+        [Self::New, Self::Learning, Self::Review, Self::Relearning]
+            .into_iter()
+            .find(|state| state.as_str() == stored)
+    }
+}
+
 /// How well the learner remembered a card.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub enum Rating {

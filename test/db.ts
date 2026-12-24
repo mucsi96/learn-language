@@ -96,6 +96,18 @@ export type CardRow = {
   due?: Date;
   /** When it was last graded; never (`null`) by default. */
   lastReview?: Date | null;
+  /** Memory stability in days; 0 by default. */
+  stability?: number;
+  /** Difficulty from 1 to 10, or 0 for a new card; 0 by default. */
+  difficulty?: number;
+  /** How many times it was forgotten in review; 0 by default. */
+  lapses?: number;
+  /** Index of its current learning or relearning step; 0 by default. */
+  learningSteps?: number;
+  /** Days between its last two gradings; 0 by default. */
+  elapsedDays?: number;
+  /** Days it was last scheduled ahead; 0 by default. */
+  scheduledDays?: number;
 };
 
 /** Adds a simple card with the given schedule, by default a new card's, due now. */
@@ -111,15 +123,36 @@ export async function createCard({
   reps = 0,
   due = new Date(),
   lastReview = null,
+  stability = 0,
+  difficulty = 0,
+  lapses = 0,
+  learningSteps = 0,
+  elapsedDays = 0,
+  scheduledDays = 0,
 }: CardRow): Promise<void> {
   // The columns hold UTC without a time zone.
   await pool.query(
     `INSERT INTO learn_language.cards
        (id, source_id, source_page_number, data, readiness, due, stability, difficulty,
         elapsed_days, scheduled_days, learning_steps, reps, lapses, state, last_review, type)
-     VALUES ($1, $2, 0, $3, $4, $5::timestamptz AT TIME ZONE 'UTC', 0, 0, 0, 0, 0, $6, 0, $7,
-             $8::timestamptz AT TIME ZONE 'UTC', 'SIMPLE')`,
-    [id, sourceId, JSON.stringify({ frontText, backText, topic, category }), readiness, due, reps, state, lastReview],
+     VALUES ($1, $2, 0, $3, $4, $5::timestamptz AT TIME ZONE 'UTC', $6, $7, $8, $9, $10, $11, $12, $13,
+             $14::timestamptz AT TIME ZONE 'UTC', 'SIMPLE')`,
+    [
+      id,
+      sourceId,
+      JSON.stringify({ frontText, backText, topic, category }),
+      readiness,
+      due,
+      stability,
+      difficulty,
+      elapsedDays,
+      scheduledDays,
+      learningSteps,
+      reps,
+      lapses,
+      state,
+      lastReview,
+    ],
   );
 }
 
@@ -135,6 +168,11 @@ export type StoredCard = {
   lapses: number;
   lastReview: Date | null;
   due: Date;
+  stability: number;
+  difficulty: number;
+  elapsedDays: number;
+  scheduledDays: number;
+  learningSteps: number;
 };
 
 /** The card with the identifier `id`, or `undefined` when there is none. */
@@ -143,11 +181,47 @@ export async function getCard(id: string): Promise<StoredCard | undefined> {
   // right moment whatever the test machine's time zone.
   const { rows } = await pool.query<StoredCard>(
     `SELECT id, source_id AS "sourceId", type, readiness, data, state, reps, lapses,
-            last_review AT TIME ZONE 'UTC' AS "lastReview", due AT TIME ZONE 'UTC' AS due
+            last_review AT TIME ZONE 'UTC' AS "lastReview", due AT TIME ZONE 'UTC' AS due,
+            stability, difficulty, elapsed_days AS "elapsedDays",
+            scheduled_days AS "scheduledDays", learning_steps AS "learningSteps"
      FROM learn_language.cards WHERE id = $1`,
     [id],
   );
   return rows[0];
+}
+
+/** What the product remembers about one grading of a card. */
+export type StoredReviewLog = {
+  /** 1 for Incorrect (Again), 3 for Correct (Good). */
+  rating: number;
+  /** When the card was graded. */
+  review: Date;
+  /** Milliseconds the learner took to reveal the answer, if known. */
+  reviewDuration: number | null;
+  /** The card's schedule after the grading. */
+  state: string;
+  due: Date;
+  stability: number;
+  difficulty: number;
+  elapsedDays: number;
+  scheduledDays: number;
+  learningSteps: number | null;
+  learningPartnerId: number | null;
+};
+
+/** Every grading of the card `cardId`, earliest first. */
+export async function getReviewLogs(cardId: string): Promise<StoredReviewLog[]> {
+  // bigint would come back as a string; the durations fit a double exactly.
+  const { rows } = await pool.query<StoredReviewLog>(
+    `SELECT rating, review AT TIME ZONE 'UTC' AS review,
+            review_duration::double precision AS "reviewDuration", state,
+            due AT TIME ZONE 'UTC' AS due, stability, difficulty,
+            elapsed_days AS "elapsedDays", scheduled_days AS "scheduledDays",
+            learning_steps AS "learningSteps", learning_partner_id AS "learningPartnerId"
+     FROM learn_language.review_logs WHERE card_id = $1 ORDER BY review, id`,
+    [cardId],
+  );
+  return rows;
 }
 
 /** The identifiers of the source's cards, in ascending order. */

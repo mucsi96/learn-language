@@ -30,6 +30,27 @@ pub mod learn_language {
     }
 
     diesel::table! {
+        learn_language.review_logs (id) {
+            id -> Int4,
+            rating -> Int4,
+            review_duration -> Nullable<Int8>,
+            review -> Timestamp,
+            #[max_length = 255]
+            card_id -> Varchar,
+            #[max_length = 255]
+            state -> Varchar,
+            due -> Timestamp,
+            stability -> Float8,
+            difficulty -> Float8,
+            elapsed_days -> Float8,
+            last_elapsed_days -> Nullable<Float8>,
+            scheduled_days -> Float8,
+            learning_steps -> Nullable<Int4>,
+            learning_partner_id -> Nullable<Int4>,
+        }
+    }
+
+    diesel::table! {
         learn_language.sources (id) {
             #[max_length = 255]
             id -> Varchar,
@@ -61,6 +82,7 @@ pub mod learn_language {
     }
 
     diesel::joinable!(cards -> sources (source_id));
+    diesel::joinable!(review_logs -> cards (card_id));
 
-    diesel::allow_tables_to_appear_in_same_query!(cards, sources,);
+    diesel::allow_tables_to_appear_in_same_query!(cards, review_logs, sources,);
 }

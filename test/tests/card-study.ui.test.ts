@@ -1,11 +1,19 @@
-import type { Page } from "@playwright/test";
-import { createCard, createSource } from "../db.ts";
+import type { Locator, Page } from "@playwright/test";
+import { createCard, createSource, getCard, getReviewLogs, type StoredCard } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
+
+// Cards graded today come back before the learner's midnight, so the browser's
+// day must have hours left: UTC, or twelve hours behind it late in the UTC day.
+test.use({ timezoneId: new Date().getUTCHours() >= 23 ? "Etc/GMT+12" : "UTC" });
 
 const startButton = (page: Page) => page.getByRole("button", { name: "Start study session", exact: true });
 const flashcard = (page: Page) => page.getByRole("region", { name: "Flashcard", exact: true });
 const loadingCard = (page: Page) => page.getByRole("status", { name: "Loading card", exact: true });
 const gradingButtons = (page: Page) => page.getByRole("button", { name: /^(Incorrect|Correct)$/ });
+const incorrectButton = (page: Page) => page.getByRole("button", { name: "Incorrect", exact: true });
+const correctButton = (page: Page) => page.getByRole("button", { name: "Correct", exact: true });
+const notifications = (page: Page) => page.getByRole("region", { name: /^Notifications/ });
+const minute = 60 * 1000;
 const day = 24 * 60 * 60 * 1000;
 
 const ckadPrep = { id: "ckad-prep", name: "CKAD Prep", languageLevel: "A1" };
@@ -201,4 +209,395 @@ test("highlights code blocks", async ({ page }) => {
   await expect(code).toBeVisible();
   await expect(code).toHaveClass(/language-typescript/);
   await expect(code.getByText("const", { exact: true })).toHaveClass(/hljs-keyword/);
+});
+
+/** The card `id` as the product remembers it; fails when there is none. */
+async function storedCard(id: string): Promise<StoredCard> {
+  const card = await getCard(id);
+  if (!card) throw new Error(`No card ${id}`);
+  return card;
+}
+
+/**
+ * Reveals the shown card, whose front is `frontText`, grades it with `button`
+ * and waits until the grading is saved. Returns the moments just before and
+ * just after the press, between which the card was graded.
+ */
+async function grade(
+  page: Page,
+  frontText: string,
+  button: (page: Page) => Locator,
+): Promise<{ before: number; after: number }> {
+  await expect(flashcard(page)).toContainText(frontText);
+  await flashcard(page).click();
+  // The server's clock is stored to the microsecond, the browser's to the millisecond.
+  const before = Date.now() - 1;
+  await button(page).click();
+  // The buttons stay until the grading is saved and the next card is asked for.
+  await expect(gradingButtons(page)).toHaveCount(0);
+  return { before, after: Date.now() + 1 };
+}
+
+/** Checks that the card was last graded between `before` and `after`. */
+function expectGradedBetween(card: StoredCard, { before, after }: { before: number; after: number }): void {
+  expect(card.lastReview?.getTime()).toBeGreaterThanOrEqual(before);
+  expect(card.lastReview?.getTime()).toBeLessThanOrEqual(after);
+}
+
+/** Milliseconds from the card's last grading to when it is due. */
+const dueAfterGrading = (card: StoredCard) => card.due.getTime() - (card.lastReview?.getTime() ?? Number.NaN);
+
+test("grading buttons appear only after reveal", async ({ page }) => {
+  await createSource(ckadPrep);
+  await createCkadCard({
+    id: "ckad-grade",
+    frontText: "What does kubectl apply do?",
+    backText: "Creates or updates resources from a file.",
+    state: "LEARNING",
+    reps: 1,
+    lastReview: new Date(Date.now() - 10 * minute),
+  });
+
+  await startStudying(page, "ckad-prep");
+
+  await expect(flashcard(page)).toContainText("What does kubectl apply do?");
+  await expect(incorrectButton(page)).toHaveCount(0);
+  await expect(correctButton(page)).toHaveCount(0);
+
+  await flashcard(page).click();
+
+  await expect(incorrectButton(page)).toBeVisible();
+  await expect(correctButton(page)).toBeVisible();
+  await expect(flashcard(page).getByText("Creates or updates resources from a file.", { exact: true })).toBeVisible();
+});
+
+test("Incorrect grades the card and shows the next one", async ({ page }) => {
+  await createSource(ckadPrep);
+  await createCkadCard({ id: "ckad-repeat", frontText: "What does a ReplicaSet do?", due: new Date(Date.now() - 120 * minute) });
+  await createCkadCard({ id: "ckad-next", frontText: "What is a Namespace?", due: new Date(Date.now() - 60 * minute) });
+  await startStudying(page, "ckad-prep");
+
+  await grade(page, "What does a ReplicaSet do?", incorrectButton);
+
+  await expect(flashcard(page)).toContainText("What is a Namespace?");
+  await expect(flashcard(page).getByRole("separator")).toHaveCount(0);
+  await expect(page.getByText("What does a ReplicaSet do?")).toHaveCount(0);
+  await expect(incorrectButton(page)).toHaveCount(0);
+  expect((await getReviewLogs("ckad-repeat")).map(({ rating }) => rating)).toEqual([1]);
+});
+
+test("Correct grades the card and shows the next one", async ({ page }) => {
+  await createSource(ckadPrep);
+  await createCkadCard({ id: "ckad-good", frontText: "What is a Pod?", due: new Date(Date.now() - 120 * minute) });
+  await createCkadCard({ id: "ckad-third", frontText: "What is a ConfigMap?", due: new Date(Date.now() - 60 * minute) });
+  await startStudying(page, "ckad-prep");
+
+  await grade(page, "What is a Pod?", correctButton);
+
+  await expect(flashcard(page)).toContainText("What is a ConfigMap?");
+  await expect(page.getByText("What is a Pod?")).toHaveCount(0);
+  expect((await getReviewLogs("ckad-good")).map(({ rating }) => rating)).toEqual([3]);
+});
+
+test("grading updates the card's schedule", async ({ page }) => {
+  await createSource(ckadPrep);
+  await createCkadCard({ id: "ckad-db", frontText: "Where does etcd keep cluster state?" });
+  await startStudying(page, "ckad-prep");
+
+  await grade(page, "Where does etcd keep cluster state?", correctButton);
+
+  const card = await storedCard("ckad-db");
+  expect(card.state).toBe("LEARNING");
+  expect(card.reps).toBe(1);
+  expect(card.stability).toBeGreaterThan(0);
+  expect(card.difficulty).toBeGreaterThan(0);
+});
+
+test("a failed grading keeps the card revealed", async ({ page }) => {
+  await createSource(ckadPrep);
+  await createCkadCard({ id: "ckad-pod", frontText: "What is a Pod?", backText: "The smallest deployable unit." });
+  let answer = () => {};
+  const answering = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/api/study/grades", async (route) => {
+    await answering;
+    await route.fulfill({ status: 503, json: { error: "Service unavailable" } });
+  });
+  await startStudying(page, "ckad-prep");
+  await expect(flashcard(page)).toContainText("What is a Pod?");
+  await flashcard(page).click();
+
+  await correctButton(page).click();
+
+  await expect(incorrectButton(page)).toBeDisabled();
+  await expect(correctButton(page)).toBeDisabled();
+  answer();
+  await expect(notifications(page).getByRole("listitem")).toHaveText(/^An error occurred\.\s*Service unavailable$/);
+  await expect(flashcard(page).getByText("What is a Pod?", { exact: true })).toBeVisible();
+  await expect(flashcard(page).getByText("The smallest deployable unit.", { exact: true })).toBeVisible();
+  await expect(incorrectButton(page)).toBeEnabled();
+  await expect(correctButton(page)).toBeEnabled();
+  const card = await storedCard("ckad-pod");
+  expect(card.state).toBe("NEW");
+  expect(card.reps).toBe(0);
+  expect(await getReviewLogs("ckad-pod")).toEqual([]);
+});
+
+test("a review card keeps its progress", async ({ page }) => {
+  await createSource(ckadPrep);
+  await createCkadCard({
+    id: "ckad-pod",
+    frontText: "What is a Pod?",
+    state: "REVIEW",
+    stability: 10,
+    difficulty: 5,
+    reps: 3,
+    lastReview: new Date(Date.now() - 3 * day),
+  });
+  await startStudying(page, "ckad-prep");
+
+  await grade(page, "What is a Pod?", correctButton);
+
+  const card = await storedCard("ckad-pod");
+  expect(card.reps).toBe(4);
+  expect(card.stability).toBeGreaterThan(10);
+  expect(card.difficulty).toBeGreaterThanOrEqual(1);
+  expect(card.difficulty).toBeLessThanOrEqual(10);
+});
+
+/** How a card's learning state changes with a grading: one test per row. */
+const transitions: {
+  title: string;
+  id: string;
+  given: { state: string; learningSteps: number; stability: number; difficulty: number; reps: number };
+  button: typeof correctButton;
+  rating: number;
+  then: { state: string; reps: number; elapsedDays: number; lapses?: number; learningSteps?: number };
+  /** Exactly this long after the grading, or else a whole number of days, at least one. */
+  dueAfter?: number;
+}[] = [
+  {
+    title: "new card graded Correct is learning for 10 minutes",
+    id: "v6-new-correct",
+    given: { state: "NEW", learningSteps: 0, stability: 0, difficulty: 0, reps: 0 },
+    button: correctButton,
+    rating: 3,
+    then: { state: "LEARNING", reps: 1, elapsedDays: 0 },
+    dueAfter: 10 * minute,
+  },
+  {
+    title: "new card graded Incorrect is learning for 1 minute",
+    id: "v6-new-incorrect",
+    given: { state: "NEW", learningSteps: 0, stability: 0, difficulty: 0, reps: 0 },
+    button: incorrectButton,
+    rating: 1,
+    then: { state: "LEARNING", reps: 1, elapsedDays: 0 },
+    dueAfter: minute,
+  },
+  {
+    title: "learning card graded Correct after its last step goes to review",
+    id: "v6-learning-correct",
+    given: { state: "LEARNING", learningSteps: 1, stability: 10, difficulty: 5, reps: 3 },
+    button: correctButton,
+    rating: 3,
+    then: { state: "REVIEW", reps: 4, elapsedDays: 3 },
+  },
+  {
+    title: "learning card graded Incorrect stays learning",
+    id: "v6-learning-incorrect",
+    given: { state: "LEARNING", learningSteps: 1, stability: 10, difficulty: 5, reps: 3 },
+    button: incorrectButton,
+    rating: 1,
+    then: { state: "LEARNING", reps: 4, elapsedDays: 3, learningSteps: 0 },
+    dueAfter: minute,
+  },
+  {
+    title: "review card graded Correct stays in review",
+    id: "v6-review-correct",
+    given: { state: "REVIEW", learningSteps: 0, stability: 10, difficulty: 5, reps: 3 },
+    button: correctButton,
+    rating: 3,
+    then: { state: "REVIEW", reps: 4, elapsedDays: 3, lapses: 0 },
+  },
+  {
+    title: "review card graded Incorrect is relearning for 10 minutes",
+    id: "v6-review-incorrect",
+    given: { state: "REVIEW", learningSteps: 0, stability: 10, difficulty: 5, reps: 3 },
+    button: incorrectButton,
+    rating: 1,
+    then: { state: "RELEARNING", reps: 4, elapsedDays: 3, lapses: 1 },
+    dueAfter: 10 * minute,
+  },
+  {
+    title: "relearning card graded Correct returns to review",
+    id: "v6-relearning-correct",
+    given: { state: "RELEARNING", learningSteps: 0, stability: 10, difficulty: 5, reps: 3 },
+    button: correctButton,
+    rating: 3,
+    then: { state: "REVIEW", reps: 4, elapsedDays: 3 },
+  },
+  {
+    title: "relearning card graded Incorrect stays relearning",
+    id: "v6-relearning-incorrect",
+    given: { state: "RELEARNING", learningSteps: 0, stability: 10, difficulty: 5, reps: 3 },
+    button: incorrectButton,
+    rating: 1,
+    then: { state: "RELEARNING", reps: 4, elapsedDays: 3 },
+    dueAfter: 10 * minute,
+  },
+];
+
+for (const { title, id, given, button, rating, then, dueAfter } of transitions) {
+  test(title, async ({ page }) => {
+    await createSource(ckadPrep);
+    await createCkadCard({
+      id,
+      frontText: "What is a Pod?",
+      ...given,
+      lapses: 0,
+      lastReview: new Date(Date.now() - 3 * day),
+      elapsedDays: 99,
+      scheduledDays: 2,
+    });
+    await startStudying(page, "ckad-prep");
+
+    const graded = await grade(page, "What is a Pod?", button);
+
+    const card = await storedCard(id);
+    expect(card).toMatchObject(then);
+    expectGradedBetween(card, graded);
+    if (dueAfter === undefined) {
+      expect(dueAfterGrading(card) % day).toBe(0);
+      expect(dueAfterGrading(card)).toBeGreaterThanOrEqual(day);
+    } else {
+      expect(dueAfterGrading(card)).toBe(dueAfter);
+    }
+    expect((await getReviewLogs(id)).map(({ rating }) => rating)).toEqual([rating]);
+  });
+}
+
+test("learning and relearning steps set the next due moment", async ({ page }) => {
+  await createSource(ckadPrep);
+  await createCkadCard({ id: "ckad-new", frontText: "What is a Pod?", due: new Date(Date.now() - 60 * minute) });
+  await createCkadCard({
+    id: "ckad-lapse",
+    frontText: "What is a Service?",
+    state: "REVIEW",
+    stability: 10,
+    difficulty: 5,
+    reps: 3,
+    lastReview: new Date(Date.now() - 3 * day),
+    due: new Date(Date.now() - 30 * minute),
+  });
+  await startStudying(page, "ckad-prep");
+
+  await grade(page, "What is a Pod?", incorrectButton);
+  await grade(page, "What is a Service?", incorrectButton);
+
+  expect(dueAfterGrading(await storedCard("ckad-new"))).toBe(minute);
+  expect(dueAfterGrading(await storedCard("ckad-lapse"))).toBe(10 * minute);
+});
+
+test("a graded review card is due whole days later", async ({ page }) => {
+  await createSource(ckadPrep);
+  await createCkadCard({
+    id: "ckad-pod",
+    frontText: "What is a Pod?",
+    state: "REVIEW",
+    stability: 10,
+    difficulty: 5,
+    reps: 3,
+    lastReview: new Date(Date.now() - 3 * day),
+  });
+  await startStudying(page, "ckad-prep");
+
+  await grade(page, "What is a Pod?", correctButton);
+
+  const card = await storedCard("ckad-pod");
+  const days = dueAfterGrading(card) / day;
+  expect(Number.isInteger(days)).toBe(true);
+  expect(days).toBeGreaterThanOrEqual(1);
+  expect(days).toBeLessThanOrEqual(36_500);
+  expect(card.scheduledDays).toBe(days);
+});
+
+test("elapsed days come from the last grading and a lapse is counted", async ({ page }) => {
+  await createSource(ckadPrep);
+  await createCkadCard({
+    id: "ckad-pod",
+    frontText: "What is a Pod?",
+    state: "REVIEW",
+    stability: 10,
+    difficulty: 5,
+    reps: 3,
+    lapses: 2,
+    lastReview: new Date(Date.now() - 3 * day),
+    elapsedDays: 99,
+  });
+  await startStudying(page, "ckad-prep");
+
+  const graded = await grade(page, "What is a Pod?", incorrectButton);
+
+  const card = await storedCard("ckad-pod");
+  expect(card).toMatchObject({ elapsedDays: 3, reps: 4, lapses: 3 });
+  expectGradedBetween(card, graded);
+});
+
+test("grading creates a record of the grading", async ({ page }) => {
+  await createSource(ckadPrep);
+  await createCkadCard({ id: "ckad-log", frontText: "What does kubectl logs show?" });
+  await startStudying(page, "ckad-prep");
+
+  await grade(page, "What does kubectl logs show?", correctButton);
+
+  const card = await storedCard("ckad-log");
+  const logs = await getReviewLogs("ckad-log");
+  expect(logs).toHaveLength(1);
+  const [log] = logs;
+  expect(log).toMatchObject({
+    rating: 3,
+    state: "LEARNING",
+    review: card.lastReview,
+    due: card.due,
+    elapsedDays: 0,
+    scheduledDays: 0,
+    learningSteps: 1,
+    learningPartnerId: null,
+  });
+  // The card keeps them single precision, the record double.
+  expect(log.stability).toBeCloseTo(card.stability, 4);
+  expect(log.difficulty).toBeCloseTo(card.difficulty, 4);
+  expect(log.stability).toBeGreaterThan(0);
+  expect(log.difficulty).toBeGreaterThan(0);
+});
+
+test("a learning card returns until it is learned", async ({ page }) => {
+  await createSource(ckadPrep);
+  await createCkadCard({ id: "ckad-last", frontText: "What is the last step?", backText: "Graduating to review." });
+  await startStudying(page, "ckad-prep");
+
+  await grade(page, "What is the last step?", correctButton);
+
+  await expect(flashcard(page)).toContainText("What is the last step?");
+  await expect(page.getByText("Graduating to review.")).toHaveCount(0);
+  expect((await storedCard("ckad-last")).state).toBe("LEARNING");
+
+  await grade(page, "What is the last step?", correctButton);
+
+  expect((await storedCard("ckad-last")).state).toBe("REVIEW");
+  await expect(page.getByText("All caught up!", { exact: true })).toBeVisible();
+});
+
+test("grading the last card shows that all is caught up", async ({ page }) => {
+  await createSource(ckadPrep);
+  await createCkadCard({ id: "ckad-final", frontText: "What is the final card?" });
+  await startStudying(page, "ckad-prep");
+
+  await grade(page, "What is the final card?", correctButton);
+  await grade(page, "What is the final card?", correctButton);
+
+  await expect(page.getByText("All caught up!", { exact: true })).toBeVisible();
+  await expect(page.getByText("No cards are due for review right now.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Great job keeping up with your studies! 🎉", { exact: true })).toBeVisible();
+  await expect(flashcard(page)).toHaveCount(0);
+  await expect(gradingButtons(page)).toHaveCount(0);
 });

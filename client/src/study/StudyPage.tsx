@@ -7,7 +7,7 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty"
 import { pageTitle } from "@/lib/title"
-import { useNextCard } from "./api"
+import { type Grade, type StudyCard, useGradeCard, useNextCard } from "./api"
 import { Flashcard } from "./Flashcard"
 
 /** A source's study page: a session starts when the learner asks for it. */
@@ -47,8 +47,48 @@ function StudySession({ sourceId }: { sourceId: string }) {
   // A failure is reported as a notification; there is no card to show.
   if (card === undefined) return null
   if (card === null) return <AllCaughtUp />
-  // Keyed by card, so each card shown starts with its answer hidden.
-  return <Flashcard key={card.id} card={card} />
+  // A grading fetches the next card afresh, which shows the placeholder in
+  // between, so every card shown, even the same one again, starts a new turn.
+  return <StudyTurn key={card.id} sourceId={sourceId} card={card} />
+}
+
+/**
+ * One showing of a card: it starts hidden, and once revealed it can be
+ * graded. A failed grading leaves the turn as it was, to grade again.
+ */
+function StudyTurn({ sourceId, card }: { sourceId: string; card: StudyCard }) {
+  const [revealed, setRevealed] = useState(false)
+  const gradeCard = useGradeCard(sourceId)
+  const grade = (grade: Grade) => gradeCard.mutate({ cardId: card.id, grade })
+
+  return (
+    <>
+      <Flashcard
+        card={card}
+        revealed={revealed}
+        onToggle={() => setRevealed((shown) => !shown)}
+      />
+      {revealed && (
+        <div className="grid grid-cols-2 gap-3 sm:flex sm:justify-center">
+          <Button
+            variant="destructive"
+            size="lg"
+            disabled={gradeCard.isPending}
+            onClick={() => grade("INCORRECT")}
+          >
+            Incorrect
+          </Button>
+          <Button
+            size="lg"
+            disabled={gradeCard.isPending}
+            onClick={() => grade("CORRECT")}
+          >
+            Correct
+          </Button>
+        </div>
+      )}
+    </>
+  )
 }
 
 function LoadingCard() {
