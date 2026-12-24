@@ -61,7 +61,8 @@ export function notifySuccess(message: string): void {
 /**
  * The legacy snack bar: at the top end of the screen, in the error-soft or
  * success-soft colors, with a "Dismiss" action. Mounted once, outside the
- * page, so it stays open while the user navigates.
+ * page, so it stays open while the user navigates. Like legacy's overlay, it
+ * shows above an open dialog.
  */
 export function Notifications() {
   const notification = useSyncExternalStore(subscribe, () => current)
@@ -72,7 +73,7 @@ export function Notifications() {
   return (
     <Alert
       className={cn(
-        "fixed end-2 top-2 z-50 flex w-auto max-w-[min(42rem,calc(100vw-1rem))] items-center gap-4 border-transparent shadow-lg",
+        "fixed end-2 top-2 z-[60] flex w-auto max-w-[min(42rem,calc(100vw-1rem))] items-center gap-4 border-transparent shadow-lg",
         tone.container
       )}
     >

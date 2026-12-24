@@ -1,3 +1,4 @@
+import { useState } from "react"
 import { Add01Icon, Books01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { Button } from "@/components/ui/button"
@@ -17,7 +18,9 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { useEnvironment } from "@/lib/environment"
 import { useDocumentTitle } from "@/lib/title"
+import { NewSourceDialog } from "./NewSourceDialog"
 import { useSources, type Source } from "./useSources"
 
 /**
@@ -28,6 +31,9 @@ import { useSources, type Source } from "./useSources"
 export function SourcesPage() {
   useDocumentTitle("Sources")
   const { data: sources, isPending } = useSources()
+  // Loaded with the page, so the dialog's options are there when it opens.
+  useEnvironment()
+  const [addingSource, setAddingSource] = useState(false)
 
   if (isPending) {
     return (
@@ -46,12 +52,12 @@ export function SourcesPage() {
           </h1>
           <p className="mt-2">Manage your learning sources</p>
         </div>
-        {/* Creating a source arrives with its dialog (F11). */}
-        <Button disabled>
+        <Button onClick={() => setAddingSource(true)}>
           <HugeiconsIcon icon={Add01Icon} data-icon="inline-start" />
           Add Source
         </Button>
       </div>
+      <NewSourceDialog open={addingSource} onOpenChange={setAddingSource} />
       {sources &&
         (sources.length ? (
           <SourcesTable label="Ungrouped" sources={sources} />
