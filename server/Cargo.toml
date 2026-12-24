@@ -11,7 +11,7 @@ axum-jwt-auth = "0.8"
 azure_core = "1"
 azure_identity = "1"
 azure_security_keyvault_secrets = "1"
-chrono = { version = "0.4", default-features = false, features = ["now"] }
+chrono = { version = "0.4", default-features = false, features = ["now", "serde"] }
 diesel = { version = "2", default-features = false, features = ["postgres_backend", "32-column-tables", "chrono", "serde_json"] }
 diesel-async = { version = "0.10", features = ["postgres", "bb8", "migrations"] }
 diesel_migrations = "2"

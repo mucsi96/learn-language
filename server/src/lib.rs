@@ -14,6 +14,7 @@ pub mod extract;
 mod health;
 mod schema;
 mod sources;
+mod study;
 mod telemetry;
 
 /// What handlers share. Each field is extracted on its own with `State<T>`.
@@ -33,6 +34,7 @@ pub fn app(state: AppState) -> Router {
     let api = Router::new()
         .merge(cards::routes())
         .merge(sources::routes())
+        .merge(study::routes())
         .merge(telemetry::routes())
         .layer(SecFetchLayer::new(|policy| {
             policy.reject_missing_metadata();
