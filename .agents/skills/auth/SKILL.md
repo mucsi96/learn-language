@@ -1,6 +1,6 @@
 ---
 name: auth
-description: Learn Language's authentication model as production runs it today. Microsoft Entra ID sign-in through a per-app oauth2-proxy behind Traefik ForwardAuth, a server-side session cookie, a gateway-forwarded bearer token checked by the API (issuer, audience, `api-access` scope, `readDecks`/`createDeck` roles), CSRF expectations, separately authenticated machine routes and cluster-internal `/internal/*` endpoints. Use when adding or changing a route's access rules, anything the React client does about the signed-in user, the server's auth config, gateway exclusions or roles, or how e2e tests sign in. The Rust details are in `server-stack`, the test harness in `testing`.
+description: Learn Language's authentication model. Microsoft Entra ID sign-in through a per-app oauth2-proxy behind Traefik ForwardAuth, a server-side session cookie, a gateway-forwarded bearer token checked by the API (issuer, audience, `api-access` scope, `readDecks`/`createDeck` roles), CSRF expectations, separately authenticated machine routes and cluster-internal `/internal/*` endpoints. Use when adding or changing a route's access rules, anything the React client does about the signed-in user, the server's auth config, gateway exclusions or roles, or how e2e tests sign in. The Rust details are in `server-stack`, the test harness in `testing`.
 ---
 
 # Authentication
@@ -54,8 +54,8 @@ change that needs a new role, exclusion or secret is a p07 change and is listed 
   (in this mode it is Entra's `preferred_username`), `preferredUsername` and
   `additionalClaims.name`. It is display data only. Never base an authorization decision on it in the
   client.
-- No sign-in or sign-out controls, because sign-in is driven by the gateway. A legacy SPA
-  registration (`spa-client-id`) still exists in p07 and is due for retirement. Don't use it.
+- No sign-in or sign-out controls, because sign-in is driven by the gateway. Don't use the
+  `spa-client-id` registration.
 - Don't store anything auth-related in `localStorage` or `sessionStorage`.
 - Hiding UI that a role doesn't allow is a convenience. The server's role check is the rule.
 
@@ -68,11 +68,11 @@ specified in `server-stack` under "Authentication" and "CSRF". In terms of this 
   issuer's JWKS, issuer, audience, expiry and `nbf`, then the `api-access` scope and the route's role.
   Being behind the gateway is not a reason to skip any of it. Never read identity from
   `X-Auth-Request-*` or `X-Forwarded-*` headers.
-- Roles come from the API registration in p07: `readDecks` for reads and `createDeck` for changes
-  (the current app also uses `createDeck` for the API-token admin routes). One extractor per role. A
+- Roles come from the API registration in p07: `readDecks` for reads and `createDeck` for changes,
+  including managing API tokens. One extractor per role. A
   new role is added in p07's `register_api` `roles` first, and users need a fresh sign-in to get it
   in their token.
-- Config: in production `AZURE_KEYVAULT_ENDPOINT` is set and the server reads its app Key Vault
+- Config: when deployed, `AZURE_KEYVAULT_ENDPOINT` is set and the server reads its app Key Vault
   through workload identity (service account `learn-language-api-workload-identity`, federated to the
   API registration). Secrets: `tenant-id` (gives the issuer), `api-client-id` (the audience), and
   `db-url`, `db-username` and `db-password`. Without `AZURE_KEYVAULT_ENDPOINT` it reads
@@ -91,7 +91,7 @@ Two kinds, both decided by the spec, never added as a shortcut:
 
 - **Gateway exclusions.** An exact path and method that skips the session check, so the caller's own
   `Authorization` header reaches the server. They exist for clients without a browser session. p07
-  lists them in `excluded_routes` of `learn_language_forward_auth`. Today: `POST /api/dictionary`
+  lists them in `excluded_routes` of `learn_language_forward_auth`: `POST /api/dictionary`
   (the KOReader dictionary plugin) and `GET /api/known-cards` (known-cards export). Both
   authenticate with the app's own API tokens: random, encrypted at rest with the
   `token-encryption-key` secret, each with one scope (`DICTIONARY` or `KNOWN_CARDS_EXPORT`), and

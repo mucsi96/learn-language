@@ -1,6 +1,6 @@
 ---
 name: fsrs
-description: How Learn Language schedules flashcard reviews in server/ with the `fsrs` crate (open-spaced-repetition/fsrs-rs). Use when grading a card, computing a card's next due date, memory state or learning step, creating a new card's schedule, writing review logs, or testing any of these. Covers the FSRS-6 parameters, the learning-step and graduation rules the crate doesn't have, how the result maps to the `cards` and `review_logs` columns, and the reference reviews that keep the server compatible with the schedules production already holds.
+description: How Learn Language schedules flashcard reviews in server/ with the `fsrs` crate (open-spaced-repetition/fsrs-rs). Use when grading a card, computing a card's next due date, memory state or learning step, creating a new card's schedule, writing review logs, or testing any of these. Covers the FSRS-6 parameters, the learning-step and graduation rules the crate doesn't have, how the result maps to the `cards` and `review_logs` columns, and the reference reviews the scheduler must reproduce.
 ---
 
 # FSRS scheduling
@@ -9,10 +9,9 @@ Cards are scheduled with [FSRS](https://github.com/open-spaced-repetition/fsrs4a
 through the [`fsrs`](https://crates.io/crates/fsrs) crate
 ([open-spaced-repetition/fsrs-rs](https://github.com/open-spaced-repetition/fsrs-rs)), version 7.
 
-Production holds schedules written by the previous app, which ran ts-fsrs 6.0.1 with the
-configuration below. The server continues them, so the rules on this page reproduce that scheduler
-exactly. [`reference-reviews.json`](reference-reviews.json) holds review chains recorded from it
-([`reference-reviews.mjs`](reference-reviews.mjs) regenerates them).
+The scheduler uses the configuration below and the rules on this page.
+[`reference-reviews.json`](reference-reviews.json) holds review chains with their expected
+results.
 
 | Setting | Value |
 | --- | --- |
@@ -29,7 +28,7 @@ exactly. [`reference-reviews.json`](reference-reviews.json) holds review chains 
 
 - Build the model with `FSRS::new(&FSRS6_DEFAULT_PARAMETERS)` once and keep it in `AppState` or a
   `LazyLock`. **Never use `FSRS::default()` or `DEFAULT_PARAMETERS`.** They select FSRS-7, whose
-  stability means something else, and would corrupt every stored schedule.
+  stability means something else, and their schedules don't match the reference reviews.
 - Use only `FSRS::next_states(memory, 0.9, elapsed_days)`. It returns a `NextStates` holding the
   `MemoryState` and raw interval in days for each of `again`, `hard`, `good` and `easy`.
   Pass `None` for a `NEW` card. Otherwise pass
@@ -47,8 +46,8 @@ and have the grading handler call it and store the result.
 
 The inputs are the card's `state`, `learning_steps` (index of the current step), `stability`,
 `difficulty`, `reps`, `lapses` and `last_review`, plus a rating (`Again` 1, `Hard` 2, `Good` 3,
-`Easy` 4) and `now`. The previous app graded only `Again` and `Good`. Add `Hard` and `Easy` only
-when a spec asks for them; the rules and reference reviews cover them.
+`Easy` 4) and `now`. Implement the grades the specs use; the rules and reference reviews cover all
+four.
 
 1. **Elapsed days**: 0 for a `NEW` card. Otherwise, the number of UTC calendar days from
    `last_review` to `now`: compare UTC dates, not 24-hour periods, so 23:59 → 00:05 is 1 day.
@@ -88,8 +87,7 @@ The `db` skill's `cards` columns hold the result: `state` as `NEW`, `LEARNING`, 
 `RELEARNING`, `stability` and `difficulty` as `real`, and the rest as listed above. Each grading
 also inserts a `review_logs` row with the rating, `review` = `now`, the optional `review_duration`
 and `learning_partner_id`, and the card's **new** `state`, `due`, `stability`, `difficulty`,
-`elapsed_days`, `scheduled_days` and `learning_steps`. Production rows have `last_elapsed_days`
-empty; leave it empty.
+`elapsed_days`, `scheduled_days` and `learning_steps`. `last_elapsed_days` stays empty.
 
 ## Testing
 
@@ -97,5 +95,5 @@ Unit test the scheduling function with `cargo test` (the `testing` skill's compl
 exception). Replay every chain in `reference-reviews.json` from a new card created at
 `2026-01-01T08:00:00Z`. After each review, compare `state`, `learning_steps`, `scheduled_days`,
 `elapsed_days`, `reps`, `lapses` and `due` exactly, and `stability` and `difficulty` to within 0.001.
-The crate computes in `f32`, while ts-fsrs rounded to 8 decimals, so the last digit can differ.
+The crate computes in `f32`, so the last digit of the reference values can differ.
 Grading itself (what the learner sees next) is tested e2e like any other behavior.

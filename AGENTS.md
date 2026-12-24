@@ -53,14 +53,13 @@ The project's own skills are committed:
   and Tower, so cross-cutting concerns such as token validation (`axum-jwt-auth`) and CSRF
   (`tower-sec-fetch`) come from maintained crates instead of in-house code. The installed `axum` and
   `rust-axum` skills cover the framework itself. Follow it for every change in `server/`.
-- `.agents/skills/db` holds the database schema (`schema.sql`, extracted from production with the
-  p07 repository's `scripts/postgres_shell.sh`) that every table, migration and query follows, and
-  how migrations reach it without breaking production data.
+- `.agents/skills/db` holds the database schema (`schema.sql`) that every table, migration and
+  query follows, and how migrations build it.
 - `.agents/skills/fsrs` holds review scheduling with the `fsrs` crate
   ([fsrs-rs](https://github.com/open-spaced-repetition/fsrs-rs)): FSRS-6 parameters, the learning
-  steps and graduation rules the crate leaves to the app, and reference reviews recorded from the
-  previous app's scheduler, which keep stored schedules compatible.
-- `.agents/skills/auth` holds the authentication model production runs: the gateway-managed Entra
+  steps and graduation rules the crate leaves to the app, and the reference reviews the scheduler
+  must reproduce.
+- `.agents/skills/auth` holds the authentication model: the gateway-managed Entra
   session, the bearer token the API checks, roles, CSRF expectations and the routes outside the
   gateway. Follow it for any change to access rules, the signed-in user or how tests sign in.
 - `.agents/skills/testing` is the testing strategy, based on the Testing Trophy. Behavior is tested e2e against the Podman test pod (`podman kube play`):
@@ -81,8 +80,8 @@ Releases and deployment are switched off: every job that can publish or deploy i
 | --- | --- | --- |
 | Rust | `rust-best-practices` | apollographql/skills |
 | Rust server stack | `server-stack` (project rules for Axum 0.8 + Tower + Diesel on PostgreSQL + Serde, committed) | this repo |
-| Database schema | `db` (production schema the data model follows, compatible migrations, committed) | this repo |
-| Spaced repetition | `fsrs` (scheduling with the `fsrs` crate, compatible with stored schedules, committed) | this repo |
+| Database schema | `db` (the schema the data model follows, idempotent migrations, committed) | this repo |
+| Spaced repetition | `fsrs` (scheduling with the `fsrs` crate, reference reviews, committed) | this repo |
 | Authentication | `auth` (gateway-managed sessions, bearer token, roles, machine routes, committed) | this repo |
 | Axum | `axum` (Axum 0.8 API: routing, extractors, middleware, tower-http, 0.7 → 0.8 migration) | melonask/axum-skills |
 | Rust backend / Tokio | `rust-tokio`, `rust-axum`, `rust-errors`, `rust-reliability`, `rust-observability`, `rust-security`, `rust-testing` | dankosik/rust-backend-skills |
