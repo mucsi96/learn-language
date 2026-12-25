@@ -1,0 +1,98 @@
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { Spinner } from "@/components/ui/spinner"
+import { cardTypeOrder } from "@/cards/card-import"
+import {
+  useSource,
+  type LanguageLevel,
+  type SourceChanges,
+  type SourceDetails,
+} from "./api"
+import { SourceForm, type SourceFormValues } from "./SourceForm"
+
+/**
+ * Changes the settings of the source `sourceId` (none: closed). "Update"
+ * hands the changes to `onUpdate` and closes at once, whether or not saving
+ * then succeeds; a failure is reported by the app's notification.
+ */
+export function EditSourceDialog({
+  sourceId,
+  onClose,
+  onUpdate,
+}: {
+  sourceId: string | null
+  onClose: () => void
+  onUpdate: (id: string, changes: SourceChanges) => void
+}) {
+  return (
+    <Dialog
+      open={sourceId !== null}
+      onOpenChange={(open) => {
+        if (!open) {
+          onClose()
+        }
+      }}
+    >
+      <DialogContent className="flex max-h-[calc(100svh-2rem)] w-[calc(100%-2rem)] flex-col sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Edit Source</DialogTitle>
+        </DialogHeader>
+        {sourceId !== null && (
+          <EditSourceForm
+            sourceId={sourceId}
+            onUpdate={(changes) => {
+              onUpdate(sourceId, changes)
+              onClose()
+            }}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function EditSourceForm({
+  sourceId,
+  onUpdate,
+}: {
+  sourceId: string
+  onUpdate: (changes: SourceChanges) => void
+}) {
+  const { data: source } = useSource(sourceId)
+  if (!source) {
+    return (
+      <Spinner aria-label="Loading source" className="size-6 self-center" />
+    )
+  }
+  return (
+    <SourceForm
+      initial={formValues(source)}
+      sourceTypeFixed
+      submitLabel="Update"
+      onSubmit={(source) =>
+        onUpdate({
+          name: source.name,
+          cardTypes: source.cardTypes,
+          languageLevel: source.languageLevel,
+          aiLanguage: source.aiLanguage,
+          typingPractice: source.typingPractice,
+        })
+      }
+    />
+  )
+}
+
+function formValues(source: SourceDetails): SourceFormValues {
+  return {
+    name: source.name,
+    cardTypes: cardTypeOrder.filter((type) => source.cardTypes.includes(type)),
+    languageLevel: source.languageLevel as LanguageLevel,
+    sourceType: "JSON",
+    aiLanguage: source.aiLanguage,
+    typingPractice: source.typingPractice,
+  }
+}
