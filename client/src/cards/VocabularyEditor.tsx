@@ -1,5 +1,12 @@
+import {
+  Add01Icon,
+  Delete02Icon,
+  RowInsertIcon,
+} from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { useId, useReducer } from "react"
 import { ExamplePictures } from "@/components/example-pictures"
+import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -26,8 +33,10 @@ import {
 } from "./api"
 import { CardHeader } from "./CardHeader"
 import {
+  savedCard,
   startEditing,
   vocabularyEditReducer,
+  type FormField,
   type TranslationLanguage,
   type VocabularyEditAction,
 } from "./vocabulary-edit"
@@ -67,7 +76,7 @@ export function VocabularyEditor({
     <>
       <CardHeader
         kind={kind}
-        onUpdate={() => update.mutate(saveable)}
+        onUpdate={() => update.mutate(savedCard(saveable))}
         updating={update.isPending}
       />
       <div className="flex flex-col gap-8">
@@ -103,9 +112,7 @@ export function VocabularyEditor({
           )}
         </div>
         <Section title="Forms">
-          {draft.forms.map((form, index) => (
-            <Input key={index} aria-label="Form" value={form} readOnly />
-          ))}
+          <FormFields forms={draft.forms} dispatch={dispatch} />
         </Section>
         <Section title="Examples">
           <RadioGroup
@@ -266,6 +273,73 @@ function Section({
       </h2>
       {children}
     </section>
+  )
+}
+
+/**
+ * The word's forms, each with buttons to insert an empty form below it and to
+ * remove it, then a button adding an empty form at the end.
+ */
+function FormFields({
+  forms,
+  dispatch,
+}: {
+  forms: FormField[]
+  dispatch: (action: VocabularyEditAction) => void
+}) {
+  const insertForm = (index: number) =>
+    dispatch({ type: "insertForm", index, key: crypto.randomUUID() })
+  return (
+    <>
+      {forms.map((form, index) => (
+        <div
+          key={form.key}
+          role="group"
+          aria-label={`Form ${index + 1}`}
+          className="flex items-center gap-2"
+        >
+          <Input
+            aria-label="Form"
+            value={form.value}
+            onChange={(event) =>
+              dispatch({ type: "changeForm", index, value: event.target.value })
+            }
+            className="w-full min-w-0"
+          />
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Insert form below"
+            title="Insert form below"
+            onClick={() => insertForm(index + 1)}
+          >
+            <HugeiconsIcon icon={RowInsertIcon} strokeWidth={2} aria-hidden />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Remove form"
+            title="Remove form"
+            onClick={() => dispatch({ type: "removeForm", index })}
+          >
+            <HugeiconsIcon icon={Delete02Icon} strokeWidth={2} aria-hidden />
+          </Button>
+        </div>
+      ))}
+      <Button
+        variant="outline"
+        className="self-start"
+        onClick={() => insertForm(forms.length)}
+      >
+        <HugeiconsIcon
+          icon={Add01Icon}
+          strokeWidth={2}
+          data-icon="inline-start"
+          aria-hidden
+        />
+        Add form
+      </Button>
+    </>
   )
 }
 
