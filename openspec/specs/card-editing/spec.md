@@ -753,3 +753,4 @@ keeps its German sentence, and changes made to any field while it is empty SHALL
 - **THEN** the message "Card updated successfully" is shown
 - **AND** the sentence of grammar-hint-edit-card is still the German "Heute [bin] ich müde." translated as "Ma fáradt vagyok." in Hungarian
 - **AND** it still has the hint "sein"
+

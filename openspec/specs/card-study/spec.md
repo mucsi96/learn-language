@@ -1258,3 +1258,4 @@ graded, scheduled, recorded and skipped in the same way.
 - **WHEN** the learner presses j
 - **THEN** the flashcard shows "Németül tanulunk." with its gap hidden
 - **AND** the product remembers exactly one grading of lesen-buch, with the grade Incorrect
+
