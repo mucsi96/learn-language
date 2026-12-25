@@ -190,6 +190,65 @@ test("does not count drafts", async ({ page }) => {
   await expect(count(page, "Goethe A1", "New")).toHaveText("1");
 });
 
+/** Adds `total` ready Goethe A1 cards in `state`, the first due at `due` and each one second after the one before. */
+async function createGoetheCards(prefix: string, total: number, state: string, due: Date): Promise<void> {
+  for (let index = 0; index < total; index++) {
+    await createGoetheCard({
+      id: `${prefix}-${String(index).padStart(2, "0")}`,
+      state,
+      due: new Date(due.getTime() + index * 1000),
+    });
+  }
+}
+
+test("counts at most the card limit", async ({ page }) => {
+  await createSource({ ...goetheA1, cardLimit: 50, newCardLimit: 50 });
+  await createGoetheCards("new", 60, "NEW", yesterday());
+
+  await page.goto("/");
+
+  await expect(count(page, "Goethe A1", "New")).toHaveText("50");
+  await expect(tile(page, "Goethe A1").getByRole("listitem")).toHaveCount(1);
+});
+
+test("the card limit applies across learning states", async ({ page }) => {
+  await createSource({ ...goetheA1, cardLimit: 50, newCardLimit: 50 });
+  const due = yesterday().getTime();
+  await createGoetheCards("a-new", 20, "NEW", new Date(due));
+  await createGoetheCards("b-learning", 15, "LEARNING", new Date(due + 20_000));
+  await createGoetheCards("c-review", 10, "REVIEW", new Date(due + 35_000));
+  await createGoetheCards("d-relearning", 25, "RELEARNING", new Date(due + 45_000));
+
+  await page.goto("/");
+
+  await expect(count(page, "Goethe A1", "New")).toHaveText("20");
+  await expect(count(page, "Goethe A1", "Learning")).toHaveText("15");
+  await expect(count(page, "Goethe A1", "Review")).toHaveText("10");
+  await expect(count(page, "Goethe A1", "Relearning")).toHaveText("5");
+});
+
+test("the new-card limit caps the new cards", async ({ page }) => {
+  await createSource({ ...goetheA1, cardLimit: 50, newCardLimit: 10 });
+  await createGoetheCards("new", 30, "NEW", new Date(Date.now() - 2 * day));
+  await createGoetheCards("review", 5, "REVIEW", yesterday());
+
+  await page.goto("/");
+
+  await expect(count(page, "Goethe A1", "New")).toHaveText("10");
+  await expect(count(page, "Goethe A1", "Review")).toHaveText("5");
+});
+
+test("the card limit takes the earliest due cards first", async ({ page }) => {
+  await createSource({ ...goetheA1, cardLimit: 50, newCardLimit: 50 });
+  await createGoetheCards("review", 45, "REVIEW", new Date(Date.now() - 2 * day));
+  await createGoetheCards("new", 10, "NEW", yesterday());
+
+  await page.goto("/");
+
+  await expect(count(page, "Goethe A1", "Review")).toHaveText("45");
+  await expect(count(page, "Goethe A1", "New")).toHaveText("5");
+});
+
 const readyToStudy = (page: Page) => page.getByRole("heading", { name: "Ready to study?", exact: true });
 const startButton = (page: Page) => page.getByRole("button", { name: "Start study session", exact: true });
 const flashcard = (page: Page) => page.getByRole("region", { name: "Flashcard", exact: true });
