@@ -49,7 +49,7 @@ All four card types can be imported, studied and edited, and sources can be main
 - [x] **F11 `json-card-import` (extend)** - Re-importing updates cards: importing an id that exists updates that card's content and keeps its learning history.
   - Scope: matching ids in the same source and card type are updated, keeping scheduling and grading history; an id belonging to another source is left untouched and reported; an id used by another card type is rejected; a card of a type the source does not allow is rejected.
   - Notes: Depends on: F10.
-- [ ] **F12 `card-study` (extend)** - Studying vocabulary cards: the front shows the Hungarian meaning and example, the back the German word with gender, forms and example.
+- [~] **F12 `card-study` (extend)** - Studying vocabulary cards: the front shows the Hungarian meaning and example, the back the German word with gender, forms and example.
   - Scope: front: Hungarian translation, word type label in Hungarian, the chosen example's Hungarian sentence and its favourite image; back: German word coloured by gender, gender, forms and the German example.
   - Notes: Depends on: F10, F06.
 - [ ] **F13 `card-study` (extend)** - Studying sentence cards: the front shows the Hungarian sentence, the back the German sentence.
