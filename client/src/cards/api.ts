@@ -73,6 +73,8 @@ export type EditableVocabularyCard = {
   type: "VOCABULARY"
   id: string
   sourceId: string
+  /** Whether the learner marked it for a closer look. */
+  flagged: boolean
   /** The German word. */
   word: string
   wordType?: WordType
@@ -87,6 +89,8 @@ export type EditableSentenceCard = {
   type: "SPEECH"
   id: string
   sourceId: string
+  /** Whether the learner marked it for a closer look. */
+  flagged: boolean
   /** The sentence the card shows while studying, with every picture it has. */
   sentence: {
     /** The German sentence. */
@@ -101,6 +105,8 @@ export type EditableGrammarCard = {
   type: "GRAMMAR"
   id: string
   sourceId: string
+  /** Whether the learner marked it for a closer look. */
+  flagged: boolean
   /** The sentence the card shows while studying. */
   sentence: {
     /** The German sentence, its gaps in square brackets. */
@@ -116,6 +122,8 @@ export type EditableSimpleCard = {
   type: "SIMPLE"
   id: string
   sourceId: string
+  /** Whether the learner marked it for a closer look. */
+  flagged: boolean
   frontText: string
   backText: string
   topic?: string
@@ -141,7 +149,7 @@ export type SentenceEdit = {
 }
 
 /** What "Update" sends for a simple card: its texts as typed. */
-export type SimpleEdit = Omit<EditableSimpleCard, "id" | "sourceId">
+export type SimpleEdit = Omit<EditableSimpleCard, "id" | "sourceId" | "flagged">
 
 /**
  * What "Update" sends for a grammar card: its sentence with the gaps in
@@ -205,6 +213,42 @@ export function useUpdateCard(sourceId: string, cardId: string) {
         // The flashcard shows the saved content.
         queryClient.invalidateQueries({ queryKey: ["study"] }),
       ])
+    },
+  })
+}
+
+/**
+ * Clears the card's flag, saving `edit` with it when given, all or nothing:
+ * a failure leaves the card flagged and unchanged.
+ */
+export function useRemoveFlag(sourceId: string, cardId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (edit?: CardEdit) =>
+      fetchApi<void>(
+        `/api/card/flag?${new URLSearchParams({ sourceId, id: cardId })}`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ flagged: false, edit }),
+        }
+      ),
+    onSuccess: () => {
+      toast.success("Flag removed successfully", notice)
+      // Only the flag changes on the page; refetching the card would replace
+      // what the learner is editing.
+      queryClient.setQueryData<EditableCard>(
+        ["card", sourceId, cardId],
+        (card) => card && { ...card, flagged: false }
+      )
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["cards", sourceId] }),
+        // The flashcard shows the saved content and the card's mark.
+        queryClient.invalidateQueries({ queryKey: ["study"] }),
+      ])
+    },
+    onError: () => {
+      toast.error("Failed to remove flag", notice)
     },
   })
 }

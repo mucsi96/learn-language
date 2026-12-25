@@ -102,3 +102,35 @@ describe("deleting a card", () => {
     expect(await getCard("lernen-tanulni")).toBeDefined();
   });
 });
+
+describe("removing a card's flag", () => {
+  test("refuses to remove a flag without permission to create decks", async () => {
+    await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" });
+    await createCard({
+      id: "flagged-card-unflag",
+      sourceId: "goethe-a1",
+      readiness: "READY",
+      type: "VOCABULARY",
+      flagged: true,
+      data: { word: "laufen", forms: [], translation: { hu: "futni" }, examples: [] },
+    });
+
+    const query = new URLSearchParams({ sourceId: "goethe-a1", id: "flagged-card-unflag" });
+    const response = await fetch(`${pod.baseUrl}/api/card/flag?${query}`, {
+      method: "PUT",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${await getReaderAccessToken()}`,
+        "sec-fetch-site": "same-origin",
+        "sec-fetch-mode": "cors",
+        "sec-fetch-dest": "empty",
+        origin: pod.baseUrl,
+      },
+      body: JSON.stringify({ flagged: false }),
+    });
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "Forbidden" });
+    expect(await getCard("flagged-card-unflag")).toMatchObject({ flagged: true });
+  });
+});
