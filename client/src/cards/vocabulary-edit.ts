@@ -45,6 +45,8 @@ export type VocabularyEditAction =
   | { type: "insertForm"; index: number; key: string }
   | { type: "changeForm"; index: number; value: string }
   | { type: "removeForm"; index: number }
+  /** `card`, a version "Update" sent, has been saved. */
+  | { type: "saved"; card: VocabularyDraft }
 
 /** The editing state of a card just opened. */
 export function startEditing(
@@ -80,7 +82,9 @@ export function vocabularyEditReducer(
   state: VocabularyEditState,
   action: VocabularyEditAction
 ): VocabularyEditState {
-  return editing.change(state, applyAction(state.draft, action), hasWord)
+  return action.type === "saved"
+    ? editing.markSaved(state, action.card)
+    : editing.change(state, applyAction(state.draft, action), hasWord)
 }
 
 function hasWord(draft: VocabularyDraft): boolean {
@@ -89,7 +93,7 @@ function hasWord(draft: VocabularyDraft): boolean {
 
 function applyAction(
   card: VocabularyDraft,
-  action: VocabularyEditAction
+  action: Exclude<VocabularyEditAction, { type: "saved" }>
 ): VocabularyDraft {
   switch (action.type) {
     case "changeWord":

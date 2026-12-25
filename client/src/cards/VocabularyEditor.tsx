@@ -32,6 +32,7 @@ import {
   type Translations,
 } from "./api"
 import { CardHeader } from "./CardHeader"
+import { needsSaving } from "./edit-state"
 import { Section, TextField } from "./fields"
 import {
   startEditing,
@@ -65,11 +66,12 @@ export function VocabularyEditor({
   card: EditableVocabularyCard
   kind: string
 }) {
-  const [{ draft, saveable }, dispatch] = useReducer(
+  const [state, dispatch] = useReducer(
     vocabularyEditReducer,
     card,
     startEditing
   )
+  const { draft } = state
   const update = useUpdateCard(card.sourceId, card.id)
   const chosen = draft.examples.findIndex((example) => example.isSelected)
 
@@ -79,7 +81,13 @@ export function VocabularyEditor({
         sourceId={card.sourceId}
         cardId={card.id}
         kind={kind}
-        onUpdate={() => update.mutate(vocabularyEdit(saveable))}
+        onUpdate={() => {
+          if (!needsSaving(state)) return
+          const sent = state.saveable
+          update.mutate(vocabularyEdit(sent), {
+            onSuccess: () => dispatch({ type: "saved", card: sent }),
+          })
+        }}
         updating={update.isPending}
       />
       <div className="flex flex-col gap-8">
