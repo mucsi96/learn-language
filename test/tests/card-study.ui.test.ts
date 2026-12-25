@@ -2648,6 +2648,8 @@ test("flagging keeps the card shown and ungraded", async ({ page }) => {
   await expect(removeFlag(page)).toBeVisible();
   await expect(flagCard(page)).toHaveCount(0);
 
+  // The menu closes on Escape only once it has taken the focus.
+  await expect(page.getByRole("menu", { name: "Card actions", exact: true })).toBeFocused();
   await page.keyboard.press("Escape");
   await correctButton(page).click();
 
@@ -2669,4 +2671,70 @@ test("a failed flagging keeps the card unflagged", async ({ page }) => {
   await expect(flashcard(page).getByRole("heading", { name: "markieren", exact: true })).toBeVisible();
   await cardActions(page).click();
   await expect(flagCard(page)).toBeVisible();
+});
+
+const editCard = (page: Page) => page.getByRole("menuitem", { name: "Edit Card", exact: true });
+
+test("the card actions offer Edit Card", async ({ page }) => {
+  await createSource(goetheA1);
+  await createVocabularyCard({
+    id: "bearbeiten-szerkeszteni",
+    sourcePageNumber: 20,
+    word: "bearbeiten",
+    wordType: "VERB",
+    forms: ["bearbeitet", "bearbeitete", "bearbeitet"],
+    hungarian: "szerkeszteni",
+    english: "to edit",
+    swissGerman: "bearbeite",
+    examples: [{ german: "Ich bearbeite das Dokument.", chosen: true }],
+    state: "LEARNING",
+  });
+
+  await openCardActions(page, "szerkeszteni");
+
+  await expect(editCard(page)).toBeVisible();
+});
+
+test("the card actions are Skip Card, Flag Card and Edit Card in order", async ({ page }) => {
+  await createSource(goetheA1);
+  await createVocabularyCard({
+    id: "testen-tesztelni",
+    sourcePageNumber: 15,
+    word: "testen",
+    wordType: "VERB",
+    forms: ["testet", "testete", "getestet"],
+    hungarian: "tesztelni",
+    english: "to test",
+    swissGerman: "teste",
+    examples: [{ german: "Wir testen das System.", chosen: true }],
+  });
+
+  await openCardActions(page, "tesztelni");
+
+  await expect(page.getByRole("menuitem")).toHaveText(["Skip Card", "Flag Card", "Edit Card"]);
+  await expect(removeFlag(page)).toHaveCount(0);
+});
+
+test("Edit Card opens the card's Edit Card page", async ({ page }) => {
+  await createSource(goetheA1);
+  await createVocabularyCard({
+    id: "navigieren-navigalni",
+    sourcePageNumber: 35,
+    word: "navigieren",
+    wordType: "VERB",
+    forms: ["navigiert", "navigierte", "navigiert"],
+    hungarian: "navigálni",
+    english: "to navigate",
+    swissGerman: "navigiere",
+    examples: [{ german: "Ich navigiere durch die Seiten.", chosen: true }],
+    state: "LEARNING",
+    learningSteps: 1,
+  });
+  await openCardActions(page, "navigálni");
+
+  await editCard(page).click();
+
+  await expect(page).toHaveURL(/\/sources\/goethe-a1\/cards\/navigieren-navigalni$/);
+  await expect(page).toHaveTitle("Edit Card | Learn language");
+  await expect(page.getByRole("textbox", { name: "German translation", exact: true })).toHaveValue("navigieren");
 });

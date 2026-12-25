@@ -14,6 +14,8 @@ import {
   EmptyHeader,
   EmptyTitle,
 } from "@/components/ui/empty"
+import { cardPagePath } from "@/cards/api"
+import { navigate } from "@/lib/location"
 import { pageTitle } from "@/lib/title"
 import { cn } from "@/lib/utils"
 import {
@@ -144,8 +146,9 @@ function StudySession({
 
 /**
  * One showing of a card: it starts hidden, and once revealed it can be
- * graded, skipped, flagged or unflagged. Flagging keeps the turn; a failed
- * grading, skip or flagging leaves it as it was, to try again.
+ * graded, skipped, flagged, unflagged or opened for editing. Flagging keeps
+ * the turn; a failed grading, skip or flagging leaves it as it was, to try
+ * again.
  */
 function StudyTurn({
   sourceId,
@@ -239,6 +242,11 @@ function StudyTurn({
                 }
               >
                 {card.flagged ? "Remove Flag" : "Flag Card"}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() => navigate(cardPagePath(sourceId, card.id))}
+              >
+                Edit Card
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

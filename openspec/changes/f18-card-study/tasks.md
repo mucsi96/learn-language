@@ -6,7 +6,7 @@
 
 ## 2. Edit while studying
 
-- [ ] 2.1 "Edit Card" in the "Card actions" menu, after the flag item, opening `cardPagePath(sourceId, card.id)` with `navigate`. Verify: these tests in `test/tests/card-study.ui.test.ts` pass with every existing test. Scenarios: Edit card menu item visible in context menu; The menu lists its actions in order; Edit card button navigation.
+- [x] 2.1 "Edit Card" in the "Card actions" menu, after the flag item, opening `cardPagePath(sourceId, card.id)` with `navigate`. Verify: these tests in `test/tests/card-study.ui.test.ts` pass with every existing test. Scenarios: Edit card menu item visible in context menu; The menu lists its actions in order; Edit card button navigation.
 
 ## 3. Remove flag on the Edit Card page
 
