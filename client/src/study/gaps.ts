@@ -52,3 +52,18 @@ export function withoutGap(sentence: string, index: number): string {
     .map(({ text, gap }) => (gap && gapIndex++ !== index ? `[${text}]` : text))
     .join("")
 }
+
+/**
+ * The grammar sentence with its selection `[start, end)` made a gap: the
+ * selected words bracketed, any spaces at the selection's edges left outside.
+ * Unchanged when nothing but spaces is selected, or the selection holds a
+ * bracket, which would break the gaps around it.
+ */
+export function withGap(sentence: string, start: number, end: number): string {
+  const selected = sentence.slice(start, end)
+  const words = selected.trim()
+  if (words === "" || /[[\]]/.test(words)) return sentence
+  const wordsStart = start + selected.indexOf(words)
+  const wordsEnd = wordsStart + words.length
+  return `${sentence.slice(0, wordsStart)}[${words}]${sentence.slice(wordsEnd)}`
+}

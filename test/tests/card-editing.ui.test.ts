@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expectNoSidewaysScrolling, hueOf, pictureColor, saturationOf, tableData, themeColor } from "../app.ts";
 import { createCard, createExampleImage, createReviewLog, createSource, getCard, getReviewLogs } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
@@ -1354,4 +1354,93 @@ test("empty brackets are shown as written and are no gap", async ({ page }) => {
   await expect(grammarPreview(page)).toHaveText("Der Hund [] schnell.");
   await expect(noGapsText(page)).toBeVisible();
   await expectGaps(page, []);
+});
+
+const addGapButton = (page: Page) => page.getByRole("button", { name: "Add Gap from Selection", exact: true });
+
+/** The offset in `field`'s value of the first `words`, searching from the end of `after` when given. */
+async function offsetOf(field: Locator, words: string, after?: string): Promise<number> {
+  const value = await field.inputValue();
+  const from = after === undefined ? 0 : value.indexOf(after) + after.length;
+  const offset = value.indexOf(words, from);
+  expect(offset, `"${words}" in "${value}"`).toBeGreaterThanOrEqual(0);
+  return offset;
+}
+
+/** Selects in `field` the first `words` (following `after`, when given), as a learner would with the mouse. */
+async function selectText(field: Locator, words: string, { after }: { after?: string } = {}): Promise<void> {
+  const start = await offsetOf(field, words, after);
+  await field.evaluate(
+    (input: HTMLTextAreaElement, [start, end]) => {
+      input.focus();
+      input.setSelectionRange(start, end);
+    },
+    [start, start + words.length],
+  );
+}
+
+/** Places the cursor in `field` right after the first `words`, selecting nothing. */
+async function placeCursorAfter(field: Locator, words: string): Promise<void> {
+  const end = (await offsetOf(field, words)) + words.length;
+  await field.evaluate((input: HTMLTextAreaElement, end) => {
+    input.focus();
+    input.setSelectionRange(end, end);
+  }, end);
+}
+
+/** Adds Grammar A1 holding grammar-add-gap-card from page 2, "Sie trinkt Kaffee." */
+async function createCoffeeDrinker(): Promise<void> {
+  await createSource(grammarA1);
+  await createGrammarCard({
+    id: "grammar-add-gap-card",
+    sourcePageNumber: 2,
+    german: "Sie trinkt Kaffee.",
+    hungarian: "Ő kávét iszik.",
+  });
+}
+
+test("adds a gap from the selected words", async ({ page }) => {
+  await createCoffeeDrinker();
+
+  await openCard(page, "grammar-a1", "grammar-add-gap-card");
+  await selectText(field(page, "German sentence"), "trinkt");
+  await addGapButton(page).click();
+
+  await expect(grammarPreview(page)).toHaveText("Sie ______ Kaffee.");
+  await expect(field(page, "German sentence")).toHaveValue("Sie [trinkt] Kaffee.");
+  await expectGaps(page, ["trinkt"]);
+  expect((await storedGrammarCard("grammar-add-gap-card")).examples[0].de).toBe("Sie trinkt Kaffee.");
+});
+
+test("adding a gap without a selection does nothing", async ({ page }) => {
+  await createCoffeeDrinker();
+  await openCard(page, "grammar-a1", "grammar-add-gap-card");
+
+  await placeCursorAfter(field(page, "German sentence"), "Sie");
+  await addGapButton(page).click();
+
+  await expect(field(page, "German sentence")).toHaveValue("Sie trinkt Kaffee.");
+  await expect(grammarPreview(page)).toHaveText("Sie trinkt Kaffee.");
+});
+
+test("a selection of only spaces or with a bracket is not turned into a gap", async ({ page }) => {
+  await createSource(grammarA1);
+  await createGrammarCard({
+    id: "grammar-remove-gap-card",
+    sourcePageNumber: 3,
+    german: "Wir [gehen] ins Kino.",
+    hungarian: "Moziba megyünk.",
+  });
+  await openCard(page, "grammar-a1", "grammar-remove-gap-card");
+
+  await selectText(field(page, "German sentence"), " ", { after: "ins" });
+  await addGapButton(page).click();
+
+  await expect(field(page, "German sentence")).toHaveValue("Wir [gehen] ins Kino.");
+
+  await selectText(field(page, "German sentence"), "[gehen] ins");
+  await addGapButton(page).click();
+
+  await expect(field(page, "German sentence")).toHaveValue("Wir [gehen] ins Kino.");
+  await expectGaps(page, ["gehen"]);
 });

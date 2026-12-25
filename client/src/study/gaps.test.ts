@@ -3,6 +3,7 @@ import {
   gapPreview,
   gapWords,
   sentenceParts,
+  withGap,
   withoutGap,
   type SentencePart,
 } from "./gaps"
@@ -131,5 +132,58 @@ describe("withoutGap", () => {
     ],
   ])("removes %s", (_, sentence, index, result) => {
     expect(withoutGap(sentence, index)).toBe(result)
+  })
+})
+
+describe("withGap", () => {
+  const sentence = "Sie trinkt Kaffee."
+  /** The selection of the first `words` in `sentence`, as [start, end). */
+  const selection = (sentence: string, words: string): [number, number] => {
+    const start = sentence.indexOf(words)
+    return [start, start + words.length]
+  }
+
+  it.each<[string, string, string, string]>([
+    ["a word", sentence, "trinkt", "Sie [trinkt] Kaffee."],
+    ["several words", sentence, "trinkt Kaffee", "Sie [trinkt Kaffee]."],
+    ["the start", sentence, "Sie", "[Sie] trinkt Kaffee."],
+    ["the end", sentence, "Kaffee.", "Sie trinkt [Kaffee.]"],
+    [
+      "spaces at the edges, outside",
+      sentence,
+      " trinkt ",
+      "Sie [trinkt] Kaffee.",
+    ],
+    ["part of a word", sentence, "rink", "Sie t[rink]t Kaffee."],
+    [
+      "a word next to a gap",
+      "Wir [gehen] ins Kino.",
+      "ins",
+      "Wir [gehen] [ins] Kino.",
+    ],
+    [
+      "only spaces, unchanged",
+      "Wir gehen ins  Kino.",
+      "  ",
+      "Wir gehen ins  Kino.",
+    ],
+    [
+      "a gap's brackets, unchanged",
+      "Wir [gehen] ins Kino.",
+      "[gehen] ins",
+      "Wir [gehen] ins Kino.",
+    ],
+    [
+      "one bracket, unchanged",
+      "Wir [gehen] ins Kino.",
+      "gehen]",
+      "Wir [gehen] ins Kino.",
+    ],
+  ])("brackets %s", (_, sentence, words, result) => {
+    expect(withGap(sentence, ...selection(sentence, words))).toBe(result)
+  })
+
+  it("leaves the sentence unchanged without a selection", () => {
+    expect(withGap(sentence, 3, 3)).toBe(sentence)
   })
 })
