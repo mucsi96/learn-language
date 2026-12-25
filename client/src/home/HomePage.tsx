@@ -1,6 +1,9 @@
+import { useId } from "react"
 import { cn } from "cn"
+import { AppLink } from "@/components/nav-link"
 import { Spinner } from "@/components/ui/spinner"
 import { pageTitle } from "@/lib/title"
+import { studyPagePath } from "@/sources/api"
 import {
   useDueCounts,
   type DueCounts,
@@ -76,14 +79,50 @@ export function HomePage() {
   )
 }
 
+const tileClassName =
+  "flex h-full flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4"
+
+/**
+ * A source named after its heading: a link to its study page when it has
+ * cards due, otherwise a dimmed link that opens nothing and takes no focus.
+ */
 function SourceTile({ source }: { source: SourceDueCounts }) {
-  return (
-    <div className="flex h-full flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4">
-      <h2 className="min-w-0 font-heading text-lg font-semibold break-words text-strong-foreground">
+  const headingId = useId()
+  const content = (
+    <>
+      <h2
+        id={headingId}
+        className="min-w-0 font-heading text-lg font-semibold break-words text-strong-foreground"
+      >
         {source.name}
       </h2>
       <DueCountBadges due={source.due} />
-    </div>
+    </>
+  )
+  const hasDueCards = learningStates.some(({ state }) => source.due[state] > 0)
+  if (!hasDueCards) {
+    return (
+      <div
+        role="link"
+        aria-disabled="true"
+        aria-labelledby={headingId}
+        className={cn(tileClassName, "opacity-50")}
+      >
+        {content}
+      </div>
+    )
+  }
+  return (
+    <AppLink
+      href={studyPagePath(source.id)}
+      aria-labelledby={headingId}
+      className={cn(
+        tileClassName,
+        "transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+      )}
+    >
+      {content}
+    </AppLink>
   )
 }
 

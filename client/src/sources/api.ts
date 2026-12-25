@@ -81,3 +81,8 @@ export function useSource(id: string) {
 export function jsonPagePath(id: string): string {
   return `/sources/${encodeURIComponent(id)}/json`
 }
+
+/** The address of a source's study page. */
+export function studyPagePath(id: string): string {
+  return `/sources/${encodeURIComponent(id)}/study`
+}
