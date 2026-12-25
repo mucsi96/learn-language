@@ -132,9 +132,13 @@ None; no mock changes.
   `typingPractice` (default `false`).
 - `test/tests/sources.ui.test.ts`: new locators `editDialog`, `confirmation`,
   `aiLanguageSelect`, `updateButton`, and the edit and delete tests below. Failed saves and
-  deletions are arranged with `page.route` answering the one `PUT`/`DELETE` request with
-  `503 {"error":"Service unavailable"}`, as the existing card-editing tests do for a failure with a
-  given reason.
+  deletions reach the real server: the test clicks "Update" or "Yes" inside
+  `whilePaused("db", …)` from `test/pod.ts`. The server's pool then times out (`server/src/db.rs`)
+  and answers 503 `{"error":"Service unavailable"}` (`AppError::Unavailable`), so while paused the
+  test asserts the notification "An error occurred." with "Service unavailable". After the
+  database is resumed, it reloads the Sources page and asserts the source is still listed, and
+  reads the database (`getSource`, `getCard`) to assert the original name, or the source and its
+  card, are still stored. No request to our own server is mocked.
 - `test/tests/sources.api.test.ts`: `newSource` gains `aiLanguage: "HUNGARIAN"`; new `describe`
   blocks for changing and deleting sources, for what no UI can send (type change, no card types,
   unknown identifier, reader token).
@@ -159,13 +163,13 @@ UI tests are in `test/tests/sources.ui.test.ts` (Playwright); API tests in
 | Editing a source | Renaming keeps the identifier and the cards | ui | "renaming keeps the identifier and the cards" |
 | Saving source changes | Update requires a name and a card type | ui | "Update is enabled only with a name and a card type" |
 | Cancelling or failing an edit | Cancelling an edit changes nothing | ui | "cancelling an edit changes nothing" |
-| Cancelling or failing an edit | A failed update is reported | ui | "a failed update is reported and the source stays" |
+| Cancelling or failing an edit | A failed update is reported | ui | "a failed update is reported and the source stays" (database paused with `whilePaused`) |
 | A source keeps at least one card type and its source type | Changing a source's type is refused | api | "refuses to change a source's type" |
 | A source keeps at least one card type and its source type | Removing every card type from a source is refused | api | "refuses to remove every card type" (also asserts the same for an unknown identifier) |
 | A source keeps at least one card type and its source type | A source not found cannot be changed | api | "refuses to change a source that does not exist" |
 | Deleting a source | Deleting a source and its cards | ui | "deletes a source with its cards after confirmation" |
 | Deleting a source | Declining the confirmation keeps the source | ui | "declining the confirmation keeps the source" |
-| A failed deletion is reported | A failed deletion keeps the source | ui | "a failed deletion is reported and the source stays" |
+| A failed deletion is reported | A failed deletion keeps the source | ui | "a failed deletion is reported and the source stays" (database paused with `whilePaused`) |
 | A deleted source takes its cards with it | Deleting a source removes its cards from study | ui | "a deleted source's cards are no longer due" |
 | A deleted source takes its cards with it | A source not found cannot be deleted | api | "refuses to delete a source that does not exist" |
 | A source with graded cards cannot be deleted | A source with graded cards cannot be deleted | ui | "a source with graded cards cannot be deleted" |
@@ -189,8 +193,10 @@ test "the Edit Source dialog fits a phone screen" checks it like the existing Ad
   deleted", shown after "An error occurred."; nothing is deleted.
 - **Pictures referenced by deleted cards** stay stored, as when a single card is deleted; nothing
   shows them anymore.
-- **Failure tests** answer the one failing request with 503 through `page.route`, as existing
-  tests do, because the spec gives the exact reason "Service unavailable" and pausing the database
-  would also break the list reload.
+- **Failure tests** pause the database container around the click with `whilePaused("db", …)`,
+  as the `testing` skill requires for our own services: the real server answers 503 "Service
+  unavailable", the reason the spec gives. The list reload that follows the failed mutation may
+  fail while the database is paused; the test reloads the page after resuming and asserts the
+  list then.
 - **The update keeps the dialog's identifier rule out**: renaming never changes the identifier,
   so a new name whose identifier belongs to another source is allowed and changes nothing else.
