@@ -1,9 +1,16 @@
 import { Separator } from "@/components/ui/separator"
+import { cn } from "@/lib/utils"
 import type { SimpleStudyCard, StudyCard } from "./api"
 import { GrammarFaces } from "./GrammarFaces"
 import { Markdown } from "./Markdown"
 import { SentenceFaces } from "./SentenceFaces"
 import { VocabularyFaces } from "./VocabularyFaces"
+
+/**
+ * The flashcard's height, the same for every card so the card keeps its size
+ * from one card to the next; longer content scrolls inside it.
+ */
+export const flashcardHeight = "h-[28rem]"
 
 /**
  * The card being studied, its faces by its type: the question side, and once
@@ -22,7 +29,10 @@ export function Flashcard({
     <section
       aria-label="Flashcard"
       onClick={onToggle}
-      className="flex min-h-48 cursor-pointer flex-col gap-4 rounded-xl border bg-card p-6 text-card-foreground shadow-sm"
+      className={cn(
+        flashcardHeight,
+        "flex cursor-pointer flex-col gap-4 overflow-y-auto rounded-xl border bg-card p-6 text-card-foreground shadow-sm"
+      )}
     >
       <Faces card={card} revealed={revealed} />
     </section>

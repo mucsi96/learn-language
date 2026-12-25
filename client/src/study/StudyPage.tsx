@@ -15,6 +15,7 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty"
 import { pageTitle } from "@/lib/title"
+import { cn } from "@/lib/utils"
 import {
   type Grade,
   type StudyCard,
@@ -24,7 +25,7 @@ import {
   useStartSession,
   useTodaySession,
 } from "./api"
-import { Flashcard } from "./Flashcard"
+import { Flashcard, flashcardHeight } from "./Flashcard"
 import { useStudyKeys } from "./studyKeys"
 
 /**
@@ -240,7 +241,9 @@ function StudyTurn({
 function LoadingCard() {
   return (
     <div role="status" aria-label="Loading card">
-      <div className="min-h-48 animate-pulse rounded-xl bg-muted" />
+      <div
+        className={cn(flashcardHeight, "animate-pulse rounded-xl bg-muted")}
+      />
     </div>
   )
 }
