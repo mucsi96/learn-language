@@ -1,8 +1,12 @@
 /** The card types a JSON source can hold, as the source stores them. */
-export type CardType = "VOCABULARY" | "SIMPLE"
+export type CardType = "VOCABULARY" | "SPEECH" | "SIMPLE"
 
 /** The card types in the order they are offered. */
-export const cardTypeOrder: readonly CardType[] = ["VOCABULARY", "SIMPLE"]
+export const cardTypeOrder: readonly CardType[] = [
+  "VOCABULARY",
+  "SPEECH",
+  "SIMPLE",
+]
 
 /** A card as the learner pastes it, texts as given. */
 export type CardEntry = { id: string } & Record<string, string>
@@ -33,6 +37,20 @@ export const cardTypes: Record<
         en: "house",
         ch: "s Huus",
         example: "Das Haus ist groß.",
+      },
+    ],
+  },
+  SPEECH: {
+    label: "Speech",
+    required: ["id", "sentence"],
+    optional: ["hu", "en", "ch"],
+    example: [
+      {
+        id: "speech-1",
+        sentence: "Wie geht es dir?",
+        hu: "Hogy vagy?",
+        en: "How are you?",
+        ch: "Wie gahts dir?",
       },
     ],
   },
