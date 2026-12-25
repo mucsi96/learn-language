@@ -5,9 +5,10 @@ const invalid = (...problems: string[]) => ({ kind: "invalid", problems })
 
 describe("cardTypes", () => {
   it("lists the card types in the order they are offered", () => {
-    expect(cardTypeOrder).toEqual(["VOCABULARY", "SIMPLE"])
+    expect(cardTypeOrder).toEqual(["VOCABULARY", "SPEECH", "SIMPLE"])
     expect(cardTypeOrder.map((type) => cardTypes[type].label)).toEqual([
       "Vocabulary",
+      "Speech",
       "Simple",
     ])
   })
@@ -34,6 +35,23 @@ describe("cardTypes", () => {
           en: "house",
           ch: "s Huus",
           example: "Das Haus ist groß.",
+        },
+      ],
+    })
+  })
+
+  it("describes speech cards with every field they take", () => {
+    expect(cardTypes.SPEECH).toEqual({
+      label: "Speech",
+      required: ["id", "sentence"],
+      optional: ["hu", "en", "ch"],
+      example: [
+        {
+          id: "speech-1",
+          sentence: "Wie geht es dir?",
+          hu: "Hogy vagy?",
+          en: "How are you?",
+          ch: "Wie gahts dir?",
         },
       ],
     })
@@ -425,5 +443,97 @@ describe("checkCards for vocabulary cards", () => {
         "VOCABULARY"
       )
     ).toEqual(invalid("Card ids must be unique within an import."))
+  })
+})
+
+describe("checkCards for speech cards", () => {
+  it("accepts a speech card with every field and keeps them as given", () => {
+    const card = {
+      id: "speech-1",
+      sentence: " Wie geht es dir? ",
+      hu: "Hogy vagy?",
+      en: "How are you?",
+      ch: "Wie gahts dir?",
+    }
+    expect(checkCards(JSON.stringify([card]), "SPEECH")).toEqual({
+      kind: "valid",
+      cards: [card],
+    })
+  })
+
+  it("accepts a speech card with some translations", () => {
+    expect(
+      checkCards(
+        '[{"id":"saetze-abend","sentence":"Guten Abend!","hu":"Jó estét!","ch":"Guete Abig!"}]',
+        "SPEECH"
+      )
+    ).toEqual({
+      kind: "valid",
+      cards: [
+        {
+          id: "saetze-abend",
+          sentence: "Guten Abend!",
+          hu: "Jó estét!",
+          ch: "Guete Abig!",
+        },
+      ],
+    })
+  })
+
+  it.each([
+    ["missing", '{"id":"s-1"}'],
+    ["empty", '{"id":"s-1","sentence":""}'],
+    ["only white space", '{"id":"s-1","sentence":" \\t "}'],
+    ["null", '{"id":"s-1","sentence":null}'],
+  ])("reports a sentence that is %s", (_, entry) => {
+    expect(checkCards(`[${entry}]`, "SPEECH")).toEqual(
+      invalid('Card 1: "sentence" must be a non-empty string.')
+    )
+  })
+
+  it.each(["hu", "en", "ch"])(
+    "reports an optional %s that is not text",
+    (field) => {
+      expect(
+        checkCards(
+          `[{"id":"s-1","sentence":"Hallo!","${field}":123}]`,
+          "SPEECH"
+        )
+      ).toEqual(invalid(`Card 1: "${field}" must be a string.`))
+    }
+  )
+
+  it.each(["hint", "grammarTopic", "word", "example", "frontText", "topic"])(
+    "rejects %s, a field speech cards do not have",
+    (field) => {
+      expect(
+        checkCards(
+          `[{"id":"s-1","sentence":"Guten Tag!","${field}":"x"}]`,
+          "SPEECH"
+        )
+      ).toEqual(invalid(`Card 1: unexpected field "${field}".`))
+    }
+  )
+
+  it("lists missing fields, then wrong optional ones, then unknown ones", () => {
+    expect(
+      checkCards('[{"hint":"Greeting","ch":1,"en":null,"id":"s-1"}]', "SPEECH")
+    ).toEqual(
+      invalid(
+        'Card 1: "sentence" must be a non-empty string.',
+        'Card 1: "en" must be a string.',
+        'Card 1: "ch" must be a string.',
+        'Card 1: unexpected field "hint".'
+      )
+    )
+  })
+
+  it("names the position of a later entry's problem", () => {
+    expect(
+      checkCards(
+        '[{"id":"s-1","sentence":"Guten Tag!"},{"id":"s-2"}]',
+        "SPEECH"
+      )
+    ).toEqual(invalid('Card 2: "sentence" must be a non-empty string.'))
   })
 })

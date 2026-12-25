@@ -119,6 +119,8 @@ impl SourceType {
 pub(crate) enum CardType {
     /// A German word with its translations and examples.
     Vocabulary,
+    /// A German sentence with its translations, to practise speaking.
+    Speech,
     /// A question and its answer.
     Simple,
 }
@@ -127,6 +129,7 @@ impl CardType {
     pub(crate) fn as_str(self) -> &'static str {
         match self {
             Self::Vocabulary => "VOCABULARY",
+            Self::Speech => "SPEECH",
             Self::Simple => "SIMPLE",
         }
     }

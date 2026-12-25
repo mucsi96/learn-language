@@ -139,6 +139,13 @@ struct VocabularyCardData<'a> {
     examples: Vec<Example<'a>>,
 }
 
+/// A speech card as stored in `data`: its one example, the German sentence
+/// with its translations.
+#[derive(Serialize)]
+struct SpeechCardData<'a> {
+    examples: [Example<'a>; 1],
+}
+
 /// A German sentence and its translations, as every card type but simple
 /// stores its examples.
 #[derive(Serialize)]
@@ -196,6 +203,15 @@ fn card_data(content: &CardContent) -> serde_json::Value {
                     translation: TranslationData::default(),
                 })
                 .collect(),
+        }),
+        CardContent::Speech {
+            sentence,
+            translation,
+        } => serde_json::to_value(SpeechCardData {
+            examples: [Example {
+                de: sentence,
+                translation: translation.into(),
+            }],
         }),
     };
     data.expect("card texts serialize to JSON")

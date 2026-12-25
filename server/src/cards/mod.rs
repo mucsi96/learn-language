@@ -178,6 +178,11 @@ enum CardContent {
         translation: Translation,
         example: Option<String>,
     },
+    /// A German sentence with its translations.
+    Speech {
+        sentence: String,
+        translation: Translation,
+    },
 }
 
 impl CardContent {
@@ -185,6 +190,7 @@ impl CardContent {
         match self {
             Self::Simple { .. } => CardType::Simple,
             Self::Vocabulary { .. } => CardType::Vocabulary,
+            Self::Speech { .. } => CardType::Speech,
         }
     }
 }
@@ -225,6 +231,14 @@ enum NewCardInput {
         en: Option<String>,
         ch: Option<String>,
         example: Option<String>,
+    },
+    Speech {
+        source_id: String,
+        id: String,
+        sentence: String,
+        hu: Option<String>,
+        en: Option<String>,
+        ch: Option<String>,
     },
 }
 
@@ -285,6 +299,25 @@ impl TryFrom<NewCardInput> for NewCard {
                         ch: optional(ch),
                     },
                     example: optional(example),
+                },
+            ),
+            NewCardInput::Speech {
+                source_id,
+                id,
+                sentence,
+                hu,
+                en,
+                ch,
+            } => (
+                source_id,
+                id,
+                CardContent::Speech {
+                    sentence: required(sentence, "a speech card needs a sentence")?,
+                    translation: Translation {
+                        hu: optional(hu),
+                        en: optional(en),
+                        ch: optional(ch),
+                    },
                 },
             ),
         };

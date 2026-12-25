@@ -50,6 +50,7 @@ async function openImportDialog(page: Page, sourceId: string, name: string): Pro
 const newSources = {
   SIMPLE: { id: "ckad-import-invalid", name: "CKAD Import Invalid" },
   VOCABULARY: { id: "vocabulary-import-invalid", name: "Vocabulary Import Invalid" },
+  SPEECH: { id: "speech-import-invalid", name: "Speech Import Invalid" },
 } as const;
 
 /** Opens the import dialog of a new source with only the card type `cardType`. */
@@ -547,5 +548,62 @@ test("problems of a vocabulary card are listed in order", async ({ page }) => {
     'Card 1: "example" must be a string.',
     'Card 1: unexpected field "sentence".',
   ]);
+  await expect(importButton(page)).toBeDisabled();
+});
+
+test("the speech structure is shown", async ({ page }) => {
+  await openImportDialogOfNewSource(page, "SPEECH");
+
+  await expect(expectedStructure(page)).toBeVisible();
+  expect(await expectedStructure(page).innerText()).toBe(
+    JSON.stringify(
+      [
+        {
+          id: "speech-1",
+          sentence: "Wie geht es dir?",
+          hu: "Hogy vagy?",
+          en: "How are you?",
+          ch: "Wie gahts dir?",
+        },
+      ],
+      null,
+      2,
+    ),
+  );
+});
+
+test("a speech card with some translations", async ({ page }) => {
+  await createSource({ id: "saetze", name: "Sätze", languageLevel: "A1", cardTypes: "SPEECH" });
+  await openImportDialog(page, "saetze", "Sätze");
+
+  await cardsJson(page).fill('[{"id":"saetze-abend","sentence":"Guten Abend!","hu":"Jó estét!","ch":"Guete Abig!"}]');
+  await dialog(page).getByRole("button", { name: "Import 1 card", exact: true }).click();
+
+  await expect(notification(page, "Imported 1 cards as drafts")).toBeVisible();
+  expect(await getCard("saetze-abend")).toMatchObject({
+    sourceId: "saetze",
+    type: "SPEECH",
+    readiness: "DRAFT",
+  });
+  expect((await getCard("saetze-abend"))?.data).toEqual({
+    examples: [{ de: "Guten Abend!", translation: { hu: "Jó estét!", ch: "Guete Abig!" } }],
+  });
+});
+
+test("grammar fields are not speech fields", async ({ page }) => {
+  await openImportDialogOfNewSource(page, "SPEECH");
+
+  await cardsJson(page).fill('[{"id":"s-1","sentence":"Guten Tag!","hint":"Greeting"}]');
+
+  await expect(problems(page)).toHaveText('Card 1: unexpected field "hint".');
+  await expect(importButton(page)).toBeDisabled();
+});
+
+test("a problem of a later speech entry names its position", async ({ page }) => {
+  await openImportDialogOfNewSource(page, "SPEECH");
+
+  await cardsJson(page).fill('[{"id":"s-1","sentence":"Guten Tag!"},{"id":"s-2"}]');
+
+  await expect(problems(page)).toHaveText('Card 2: "sentence" must be a non-empty string.');
   await expect(importButton(page)).toBeDisabled();
 });
