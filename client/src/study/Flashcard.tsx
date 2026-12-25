@@ -1,11 +1,11 @@
 import { Separator } from "@/components/ui/separator"
-import type { StudyCard } from "./api"
+import type { SimpleStudyCard, StudyCard } from "./api"
 import { Markdown } from "./Markdown"
+import { VocabularyFaces } from "./VocabularyFaces"
 
 /**
- * A simple card: its category and topic when it has them, then the question,
- * and once `revealed` the answer below a line. Clicking it asks to reveal or
- * hide the answer.
+ * The card being studied, its faces by its type: the question side, and once
+ * `revealed` the answer side. Clicking it asks to reveal or hide the answer.
  */
 export function Flashcard({
   card,
@@ -16,17 +16,39 @@ export function Flashcard({
   revealed: boolean
   onToggle: () => void
 }) {
-  const labels = [
-    { term: "Category", value: card.category },
-    { term: "Topic", value: card.topic },
-  ].filter((label) => label.value)
-
   return (
     <section
       aria-label="Flashcard"
       onClick={onToggle}
       className="flex min-h-48 cursor-pointer flex-col gap-4 rounded-xl border bg-card p-6 text-card-foreground shadow-sm"
     >
+      {card.type === "VOCABULARY" ? (
+        <VocabularyFaces card={card} revealed={revealed} />
+      ) : (
+        <SimpleFaces card={card} revealed={revealed} />
+      )}
+    </section>
+  )
+}
+
+/**
+ * A simple card: its category and topic when it has them, then the question,
+ * and once `revealed` the answer below a line.
+ */
+function SimpleFaces({
+  card,
+  revealed,
+}: {
+  card: SimpleStudyCard
+  revealed: boolean
+}) {
+  const labels = [
+    { term: "Category", value: card.category },
+    { term: "Topic", value: card.topic },
+  ].filter((label) => label.value)
+
+  return (
+    <>
       {labels.length > 0 && (
         <dl className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
           {labels.map(({ term, value }) => (
@@ -44,6 +66,6 @@ export function Flashcard({
           <Markdown>{card.backText}</Markdown>
         </>
       )}
-    </section>
+    </>
   )
 }

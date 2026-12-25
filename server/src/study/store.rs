@@ -14,6 +14,7 @@ use crate::cards::store::ready_to_study;
 use crate::schema::learn_language::{
     cards, review_logs, sources, study_session_cards, study_sessions,
 };
+use crate::sources::CardType;
 
 /// The identifier of the source's study session started at or after
 /// `day_start` (UTC), the start of the learner's day, if there is one.
@@ -125,10 +126,49 @@ pub struct SimpleTexts {
     pub category: Option<String>,
 }
 
-/// A card to study: its identifier and texts.
+/// A vocabulary card's content as stored in `data`.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VocabularyData {
+    /// The German word.
+    pub word: String,
+    #[serde(default)]
+    pub forms: Vec<String>,
+    #[serde(default)]
+    pub translation: Translations,
+    #[serde(default)]
+    pub examples: Vec<StoredExample>,
+}
+
+/// A word's or sentence's translations; only the Hungarian one is studied.
+#[derive(Default, Deserialize)]
+pub struct Translations {
+    pub hu: Option<String>,
+}
+
+/// An example sentence of a vocabulary card as stored.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoredExample {
+    /// The German sentence.
+    pub de: String,
+    #[serde(default)]
+    pub translation: Translations,
+    /// Whether it is the example the card shows.
+    #[serde(default)]
+    pub is_selected: bool,
+}
+
+/// What a card holds, by its type.
+pub enum CardContent {
+    Simple(SimpleTexts),
+    Vocabulary(VocabularyData),
+}
+
+/// A card to study: its identifier and content.
 pub struct DueCard {
     pub id: String,
-    pub texts: SimpleTexts,
+    pub content: CardContent,
 }
 
 /// The first card in the session's order that is still ready to study and due
@@ -139,32 +179,41 @@ pub async fn next_card(
     session_id: &str,
     due_before: NaiveDateTime,
 ) -> Result<Option<DueCard>, NextCardError> {
-    let card: Option<(String, serde_json::Value)> = study_session_cards::table
+    let card: Option<(String, String, serde_json::Value)> = study_session_cards::table
         .inner_join(cards::table)
         .filter(study_session_cards::session_id.eq(session_id))
         .filter(ready_to_study())
         .filter(cards::due.lt(due_before))
         .order(study_session_cards::position.asc())
-        .select((cards::id, cards::data))
+        .select((cards::id, cards::type_, cards::data))
         .first(conn)
         .await
         .optional()?;
-    card.map(|(id, data)| {
-        Ok(DueCard {
-            id,
-            texts: serde_json::from_value(data)?,
-        })
+    card.map(|(id, card_type, data)| {
+        let content = match card_type.as_str() {
+            t if t == CardType::Simple.as_str() => {
+                CardContent::Simple(serde_json::from_value(data)?)
+            }
+            t if t == CardType::Vocabulary.as_str() => {
+                CardContent::Vocabulary(serde_json::from_value(data)?)
+            }
+            _ => return Err(NextCardError::UnsupportedType(card_type)),
+        };
+        Ok(DueCard { id, content })
     })
     .transpose()
 }
 
-/// Reading the next card failed, or its stored texts are not a simple card's.
+/// Reading the next card failed, its stored content does not match its type,
+/// or its type cannot be studied yet.
 #[derive(Debug, thiserror::Error)]
 pub enum NextCardError {
     #[error(transparent)]
     Database(#[from] diesel::result::Error),
-    #[error("stored card texts are unreadable: {0}")]
-    Texts(#[from] serde_json::Error),
+    #[error("stored card content is unreadable: {0}")]
+    Content(#[from] serde_json::Error),
+    #[error("cards of type {0} cannot be studied")]
+    UnsupportedType(String),
 }
 
 /// A card's schedule as stored, UTC moments without a time zone.

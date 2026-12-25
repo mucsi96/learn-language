@@ -135,27 +135,73 @@ struct NextCardQuery {
     due_before: DateTime<Utc>,
 }
 
-/// A card as the study page shows it.
+/// A card as the study page shows it, by its type.
+#[derive(Serialize)]
+#[serde(
+    tag = "type",
+    rename_all = "UPPERCASE",
+    rename_all_fields = "camelCase"
+)]
+enum StudyCard {
+    Simple {
+        id: String,
+        front_text: String,
+        back_text: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        topic: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        category: Option<String>,
+    },
+    Vocabulary {
+        id: String,
+        /// The German word.
+        word: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        hungarian: Option<String>,
+        forms: Vec<String>,
+        /// The chosen example, if the card has one.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        example: Option<StudyExample>,
+    },
+}
+
+/// The example sentence a vocabulary card shows.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct StudyCard {
-    id: String,
-    front_text: String,
-    back_text: String,
+struct StudyExample {
+    german: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    topic: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    category: Option<String>,
+    hungarian: Option<String>,
+    /// The example's favourite pictures.
+    picture_ids: Vec<String>,
 }
 
 impl From<store::DueCard> for StudyCard {
-    fn from(store::DueCard { id, texts }: store::DueCard) -> Self {
-        Self {
-            id,
-            front_text: texts.front_text,
-            back_text: texts.back_text,
-            topic: texts.topic,
-            category: texts.category,
+    fn from(store::DueCard { id, content }: store::DueCard) -> Self {
+        match content {
+            store::CardContent::Simple(texts) => Self::Simple {
+                id,
+                front_text: texts.front_text,
+                back_text: texts.back_text,
+                topic: texts.topic,
+                category: texts.category,
+            },
+            store::CardContent::Vocabulary(data) => Self::Vocabulary {
+                id,
+                word: data.word,
+                hungarian: data.translation.hu,
+                forms: data.forms,
+                // Only the first chosen example is shown; the others never leave the server.
+                example: data
+                    .examples
+                    .into_iter()
+                    .find(|example| example.is_selected)
+                    .map(|example| StudyExample {
+                        german: example.de,
+                        hungarian: example.translation.hu,
+                        picture_ids: Vec::new(),
+                    }),
+            },
         }
     }
 }
