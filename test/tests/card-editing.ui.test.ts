@@ -627,15 +627,34 @@ test("a verb's heading is Ige with Delete card and Update", async ({ page }) => 
   }
 });
 
+const ckadPrep = { id: "ckad-prep", name: "CKAD Prep", languageLevel: "A1" };
+
+/**
+ * Adds a simple card to `sourceId` (CKAD Prep by default), by default ready,
+ * new and due now, with its texts in the stored shape.
+ */
+async function createSimpleCard({
+  sourceId = "ckad-prep",
+  ...card
+}: {
+  id: string;
+  sourceId?: string;
+  frontText: string;
+  backText: string;
+  topic?: string;
+  category?: string;
+} & Partial<Omit<Parameters<typeof createCard>[0], "data" | "type">>): Promise<void> {
+  await createCard({ sourceId, readiness: "READY", type: "SIMPLE", ...card });
+}
+
+/** Adds CKAD Prep holding ckad-pod, "What is a Pod?", without topic or category. */
+async function createPodCard(): Promise<void> {
+  await createSource(ckadPrep);
+  await createSimpleCard({ id: "ckad-pod", frontText: "What is a Pod?", backText: "The smallest deployable unit." });
+}
+
 test("a simple card's heading is Simple", async ({ page }) => {
-  await createSource({ id: "ckad-prep", name: "CKAD Prep", languageLevel: "A1" });
-  await createCard({
-    id: "ckad-pod",
-    sourceId: "ckad-prep",
-    readiness: "READY",
-    frontText: "What is a Pod?",
-    backText: "The smallest deployable unit.",
-  });
+  await createPodCard();
 
   await openCard(page, "ckad-prep", "ckad-pod");
 
@@ -953,4 +972,41 @@ test("emptying the German sentence saves the last version that had one", async (
   const [sentence] = (await storedSentenceCard("e5f6g7h8")).examples;
   expect(sentence.de).toBe("Ich fahre mit dem Bus.");
   expect(sentence.translation.hu).toBe("Busszal megyek.");
+});
+
+const preview = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
+
+test("a simple card without category and topic shows empty fields", async ({ page }) => {
+  await createPodCard();
+
+  await openCard(page, "ckad-prep", "ckad-pod");
+
+  await expect(field(page, "Front text")).toHaveValue("What is a Pod?");
+  await expect(field(page, "Category")).toHaveValue("");
+  await expect(field(page, "Topic")).toHaveValue("");
+});
+
+test("the back preview follows the typed Markdown before saving", async ({ page }) => {
+  await createPodCard();
+  await openCard(page, "ckad-prep", "ckad-pod");
+  await expect(preview(page, "Back preview")).toHaveText("The smallest deployable unit.");
+
+  await field(page, "Back text").fill("A Pod:\n\n- holds containers\n- shares network");
+
+  const back = preview(page, "Back preview");
+  await expect(back.getByText("A Pod:", { exact: true })).toBeVisible();
+  await expect(back.getByRole("list").getByRole("listitem")).toHaveText(["holds containers", "shares network"]);
+  expect((await getCard("ckad-pod"))?.data).toMatchObject({ backText: "The smallest deployable unit." });
+});
+
+test("the front preview shows bold text", async ({ page }) => {
+  await createPodCard();
+  await openCard(page, "ckad-prep", "ckad-pod");
+  await expect(preview(page, "Front preview")).toHaveText("What is a Pod?");
+
+  await field(page, "Front text").fill("What is a **Service**?");
+
+  const front = preview(page, "Front preview");
+  await expect(front.getByText("What is a Service?", { exact: true })).toBeVisible();
+  await expect(front.getByRole("strong")).toHaveText("Service");
 });

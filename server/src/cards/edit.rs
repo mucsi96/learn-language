@@ -22,6 +22,8 @@ pub enum CardDetails {
     Simple {
         id: String,
         source_id: String,
+        #[serde(flatten)]
+        content: SimpleDetails,
     },
     Speech {
         id: String,
@@ -72,6 +74,20 @@ pub struct SentenceDetails {
     /// Never holds a Swiss German translation: the page does not show one.
     translation: Translations,
     picture_ids: Vec<String>,
+}
+
+/// A simple card's front and back, written in Markdown, and the topic and
+/// category it has. Read straight from the stored content, whose shape it
+/// shares.
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SimpleDetails {
+    front_text: String,
+    back_text: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    topic: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    category: Option<String>,
 }
 
 /// A German text's translations by language code: Hungarian, English and
@@ -200,7 +216,11 @@ impl CardDetails {
                 source_id,
                 content: serde_json::from_value::<StoredVocabulary>(data)?.into(),
             },
-            t if t == CardType::Simple.as_str() => Self::Simple { id, source_id },
+            t if t == CardType::Simple.as_str() => Self::Simple {
+                id,
+                source_id,
+                content: serde_json::from_value(data)?,
+            },
             t if t == CardType::Speech.as_str() => Self::Speech {
                 id,
                 source_id,

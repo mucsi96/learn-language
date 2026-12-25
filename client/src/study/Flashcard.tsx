@@ -1,8 +1,8 @@
+import { Markdown } from "@/components/markdown"
 import { Separator } from "@/components/ui/separator"
 import { cn } from "@/lib/utils"
 import type { SimpleStudyCard, StudyCard } from "./api"
 import { GrammarFaces } from "./GrammarFaces"
-import { Markdown } from "./Markdown"
 import { SentenceFaces } from "./SentenceFaces"
 import { VocabularyFaces } from "./VocabularyFaces"
 
