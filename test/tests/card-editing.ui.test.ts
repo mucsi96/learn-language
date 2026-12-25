@@ -200,6 +200,14 @@ const bluePictureId = "5c6d7e8f-9a0b-4c1d-8e2f-3a4b5c6d7e8f";
 const radio = (page: Page, number: number) => page.getByRole("radio", { name: `Example ${number}`, exact: true });
 const updated = (page: Page) => notifications(page).getByText("Card updated successfully", { exact: true });
 
+const flashcard = (page: Page) => page.getByRole("region", { name: "Flashcard", exact: true });
+
+/** Starts a study session of Goethe A1, showing its first due card's front. */
+async function startStudying(page: Page): Promise<void> {
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session", exact: true }).click();
+}
+
 /** A vocabulary card's content as stored. */
 type StoredVocabulary = {
   word: string;
@@ -272,6 +280,12 @@ test("chooses another example and changes translations", async ({ page }) => {
   expect(data.forms[0]).toBe("fährt ab");
   expect(data.examples[0].images).toEqual([{ id: bluePictureId }]);
   expect(data.examples[1].images).toEqual([{ id: yellowPictureId }]);
+
+  await startStudying(page);
+  await flashcard(page).click();
+
+  await expect(flashcard(page).getByText("Wann fährt der Zug ab?", { exact: true })).toBeVisible();
+  await expect(page.getByText("Wir fahren um zwölf Uhr ab.")).toHaveCount(0);
 });
 
 test("changes an example sentence and its translation", async ({ page }) => {
@@ -317,6 +331,12 @@ test("chooses an example for a card without one", async ({ page }) => {
   expect(examples.filter((example) => example.isSelected).map((example) => example.de)).toEqual([
     "Wir lernen zusammen.",
   ]);
+
+  await startStudying(page);
+  await flashcard(page).click();
+
+  await expect(flashcard(page).getByText("Wir lernen zusammen.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Ich lerne Deutsch.")).toHaveCount(0);
 });
 
 test("changes are saved only on Update", async ({ page }) => {
@@ -391,12 +411,9 @@ test("the studied flashcard shows the saved translation", async ({ page }) => {
   await updateButton(page).click();
   await expect(updated(page)).toBeVisible();
 
-  await page.goto("/sources/goethe-a1/study");
-  await page.getByRole("button", { name: "Start study session", exact: true }).click();
+  await startStudying(page);
 
-  await expect(
-    page.getByRole("region", { name: "Flashcard", exact: true }).getByRole("heading", { name: "megtanulni", exact: true }),
-  ).toBeVisible();
+  await expect(flashcard(page).getByRole("heading", { name: "megtanulni", exact: true })).toBeVisible();
 });
 
 test("a failed save keeps the changes on the page", async ({ page }) => {
