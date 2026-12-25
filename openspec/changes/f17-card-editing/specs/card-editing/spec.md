@@ -2,12 +2,11 @@
 
 ### Requirement: Fields of a grammar card
 
-For a grammar card the page SHALL show, in this order: the card's first German sentence with its
-gaps in square brackets (multi-line, labelled "German Sentence", named "German sentence"), its
-Hungarian translation (multi-line, labelled "Hungarian Translation", named "Hungarian
-translation"), the card's hint (single-line, labelled "Hint (German)", named "Hint in German"), the
-button "Add Gap from Selection", the gaps and the preview. Anything missing shows an empty field.
-The learner can change every field, brackets included.
+For a grammar card the page SHALL show, in order: the first German sentence, gaps in brackets
+(multi-line, labelled "German Sentence", named "German sentence"), its Hungarian translation
+(multi-line, labelled "Hungarian Translation", named "Hungarian translation"), the hint
+(single-line, labelled "Hint (German)", named "Hint in German"), "Add Gap from Selection", the gaps
+and the preview. A missing part shows an empty field. Every field can be changed.
 
 #### Scenario: Grammar card editing shows the complete sentence and its gaps
 
