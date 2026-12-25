@@ -1,8 +1,8 @@
 // The Edit Card page's own checks: the browser tests stand in for the gateway
 // with a token that may create decks, so a refusal can only be seen here.
 import { describe, expect, test } from "vitest";
-import { getAccessTokenWithoutRoles } from "../auth.ts";
-import { createCard, createSource } from "../db.ts";
+import { getAccessTokenWithoutRoles, getReaderAccessToken } from "../auth.ts";
+import { createCard, createSource, getCard } from "../db.ts";
 import { pod } from "../pod.ts";
 
 /** Asks for a card as the app does, from its own site, signed in with `token`. */
@@ -34,5 +34,42 @@ describe("opening a card", () => {
 
     expect(response.status).toBe(403);
     expect(await response.json()).toEqual({ error: "Forbidden" });
+  });
+});
+
+describe("changing a card", () => {
+  test("refuses to change a card without permission to create decks", async () => {
+    await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" });
+    await createCard({
+      id: "lernen-tanulni",
+      sourceId: "goethe-a1",
+      readiness: "READY",
+      type: "VOCABULARY",
+      data: { word: "lernen", forms: [], translation: { hu: "tanulni" }, examples: [] },
+    });
+
+    const query = new URLSearchParams({ sourceId: "goethe-a1", id: "lernen-tanulni" });
+    const response = await fetch(`${pod.baseUrl}/api/card?${query}`, {
+      method: "PUT",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${await getReaderAccessToken()}`,
+        "sec-fetch-site": "same-origin",
+        "sec-fetch-mode": "cors",
+        "sec-fetch-dest": "empty",
+        origin: pod.baseUrl,
+      },
+      body: JSON.stringify({
+        type: "VOCABULARY",
+        word: "lernen",
+        forms: [],
+        translation: { hu: "megtanulni" },
+        examples: [],
+      }),
+    });
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "Forbidden" });
+    expect((await getCard("lernen-tanulni"))?.data).toMatchObject({ translation: { hu: "tanulni" } });
   });
 });

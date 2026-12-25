@@ -2,6 +2,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { pageTitle } from "@/lib/title"
 import { wordTypeNames } from "@/study/vocabulary"
 import { useCard, type EditableCard } from "./api"
+import { CardHeader } from "./CardHeader"
 import { VocabularyEditor } from "./VocabularyEditor"
 
 /**
@@ -24,18 +25,13 @@ export function EditCardPage({
       {isPending ? (
         <Spinner aria-label="Loading card" className="size-6 self-center" />
       ) : (
-        card && (
-          <>
-            <header className="flex flex-wrap items-center gap-3">
-              <h1 className="mr-auto font-heading text-2xl font-semibold text-strong-foreground">
-                {kindName(card)}
-              </h1>
-            </header>
-            {card.type === "VOCABULARY" && (
-              <VocabularyEditor key={card.id} card={card} />
-            )}
-          </>
-        )
+        card &&
+        (card.type === "VOCABULARY" ? (
+          <VocabularyEditor key={card.id} card={card} kind={kindName(card)} />
+        ) : (
+          // Only vocabulary cards have fields to change so far.
+          <CardHeader kind={kindName(card)} />
+        ))
       )}
     </section>
   )
