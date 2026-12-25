@@ -1,4 +1,4 @@
-import { useId, useState } from "react"
+import { useId, useState, type KeyboardEvent, type MouseEvent } from "react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
@@ -18,9 +18,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { useSearch } from "@/lib/location"
+import { navigate, useSearch } from "@/lib/location"
 import { pageTitle } from "@/lib/title"
 import {
+  cardPagePath,
   cardStates,
   useCards,
   useCompleteCards,
@@ -115,6 +116,7 @@ function CardList({
         )}
       </div>
       <CardTable
+        sourceId={sourceId}
         cards={shown}
         selected={selected}
         onSelect={setSelected}
@@ -165,11 +167,13 @@ function StateFilterSelect({
 }
 
 function CardTable({
+  sourceId,
   cards,
   selected,
   onSelect,
   labelledBy,
 }: {
+  sourceId: string
   cards: CardSummary[]
   selected: ReadonlySet<string>
   onSelect: (selected: ReadonlySet<string>) => void
@@ -212,27 +216,81 @@ function CardTable({
       </TableHeader>
       <TableBody>
         {cards.map((card) => (
-          <TableRow
+          <CardRow
             key={card.id}
-            data-state={selected.has(card.id) ? "selected" : undefined}
-          >
-            <TableCell>
-              <Checkbox
-                aria-label="Select card"
-                checked={selected.has(card.id)}
-                onCheckedChange={(checked) => toggle(card.id, checked)}
-              />
-            </TableCell>
-            {/* A long identifier wraps, and a table still wider than the screen scrolls inside itself. */}
-            <TableCell className="break-words whitespace-normal">
-              {card.id}
-            </TableCell>
-            <TableCell>{card.readiness}</TableCell>
-            <TableCell>{card.state}</TableCell>
-            <TableCell>{card.reps}</TableCell>
-          </TableRow>
+            card={card}
+            sourceId={sourceId}
+            selected={selected.has(card.id)}
+            onSelect={(checked) => toggle(card.id, checked)}
+          />
         ))}
       </TableBody>
     </Table>
   )
+}
+
+/**
+ * A card's row. A card that is not a draft opens its Edit Card page when its
+ * row is clicked or, focused, Enter is pressed; its ID cell stays selectable
+ * and its checkbox only selects it.
+ */
+function CardRow({
+  card,
+  sourceId,
+  selected,
+  onSelect,
+}: {
+  card: CardSummary
+  sourceId: string
+  selected: boolean
+  onSelect: (checked: boolean) => void
+}) {
+  const opens = card.readiness !== "DRAFT"
+
+  // The Edit Card page goes back here after deleting the card.
+  function open() {
+    navigate(cardPagePath(sourceId, card.id), {
+      state: { fromCardsPage: true },
+    })
+  }
+
+  function openOnEnter(event: KeyboardEvent<HTMLTableRowElement>) {
+    if (event.key === "Enter" && event.target === event.currentTarget) open()
+  }
+
+  return (
+    <TableRow
+      data-state={selected ? "selected" : undefined}
+      tabIndex={opens ? 0 : undefined}
+      className={
+        opens
+          ? "cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+          : undefined
+      }
+      onClick={opens ? open : undefined}
+      onKeyDown={opens ? openOnEnter : undefined}
+    >
+      <TableCell onClick={stopPropagation}>
+        <Checkbox
+          aria-label="Select card"
+          checked={selected}
+          onCheckedChange={onSelect}
+        />
+      </TableCell>
+      {/* A long identifier wraps, and a table still wider than the screen scrolls inside itself. */}
+      <TableCell
+        className="cursor-text break-words whitespace-normal"
+        onClick={stopPropagation}
+      >
+        {card.id}
+      </TableCell>
+      <TableCell>{card.readiness}</TableCell>
+      <TableCell>{card.state}</TableCell>
+      <TableCell>{card.reps}</TableCell>
+    </TableRow>
+  )
+}
+
+function stopPropagation(event: MouseEvent) {
+  event.stopPropagation()
 }
