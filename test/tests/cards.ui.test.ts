@@ -266,6 +266,83 @@ test("clicking a draft card's row stays on the Cards page", async ({ page }) => 
   await expect.poll(() => rowIds(page)).toEqual(["draft-click-card"]);
 });
 
+/**
+ * Adds Goethe A1 holding the ready vocabulary card click-card from page 9, for
+ * the verb "klicken", and opens its Cards page.
+ */
+async function openClickCardSource(page: Page): Promise<void> {
+  await createSource(goetheA1);
+  await createCard({
+    id: "click-card",
+    sourceId: "goethe-a1",
+    readiness: "READY",
+    type: "VOCABULARY",
+    sourcePageNumber: 9,
+    data: {
+      word: "klicken",
+      wordType: "VERB",
+      forms: [],
+      translation: { hu: "kattintani", en: "to click", ch: "klicke" },
+      examples: [],
+    },
+  });
+  await page.goto("/sources/goethe-a1/cards");
+  await expect.poll(async () => (await rowIds(page))[0]).toBe("click-card");
+}
+
+const editCardTitle = "Edit Card | Learn language";
+const germanField = (page: Page) => page.getByRole("textbox", { name: "German translation", exact: true });
+
+test("clicking a card's row opens its Edit Card page", async ({ page }) => {
+  await openClickCardSource(page);
+
+  await cardRow(page, "click-card").getByRole("cell", { name: "READY", exact: true }).click();
+
+  await expect(page).toHaveTitle(editCardTitle);
+  await expect(germanField(page)).toHaveValue("klicken");
+});
+
+test("pressing Enter on a card's row opens its Edit Card page", async ({ page }) => {
+  await openClickCardSource(page);
+
+  await cardRow(page, "click-card").focus();
+  await page.keyboard.press("Enter");
+
+  await expect(page).toHaveTitle(editCardTitle);
+  await expect(germanField(page)).toHaveValue("klicken");
+});
+
+test("clicking a card's ID cell stays on the Cards page", async ({ page }) => {
+  await openClickCardSource(page);
+
+  await cardRow(page, "click-card").getByRole("cell", { name: "click-card", exact: true }).click();
+
+  await expect(page).toHaveTitle(title);
+  await expect(page).toHaveURL("/sources/goethe-a1/cards");
+  await expect(cardRow(page, "click-card")).toBeVisible();
+});
+
+test("clicking a card's checkbox only selects it", async ({ page }) => {
+  await openClickCardSource(page);
+
+  await rowCheckbox(page, "click-card").click();
+
+  await expect(rowCheckbox(page, "click-card")).toBeChecked();
+  await expect(page).toHaveTitle(title);
+  await expect(page).toHaveURL("/sources/goethe-a1/cards");
+});
+
+test("going back from the Edit Card page returns to the Cards page", async ({ page }) => {
+  await openClickCardSource(page);
+  await cardRow(page, "click-card").getByRole("cell", { name: "READY", exact: true }).click();
+  await expect(germanField(page)).toHaveValue("klicken");
+
+  await page.goBack();
+
+  await expect(page).toHaveTitle(title);
+  await expect(cardRow(page, "click-card")).toBeVisible();
+});
+
 test("selects and deselects one card with its checkbox", async ({ page }) => {
   await createSource(goetheA1);
   await createReadyCard("goethe-a1", "hund");
