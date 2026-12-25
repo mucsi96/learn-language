@@ -15,7 +15,8 @@ day's session holds, and the learner sees and changes both limits in the source 
 - Saving a source remembers both limits.
 - Starting a day's study session takes the source's earliest due cards up to its card limit, and
   of those at most its new-card limit of new cards, earliest due first.
-- A session shows the cards already in learning, review or relearning before its new cards.
+- A session of a source with a new-card limit shows the cards already in learning, review or
+  relearning before its new cards; a source without one keeps plain due order.
 
 ## Capabilities
 
@@ -26,7 +27,8 @@ None.
 ### Modified Capabilities
 
 - `card-study`: starting a study session applies the source's card limit and new-card limit, and
-  a session's order puts the cards that are not new before the new cards.
+  a session's order puts the cards that are not new before the new cards when the source has a
+  new-card limit.
 - `source-management`: the source dialog shows and saves the card limit and the new-card limit.
 
 ## Impact

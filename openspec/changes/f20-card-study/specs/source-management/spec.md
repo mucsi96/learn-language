@@ -6,7 +6,8 @@ The "Add Source" and "Edit Source" dialogs SHALL offer, under "Study Settings" a
 Interaction Language", two number fields: "Card Limit", the most cards a day's study session of
 the source holds, and then "New Card Limit", the most new cards such a session holds (see the
 `card-study` capability). When adding a source both SHALL be preset to 50; when editing a source
-they SHALL show the source's current limits. The source remembers both limits.
+they SHALL show the source's current limits, and 50 for a limit the source does not have. The
+source remembers both limits.
 
 #### Scenario: Edit dialog shows card limit and new card limit fields with defaults
 
@@ -38,7 +39,9 @@ they SHALL show the source's current limits. The source remembers both limits.
 
 Each session limit SHALL be at least 1. While "Card Limit" or "New Card Limit" holds a number
 below 1, "Create" and "Update" SHALL be disabled. When "Update" is clicked while a limit field is
-empty, the source SHALL keep its previous value of that limit.
+empty, the source SHALL keep its previous value of that limit. When "Create" is clicked while a
+limit field is empty, the new source SHALL have no such limit, so its sessions are not limited by
+it.
 
 #### Scenario: A limit must be at least 1
 

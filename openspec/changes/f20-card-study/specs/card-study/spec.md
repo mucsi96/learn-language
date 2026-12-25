@@ -121,8 +121,10 @@ answer hidden, in the session's order, or "All caught up" when no card is due.
 
 ### Requirement: Order of the session
 
-When a session starts, its cards that are not new SHALL come first and its new cards after them,
-each group ordered by due moment, the card due earliest first. Every card that is graded or skipped
+When a session of a source with a new-card limit starts, its cards that are not new SHALL come
+first and its new cards after them, each group ordered by due moment, the card due earliest first.
+When a session of a source without a new-card limit starts, all its cards SHALL be ordered by due
+moment, the card due earliest first, new cards mixed with the others. Every card that is graded or skipped
 SHALL move behind all the other cards of the session, so the most recently graded or skipped card is
 the last in the order. A card graded Incorrect therefore comes back only after every other card that
 was ahead of it has been shown.
