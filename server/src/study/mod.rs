@@ -173,6 +173,17 @@ enum StudyCard {
         #[serde(skip_serializing_if = "Option::is_none")]
         example: Option<StudyExample>,
     },
+    Grammar {
+        id: String,
+        /// The chosen sentence, if the card has one, its gaps in square
+        /// brackets.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        example: Option<StudyExample>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        grammar_topic: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        hint: Option<String>,
+    },
 }
 
 /// The part of speech of a vocabulary card's word.
@@ -203,7 +214,7 @@ enum Gender {
     Neuter,
 }
 
-/// The sentence a vocabulary or sentence card shows.
+/// The sentence a vocabulary, sentence or grammar card shows.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct StudyExample {
@@ -254,6 +265,12 @@ impl From<store::DueCard> for StudyCard {
             store::CardContent::Speech(data) => Self::Speech {
                 id,
                 example: chosen_example(data.examples),
+            },
+            store::CardContent::Grammar(data) => Self::Grammar {
+                id,
+                example: chosen_example(data.examples),
+                grammar_topic: data.grammar_topic,
+                hint: data.hint,
             },
         }
     }

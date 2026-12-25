@@ -47,7 +47,7 @@ export type VocabularyStudyCard = {
   example?: StudyExample
 }
 
-/** The sentence a vocabulary or sentence card shows. */
+/** The sentence a vocabulary, sentence or grammar card shows. */
 export type StudyExample = {
   german: string
   hungarian?: string
@@ -63,8 +63,20 @@ export type SpeechStudyCard = {
   example?: StudyExample
 }
 
+/** A grammar card as the study page shows it. */
+export type GrammarStudyCard = {
+  type: "GRAMMAR"
+  id: string
+  /** The chosen sentence, if the card has one, its gaps in square brackets. */
+  example?: StudyExample
+  /** The name of the grammar topic the card trains. */
+  grammarTopic?: string
+  hint?: string
+}
+
 /** A card as the study page shows it, by its type. */
-export type StudyCard = SimpleStudyCard | VocabularyStudyCard | SpeechStudyCard
+export type StudyCard =
+  SimpleStudyCard | VocabularyStudyCard | SpeechStudyCard | GrammarStudyCard
 
 /**
  * The learner's day around `now` in the browser's time zone: from its

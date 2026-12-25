@@ -2069,3 +2069,286 @@ test("a sentence card shows only its favourite pictures", async ({ page }) => {
   await expect(pictures(page)).toHaveCount(1);
   expect(await pictureColor(picture(page, "Das Wetter ist heute sehr schön."))).toBe(greenPicture.color);
 });
+
+const grammarA1 = { id: "grammar-a1", name: "Grammar A1", languageLevel: "A1", cardTypes: "GRAMMAR" };
+
+/**
+ * Adds a grammar card to Grammar A1, by default ready, new and due now, with
+ * its sentence in the stored shape, chosen unless `chosen` is false.
+ */
+async function createGrammarCard({
+  german,
+  hungarian,
+  chosen = true,
+  grammarTopic,
+  hint,
+  ...card
+}: {
+  id: string;
+  german: string;
+  hungarian?: string;
+  chosen?: boolean;
+  grammarTopic?: string;
+  hint?: string;
+} & Partial<Omit<Parameters<typeof createCard>[0], "data" | "type">>): Promise<void> {
+  await createCard({
+    sourceId: "grammar-a1",
+    readiness: "READY",
+    type: "GRAMMAR",
+    data: {
+      examples: [{ de: german, translation: { hu: hungarian }, isSelected: chosen }],
+      grammarTopic,
+      hint,
+    },
+    ...card,
+  });
+}
+
+const gaps = (page: Page) => flashcard(page).getByRole("img", { name: "Gap", exact: true });
+/** The flashcard's highlighted words. */
+const highlighted = (page: Page) =>
+  // The locator engine knows ARIA's mark role, which its role type leaves out.
+  flashcard(page).getByRole("mark" as Parameters<Page["getByRole"]>[0]);
+/** The flashcard's label `name`: the definition in the group its term names. */
+const labelled = (page: Page, name: string) =>
+  flashcard(page).getByRole("group", { name, exact: true }).getByRole("definition");
+const hungarianTranslation = (page: Page) => labelled(page, "Hungarian translation");
+/** The flashcard's German sentence, its only paragraph. */
+const germanSentence = (page: Page) => flashcard(page).getByRole("paragraph");
+
+/** Expects `upper` to be shown above `lower`. */
+async function expectAbove(upper: Locator, lower: Locator): Promise<void> {
+  const upperBox = await upper.boundingBox();
+  const lowerBox = await lower.boundingBox();
+  expect(upperBox).not.toBeNull();
+  expect(lowerBox).not.toBeNull();
+  expect(upperBox!.y + upperBox!.height).toBeLessThanOrEqual(lowerBox!.y);
+}
+
+/** Expects no gap's words and no bracket to be readable on the flashcard. */
+async function expectHidden(page: Page, words: string[]): Promise<void> {
+  for (const word of words) {
+    await expect(flashcard(page)).not.toContainText(word);
+  }
+  await expect(gaps(page)).toHaveText(Array(words.length).fill(""));
+  await expect(flashcard(page)).not.toContainText("[");
+  await expect(flashcard(page)).not.toContainText("]");
+}
+
+test("a grammar sentence hides several gaps and fills them in on the back", async ({ page }) => {
+  await createSource(grammarA1);
+  await createGrammarCard({
+    id: "perfekt-zwei",
+    german: "Ich [habe] gestern Pizza [gegessen].",
+    hungarian: "Tegnap pizzát ettem.",
+  });
+
+  await startStudying(page, "grammar-a1");
+
+  await expect(germanSentence(page)).toMatchAriaSnapshot(`
+    - paragraph:
+      - text: Ich
+      - img "Gap"
+      - text: gestern Pizza
+      - img "Gap"
+      - text: .
+  `);
+  await expect(gaps(page)).toHaveCount(2);
+  await expectHidden(page, ["habe", "gegessen"]);
+
+  await flashcard(page).click();
+
+  await expect(germanSentence(page)).toHaveText("Ich habe gestern Pizza gegessen.");
+  await expect(highlighted(page)).toHaveText(["habe", "gegessen"]);
+  await expect(gaps(page)).toHaveCount(0);
+  await expect(flashcard(page)).not.toContainText("[");
+  await expect(flashcard(page)).not.toContainText("]");
+});
+
+test("a grammar sentence without gaps is shown whole on both faces", async ({ page }) => {
+  await createSource(grammarA1);
+  await createGrammarCard({ id: "ohne-luecke", german: "Ich wohne in Berlin.", hungarian: "Berlinben lakom." });
+
+  await startStudying(page, "grammar-a1");
+
+  await expect(germanSentence(page)).toHaveText("Ich wohne in Berlin.");
+  await expect(gaps(page)).toHaveCount(0);
+
+  await flashcard(page).click();
+
+  await expect(incorrectButton(page)).toBeVisible();
+  await expect(germanSentence(page)).toHaveText("Ich wohne in Berlin.");
+  await expect(highlighted(page)).toHaveCount(0);
+});
+
+/** Adds grammar-test-card: "Ich gehe [jeden] Tag in die Schule." from page 1. */
+async function createJedenTag(): Promise<void> {
+  await createSource(grammarA1);
+  await createGrammarCard({
+    id: "grammar-test-card",
+    sourcePageNumber: 1,
+    german: "Ich gehe [jeden] Tag in die Schule.",
+    hungarian: "Minden nap iskolába megyek.",
+  });
+}
+
+/** Expects the front of grammar-test-card: one gap between its words. */
+async function expectJedenTagFront(page: Page): Promise<void> {
+  await expect(germanSentence(page)).toMatchAriaSnapshot(`
+    - paragraph:
+      - text: Ich gehe
+      - img "Gap"
+      - text: Tag in die Schule.
+  `);
+  await expect(gaps(page)).toHaveCount(1);
+  await expectHidden(page, ["jeden"]);
+  await expect(hungarianTranslation(page)).toHaveText("Minden nap iskolába megyek.");
+  await expect(gradingButtons(page)).toHaveCount(0);
+}
+
+test("a grammar card shows its sentence with a gap on the front and the full sentence on reveal", async ({
+  page,
+}) => {
+  await createJedenTag();
+
+  await page.goto("/sources/grammar-a1/study");
+  await startButton(page).click();
+
+  await expectJedenTagFront(page);
+
+  await flashcard(page).getByText(/^Ich gehe\b/).click();
+
+  await expect(gaps(page)).toHaveCount(0);
+  await expect(germanSentence(page)).toMatchAriaSnapshot(`
+    - paragraph:
+      - text: Ich gehe
+      - mark: jeden
+      - text: Tag in die Schule.
+  `);
+  await expect(highlighted(page)).toHaveText(["jeden"]);
+  await expect(hungarianTranslation(page)).toHaveText("Minden nap iskolába megyek.");
+  await expect(incorrectButton(page)).toBeVisible();
+  await expect(correctButton(page)).toBeVisible();
+});
+
+test("hiding a grammar card's answer shows the gaps again", async ({ page }) => {
+  await createJedenTag();
+  await startStudying(page, "grammar-a1");
+  await flashcard(page).click();
+  await expect(highlighted(page)).toHaveText(["jeden"]);
+
+  await flashcard(page).click();
+
+  await expectJedenTagFront(page);
+});
+
+test("a grammar card shows the Hungarian translation above the sentence on both faces", async ({ page }) => {
+  await createSource(grammarA1);
+  await createGrammarCard({
+    id: "grammar-translation-order-card",
+    sourcePageNumber: 9,
+    german: "Wir [fahren] nach Hause.",
+    hungarian: "Hazamegyünk.",
+  });
+
+  await page.goto("/sources/grammar-a1/study");
+  await startButton(page).click();
+
+  await expect(hungarianTranslation(page)).toHaveText("Hazamegyünk.");
+  await expectAbove(hungarianTranslation(page), gaps(page));
+
+  await flashcard(page).getByText(/^Wir\b/).click();
+
+  await expect(hungarianTranslation(page)).toHaveText("Hazamegyünk.");
+  await expect(highlighted(page)).toHaveText(["fahren"]);
+  await expectAbove(hungarianTranslation(page), highlighted(page));
+});
+
+test("a grammar sentence without a Hungarian translation shows only the sentence", async ({ page }) => {
+  await createSource(grammarA1);
+  await createGrammarCard({ id: "ohne-ungarisch", german: "Sie [kauft] Brot." });
+
+  await startStudying(page, "grammar-a1");
+
+  await expect(germanSentence(page)).toMatchAriaSnapshot(`
+    - paragraph:
+      - text: Sie
+      - img "Gap"
+      - text: Brot.
+  `);
+  await expect(gaps(page)).toHaveCount(1);
+  await expectHidden(page, ["kauft"]);
+  await expect(hungarianTranslation(page)).toHaveCount(0);
+
+  await flashcard(page).click();
+
+  await expect(highlighted(page)).toHaveText(["kauft"]);
+  await expect(hungarianTranslation(page)).toHaveCount(0);
+});
+
+test("a grammar card is graded until it is learned", async ({ page }) => {
+  await createSource(grammarA1);
+  await createGrammarCard({
+    id: "grammar-grade-card",
+    sourcePageNumber: 2,
+    german: "Er [trinkt] jeden Morgen Kaffee.",
+    hungarian: "Minden reggel kávét iszik.",
+  });
+
+  await page.goto("/sources/grammar-a1/study");
+  await startButton(page).click();
+
+  const front = `
+    - paragraph:
+      - text: Er
+      - img "Gap"
+      - text: jeden Morgen Kaffee.
+  `;
+  await expect(germanSentence(page)).toMatchAriaSnapshot(front);
+  await expectHidden(page, ["trinkt"]);
+
+  await flashcard(page).getByText(/^Er\b/).click();
+  await correctButton(page).click();
+
+  await expect(gradingButtons(page)).toHaveCount(0);
+  await expect(germanSentence(page)).toMatchAriaSnapshot(front);
+  await expectHidden(page, ["trinkt"]);
+  expect(await storedCard("grammar-grade-card")).toMatchObject({ state: "LEARNING", reps: 1 });
+  expect((await getReviewLogs("grammar-grade-card")).map(({ rating }) => rating)).toEqual([3]);
+
+  await flashcard(page).getByText(/^Er\b/).click();
+  await correctButton(page).click();
+
+  await expect(page.getByText("All caught up!", { exact: true })).toBeVisible();
+  expect(await storedCard("grammar-grade-card")).toMatchObject({ state: "REVIEW", reps: 2 });
+});
+
+test("a grammar card is revealed and graded with the keyboard", async ({ page }) => {
+  await createSource(grammarA1);
+  await createGrammarCard({
+    id: "lesen-buch",
+    german: "Ich [lese] ein Buch.",
+    hungarian: "Könyvet olvasok.",
+    due: new Date(Date.now() - 2 * hour),
+  });
+  await createGrammarCard({
+    id: "lernen-deutsch",
+    german: "Wir [lernen] Deutsch.",
+    hungarian: "Németül tanulunk.",
+    due: new Date(Date.now() - hour),
+  });
+  await startStudying(page, "grammar-a1");
+  await expect(hungarianTranslation(page)).toHaveText("Könyvet olvasok.");
+
+  await page.keyboard.press("Enter");
+
+  await expect(highlighted(page)).toHaveText(["lese"]);
+  await expect(incorrectButton(page)).toBeVisible();
+
+  await page.keyboard.press("j");
+
+  await expect(hungarianTranslation(page)).toHaveText("Németül tanulunk.");
+  await expectHidden(page, ["lernen"]);
+  await expect(gradingButtons(page)).toHaveCount(0);
+  expect((await getReviewLogs("lesen-buch")).map(({ rating }) => rating)).toEqual([1]);
+});

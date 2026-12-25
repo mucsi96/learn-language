@@ -1,5 +1,6 @@
 import { Separator } from "@/components/ui/separator"
 import type { SimpleStudyCard, StudyCard } from "./api"
+import { GrammarFaces } from "./GrammarFaces"
 import { Markdown } from "./Markdown"
 import { SentenceFaces } from "./SentenceFaces"
 import { VocabularyFaces } from "./VocabularyFaces"
@@ -36,6 +37,8 @@ function Faces({ card, revealed }: { card: StudyCard; revealed: boolean }) {
       return <VocabularyFaces card={card} revealed={revealed} />
     case "SPEECH":
       return <SentenceFaces card={card} revealed={revealed} />
+    case "GRAMMAR":
+      return <GrammarFaces card={card} revealed={revealed} />
   }
 }
 
