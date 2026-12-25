@@ -1,6 +1,7 @@
 import { Separator } from "@/components/ui/separator"
 import type { SimpleStudyCard, StudyCard } from "./api"
 import { Markdown } from "./Markdown"
+import { SentenceFaces } from "./SentenceFaces"
 import { VocabularyFaces } from "./VocabularyFaces"
 
 /**
@@ -22,13 +23,20 @@ export function Flashcard({
       onClick={onToggle}
       className="flex min-h-48 cursor-pointer flex-col gap-4 rounded-xl border bg-card p-6 text-card-foreground shadow-sm"
     >
-      {card.type === "VOCABULARY" ? (
-        <VocabularyFaces card={card} revealed={revealed} />
-      ) : (
-        <SimpleFaces card={card} revealed={revealed} />
-      )}
+      <Faces card={card} revealed={revealed} />
     </section>
   )
+}
+
+function Faces({ card, revealed }: { card: StudyCard; revealed: boolean }) {
+  switch (card.type) {
+    case "SIMPLE":
+      return <SimpleFaces card={card} revealed={revealed} />
+    case "VOCABULARY":
+      return <VocabularyFaces card={card} revealed={revealed} />
+    case "SPEECH":
+      return <SentenceFaces card={card} revealed={revealed} />
+  }
 }
 
 /**

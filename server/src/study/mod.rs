@@ -167,6 +167,12 @@ enum StudyCard {
         #[serde(skip_serializing_if = "Option::is_none")]
         example: Option<StudyExample>,
     },
+    Speech {
+        id: String,
+        /// The chosen sentence, if the card has one.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        example: Option<StudyExample>,
+    },
 }
 
 /// The part of speech of a vocabulary card's word.
@@ -197,7 +203,7 @@ enum Gender {
     Neuter,
 }
 
-/// The example sentence a vocabulary card shows.
+/// The sentence a vocabulary or sentence card shows.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct StudyExample {
@@ -206,6 +212,24 @@ struct StudyExample {
     hungarian: Option<String>,
     /// The example's favourite pictures.
     picture_ids: Vec<String>,
+}
+
+/// The sentence a card shows: its first chosen one, with only its favourite
+/// pictures. The other sentences never leave the server.
+fn chosen_example(examples: Vec<store::StoredExample>) -> Option<StudyExample> {
+    examples
+        .into_iter()
+        .find(|example| example.is_selected)
+        .map(|example| StudyExample {
+            german: example.de,
+            hungarian: example.translation.hu,
+            picture_ids: example
+                .images
+                .into_iter()
+                .filter(|image| image.is_favorite)
+                .map(|image| image.id)
+                .collect(),
+        })
 }
 
 impl From<store::DueCard> for StudyCard {
@@ -225,21 +249,11 @@ impl From<store::DueCard> for StudyCard {
                 word_type: data.word_type,
                 gender: data.gender,
                 forms: data.forms,
-                // Only the first chosen example is shown; the others never leave the server.
-                example: data
-                    .examples
-                    .into_iter()
-                    .find(|example| example.is_selected)
-                    .map(|example| StudyExample {
-                        german: example.de,
-                        hungarian: example.translation.hu,
-                        picture_ids: example
-                            .images
-                            .into_iter()
-                            .filter(|image| image.is_favorite)
-                            .map(|image| image.id)
-                            .collect(),
-                    }),
+                example: chosen_example(data.examples),
+            },
+            store::CardContent::Speech(data) => Self::Speech {
+                id,
+                example: chosen_example(data.examples),
             },
         }
     }

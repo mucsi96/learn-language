@@ -143,13 +143,20 @@ pub struct VocabularyData {
     pub examples: Vec<StoredExample>,
 }
 
+/// A sentence card's content as stored in `data`.
+#[derive(Deserialize)]
+pub struct SentenceData {
+    #[serde(default)]
+    pub examples: Vec<StoredExample>,
+}
+
 /// A word's or sentence's translations; only the Hungarian one is studied.
 #[derive(Default, Deserialize)]
 pub struct Translations {
     pub hu: Option<String>,
 }
 
-/// An example sentence of a vocabulary card as stored.
+/// A sentence of a vocabulary or sentence card as stored.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StoredExample {
@@ -178,6 +185,7 @@ pub struct StoredImage {
 pub enum CardContent {
     Simple(SimpleTexts),
     Vocabulary(VocabularyData),
+    Speech(SentenceData),
 }
 
 /// A card to study: its identifier and content.
@@ -211,6 +219,9 @@ pub async fn next_card(
             }
             t if t == CardType::Vocabulary.as_str() => {
                 CardContent::Vocabulary(serde_json::from_value(data)?)
+            }
+            t if t == CardType::Speech.as_str() => {
+                CardContent::Speech(serde_json::from_value(data)?)
             }
             _ => return Err(NextCardError::UnsupportedType(card_type)),
         };
