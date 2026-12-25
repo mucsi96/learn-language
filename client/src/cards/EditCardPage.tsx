@@ -3,6 +3,7 @@ import { pageTitle } from "@/lib/title"
 import { wordTypeNames } from "@/study/vocabulary"
 import { useCard, type EditableCard } from "./api"
 import { CardHeader } from "./CardHeader"
+import { SentenceEditor } from "./SentenceEditor"
 import { VocabularyEditor } from "./VocabularyEditor"
 
 /**
@@ -28,8 +29,10 @@ export function EditCardPage({
         card &&
         (card.type === "VOCABULARY" ? (
           <VocabularyEditor key={card.id} card={card} kind={kindName(card)} />
+        ) : card.type === "SPEECH" ? (
+          <SentenceEditor key={card.id} card={card} kind={kindName(card)} />
         ) : (
-          // Only vocabulary cards have fields to change so far.
+          // Simple and grammar cards show only their heading so far.
           <CardHeader
             sourceId={card.sourceId}
             cardId={card.id}

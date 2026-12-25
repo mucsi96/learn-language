@@ -26,6 +26,7 @@ pub enum CardDetails {
     Speech {
         id: String,
         source_id: String,
+        sentence: SentenceDetails,
     },
     Grammar {
         id: String,
@@ -61,6 +62,18 @@ struct ExampleDetails {
     picture_ids: Vec<String>,
 }
 
+/// The sentence a sentence card shows: the German sentence, its Hungarian and
+/// English translations, and every picture it has.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SentenceDetails {
+    /// The German sentence.
+    de: String,
+    /// Never holds a Swiss German translation: the page does not show one.
+    translation: Translations,
+    picture_ids: Vec<String>,
+}
+
 /// A German text's translations by language code: Hungarian, English and
 /// Swiss German. Only those given are stored and sent.
 #[derive(Default, Deserialize, Serialize)]
@@ -88,7 +101,39 @@ struct StoredVocabulary {
     examples: Vec<StoredExample>,
 }
 
-/// An example of a vocabulary card as stored.
+/// A sentence card's content as stored in `data`.
+#[derive(Deserialize)]
+struct StoredSentenceCard {
+    #[serde(default)]
+    examples: Vec<StoredExample>,
+}
+
+impl TryFrom<StoredSentenceCard> for SentenceDetails {
+    type Error = ContentError;
+
+    /// The sentence shown: the first chosen example, else the first one.
+    fn try_from(stored: StoredSentenceCard) -> Result<Self, Self::Error> {
+        let mut examples = stored.examples;
+        let shown = examples
+            .iter()
+            .position(|example| example.is_selected)
+            .unwrap_or(0);
+        if shown >= examples.len() {
+            return Err(ContentError::NoSentence);
+        }
+        let example = examples.swap_remove(shown);
+        Ok(Self {
+            de: example.de,
+            translation: Translations {
+                ch: None,
+                ..example.translation
+            },
+            picture_ids: example.images.into_iter().map(|image| image.id).collect(),
+        })
+    }
+}
+
+/// An example of a card as stored.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct StoredExample {
@@ -137,6 +182,8 @@ pub enum ContentError {
     Unreadable(#[from] serde_json::Error),
     #[error("unknown card type {0}")]
     UnknownType(String),
+    #[error("a sentence card has no sentence")]
+    NoSentence,
 }
 
 impl CardDetails {
@@ -154,7 +201,11 @@ impl CardDetails {
                 content: serde_json::from_value::<StoredVocabulary>(data)?.into(),
             },
             t if t == CardType::Simple.as_str() => Self::Simple { id, source_id },
-            t if t == CardType::Speech.as_str() => Self::Speech { id, source_id },
+            t if t == CardType::Speech.as_str() => Self::Speech {
+                id,
+                source_id,
+                sentence: serde_json::from_value::<StoredSentenceCard>(data)?.try_into()?,
+            },
             t if t == CardType::Grammar.as_str() => Self::Grammar { id, source_id },
             _ => return Err(ContentError::UnknownType(card_type.to_owned())),
         })
@@ -463,6 +514,42 @@ mod tests {
         ];
         for (name, stored, edit, expected) in cases {
             assert_eq!(apply_vocabulary_edit(stored, &edit), expected, "{name}");
+        }
+    }
+
+    #[test]
+    fn shows_a_sentence_cards_sentence() {
+        let sentence = |data: Value| {
+            CardDetails::new("c".into(), "s".into(), "SPEECH", data)
+                .map(|card| serde_json::to_value(card).expect("serializable")["sentence"].clone())
+                .map_err(|error| error.to_string())
+        };
+        let cases = [
+            (
+                "the first chosen example, every picture, no Swiss German",
+                json!({ "examples": [
+                    { "de": "A", "translation": { "hu": "a" } },
+                    { "de": "B", "translation": { "hu": "b", "en": "b", "ch": "b" }, "isSelected": true,
+                      "images": [{ "id": "p1", "isFavorite": true }, { "id": "p2" }] },
+                    { "de": "C", "isSelected": true },
+                ] }),
+                Ok(
+                    json!({ "de": "B", "translation": { "hu": "b", "en": "b" }, "pictureIds": ["p1", "p2"] }),
+                ),
+            ),
+            (
+                "the first example when none is chosen",
+                json!({ "examples": [{ "de": "A" }, { "de": "B" }] }),
+                Ok(json!({ "de": "A", "translation": {}, "pictureIds": [] })),
+            ),
+            (
+                "no example is unreadable",
+                json!({ "examples": [] }),
+                Err(ContentError::NoSentence.to_string()),
+            ),
+        ];
+        for (name, data, expected) in cases {
+            assert_eq!(sentence(data), expected, "{name}");
         }
     }
 

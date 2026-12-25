@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { expectNoSidewaysScrolling, hueOf, pictureColor, saturationOf, tableData, themeColor } from "../app.ts";
 import { createCard, createExampleImage, createReviewLog, createSource, getCard, getReviewLogs } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
-import { bluePicture, redPicture, yellowPicture } from "../pictures.ts";
+import { bluePicture, greenPicture, redPicture, yellowPicture } from "../pictures.ts";
 
 const goetheA1 = { id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" };
 
@@ -730,4 +730,101 @@ test("declining the confirmation keeps the card", async ({ page }) => {
   await expect(page).toHaveURL("/sources/goethe-a1/cards/abfahren-elindulni");
   await expect(field(page, "German translation")).toHaveValue("abfahren");
   expect(await getCard("abfahren-elindulni")).toBeDefined();
+});
+
+const speechA1 = { id: "speech-a1", name: "Speech A1", languageLevel: "A1", cardTypes: "SPEECH" };
+
+/**
+ * Adds a sentence card to Speech A1, by default ready, new and due now, with
+ * its one sentence in the stored shape, chosen unless `chosen` is false.
+ */
+async function createSentenceCard({
+  german,
+  hungarian,
+  english,
+  swissGerman,
+  chosen = true,
+  speakerGender,
+  pictures = [],
+  ...card
+}: Translations & {
+  id: string;
+  german: string;
+  chosen?: boolean;
+  speakerGender?: "MALE" | "FEMALE";
+  pictures?: { id: string; favourite: boolean }[];
+} & Partial<Omit<Parameters<typeof createCard>[0], "data" | "type">>): Promise<void> {
+  await createCard({
+    sourceId: "speech-a1",
+    readiness: "READY",
+    type: "SPEECH",
+    data: {
+      examples: [
+        {
+          de: german,
+          translation: storedTranslation({ hungarian, english, swissGerman }),
+          isSelected: chosen,
+          speakerGender,
+          images: pictures.map(({ id, favourite }) => ({ id, isFavorite: favourite })),
+        },
+      ],
+    },
+    ...card,
+  });
+}
+
+const greenPictureId = "3d4e5f60-7182-4a93-8b4c-5d6e7f809102";
+
+test("shows a sentence card's sentence, translations and picture", async ({ page }) => {
+  await createSource(speechA1);
+  await createExampleImage({ id: yellowPictureId, png: yellowPicture.png });
+  await createSentenceCard({
+    id: "a1b2c3d4",
+    sourcePageNumber: 10,
+    german: "Guten Morgen, wie geht es Ihnen?",
+    hungarian: "Jó reggelt, hogy van?",
+    english: "Good morning, how are you?",
+    pictures: [{ id: yellowPictureId, favourite: true }],
+  });
+
+  await openCard(page, "speech-a1", "a1b2c3d4");
+
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sentence");
+  await expect(field(page, "German sentence")).toHaveValue("Guten Morgen, wie geht es Ihnen?");
+  await expect(field(page, "Hungarian translation")).toHaveValue("Jó reggelt, hogy van?");
+  await expect(field(page, "English translation")).toHaveValue("Good morning, how are you?");
+  expect(await pictureColor(picture(page, "Guten Morgen, wie geht es Ihnen?"))).toBe(yellowPicture.color);
+});
+
+test("a sentence without an English translation shows an empty field", async ({ page }) => {
+  await createSource(speechA1);
+  await createSentenceCard({ id: "ich-gehe", german: "Ich gehe nach Hause.", hungarian: "Hazamegyek." });
+
+  await openCard(page, "speech-a1", "ich-gehe");
+
+  await expect(field(page, "German sentence")).toHaveValue("Ich gehe nach Hause.");
+  await expect(field(page, "English translation")).toHaveValue("");
+  await expect(pictures(page)).toHaveCount(0);
+});
+
+test("shows every picture of the sentence, favourite or not", async ({ page }) => {
+  await createSource(speechA1);
+  await createExampleImage({ id: greenPictureId, png: greenPicture.png });
+  await createExampleImage({ id: yellowPictureId, png: yellowPicture.png });
+  await createSentenceCard({
+    id: "wetter-heute",
+    german: "Das Wetter ist heute sehr schön.",
+    pictures: [
+      { id: greenPictureId, favourite: true },
+      { id: yellowPictureId, favourite: false },
+    ],
+  });
+
+  await openCard(page, "speech-a1", "wetter-heute");
+
+  const shown = picture(page, "Das Wetter ist heute sehr schön.");
+  await expect(shown).toHaveCount(2);
+  await expect(pictures(page)).toHaveCount(2);
+  const colors = [await pictureColor(shown.nth(0)), await pictureColor(shown.nth(1))];
+  expect(colors.sort()).toEqual([greenPicture.color, yellowPicture.color].sort());
 });

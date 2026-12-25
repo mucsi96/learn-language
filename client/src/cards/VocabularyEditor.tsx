@@ -32,6 +32,7 @@ import {
   type Translations,
 } from "./api"
 import { CardHeader } from "./CardHeader"
+import { Section, TextField } from "./fields"
 import {
   savedCard,
   startEditing,
@@ -186,32 +187,6 @@ function TranslationFields({
   )
 }
 
-function TextField({
-  label,
-  name,
-  value,
-  onChange,
-}: {
-  label: string
-  name: string
-  value: string
-  onChange: (text: string) => void
-}) {
-  const id = useId()
-  return (
-    <Field>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <Input
-        id={id}
-        aria-label={name}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className="w-full min-w-0"
-      />
-    </Field>
-  )
-}
-
 /**
  * A choice among `items`, each option shown in its colour from `colors`.
  * Shows nothing chosen while `value` is null.
@@ -254,27 +229,6 @@ function ChoiceField<T extends string>({
         </SelectContent>
       </Select>
     </Field>
-  )
-}
-
-function Section({
-  title,
-  children,
-}: {
-  title: string
-  children: React.ReactNode
-}) {
-  const headingId = useId()
-  return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-3">
-      <h2
-        id={headingId}
-        className="font-heading text-lg font-semibold text-strong-foreground"
-      >
-        {title}
-      </h2>
-      {children}
-    </section>
   )
 }
 
