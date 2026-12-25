@@ -240,11 +240,8 @@ occurred." (see the `app-shell` capability) and the source and its cards SHALL s
 
 Deleting a source SHALL delete for good every card it holds, with their learning progress and
 their place in today's study session, but only when none of its cards has ever been graded. Those
-cards are no longer listed, studied or counted as due. When any card of the source has been graded,
-deleting SHALL fail as a whole: the app shows its notification beginning with "An error occurred."
-(see "A failed deletion is reported") and the source and all its cards, with their gradings, stay.
-Cards of other sources SHALL be unaffected. Asking to delete a source that does not exist SHALL be
-refused as not found.
+cards are no longer listed, studied or counted as due. Cards of other sources SHALL be unaffected.
+Asking to delete a source that does not exist SHALL be refused as not found.
 
 #### Scenario: Deleting a source removes its cards from study
 
@@ -253,6 +250,18 @@ refused as not found.
 - **THEN** the card test-card-b1-1 no longer exists
 - **AND** the home page counts no due card of goethe-b1
 
+#### Scenario: A source not found cannot be deleted
+
+- **GIVEN** a signed-in learner allowed to create decks, without a source with the identifier no-such-source
+- **WHEN** a request from the app's own site asks to delete no-such-source
+- **THEN** the request is refused as not found
+
+### Requirement: A source with graded cards cannot be deleted
+
+When any card of a source has been graded, deleting the source SHALL fail as a whole: the app shows
+its notification beginning with "An error occurred." (see "A failed deletion is reported") and the
+source and all its cards, with their gradings, stay.
+
 #### Scenario: A source with graded cards cannot be deleted
 
 - **GIVEN** a signed-in learner with the JSON source "Goethe B1" (identifier goethe-b1) holding the ready vocabulary card test-card-b1-1, which has been graded before
@@ -260,12 +269,6 @@ refused as not found.
 - **THEN** a notification beginning with "An error occurred." is shown
 - **AND** the Sources page still lists "Goethe B1"
 - **AND** the source goethe-b1 still holds the card test-card-b1-1 with its gradings
-
-#### Scenario: A source not found cannot be deleted
-
-- **GIVEN** a signed-in learner allowed to create decks, without a source with the identifier no-such-source
-- **WHEN** a request from the app's own site asks to delete no-such-source
-- **THEN** the request is refused as not found
 
 ### Requirement: Who may change and delete sources
 
