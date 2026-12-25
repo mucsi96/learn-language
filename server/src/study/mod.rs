@@ -146,6 +146,8 @@ struct NextCardQuery {
 enum StudyCard {
     Simple {
         id: String,
+        /// Whether the learner marked it for a closer look.
+        flagged: bool,
         front_text: String,
         back_text: String,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -155,6 +157,8 @@ enum StudyCard {
     },
     Vocabulary {
         id: String,
+        /// Whether the learner marked it for a closer look.
+        flagged: bool,
         /// The German word.
         word: String,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -170,12 +174,16 @@ enum StudyCard {
     },
     Speech {
         id: String,
+        /// Whether the learner marked it for a closer look.
+        flagged: bool,
         /// The chosen sentence, if the card has one.
         #[serde(skip_serializing_if = "Option::is_none")]
         example: Option<StudyExample>,
     },
     Grammar {
         id: String,
+        /// Whether the learner marked it for a closer look.
+        flagged: bool,
         /// The chosen sentence, if the card has one, its gaps in square
         /// brackets.
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -217,10 +225,17 @@ fn chosen_example(examples: Vec<store::StoredExample>) -> Option<StudyExample> {
 }
 
 impl From<store::DueCard> for StudyCard {
-    fn from(store::DueCard { id, content }: store::DueCard) -> Self {
+    fn from(
+        store::DueCard {
+            id,
+            flagged,
+            content,
+        }: store::DueCard,
+    ) -> Self {
         match content {
             store::CardContent::Simple(texts) => Self::Simple {
                 id,
+                flagged,
                 front_text: texts.front_text,
                 back_text: texts.back_text,
                 topic: texts.topic,
@@ -228,6 +243,7 @@ impl From<store::DueCard> for StudyCard {
             },
             store::CardContent::Vocabulary(data) => Self::Vocabulary {
                 id,
+                flagged,
                 word: data.word,
                 hungarian: data.translation.hu,
                 word_type: data.word_type,
@@ -237,10 +253,12 @@ impl From<store::DueCard> for StudyCard {
             },
             store::CardContent::Speech(data) => Self::Speech {
                 id,
+                flagged,
                 example: chosen_example(data.examples),
             },
             store::CardContent::Grammar(data) => Self::Grammar {
                 id,
+                flagged,
                 example: chosen_example(data.examples),
                 grammar_topic: data.grammar_topic,
                 hint: data.hint,

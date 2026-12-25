@@ -8,6 +8,8 @@ export type StudySession = { id: string }
 export type SimpleStudyCard = {
   type: "SIMPLE"
   id: string
+  /** Whether the learner marked it for a closer look. */
+  flagged: boolean
   frontText: string
   backText: string
   topic?: string
@@ -37,6 +39,8 @@ export type Gender = "MASCULINE" | "FEMININE" | "NEUTER"
 export type VocabularyStudyCard = {
   type: "VOCABULARY"
   id: string
+  /** Whether the learner marked it for a closer look. */
+  flagged: boolean
   /** The German word. */
   word: string
   hungarian?: string
@@ -59,6 +63,8 @@ export type StudyExample = {
 export type SpeechStudyCard = {
   type: "SPEECH"
   id: string
+  /** Whether the learner marked it for a closer look. */
+  flagged: boolean
   /** The chosen sentence, if the card has one. */
   example?: StudyExample
 }
@@ -67,6 +73,8 @@ export type SpeechStudyCard = {
 export type GrammarStudyCard = {
   type: "GRAMMAR"
   id: string
+  /** Whether the learner marked it for a closer look. */
+  flagged: boolean
   /** The chosen sentence, if the card has one, its gaps in square brackets. */
   example?: StudyExample
   /** The name of the grammar topic the card trains. */
@@ -236,6 +244,32 @@ export function useSkipCard(sourceId: string, sessionId: string) {
       ),
     onSuccess: () =>
       queryClient.resetQueries({ queryKey: nextCardKey(sourceId, sessionId) }),
+  })
+}
+
+/**
+ * Flags a card or clears its flag. Flagging is no grading, so once saved the
+ * shown card only takes its new mark and stays where it is; the card's own
+ * page shows the mark afresh.
+ */
+export function useFlagCard(sourceId: string, sessionId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, flagged }: { id: string; flagged: boolean }) => {
+      const query = new URLSearchParams({ sourceId, id })
+      return fetchApi<void>(`/api/card/flag?${query}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ flagged }),
+      })
+    },
+    onSuccess: (_, { id, flagged }) => {
+      queryClient.setQueryData<StudyCard | null>(
+        nextCardKey(sourceId, sessionId),
+        (card) => (card?.id === id ? { ...card, flagged } : card)
+      )
+      return queryClient.invalidateQueries({ queryKey: ["card", sourceId, id] })
+    },
   })
 }
 

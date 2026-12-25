@@ -118,3 +118,34 @@ describe("example pictures", () => {
     expect(await response.json()).toEqual({ error: "Forbidden" });
   });
 });
+
+describe("flagging cards", () => {
+  test("refuses to flag a card without permission to create decks", async () => {
+    await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1" });
+    await createCard({
+      id: "markieren-megjelolni",
+      sourceId: "goethe-a1",
+      readiness: "READY",
+      type: "VOCABULARY",
+      data: { word: "markieren", forms: [], translation: { hu: "megjelölni" }, examples: [] },
+    });
+
+    const query = new URLSearchParams({ sourceId: "goethe-a1", id: "markieren-megjelolni" });
+    const response = await fetch(`${pod.baseUrl}/api/card/flag?${query}`, {
+      method: "PUT",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${await getReaderAccessToken()}`,
+        "sec-fetch-site": "same-origin",
+        "sec-fetch-mode": "cors",
+        "sec-fetch-dest": "empty",
+        origin: pod.baseUrl,
+      },
+      body: JSON.stringify({ flagged: true }),
+    });
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "Forbidden" });
+    expect(await getCard("markieren-megjelolni")).toMatchObject({ flagged: false });
+  });
+});

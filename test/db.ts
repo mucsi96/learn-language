@@ -132,6 +132,8 @@ export type CardRow = {
   elapsedDays?: number;
   /** Days it was last scheduled ahead; 0 by default. */
   scheduledDays?: number;
+  /** Whether the learner marked it for a closer look; not by default. */
+  flagged?: boolean;
 };
 
 /** Adds a card with the given schedule, by default a new simple card's, due now. */
@@ -156,14 +158,15 @@ export async function createCard({
   learningSteps = 0,
   elapsedDays = 0,
   scheduledDays = 0,
+  flagged = false,
 }: CardRow): Promise<void> {
   // The columns hold UTC without a time zone.
   await pool.query(
     `INSERT INTO learn_language.cards
        (id, source_id, source_page_number, data, readiness, due, stability, difficulty,
-        elapsed_days, scheduled_days, learning_steps, reps, lapses, state, last_review, type)
+        elapsed_days, scheduled_days, learning_steps, reps, lapses, state, last_review, type, flagged)
      VALUES ($1, $2, $15, $3, $4, $5::timestamptz AT TIME ZONE 'UTC', $6, $7, $8, $9, $10, $11, $12, $13,
-             $14::timestamptz AT TIME ZONE 'UTC', $16)`,
+             $14::timestamptz AT TIME ZONE 'UTC', $16, $17)`,
     [
       id,
       sourceId,
@@ -181,6 +184,7 @@ export async function createCard({
       lastReview,
       sourcePageNumber,
       type,
+      flagged,
     ],
   );
 }
