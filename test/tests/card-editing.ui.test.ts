@@ -1134,3 +1134,27 @@ test("saving a simple card keeps the learning progress", async ({ page }) => {
   expect(after?.reps).toBe(3);
   expect(after?.due).toEqual(before?.due);
 });
+
+test("Update again without a change saves nothing", async ({ page }) => {
+  await createPodCard();
+  const saves: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "PUT" && new URL(request.url()).pathname === "/api/card") saves.push(request.url());
+  });
+  await openCard(page, "ckad-prep", "ckad-pod");
+  await field(page, "Back text").fill("The smallest unit you can deploy.");
+  await updateButton(page).click();
+  await expect(updated(page)).toBeVisible();
+  await notifications(page).getByRole("button", { name: "Dismiss" }).click();
+  await expect(updated(page)).toHaveCount(0);
+
+  await updateButton(page).click();
+
+  await field(page, "Back text").fill("The smallest deployable unit.");
+  await updateButton(page).click();
+
+  await expect(updated(page)).toBeVisible();
+  await expect.poll(async () => (await storedSimpleCard("ckad-pod")).backText).toBe("The smallest deployable unit.");
+  expect(saves).toHaveLength(2);
+  await expect(updated(page)).toHaveCount(1);
+});

@@ -12,7 +12,7 @@
 
 ## 3. Update again
 
-- [ ] 3.1 A second "Update" without a change saves nothing: `edit-state.ts` gains `saved`, `markSaved` and `needsSaving`; a successful save marks the version sent as saved, and "Update" does nothing (no request, no message) while the saveable version is the saved one, for vocabulary, sentence and simple cards alike; a failed save marks nothing. Verify: this test in `test/tests/card-editing.ui.test.ts` passes with every existing editing test (the failed-save test included). Scenarios: Update again without a change saves nothing.
+- [x] 3.1 A second "Update" without a change saves nothing: `edit-state.ts` gains `saved`, `markSaved` and `needsSaving`; a successful save marks the version sent as saved, and "Update" does nothing (no request, no message) while the saveable version is the saved one, for vocabulary, sentence and simple cards alike; a failed save marks nothing. Verify: this test in `test/tests/card-editing.ui.test.ts` passes with every existing editing test (the failed-save test included). Scenarios: Update again without a change saves nothing.
 
 ## Workflow follow-up
 
