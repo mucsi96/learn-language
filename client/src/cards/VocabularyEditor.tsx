@@ -26,6 +26,7 @@ import {
   wordTypeNames,
 } from "@/study/vocabulary"
 import {
+  useRemoveFlag,
   useUpdateCard,
   type EditableExample,
   type EditableVocabularyCard,
@@ -57,7 +58,7 @@ const genderItems = Object.entries(genderNames).map(([value, label]) => ({
  * A vocabulary card's heading row and fields: its German word and
  * translations, word type and, for a noun, gender, its forms, and its examples
  * with the one it shows while studying and their pictures. The changes stay
- * here until "Update" saves them; `kind` is the heading, from the saved card.
+ * here until "Update" or "Remove flag" saves them; `kind` is the heading, from the saved card.
  */
 export function VocabularyEditor({
   card,
@@ -73,6 +74,7 @@ export function VocabularyEditor({
   )
   const { draft } = state
   const update = useUpdateCard(card.sourceId, card.id)
+  const removeFlag = useRemoveFlag(card.sourceId, card.id)
   const chosen = draft.examples.findIndex((example) => example.isSelected)
 
   return (
@@ -81,6 +83,17 @@ export function VocabularyEditor({
         sourceId={card.sourceId}
         cardId={card.id}
         kind={kind}
+        flagged={card.flagged}
+        onRemoveFlag={() => {
+          // With it goes the version "Update" would save, if any.
+          const sent = needsSaving(state) ? state.saveable : undefined
+          removeFlag.mutate(sent && vocabularyEdit(sent), {
+            onSuccess: () => {
+              if (sent) dispatch({ type: "saved", card: sent })
+            },
+          })
+        }}
+        removingFlag={removeFlag.isPending}
         onUpdate={() => {
           if (!needsSaving(state)) return
           const sent = state.saveable

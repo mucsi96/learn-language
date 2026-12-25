@@ -16,23 +16,27 @@ pub enum CardDetails {
     Vocabulary {
         id: String,
         source_id: String,
+        flagged: bool,
         #[serde(flatten)]
         content: VocabularyDetails,
     },
     Simple {
         id: String,
         source_id: String,
+        flagged: bool,
         #[serde(flatten)]
         content: SimpleDetails,
     },
     Speech {
         id: String,
         source_id: String,
+        flagged: bool,
         sentence: SentenceDetails,
     },
     Grammar {
         id: String,
         source_id: String,
+        flagged: bool,
         #[serde(flatten)]
         content: GrammarDetails,
     },
@@ -258,10 +262,12 @@ pub enum ContentError {
 }
 
 impl CardDetails {
-    /// The card `id` of `source_id` from its stored type and content.
+    /// The card `id` of `source_id` from its flag and its stored type and
+    /// content.
     pub fn new(
         id: String,
         source_id: String,
+        flagged: bool,
         card_type: &str,
         data: serde_json::Value,
     ) -> Result<Self, ContentError> {
@@ -269,21 +275,25 @@ impl CardDetails {
             t if t == CardType::Vocabulary.as_str() => Self::Vocabulary {
                 id,
                 source_id,
+                flagged,
                 content: serde_json::from_value::<StoredVocabulary>(data)?.into(),
             },
             t if t == CardType::Simple.as_str() => Self::Simple {
                 id,
                 source_id,
+                flagged,
                 content: serde_json::from_value(data)?,
             },
             t if t == CardType::Speech.as_str() => Self::Speech {
                 id,
                 source_id,
+                flagged,
                 sentence: serde_json::from_value::<StoredSentenceCard>(data)?.try_into()?,
             },
             t if t == CardType::Grammar.as_str() => Self::Grammar {
                 id,
                 source_id,
+                flagged,
                 content: serde_json::from_value::<StoredGrammarCard>(data)?.try_into()?,
             },
             _ => return Err(ContentError::UnknownType(card_type.to_owned())),
@@ -878,7 +888,7 @@ mod tests {
     #[test]
     fn shows_a_sentence_cards_sentence() {
         let sentence = |data: Value| {
-            CardDetails::new("c".into(), "s".into(), "SPEECH", data)
+            CardDetails::new("c".into(), "s".into(), false, "SPEECH", data)
                 .map(|card| serde_json::to_value(card).expect("serializable")["sentence"].clone())
                 .map_err(|error| error.to_string())
         };
@@ -914,7 +924,7 @@ mod tests {
     #[test]
     fn shows_a_grammar_cards_sentence_and_hint() {
         let details = |data: Value| {
-            CardDetails::new("g".into(), "s".into(), "GRAMMAR", data)
+            CardDetails::new("g".into(), "s".into(), false, "GRAMMAR", data)
                 .map(|card| serde_json::to_value(card).expect("serializable"))
                 .map_err(|error| error.to_string())
         };
@@ -934,6 +944,7 @@ mod tests {
                     "type": "GRAMMAR",
                     "id": "g",
                     "sourceId": "s",
+                    "flagged": false,
                     "sentence": { "de": "Heute [bin] ich müde.", "translation": { "hu": "Ma fáradt vagyok." } },
                     "hint": "sein",
                 })),
@@ -945,6 +956,7 @@ mod tests {
                     "type": "GRAMMAR",
                     "id": "g",
                     "sourceId": "s",
+                    "flagged": false,
                     "sentence": { "de": "Der Hund läuft durch den [Park].", "translation": {} },
                 })),
             ),

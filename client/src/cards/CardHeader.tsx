@@ -12,20 +12,26 @@ import {
 import { useDeleteCard } from "./api"
 
 /**
- * The Edit Card page's heading row: the card's kind, then "Delete card" and
- * "Update". Without `onUpdate` the card has nothing to save, so "Update" is
- * disabled.
+ * The Edit Card page's heading row: the card's kind, then "Delete card",
+ * "Remove flag" for a flagged card, and "Update". Without `onUpdate` the card
+ * has nothing to save, so "Update" is disabled.
  */
 export function CardHeader({
   sourceId,
   cardId,
   kind,
+  flagged,
+  onRemoveFlag,
+  removingFlag = false,
   onUpdate,
   updating = false,
 }: {
   sourceId: string
   cardId: string
   kind: string
+  flagged: boolean
+  onRemoveFlag: () => void
+  removingFlag?: boolean
   onUpdate?: () => void
   updating?: boolean
 }) {
@@ -39,7 +45,19 @@ export function CardHeader({
       <Button variant="destructive" onClick={() => setConfirming(true)}>
         Delete card
       </Button>
-      <Button onClick={onUpdate} disabled={!onUpdate || updating}>
+      {flagged && (
+        <Button
+          variant="outline"
+          onClick={onRemoveFlag}
+          disabled={removingFlag || updating}
+        >
+          Remove flag
+        </Button>
+      )}
+      <Button
+        onClick={onUpdate}
+        disabled={!onUpdate || updating || removingFlag}
+      >
         Update
       </Button>
       <Dialog open={confirming} onOpenChange={setConfirming}>

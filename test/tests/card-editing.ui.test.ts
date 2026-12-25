@@ -1639,3 +1639,140 @@ test("a grammar sentence keeps its speaker until a gap is added", async ({ page 
   );
   expect((await storedGrammarCard("grammar-hint-edit-card")).examples[0]).not.toHaveProperty("speakerGender");
 });
+
+const removeFlagButton = (page: Page) => page.getByRole("button", { name: "Remove flag", exact: true });
+const flagRemoved = (page: Page) => notifications(page).getByText("Flag removed successfully", { exact: true });
+
+/**
+ * Adds Goethe A1 holding the flagged vocabulary card `id` from page 9, a verb
+ * with its three forms, its translations and its one chosen example.
+ */
+async function createFlaggedVerb({
+  id,
+  word,
+  forms,
+  hungarian,
+  english,
+  swissGerman,
+  example,
+  ...card
+}: Required<Translations> & {
+  id: string;
+  word: string;
+  forms: string[];
+  example: string;
+} & Partial<Omit<Parameters<typeof createCard>[0], "data" | "type">>): Promise<void> {
+  await createSource(goetheA1);
+  await createVocabularyCard({
+    id,
+    sourcePageNumber: 9,
+    word,
+    wordType: "VERB",
+    forms,
+    hungarian,
+    english,
+    swissGerman,
+    examples: [{ german: example, chosen: true }],
+    flagged: true,
+    ...card,
+  });
+}
+
+/** Adds Goethe A1 holding flagged-card-unflag, the flagged verb "laufen". */
+async function createFlaggedLaufen(card: Partial<Parameters<typeof createCard>[0]> = {}): Promise<void> {
+  await createFlaggedVerb({
+    id: "flagged-card-unflag",
+    word: "laufen",
+    forms: ["läuft", "lief", "gelaufen"],
+    hungarian: "futni",
+    english: "to run",
+    swissGerman: "laufe",
+    example: "Er läuft schnell.",
+    ...card,
+  });
+}
+
+test("a flagged card offers Remove flag", async ({ page }) => {
+  await createFlaggedVerb({
+    id: "flagged-card-visible",
+    word: "sehen",
+    forms: ["sieht", "sah", "gesehen"],
+    hungarian: "látni",
+    english: "to see",
+    swissGerman: "gseh",
+    example: "Ich sehe den Hund.",
+  });
+
+  await openCard(page, "goethe-a1", "flagged-card-visible");
+
+  await expect(removeFlagButton(page)).toBeVisible();
+  // Between "Delete card" and "Update", on the heading's line.
+  const heading = (await page.getByRole("heading", { level: 1 }).boundingBox())!;
+  const [deleteBox, removeFlagBox, updateBox] = await Promise.all(
+    [deleteButton(page), removeFlagButton(page), updateButton(page)].map(async (button) => (await button.boundingBox())!),
+  );
+  for (const box of [deleteBox, removeFlagBox, updateBox]) {
+    const middle = box.y + box.height / 2;
+    expect(middle).toBeGreaterThanOrEqual(heading.y);
+    expect(middle).toBeLessThanOrEqual(heading.y + heading.height);
+  }
+  expect(deleteBox.x).toBeLessThan(removeFlagBox.x);
+  expect(removeFlagBox.x).toBeLessThan(updateBox.x);
+});
+
+test("an unflagged card offers no Remove flag", async ({ page }) => {
+  await createAbfahren({ pictures: false });
+
+  await openCard(page, "goethe-a1", "abfahren-elindulni");
+
+  await expect(deleteButton(page)).toBeVisible();
+  await expect(updateButton(page)).toBeVisible();
+  await expect(removeFlagButton(page)).toHaveCount(0);
+});
+
+test("Remove flag clears the card's flag", async ({ page }) => {
+  await createFlaggedLaufen();
+  await openCard(page, "goethe-a1", "flagged-card-unflag");
+
+  await removeFlagButton(page).click();
+
+  await expect(flagRemoved(page)).toBeVisible();
+  await expect(removeFlagButton(page)).toHaveCount(0);
+  expect(await getCard("flagged-card-unflag")).toMatchObject({ flagged: false });
+});
+
+test("Remove flag also saves the changes and keeps the progress", async ({ page }) => {
+  const due = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+  await createFlaggedLaufen({ state: "REVIEW", reps: 4, due });
+  const before = await getCard("flagged-card-unflag");
+  await openCard(page, "goethe-a1", "flagged-card-unflag");
+
+  await field(page, "Hungarian translation").fill("rohanni");
+  await removeFlagButton(page).click();
+
+  await expect(flagRemoved(page)).toBeVisible();
+  const after = await getCard("flagged-card-unflag");
+  expect(after?.flagged).toBe(false);
+  expect((after?.data as StoredVocabulary).translation.hu).toBe("rohanni");
+  expect(after?.state).toBe("REVIEW");
+  expect(after?.reps).toBe(4);
+  expect(after?.due).toEqual(before?.due);
+});
+
+test("a failed flag removal keeps the card flagged", async ({ page }) => {
+  await createFlaggedLaufen();
+  await page.route("**/api/card/flag?*", (route) =>
+    route.fulfill({ status: 503, json: { error: "Service unavailable" } }),
+  );
+  await openCard(page, "goethe-a1", "flagged-card-unflag");
+
+  await removeFlagButton(page).click();
+
+  await expect(notifications(page).getByRole("listitem").filter({ hasText: "An error occurred." })).toHaveText(
+    /^An error occurred\.\s*Service unavailable$/,
+  );
+  await expect(notifications(page).getByText("Failed to remove flag", { exact: true })).toBeVisible();
+  await expect(flagRemoved(page)).toHaveCount(0);
+  await expect(removeFlagButton(page)).toBeVisible();
+  expect(await getCard("flagged-card-unflag")).toMatchObject({ flagged: true });
+});

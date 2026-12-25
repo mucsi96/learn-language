@@ -101,24 +101,25 @@ pub async fn save(
     Ok(written == 1)
 }
 
-/// The stored type and content of the source's card `id`, or `None` when the
-/// source holds no such card.
+/// Whether the source's card `id` is flagged, with its stored type and
+/// content, or `None` when the source holds no such card.
 pub async fn find(
     conn: &mut AsyncPgConnection,
     source_id: &str,
     id: &str,
-) -> diesel::QueryResult<Option<(String, serde_json::Value)>> {
+) -> diesel::QueryResult<Option<(bool, String, serde_json::Value)>> {
     cards::table
         .filter(cards::id.eq(id))
         .filter(cards::source_id.eq(source_id))
-        .select((cards::type_, cards::data))
+        .select((cards::flagged, cards::type_, cards::data))
         .first(conn)
         .await
         .optional()
 }
 
-/// Like `find`, but locks the card until the caller's transaction ends, so
-/// its content can be changed without losing a concurrent change.
+/// The stored type and content of the source's card `id`, like `find`, but
+/// locks the card until the caller's transaction ends, so its content can be
+/// changed without losing a concurrent change.
 pub async fn find_for_update(
     conn: &mut AsyncPgConnection,
     source_id: &str,

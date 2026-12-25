@@ -4,7 +4,7 @@ use axum::http::StatusCode;
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use diesel::result::{DatabaseErrorKind, Error as DieselError};
-use diesel_async::AsyncConnection;
+use diesel_async::{AsyncConnection, AsyncPgConnection};
 use serde::{Deserialize, Serialize};
 
 use crate::AppState;
@@ -73,11 +73,11 @@ async fn show(
     DbConn(mut conn): DbConn,
     extract::Query(CardQuery { source_id, id }): extract::Query<CardQuery>,
 ) -> Result<Json<edit::CardDetails>, AppError> {
-    let (card_type, data) = store::find(&mut conn, &source_id, &id)
+    let (flagged, card_type, data) = store::find(&mut conn, &source_id, &id)
         .await?
         .ok_or(AppError::NotFound)?;
-    let card =
-        edit::CardDetails::new(id, source_id, &card_type, data).map_err(AppError::internal)?;
+    let card = edit::CardDetails::new(id, source_id, flagged, &card_type, data)
+        .map_err(AppError::internal)?;
     Ok(Json(card))
 }
 
@@ -91,45 +91,64 @@ async fn update(
     extract::Query(CardQuery { source_id, id }): extract::Query<CardQuery>,
     extract::Json(edit): extract::Json<edit::CardEdit>,
 ) -> Result<StatusCode, AppError> {
-    conn.transaction(async |conn| {
-        let (card_type, data) = store::find_for_update(conn, &source_id, &id)
-            .await?
-            .ok_or(AppError::NotFound)?;
-        let data = edit::apply_edit(&card_type, data, &edit).map_err(|error| match error {
-            edit::EditError::OtherKind { .. } => {
-                AppError::Invalid("The card cannot be changed into another kind of card")
-            }
-            edit::EditError::ExampleCount { .. } => {
-                AppError::Invalid("The card's examples cannot be added or removed")
-            }
-            error @ edit::EditError::Unreadable => AppError::internal(error),
-        })?;
-        store::replace_data(conn, &id, data).await?;
-        Ok::<_, AppError>(())
-    })
-    .await?;
+    conn.transaction(async |conn| save_edit(conn, &source_id, &id, &edit).await)
+        .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// The mark a learner sets on a card for a closer look later.
+/// Applies `edit` to the source's card `id` and stores the result, within the
+/// caller's transaction. A card the source does not hold is not found; an edit
+/// of another kind of card than the stored one is refused.
+async fn save_edit(
+    conn: &mut AsyncPgConnection,
+    source_id: &str,
+    id: &str,
+    edit: &edit::CardEdit,
+) -> Result<(), AppError> {
+    let (card_type, data) = store::find_for_update(conn, source_id, id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let data = edit::apply_edit(&card_type, data, edit).map_err(|error| match error {
+        edit::EditError::OtherKind { .. } => {
+            AppError::Invalid("The card cannot be changed into another kind of card")
+        }
+        edit::EditError::ExampleCount { .. } => {
+            AppError::Invalid("The card's examples cannot be added or removed")
+        }
+        error @ edit::EditError::Unreadable => AppError::internal(error),
+    })?;
+    store::replace_data(conn, id, data).await?;
+    Ok(())
+}
+
+/// The mark a learner sets on a card for a closer look later, with the
+/// changes to save together with it.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Flag {
     flagged: bool,
+    edit: Option<edit::CardEdit>,
 }
 
-/// Flags a card or clears its flag, touching nothing else of it: flagging is
-/// no grading. A card the source does not hold is not found.
+/// Flags a card or clears its flag. Without an edit it touches nothing else of
+/// the card: flagging is no grading. With one, it also saves that edit exactly
+/// as `update` does, all or nothing. A card the source does not hold is not
+/// found.
 async fn set_flag(
     _: CreateDeck,
     DbConn(mut conn): DbConn,
     extract::Query(CardQuery { source_id, id }): extract::Query<CardQuery>,
-    extract::Json(Flag { flagged }): extract::Json<Flag>,
+    extract::Json(Flag { flagged, edit }): extract::Json<Flag>,
 ) -> Result<StatusCode, AppError> {
     conn.transaction(async |conn| {
-        store::find_for_update(conn, &source_id, &id)
-            .await?
-            .ok_or(AppError::NotFound)?;
+        match &edit {
+            Some(edit) => save_edit(conn, &source_id, &id, edit).await?,
+            None => {
+                store::find_for_update(conn, &source_id, &id)
+                    .await?
+                    .ok_or(AppError::NotFound)?;
+            }
+        }
         store::set_flagged(conn, &id, flagged).await?;
         Ok::<_, AppError>(())
     })
