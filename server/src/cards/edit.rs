@@ -212,11 +212,19 @@ impl CardDetails {
     }
 }
 
+/// A card as the learner saves it from the Edit Card page, by its type.
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "UPPERCASE")]
+pub enum CardEdit {
+    Vocabulary(VocabularyEdit),
+    Speech(SentenceEdit),
+}
+
 /// A vocabulary card as the learner saves it from the Edit Card page: its
 /// word, translations, word type, gender, forms and examples, the examples in
 /// the stored order. Blank translations are left out.
 #[derive(Deserialize)]
-#[serde(try_from = "CardEditInput")]
+#[serde(try_from = "VocabularyEditInput")]
 pub struct VocabularyEdit {
     /// The German word, never blank.
     word: String,
@@ -235,23 +243,27 @@ struct ExampleEdit {
     is_selected: bool,
 }
 
-/// What the Edit Card page sends: a vocabulary card's fields and nothing else.
+/// A sentence card's sentence as the learner saves it: the German sentence as
+/// typed and its Hungarian and English translations, blank ones left out.
 #[derive(Deserialize)]
-#[serde(
-    tag = "type",
-    rename_all = "UPPERCASE",
-    rename_all_fields = "camelCase",
-    deny_unknown_fields
-)]
-enum CardEditInput {
-    Vocabulary {
-        word: String,
-        word_type: Option<WordType>,
-        gender: Option<Gender>,
-        forms: Vec<String>,
-        translation: TranslationsInput,
-        examples: Vec<ExampleEditInput>,
-    },
+#[serde(try_from = "SentenceEditInput")]
+pub struct SentenceEdit {
+    /// The German sentence, never blank.
+    de: String,
+    /// Never holds a Swiss German translation: the page does not show one.
+    translation: Translations,
+}
+
+/// What the Edit Card page sends for a vocabulary card, and nothing else.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct VocabularyEditInput {
+    word: String,
+    word_type: Option<WordType>,
+    gender: Option<Gender>,
+    forms: Vec<String>,
+    translation: TranslationsInput,
+    examples: Vec<ExampleEditInput>,
 }
 
 #[derive(Deserialize)]
@@ -270,6 +282,21 @@ struct TranslationsInput {
     ch: Option<String>,
 }
 
+/// What the Edit Card page sends for a sentence card, and nothing else.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SentenceEditInput {
+    de: String,
+    translation: SentenceTranslationsInput,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SentenceTranslationsInput {
+    hu: Option<String>,
+    en: Option<String>,
+}
+
 /// The text, or none when it is blank.
 fn given(text: Option<String>) -> Option<String> {
     text.filter(|text| !text.trim().is_empty())
@@ -285,11 +312,11 @@ impl From<TranslationsInput> for Translations {
     }
 }
 
-impl TryFrom<CardEditInput> for VocabularyEdit {
+impl TryFrom<VocabularyEditInput> for VocabularyEdit {
     type Error = &'static str;
 
-    fn try_from(input: CardEditInput) -> Result<Self, Self::Error> {
-        let CardEditInput::Vocabulary {
+    fn try_from(input: VocabularyEditInput) -> Result<Self, Self::Error> {
+        let VocabularyEditInput {
             word,
             word_type,
             gender,
@@ -326,21 +353,70 @@ impl TryFrom<CardEditInput> for VocabularyEdit {
     }
 }
 
+impl TryFrom<SentenceEditInput> for SentenceEdit {
+    type Error = &'static str;
+
+    fn try_from(
+        SentenceEditInput { de, translation }: SentenceEditInput,
+    ) -> Result<Self, Self::Error> {
+        if de.trim().is_empty() {
+            return Err("a sentence card needs a German sentence");
+        }
+        Ok(Self {
+            de,
+            translation: Translations {
+                hu: given(translation.hu),
+                en: given(translation.en),
+                ch: None,
+            },
+        })
+    }
+}
+
 /// Why an edit cannot be applied to a stored card.
 #[derive(Debug, PartialEq, thiserror::Error)]
 pub enum EditError {
+    /// The edit is for another kind of card than the stored one.
+    #[error("a {edited} edit cannot change a {stored} card")]
+    OtherKind {
+        stored: String,
+        edited: &'static str,
+    },
     /// The page shows the card's examples, so an edit has exactly as many.
     #[error("the card has {stored} examples, the edit {edited}")]
     ExampleCount { stored: usize, edited: usize },
-    #[error("stored vocabulary content is not an object with a list of example objects")]
+    #[error("stored card content is not an object with a list of example objects")]
     Unreadable,
+}
+
+/// The stored content `stored` of a card of type `card_type` with `edit`
+/// applied. An edit of another kind of card is refused.
+pub fn apply_edit(
+    card_type: &str,
+    stored: serde_json::Value,
+    edit: &CardEdit,
+) -> Result<serde_json::Value, EditError> {
+    let edited = match edit {
+        CardEdit::Vocabulary(_) => CardType::Vocabulary,
+        CardEdit::Speech(_) => CardType::Speech,
+    };
+    if card_type != edited.as_str() {
+        return Err(EditError::OtherKind {
+            stored: card_type.to_owned(),
+            edited: edited.as_str(),
+        });
+    }
+    match edit {
+        CardEdit::Vocabulary(edit) => apply_vocabulary_edit(stored, edit),
+        CardEdit::Speech(edit) => apply_sentence_edit(stored, edit),
+    }
 }
 
 /// The stored vocabulary content `stored` with `edit` applied: the word,
 /// word type, gender, forms and translations replaced, and each example's
 /// sentence, translations and choice replaced while it keeps every other key
 /// it has, its pictures included. Any other key of the card stays too.
-pub fn apply_vocabulary_edit(
+fn apply_vocabulary_edit(
     stored: serde_json::Value,
     edit: &VocabularyEdit,
 ) -> Result<serde_json::Value, EditError> {
@@ -389,18 +465,57 @@ pub fn apply_vocabulary_edit(
     Ok(Value::Object(data))
 }
 
+/// The stored sentence card content `stored` with `edit` applied to the
+/// sentence it shows (the first chosen example, else the first): its German
+/// sentence and translations replaced, so a Swiss German one goes, and made
+/// the chosen one, keeping its pictures and every other key. The speaker
+/// gender noted for it goes when the German sentence changed. A sentence card
+/// holds one sentence, so the other examples go; any other key of the card
+/// stays.
+fn apply_sentence_edit(
+    stored: serde_json::Value,
+    edit: &SentenceEdit,
+) -> Result<serde_json::Value, EditError> {
+    use serde_json::{Value, json};
+
+    let Value::Object(mut data) = stored else {
+        return Err(EditError::Unreadable);
+    };
+    let Some(Value::Array(mut examples)) = data.remove("examples") else {
+        return Err(EditError::Unreadable);
+    };
+    let shown = examples
+        .iter()
+        .position(|example| example.get("isSelected") == Some(&Value::Bool(true)))
+        .unwrap_or(0);
+    if shown >= examples.len() {
+        return Err(EditError::Unreadable);
+    }
+    let Value::Object(mut example) = examples.swap_remove(shown) else {
+        return Err(EditError::Unreadable);
+    };
+    if example.get("de").and_then(Value::as_str) != Some(edit.de.as_str()) {
+        example.remove("speakerGender");
+    }
+    example.insert("de".into(), json!(edit.de));
+    example.insert("translation".into(), json!(edit.translation));
+    example.insert("isSelected".into(), json!(true));
+    data.insert("examples".into(), json!([example]));
+    Ok(Value::Object(data))
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::{Value, json};
 
     use super::*;
 
-    fn edit(body: Value) -> VocabularyEdit {
+    fn edit(body: Value) -> CardEdit {
         serde_json::from_value(body).expect("a valid edit")
     }
 
     /// An edit of a card with the given examples, everything else fixed.
-    fn edit_with_examples(examples: Value) -> VocabularyEdit {
+    fn edit_with_examples(examples: Value) -> CardEdit {
         edit(json!({
             "type": "VOCABULARY",
             "word": "abfahren",
@@ -513,7 +628,7 @@ mod tests {
             ),
         ];
         for (name, stored, edit, expected) in cases {
-            assert_eq!(apply_vocabulary_edit(stored, &edit), expected, "{name}");
+            assert_eq!(apply_edit("VOCABULARY", stored, &edit), expected, "{name}");
         }
     }
 
@@ -554,6 +669,137 @@ mod tests {
     }
 
     #[test]
+    fn applies_sentence_edits_to_stored_content() {
+        let sentence_edit = |de: &str, translation: Value| {
+            edit(json!({ "type": "SPEECH", "de": de, "translation": translation }))
+        };
+        let cases = [
+            (
+                "replaces the translations, keeps pictures and unknown keys, drops Swiss German",
+                json!({
+                    "audio": "a1",
+                    "examples": [{
+                        "de": "Ich fahre mit dem Bus.",
+                        "translation": { "hu": "Busszal megyek.", "en": "I take the bus.", "ch": "Ich fahr mit em Bus." },
+                        "isSelected": true,
+                        "images": [{ "id": "p1", "isFavorite": true }],
+                        "note": 1,
+                    }],
+                }),
+                sentence_edit(
+                    "Ich fahre mit dem Bus.",
+                    json!({ "hu": "Busszal utazom.", "en": "I ride the bus." }),
+                ),
+                Ok(json!({
+                    "audio": "a1",
+                    "examples": [{
+                        "de": "Ich fahre mit dem Bus.",
+                        "translation": { "hu": "Busszal utazom.", "en": "I ride the bus." },
+                        "isSelected": true,
+                        "images": [{ "id": "p1", "isFavorite": true }],
+                        "note": 1,
+                    }],
+                })),
+            ),
+            (
+                "makes an unchosen sentence the chosen one and leaves out blank translations",
+                json!({ "examples": [{ "de": "Guten Abend!", "translation": { "hu": "Jó estét!" }, "isSelected": false }] }),
+                sentence_edit("Guten Abend!", json!({ "hu": "Jó estét!", "en": " " })),
+                Ok(
+                    json!({ "examples": [{ "de": "Guten Abend!", "translation": { "hu": "Jó estét!" }, "isSelected": true }] }),
+                ),
+            ),
+            (
+                "edits the first chosen sentence and drops the others",
+                json!({ "examples": [
+                    { "de": "A", "translation": {} },
+                    { "de": "B", "translation": {}, "isSelected": true, "images": [{ "id": "p2" }] },
+                    { "de": "C", "translation": {}, "isSelected": true },
+                ] }),
+                sentence_edit("B", json!({ "hu": "b" })),
+                Ok(json!({ "examples": [
+                    { "de": "B", "translation": { "hu": "b" }, "isSelected": true, "images": [{ "id": "p2" }] },
+                ] })),
+            ),
+            (
+                "edits the first sentence when none is chosen",
+                json!({ "examples": [{ "de": "A" }, { "de": "B" }] }),
+                sentence_edit("A", json!({})),
+                Ok(json!({ "examples": [{ "de": "A", "translation": {}, "isSelected": true }] })),
+            ),
+            (
+                "keeps the speaker gender of an unchanged German sentence",
+                json!({ "examples": [{ "de": "Ich fahre mit dem Bus.", "speakerGender": "FEMALE", "isSelected": true }] }),
+                sentence_edit("Ich fahre mit dem Bus.", json!({ "hu": "Busszal utazom." })),
+                Ok(json!({ "examples": [{
+                    "de": "Ich fahre mit dem Bus.",
+                    "translation": { "hu": "Busszal utazom." },
+                    "speakerGender": "FEMALE",
+                    "isSelected": true,
+                }] })),
+            ),
+            (
+                "drops the speaker gender of a changed German sentence",
+                json!({ "examples": [{ "de": "Ich fahre mit dem Bus.", "speakerGender": "FEMALE", "isSelected": true }] }),
+                sentence_edit(
+                    "Ich fahre mit der Bahn.",
+                    json!({ "hu": "Busszal megyek." }),
+                ),
+                Ok(json!({ "examples": [{
+                    "de": "Ich fahre mit der Bahn.",
+                    "translation": { "hu": "Busszal megyek." },
+                    "isSelected": true,
+                }] })),
+            ),
+            (
+                "refuses a card without a sentence",
+                json!({ "examples": [] }),
+                sentence_edit("A", json!({})),
+                Err(EditError::Unreadable),
+            ),
+        ];
+        for (name, stored, edit, expected) in cases {
+            assert_eq!(apply_edit("SPEECH", stored, &edit), expected, "{name}");
+        }
+    }
+
+    #[test]
+    fn refuses_an_edit_of_another_kind_of_card() {
+        let sentence = edit(json!({ "type": "SPEECH", "de": "Guten Abend!", "translation": {} }));
+        let vocabulary = edit_with_examples(json!([]));
+        let cases = [
+            (
+                "a sentence edit of a vocabulary card",
+                "VOCABULARY",
+                &sentence,
+                "SPEECH",
+            ),
+            (
+                "a vocabulary edit of a sentence card",
+                "SPEECH",
+                &vocabulary,
+                "VOCABULARY",
+            ),
+            (
+                "a sentence edit of a grammar card",
+                "GRAMMAR",
+                &sentence,
+                "SPEECH",
+            ),
+        ];
+        for (name, stored, edit, edited) in cases {
+            assert_eq!(
+                apply_edit(stored, json!({ "examples": [] }), edit),
+                Err(EditError::OtherKind {
+                    stored: stored.to_owned(),
+                    edited,
+                }),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
     fn refuses_invalid_edits() {
         let cases = [
             (
@@ -574,8 +820,20 @@ mod tests {
                 }),
             ),
             (
-                "another card type",
-                json!({ "type": "SIMPLE", "frontText": "Q", "backText": "A" }),
+                "a card type that cannot be edited",
+                json!({ "type": "GRAMMAR", "sentence": "Ich habe gelernt." }),
+            ),
+            (
+                "a blank German sentence",
+                json!({ "type": "SPEECH", "de": "  ", "translation": { "hu": "Tanultam." } }),
+            ),
+            (
+                "a Swiss German translation of a sentence",
+                json!({ "type": "SPEECH", "de": "Guten Abend!", "translation": { "ch": "Guete Abig!" } }),
+            ),
+            (
+                "a sentence's pictures",
+                json!({ "type": "SPEECH", "de": "Guten Abend!", "translation": {}, "pictureIds": [] }),
             ),
             (
                 "an unknown field",
@@ -584,7 +842,7 @@ mod tests {
         ];
         for (name, body) in cases {
             assert!(
-                serde_json::from_value::<VocabularyEdit>(body).is_err(),
+                serde_json::from_value::<CardEdit>(body).is_err(),
                 "{name} is refused"
             );
         }

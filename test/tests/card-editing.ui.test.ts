@@ -202,9 +202,9 @@ const updated = (page: Page) => notifications(page).getByText("Card updated succ
 
 const flashcard = (page: Page) => page.getByRole("region", { name: "Flashcard", exact: true });
 
-/** Starts a study session of Goethe A1, showing its first due card's front. */
-async function startStudying(page: Page): Promise<void> {
-  await page.goto("/sources/goethe-a1/study");
+/** Starts a study session of the source (Goethe A1 by default), showing its first due card's front. */
+async function startStudying(page: Page, sourceId = "goethe-a1"): Promise<void> {
+  await page.goto(`/sources/${sourceId}/study`);
   await page.getByRole("button", { name: "Start study session", exact: true }).click();
 }
 
@@ -827,4 +827,130 @@ test("shows every picture of the sentence, favourite or not", async ({ page }) =
   await expect(pictures(page)).toHaveCount(2);
   const colors = [await pictureColor(shown.nth(0)), await pictureColor(shown.nth(1))];
   expect(colors.sort()).toEqual([greenPicture.color, yellowPicture.color].sort());
+});
+
+/** A sentence card's content as stored. */
+type StoredSentenceCard = {
+  examples: {
+    de: string;
+    translation: { hu?: string; en?: string; ch?: string };
+    isSelected?: boolean;
+    speakerGender?: string;
+    images?: { id: string; isFavorite?: boolean }[];
+  }[];
+};
+
+/** The sentence card's content as stored. */
+async function storedSentenceCard(id: string): Promise<StoredSentenceCard> {
+  return (await getCard(id))?.data as StoredSentenceCard;
+}
+
+/** Adds Speech A1 holding e5f6g7h8 from page 11, "Ich fahre mit dem Bus." with its translations. */
+async function createBusSentence(card: Partial<Parameters<typeof createSentenceCard>[0]> = {}): Promise<void> {
+  await createSource(speechA1);
+  await createSentenceCard({
+    id: "e5f6g7h8",
+    sourcePageNumber: 11,
+    german: "Ich fahre mit dem Bus.",
+    hungarian: "Busszal megyek.",
+    ...card,
+  });
+}
+
+test("saves a sentence card's changed translations and keeps its picture", async ({ page }) => {
+  await createExampleImage({ id: yellowPictureId, png: yellowPicture.png });
+  await createBusSentence({ english: "I take the bus.", pictures: [{ id: yellowPictureId, favourite: true }] });
+  await openCard(page, "speech-a1", "e5f6g7h8");
+
+  await field(page, "Hungarian translation").fill("Busszal utazom.");
+  await field(page, "English translation").fill("I ride the bus.");
+  await updateButton(page).click();
+
+  await expect(updated(page)).toBeVisible();
+  const { examples } = await storedSentenceCard("e5f6g7h8");
+  expect(examples).toHaveLength(1);
+  expect(examples[0].de).toBe("Ich fahre mit dem Bus.");
+  expect(examples[0].translation).toEqual({ hu: "Busszal utazom.", en: "I ride the bus." });
+  expect(examples[0].images).toEqual([{ id: yellowPictureId, isFavorite: true }]);
+});
+
+test("saving makes the sentence the one studied", async ({ page }) => {
+  await createSource(speechA1);
+  await createSentenceCard({ id: "saetze-abend", german: "Guten Abend!", hungarian: "Jó estét!", chosen: false });
+  await openCard(page, "speech-a1", "saetze-abend");
+  await expect(field(page, "German sentence")).toHaveValue("Guten Abend!");
+
+  await updateButton(page).click();
+
+  await expect(updated(page)).toBeVisible();
+
+  await startStudying(page, "speech-a1");
+
+  await expect(flashcard(page)).toHaveText("Jó estét!");
+});
+
+test("saving a sentence card removes its Swiss German translation", async ({ page }) => {
+  await createSource(speechA1);
+  await createSentenceCard({
+    id: "saetze-abend",
+    german: "Guten Abend!",
+    hungarian: "Jó estét!",
+    swissGerman: "Guete Abig!",
+  });
+  await openCard(page, "speech-a1", "saetze-abend");
+  await expect(field(page, "German sentence")).toHaveValue("Guten Abend!");
+
+  const values = await page
+    .getByRole("main")
+    .getByRole("textbox")
+    .evaluateAll((fields) => fields.map((field) => (field as HTMLTextAreaElement).value));
+  expect(values).not.toContain("Guete Abig!");
+
+  await updateButton(page).click();
+
+  await expect(updated(page)).toBeVisible();
+  const [sentence] = (await storedSentenceCard("saetze-abend")).examples;
+  expect(sentence.de).toBe("Guten Abend!");
+  expect(sentence.translation).toEqual({ hu: "Jó estét!" });
+});
+
+test("changing the German sentence drops its speaker gender", async ({ page }) => {
+  await createBusSentence({ speakerGender: "FEMALE" });
+  await openCard(page, "speech-a1", "e5f6g7h8");
+
+  await field(page, "German sentence").fill("Ich fahre mit der Bahn.");
+  await updateButton(page).click();
+
+  await expect(updated(page)).toBeVisible();
+  const [sentence] = (await storedSentenceCard("e5f6g7h8")).examples;
+  expect(sentence.de).toBe("Ich fahre mit der Bahn.");
+  expect(sentence.translation).toEqual({ hu: "Busszal megyek." });
+  expect(sentence).not.toHaveProperty("speakerGender");
+});
+
+test("an unchanged German sentence keeps its speaker gender", async ({ page }) => {
+  await createBusSentence({ speakerGender: "FEMALE" });
+  await openCard(page, "speech-a1", "e5f6g7h8");
+
+  await field(page, "Hungarian translation").fill("Busszal utazom.");
+  await updateButton(page).click();
+
+  await expect(updated(page)).toBeVisible();
+  const [sentence] = (await storedSentenceCard("e5f6g7h8")).examples;
+  expect(sentence.translation.hu).toBe("Busszal utazom.");
+  expect(sentence.speakerGender).toBe("FEMALE");
+});
+
+test("emptying the German sentence saves the last version that had one", async ({ page }) => {
+  await createBusSentence();
+  await openCard(page, "speech-a1", "e5f6g7h8");
+
+  await field(page, "German sentence").fill("");
+  await field(page, "Hungarian translation").fill("Busszal utazom.");
+  await updateButton(page).click();
+
+  await expect(updated(page)).toBeVisible();
+  const [sentence] = (await storedSentenceCard("e5f6g7h8")).examples;
+  expect(sentence.de).toBe("Ich fahre mit dem Bus.");
+  expect(sentence.translation.hu).toBe("Busszal megyek.");
 });

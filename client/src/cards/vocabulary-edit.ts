@@ -3,7 +3,9 @@ import type {
   EditableExample,
   EditableVocabularyCard,
   Translations,
+  VocabularyEdit,
 } from "./api"
+import * as editing from "./edit-state"
 
 /** A language a German text is translated into, by its code. */
 export type TranslationLanguage = keyof Translations
@@ -20,14 +22,10 @@ export type VocabularyDraft = Omit<EditableVocabularyCard, "forms"> & {
 }
 
 /**
- * A vocabulary card being edited: `draft` is what the page shows, `saveable`
- * what "Update" saves - the last draft whose German word was filled in, or the
- * card as opened, so a card never loses its word.
+ * A vocabulary card being edited. Only a draft whose German word is filled in
+ * can be saved, so a card never loses its word.
  */
-export type VocabularyEditState = {
-  draft: VocabularyDraft
-  saveable: VocabularyDraft
-}
+export type VocabularyEditState = editing.EditState<VocabularyDraft>
 
 /** A change the learner makes on the page. */
 export type VocabularyEditAction =
@@ -52,27 +50,41 @@ export type VocabularyEditAction =
 export function startEditing(
   card: EditableVocabularyCard
 ): VocabularyEditState {
-  const draft = {
+  return editing.startEditing({
     ...card,
     forms: card.forms.map((value, index) => ({ key: String(index), value })),
-  }
-  return { draft, saveable: draft }
+  })
 }
 
-/** The card a draft saves as: its forms are the fields' values in order. */
-export function savedCard(draft: VocabularyDraft): EditableVocabularyCard {
-  return { ...draft, forms: draft.forms.map((form) => form.value) }
+/**
+ * What "Update" sends for a draft: its word, translations, word type, gender,
+ * forms (the fields' values in order) and examples with the chosen one.
+ */
+export function vocabularyEdit(draft: VocabularyDraft): VocabularyEdit {
+  return {
+    type: "VOCABULARY",
+    word: draft.word,
+    wordType: draft.wordType,
+    gender: draft.gender,
+    forms: draft.forms.map((form) => form.value),
+    translation: draft.translation,
+    examples: draft.examples.map(({ de, translation, isSelected }) => ({
+      de,
+      translation,
+      isSelected,
+    })),
+  }
 }
 
 export function vocabularyEditReducer(
-  { draft, saveable }: VocabularyEditState,
+  state: VocabularyEditState,
   action: VocabularyEditAction
 ): VocabularyEditState {
-  const changed = applyAction(draft, action)
-  return {
-    draft: changed,
-    saveable: changed.word.trim() ? changed : saveable,
-  }
+  return editing.change(state, applyAction(state.draft, action), hasWord)
+}
+
+function hasWord(draft: VocabularyDraft): boolean {
+  return draft.word.trim() !== ""
 }
 
 function applyAction(

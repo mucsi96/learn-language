@@ -96,6 +96,27 @@ export type EditableSentenceCard = {
   }
 }
 
+/** What "Update" sends for a vocabulary card. */
+export type VocabularyEdit = {
+  type: "VOCABULARY"
+  word: string
+  wordType?: WordType
+  gender?: Gender
+  forms: string[]
+  translation: Translations
+  examples: Pick<EditableExample, "de" | "translation" | "isSelected">[]
+}
+
+/** What "Update" sends for a sentence card: its sentence and translations. */
+export type SentenceEdit = {
+  type: "SPEECH"
+  de: string
+  translation: Pick<Translations, "hu" | "en">
+}
+
+/** What "Update" sends for a card, by its type. */
+export type CardEdit = VocabularyEdit | SentenceEdit
+
 /** A card as the Edit Card page shows it, by its type. */
 export type EditableCard =
   | EditableVocabularyCard
@@ -117,33 +138,20 @@ export function useCard(sourceId: string, cardId: string) {
 }
 
 /**
- * Saves the vocabulary card as shown: its word, translations, word type,
- * gender, forms and examples with the chosen one. Its pictures, readiness and
- * learning progress stay. A failure is reported by the app's notification and
+ * Saves the card's content as the edit says, keeping its pictures, readiness
+ * and learning progress. A failure is reported by the app's notification and
  * changes nothing.
  */
 export function useUpdateCard(sourceId: string, cardId: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (card: EditableVocabularyCard) =>
+    mutationFn: (edit: CardEdit) =>
       fetchApi<void>(
         `/api/card?${new URLSearchParams({ sourceId, id: cardId })}`,
         {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            type: card.type,
-            word: card.word,
-            wordType: card.wordType,
-            gender: card.gender,
-            forms: card.forms,
-            translation: card.translation,
-            examples: card.examples.map(({ de, translation, isSelected }) => ({
-              de,
-              translation,
-              isSelected,
-            })),
-          }),
+          body: JSON.stringify(edit),
         }
       ),
     onSuccess: () => {
