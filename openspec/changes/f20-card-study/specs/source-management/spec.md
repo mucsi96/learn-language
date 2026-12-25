@@ -65,7 +65,7 @@ empty, the source SHALL keep its previous value of that limit.
 ### Requirement: Saving source changes
 
 "Update" SHALL be disabled while the name is empty, no card type or language level is chosen, or a
-session limit is below 1 (see "Valid session limits"), and enabled otherwise. It SHALL close the dialog and save the name, card
+session limit is below 1, and enabled otherwise. It SHALL close the dialog and save the name, card
 types (in the order offered), language level, both session limits, AI interaction language and
 typing practice. The Sources page SHALL then show the new name and level without reloading. The
 source SHALL keep its identifier, page addresses, cards with their progress and unshown settings.
