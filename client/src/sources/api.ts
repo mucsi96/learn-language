@@ -57,6 +57,10 @@ export type SourceDetails = {
   id: string
   name: string
   cardTypes: string[]
+  languageLevel: string
+  sourceType: string
+  aiLanguage: AiLanguage
+  typingPractice: boolean
   /** Cards ready to study; drafts are not counted. */
   cardCount: number
 }

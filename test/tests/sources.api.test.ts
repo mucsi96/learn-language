@@ -150,3 +150,99 @@ describe("adding a source", () => {
     });
   });
 });
+
+/** What the Edit Source dialog sends for a source with vocabulary cards. */
+function sourceChanges(name: string): Record<string, unknown> {
+  return { name, cardTypes: ["VOCABULARY"], languageLevel: "A1", aiLanguage: "HUNGARIAN", typingPractice: false };
+}
+
+/** Asks to change the source `id` as the app does, from its own site, signed in with `token`. */
+function changeSourceFromApp(id: string, body: unknown, token: string): Promise<Response> {
+  return fetch(`${pod.baseUrl}/api/source?id=${encodeURIComponent(id)}`, {
+    method: "PUT",
+    headers: {
+      "content-type": "application/json",
+      authorization: `Bearer ${token}`,
+      "sec-fetch-site": "same-origin",
+      "sec-fetch-mode": "cors",
+      "sec-fetch-dest": "empty",
+      origin: pod.baseUrl,
+    },
+    body: JSON.stringify(body),
+  });
+}
+
+describe("changing a source", () => {
+  test("refuses to change a source's type", async () => {
+    await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" });
+
+    const response = await changeSourceFromApp(
+      "goethe-a1",
+      { ...sourceChanges("Goethe A1"), sourceType: "PDF" },
+      await getAccessToken(),
+    );
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "Bad request" });
+    expect(await getSource("goethe-a1")).toMatchObject({ name: "Goethe A1", sourceType: "JSON" });
+
+    const withoutType = await changeSourceFromApp(
+      "goethe-a1",
+      { ...sourceChanges("Goethe A1"), languageLevel: "B1", aiLanguage: "ENGLISH" },
+      await getAccessToken(),
+    );
+
+    expect(withoutType.status).toBe(204);
+    expect(await getSource("goethe-a1")).toMatchObject({
+      name: "Goethe A1",
+      sourceType: "JSON",
+      languageLevel: "B1",
+      aiLanguage: "ENGLISH",
+    });
+  });
+
+  test("refuses to remove every card type", async () => {
+    await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" });
+
+    const response = await changeSourceFromApp(
+      "goethe-a1",
+      { ...sourceChanges("Goethe A1"), cardTypes: [] },
+      await getAccessToken(),
+    );
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "Bad request" });
+    expect(await getSource("goethe-a1")).toMatchObject({ cardTypes: "VOCABULARY" });
+
+    const unknownSource = await changeSourceFromApp(
+      "no-such-source",
+      { ...sourceChanges("Ghost"), cardTypes: [] },
+      await getAccessToken(),
+    );
+
+    expect(unknownSource.status).toBe(400);
+    expect(await unknownSource.json()).toEqual({ error: "Bad request" });
+  });
+
+  test("refuses to change a source that does not exist", async () => {
+    const response = await changeSourceFromApp("no-such-source", sourceChanges("Ghost"), await getAccessToken());
+
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error: "Not found" });
+    expect(await getSource("no-such-source")).toBeUndefined();
+  });
+
+  test("refuses to change a source without permission to create decks", async () => {
+    await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" });
+
+    const response = await changeSourceFromApp(
+      "goethe-a1",
+      sourceChanges("Forbidden Name"),
+      await getReaderAccessToken(),
+    );
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "Forbidden" });
+    expect(await getSource("goethe-a1")).toMatchObject({ name: "Goethe A1" });
+  });
+});
