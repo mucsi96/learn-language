@@ -77,13 +77,27 @@ card does not have shows an empty field. The learner can change every field.
 For a vocabulary card the page SHALL offer a "Type" choice, named "Word type" for assistive
 technology, showing the card's word type by its Hungarian name. Its options SHALL be, in this order:
 "Ige", "Melléknév", "Határozószó", "Névmás", "Elöljárószó", "Kötőszó", "Indulatszó", "Névelő",
-"Számnév", "Determináns", "Főnév", "Kifejezés" and "Egyéb", each in its word type's own colour.
+"Számnév", "Determináns", "Főnév", "Kifejezés" and "Egyéb", each in its word type's own colour
+(see "Word type colours").
 
 #### Scenario: The word type choice offers every word type
 
 - **GIVEN** a signed-in learner on the Edit Card page of the vocabulary card abfahren-elindulni, a verb
 - **WHEN** the learner opens the "Word type" choice
 - **THEN** the options are, in order, "Ige", "Melléknév", "Határozószó", "Névmás", "Elöljárószó", "Kötőszó", "Indulatszó", "Névelő", "Számnév", "Determináns", "Főnév", "Kifejezés" and "Egyéb"
+
+### Requirement: Word type colours
+
+Each word type option SHALL be shown in its word type's colour: "Ige" green, "Melléknév" blue,
+"Határozószó" purple, "Névmás" orange, "Elöljárószó" brown, "Kötőszó" blue-grey, "Indulatszó" deep
+orange, "Névelő" amber, "Számnév" light blue, "Determináns" deep purple, "Főnév" pink, "Kifejezés"
+teal and "Egyéb" grey.
+
+#### Scenario: Word type options are coloured by word type
+
+- **GIVEN** a signed-in learner on the Edit Card page of the vocabulary card abfahren-elindulni, a verb
+- **WHEN** the learner opens the "Word type" choice
+- **THEN** the option "Ige" is green, "Főnév" is pink and "Egyéb" is grey
 
 ### Requirement: Gender of a noun
 
@@ -246,14 +260,17 @@ successfully" SHALL NOT be shown, and the changes SHALL stay on the page so the 
 
 ### Requirement: A vocabulary card keeps its German word
 
-While the German field is empty, "Update" SHALL NOT save the card and SHALL NOT report success.
+While the German field is empty, "Update" SHALL save the card exactly as it was the last time the
+German field was filled (as opened, when it has not been filled since): the saved card keeps its
+German word, and changes made to any field while the German field is empty SHALL NOT be saved.
+"Card updated successfully" is still shown.
 
-#### Scenario: A card without a German word is not saved
+#### Scenario: Emptying the German word keeps the last version that had one
 
-- **GIVEN** a signed-in learner on the Edit Card page of the vocabulary card lernen-tanulni for the German word "lernen"
-- **WHEN** the learner empties the field "German translation" and clicks "Update"
-- **THEN** the message "Card updated successfully" is not shown
-- **AND** lernen-tanulni still has the German word "lernen"
+- **GIVEN** a signed-in learner on the Edit Card page of the vocabulary card lernen-tanulni for the German word "lernen" with the Hungarian translation "tanulni"
+- **WHEN** the learner empties the field "German translation", changes the field "Hungarian translation" to "megtanulni" and clicks "Update"
+- **THEN** the message "Card updated successfully" is shown
+- **AND** lernen-tanulni still has the German word "lernen" and the Hungarian translation "tanulni"
 
 ### Requirement: Edit Card page on a phone
 
