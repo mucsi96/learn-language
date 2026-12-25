@@ -25,6 +25,7 @@ import {
   useTodaySession,
 } from "./api"
 import { Flashcard } from "./Flashcard"
+import { useStudyKeys } from "./studyKeys"
 
 /**
  * A source's study page. Studying starts or continues the source's session
@@ -170,6 +171,7 @@ function StudyTurn({
     if (!revealed) revealedAt.current = Date.now()
     setRevealed(!revealed)
   }
+  useStudyKeys({ enabled: !busy, onToggle: toggle })
 
   return (
     <>
