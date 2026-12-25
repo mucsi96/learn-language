@@ -1,10 +1,12 @@
 import type { Locator, Page } from "@playwright/test";
+import { timeZoneWhereItIs } from "../app.ts";
 import {
   createCard,
   createSource,
   createStudySession,
   getCard,
   getReviewLogs,
+  getStudySessionCards,
   setReadiness,
   type StoredCard,
 } from "../db.ts";
@@ -31,11 +33,14 @@ const minute = 60 * 1000;
 const hour = 60 * minute;
 const day = 24 * hour;
 
-/** `days` days after today (negative for earlier days) at `hours` o'clock in the browser's time zone. */
-function localTime(days: number, hours: number): Date {
-  const local = new Date(Date.now() + utcOffsetHours * hour);
-  const utcClock = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() + days, hours);
-  return new Date(utcClock - utcOffsetHours * hour);
+/**
+ * `days` days after today (negative for earlier days) at `hours`:`minutes` in
+ * the time zone `offsetHours` ahead of UTC, by default the browser's.
+ */
+function localTime(days: number, hours: number, minutes = 0, offsetHours = utcOffsetHours): Date {
+  const local = new Date(Date.now() + offsetHours * hour);
+  const utcClock = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() + days, hours, minutes);
+  return new Date(utcClock - offsetHours * hour);
 }
 
 const goetheA1 = { id: "goethe-a1", name: "Goethe A1", languageLevel: "A1" };
@@ -780,4 +785,89 @@ test("a card graded Incorrect comes back after the other due cards", async ({ pa
   await expect(flashcard(page)).toContainText("várni");
   await grade(page, "várni", correctButton);
   await expect(flashcard(page)).toContainText("visszajönni");
+});
+
+test("continuing resumes the session where it was left", async ({ page }) => {
+  await createSource(goetheA1);
+  await createGoetheCard({
+    id: "wiederkommen-visszajonni",
+    frontText: "visszajönni",
+    backText: "wiederkommen",
+    due: localTime(-1, 8),
+  });
+  await createGoetheCard({ id: "warten-varni", frontText: "várni", backText: "warten", due: localTime(-1, 9) });
+  await page.goto("/sources/goethe-a1/study");
+  const started = page.waitForResponse(
+    (response) => response.request().method() === "POST" && response.url().endsWith("/api/study/sessions"),
+  );
+  await startButton(page).click();
+  const { id: sessionId } = (await (await started).json()) as { id: string };
+  await grade(page, "visszajönni", incorrectButton);
+  await expect(flashcard(page)).toContainText("várni");
+
+  await page.reload();
+  await continueButton(page).click();
+
+  await expect(flashcard(page)).toContainText("várni");
+  await expect(flashcard(page).getByText("warten")).toHaveCount(0);
+  await expect(flashcard(page).getByRole("separator")).toHaveCount(0);
+  await expect(page.getByText("visszajönni")).toHaveCount(0);
+  expect(await getStudySessionCards(sessionId)).toEqual(["warten-varni", "wiederkommen-visszajonni"]);
+});
+
+test.describe("at 10:00 in the learner's time zone", () => {
+  const { timezoneId: tenOClockZone, utcOffsetHours: tenOClockOffset } = timeZoneWhereItIs(10);
+  test.use({ timezoneId: tenOClockZone });
+
+  test("includes cards due later today but not tomorrow", async ({ page }) => {
+    await createSource(goetheA1);
+    await createGoetheCard({
+      id: "jetzt-most",
+      frontText: "most",
+      backText: "jetzt",
+      due: localTime(-1, 10, 0, tenOClockOffset),
+    });
+    await createGoetheCard({
+      id: "spater-kesobb",
+      frontText: "később",
+      backText: "später",
+      due: localTime(0, 23, 59, tenOClockOffset),
+    });
+    await createGoetheCard({
+      id: "morgen-holnap",
+      frontText: "holnap",
+      backText: "morgen",
+      due: localTime(1, 10, 0, tenOClockOffset),
+    });
+
+    await startStudying(page, "goethe-a1");
+
+    await expect(flashcard(page)).toContainText("most");
+    await grade(page, "most", correctButton);
+    await expect(flashcard(page)).toContainText("később");
+    await grade(page, "később", correctButton);
+    await expect(flashcard(page)).toContainText("most");
+    await grade(page, "most", correctButton);
+    await expect(flashcard(page)).toContainText("később");
+    await grade(page, "később", correctButton);
+    await expect(page.getByText("All caught up!", { exact: true })).toBeVisible();
+    await expect(page.getByText("holnap")).toHaveCount(0);
+    expect(await getReviewLogs("morgen-holnap")).toEqual([]);
+  });
+});
+
+test("a card that stopped being ready is passed over", async ({ page }) => {
+  await createSource(ckadPrep);
+  await createCkadCard({ id: "ckad-pod", frontText: "What is a Pod?", due: new Date(Date.now() - 2 * hour) });
+  await createCkadCard({ id: "ckad-service", frontText: "What is a Service?", due: new Date(Date.now() - hour) });
+  await startStudying(page, "ckad-prep");
+  await expect(flashcard(page)).toContainText("What is a Pod?");
+
+  await setReadiness("ckad-service", "DRAFT");
+  await grade(page, "What is a Pod?", correctButton);
+
+  await expect(flashcard(page)).toContainText("What is a Pod?");
+  await expect(flashcard(page).getByRole("separator")).toHaveCount(0);
+  await expect(page.getByText("What is a Service?")).toHaveCount(0);
+  expect(await getReviewLogs("ckad-service")).toEqual([]);
 });

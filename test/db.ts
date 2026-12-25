@@ -260,3 +260,12 @@ export async function createStudySession({ id, sourceId, createdAt, cardIds }: S
     [id, cardIds],
   );
 }
+
+/** The identifiers of the cards the study session `sessionId` holds, in its order. */
+export async function getStudySessionCards(sessionId: string): Promise<string[]> {
+  const { rows } = await pool.query<{ card_id: string }>(
+    `SELECT card_id FROM learn_language.study_session_cards WHERE session_id = $1 ORDER BY position, id`,
+    [sessionId],
+  );
+  return rows.map(({ card_id }) => card_id);
+}

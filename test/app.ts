@@ -41,6 +41,19 @@ function lines(text: string): string[] {
     .filter(Boolean);
 }
 
+/**
+ * The fixed-offset time zone whose local hour is `hour` right now, and how many
+ * hours its clock is ahead of UTC. Offsets from -12 to +14 cover every UTC hour.
+ */
+export function timeZoneWhereItIs(hour: number): { timezoneId: string; utcOffsetHours: number } {
+  const ahead = (((hour - new Date().getUTCHours()) % 24) + 24) % 24;
+  const utcOffsetHours = ahead > 14 ? ahead - 24 : ahead;
+  // Etc zones name the offset with the opposite sign: Etc/GMT-2 is two hours ahead of UTC.
+  const sign = utcOffsetHours > 0 ? "-" : "+";
+  const timezoneId = utcOffsetHours === 0 ? "Etc/GMT" : `Etc/GMT${sign}${Math.abs(utcOffsetHours)}`;
+  return { timezoneId, utcOffsetHours };
+}
+
 /** Checks that the page fits its viewport's width, so it doesn't scroll sideways. */
 export async function expectNoSidewaysScrolling(page: Page): Promise<void> {
   await expect
