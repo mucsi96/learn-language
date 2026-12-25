@@ -55,7 +55,7 @@ All four card types can be imported, studied and edited, and sources can be main
 - [x] **F13 `card-study` (extend)** - Studying sentence cards: the front shows the Hungarian sentence, the back the German sentence.
   - Scope: sentence card faces, images when present, grading.
   - Notes: Depends on: F10, F06.
-- [~] **F14 `card-study` (extend)** - Studying grammar cards: the front shows the sentence with gaps, the back fills them in.
+- [x] **F14 `card-study` (extend)** - Studying grammar cards: the front shows the sentence with gaps, the back fills them in.
   - Scope: Hungarian translation above the sentence on both sides; gaps hidden on the front and highlighted on reveal; German hint above the sentence when present; grammar topic on both sides when present; card keeps the size of image cards.
   - Notes: Depends on: F10, F06.
 - [ ] **F15 `card-editing` (new)** - Edit vocabulary cards: the learner opens a card from the cards table and corrects its word, translations, word type, gender, forms and examples.
