@@ -239,9 +239,9 @@ surrounding white space, the dialog SHALL show only "Card ids must be unique wit
 
 ### Requirement: Importing cards as drafts
 
-Clicking the enabled import button SHALL close the dialog and add every entry to the source as a
-card of the chosen card type whose identifier is the entry's id. Every imported card SHALL be a
-draft (not offered for study until made ready) and a new card that has never been studied: no
+Clicking the enabled import button SHALL close the dialog and save every entry to the source as a
+card of the chosen card type whose identifier is the entry's id. An entry whose id no card uses yet
+SHALL become a new draft (not offered for study until made ready) that has never been studied: no
 gradings, no lapses, due from the moment of the import. Texts are kept as given apart from
 trimming; simple cards keep their Markdown.
 
@@ -488,3 +488,103 @@ sentence, with its Hungarian translation when given) and the given grammar topic
 - **WHEN** the learner enters `[{"id":"g-1","sentence":"Ich gehe.","en":"I go."}]` into "Cards JSON"
 - **THEN** the message "Card 1: unexpected field "en"." is shown
 - **AND** the import button is disabled
+
+### Requirement: Re-importing a card of the same source and type
+
+When an imported entry's id is already a card of the same source and of the chosen card type, the
+import SHALL update that card instead of adding a new one. Its content SHALL become exactly the
+content built from the entry, as for a new card of that type, so content the entry leaves out (for
+example an optional topic) is no longer on the card. The updated card counts as imported in the
+import result.
+
+#### Scenario: Re-importing updates existing cards with matching ids
+
+- **GIVEN** a signed-in learner with the JSON source "CKAD Upsert" (identifier ckad-upsert, card type Simple, level A1)
+- **AND** it holds the simple card ckad-upsert-pod from page 5 with the front "What is a Pod?", the back "An outdated answer." and the topic "Pods", ready to study, in the review learning state with 3 repetitions, stability 10, difficulty 5, last reviewed now and next scheduled 10 days after its previous review
+- **WHEN** the learner opens the JSON page of ckad-upsert, clicks "Import JSON" and enters two cards: id "ckad-upsert-pod", frontText "What is a **Pod**?", backText "The smallest deployable unit.", topic "Core Concepts", category "Workloads"; and id "ckad-upsert-service", frontText "What is a Service?", backText "A stable endpoint for a set of pods."
+- **AND** clicks "Import 2 cards"
+- **THEN** the notification "Imported 2 cards as drafts" is shown
+- **AND** the source ckad-upsert has exactly 2 cards
+- **AND** the card ckad-upsert-pod has the front "What is a **Pod**?", the back "The smallest deployable unit.", the topic "Core Concepts" and the category "Workloads"
+- **AND** the card ckad-upsert-pod is still ready to study, still in the review learning state with 3 repetitions, and still from page 5
+- **AND** the card ckad-upsert-service has the back "A stable endpoint for a set of pods." and is a draft in the new learning state
+
+#### Scenario: Re-importing keeps the schedule and the gradings
+
+- **GIVEN** a signed-in learner with the JSON source "CKAD Keep" (identifier ckad-keep, card type Simple)
+- **AND** it holds the simple card ckad-keep-pod with the front "What is a Pod?", the back "Old answer.", the topic "Pods" and the category "Workloads", ready to study, in the review learning state with 4 repetitions and 1 lapse, stability 12, difficulty 6, last reviewed 2 days ago, due in 10 days, with 4 recorded gradings
+- **WHEN** the learner imports `[{"id":"ckad-keep-pod","frontText":"What is a Pod?","backText":"The smallest deployable unit."}]`
+- **THEN** the notification "Imported 1 cards as drafts" is shown
+- **AND** the card ckad-keep-pod has the front "What is a Pod?", the back "The smallest deployable unit.", no topic and no category
+- **AND** it is still ready to study, in the review learning state with 4 repetitions, 1 lapse, stability 12, difficulty 6, last reviewed 2 days ago and due in 10 days
+- **AND** its 4 recorded gradings are still remembered unchanged
+- **AND** the JSON page of ckad-keep shows "1 cards in this source"
+
+#### Scenario: A re-imported draft stays a draft
+
+- **GIVEN** a signed-in learner with the JSON source "Wortschatz" (identifier wortschatz, card type Vocabulary) holding the draft vocabulary card wortschatz-haus for the German word "das Haus" translated as "ház" in Hungarian
+- **WHEN** the learner imports `[{"id":"wortschatz-haus","word":"das Haus","hu":"ház","en":"house"}]` as vocabulary cards
+- **THEN** the notification "Imported 1 cards as drafts" is shown
+- **AND** the source wortschatz has exactly 1 card
+- **AND** the card wortschatz-haus is a draft vocabulary card in the new learning state for the German word "das Haus" translated as "ház" in Hungarian and "house" in English
+
+### Requirement: Learning history survives a re-import
+
+Updating a card by a re-import SHALL keep everything about the card except its content: whether it
+is a draft or ready to study, its learning state, due time, stability, difficulty, repetitions,
+lapses, last review, the page it came from and every grading recorded for it.
+
+#### Scenario: A ready card stays ready with its progress
+
+- **GIVEN** a signed-in learner with the JSON source "CKAD Ready" (identifier ckad-ready, card type Simple) holding the simple card ckad-ready-pod with the front "What is a Pod?" and the back "Old answer.", ready to study, in the learning state with 1 repetition, due in 10 minutes
+- **WHEN** the learner imports `[{"id":"ckad-ready-pod","frontText":"What is a Pod?","backText":"New answer."}]`
+- **THEN** the notification "Imported 1 cards as drafts" is shown
+- **AND** the card ckad-ready-pod has the back "New answer."
+- **AND** it is still ready to study, in the learning state with 1 repetition and due in 10 minutes
+
+### Requirement: An id used by another source
+
+When an imported entry's id is already a card of another source, that entry SHALL not be saved and
+the existing card SHALL stay exactly as it was, in its own source. The entry counts as failed in the
+import result; the other entries are saved as usual.
+
+#### Scenario: Re-importing does not touch cards belonging to another source
+
+- **GIVEN** a signed-in learner with the JSON sources "CKAD Owner" (identifier ckad-owner, card type Simple) and "CKAD Intruder" (identifier ckad-intruder, card type Simple)
+- **AND** ckad-owner holds the simple card ckad-shared-id with the front "What is a Pod?" and the back "The smallest deployable unit."
+- **AND** ckad-intruder has no cards
+- **WHEN** the learner opens the JSON page of ckad-intruder, clicks "Import JSON" and enters two cards: id "ckad-shared-id", frontText "A different question", backText "A different answer"; and id "ckad-intruder-service", frontText "What is a Service?", backText "A stable endpoint for a set of pods."
+- **AND** clicks "Import 2 cards"
+- **THEN** the notification "Failed to import 1 of 2 cards" is shown
+- **AND** the card ckad-shared-id still belongs to ckad-owner with the front "What is a Pod?" and the back "The smallest deployable unit."
+- **AND** the source ckad-intruder has exactly 1 card, ckad-intruder-service
+
+### Requirement: An id used by another card type
+
+When an imported entry's id is already a card of the same source but of another card type than the
+one chosen for the import, that entry SHALL not be saved and the existing card SHALL stay exactly
+as it was, of its own card type. The entry counts as failed in the import result; the other entries
+are saved as usual.
+
+#### Scenario: Re-importing rejects an id already used by a different card type
+
+- **GIVEN** a signed-in learner with the JSON source "CKAD Type Clash" (identifier ckad-type-clash, card type Simple)
+- **AND** it holds the vocabulary card ckad-type-clash-word for the German verb "gehen" translated as "to go" in English, with no forms and no examples
+- **WHEN** the learner opens the JSON page of ckad-type-clash, clicks "Import JSON" and enters two simple cards: id "ckad-type-clash-word", frontText "What does gehen mean?", backText "To go."; and id "ckad-type-clash-service", frontText "What is a Service?", backText "A stable endpoint for a set of pods."
+- **AND** clicks "Import 2 cards"
+- **THEN** the notification "Failed to import 1 of 2 cards" is shown
+- **AND** the card ckad-type-clash-word is still a vocabulary card for the German word "gehen" and has no front text
+- **AND** apart from ckad-type-clash-word, the source ckad-type-clash has exactly 1 card, ckad-type-clash-service
+
+### Requirement: Card types a source holds
+
+Adding a card SHALL be refused as an invalid request, and nothing saved, when the card has no card
+type or when its card type is not one of the source's card types. This SHALL be checked before
+whether the id is already in use, and applies to new and existing ids alike.
+
+#### Scenario: Card creation rejects a card type not allowed by the source
+
+- **GIVEN** a signed-in learner allowed to create decks, and the JSON source "Goethe A1" (identifier goethe-a1) whose only card type is Vocabulary
+- **WHEN** a request from the app's own site asks to add a draft grammar card with id "rejected-grammar-card" from page 9 to goethe-a1
+- **THEN** the request is refused as an invalid request
+- **AND** no card with the identifier rejected-grammar-card exists
