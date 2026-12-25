@@ -1273,3 +1273,85 @@ test("the grammar preview follows the typed sentence before saving", async ({ pa
   await expect(grammarPreview(page)).toHaveText("Der ____ läuft ____________.");
   expect((await storedGrammarCard("grammar-edit-card")).examples[0].de).toBe("Der Hund [läuft] schnell.");
 });
+
+const gapsSection = (page: Page) => page.getByRole("region", { name: "Gaps", exact: true });
+/** Every gap listed, in order. */
+const gapItems = (page: Page) => gapsSection(page).getByRole("listitem", { name: /^Gap: / });
+/** The listed gap of `words`. */
+const gapItem = (page: Page, words: string) => page.getByRole("listitem", { name: `Gap: ${words}`, exact: true });
+const noGapsText = (page: Page) =>
+  page.getByText('Select text in the sentence above and click "Add Gap from Selection" to create gaps.', {
+    exact: true,
+  });
+
+/** Checks that the gaps list shows exactly the gaps of `words`, in order, each with its words. */
+async function expectGaps(page: Page, words: string[]): Promise<void> {
+  await expect(gapItems(page)).toHaveCount(words.length);
+  for (const [index, gapWords] of words.entries()) {
+    await expect(gapItems(page).nth(index)).toHaveAccessibleName(`Gap: ${gapWords}`);
+    await expect(gapItems(page).nth(index)).toContainText(gapWords);
+  }
+}
+
+test("removes a gap, keeping its words, before saving", async ({ page }) => {
+  await createSource(grammarA1);
+  await createGrammarCard({
+    id: "grammar-remove-gap-card",
+    sourcePageNumber: 3,
+    german: "Wir [gehen] ins Kino.",
+    hungarian: "Moziba megyünk.",
+  });
+
+  await openCard(page, "grammar-a1", "grammar-remove-gap-card");
+
+  await expect(grammarPreview(page)).toHaveText("Wir _____ ins Kino.");
+  await expectGaps(page, ["gehen"]);
+  await expect(noGapsText(page)).toBeHidden();
+
+  await gapItem(page, "gehen").getByRole("button", { name: "Remove gap", exact: true }).click();
+
+  await expect(grammarPreview(page)).toHaveText("Wir gehen ins Kino.");
+  await expect(field(page, "German sentence")).toHaveValue("Wir gehen ins Kino.");
+  await expect(noGapsText(page)).toBeVisible();
+  await expectGaps(page, []);
+  expect((await storedGrammarCard("grammar-remove-gap-card")).examples[0].de).toBe("Wir [gehen] ins Kino.");
+});
+
+test("removing one of several gaps keeps the others", async ({ page }) => {
+  await createSource(grammarA1);
+  await createGrammarCard({ id: "perfekt-zwei", german: "Ich [habe] gestern Pizza [gegessen]." });
+  await openCard(page, "grammar-a1", "perfekt-zwei");
+
+  await expectGaps(page, ["habe", "gegessen"]);
+
+  await gapItem(page, "gegessen").getByRole("button", { name: "Remove gap", exact: true }).click();
+
+  await expect(field(page, "German sentence")).toHaveValue("Ich [habe] gestern Pizza gegessen.");
+  await expectGaps(page, ["habe"]);
+});
+
+test("the gaps list follows the typed sentence", async ({ page }) => {
+  await createSource(grammarA1);
+  await createGrammarCard({ id: "ohne-luecke", german: "Ich wohne in Berlin." });
+  await openCard(page, "grammar-a1", "ohne-luecke");
+
+  await expect(noGapsText(page)).toBeVisible();
+  await expectGaps(page, []);
+
+  await field(page, "German sentence").fill("Ich [wohne] in [Berlin].");
+
+  await expectGaps(page, ["wohne", "Berlin"]);
+  await expect(noGapsText(page)).toBeHidden();
+});
+
+test("empty brackets are shown as written and are no gap", async ({ page }) => {
+  await createRunningDog();
+  await openCard(page, "grammar-a1", "grammar-edit-card");
+  await expectGaps(page, ["läuft"]);
+
+  await field(page, "German sentence").fill("Der Hund [] schnell.");
+
+  await expect(grammarPreview(page)).toHaveText("Der Hund [] schnell.");
+  await expect(noGapsText(page)).toBeVisible();
+  await expectGaps(page, []);
+});
