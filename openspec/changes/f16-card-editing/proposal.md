@@ -12,12 +12,15 @@ cards in place too.
 
 - For a sentence card the Edit Card page shows the German sentence with its Hungarian and English
   translations, all changeable, and the sentence's pictures. Saving keeps the pictures and makes the
-  sentence the one the card shows while studying.
+  sentence the one the card shows while studying; a Swiss German translation of the sentence is
+  not shown and is removed on saving.
 - For a simple card the Edit Card page shows its category, topic, front and back, all changeable,
   and a live preview of the front and back formatted as they appear while studying. Saving an empty
   category or topic removes it from the card.
 - As for vocabulary cards, nothing is saved until "Update"; a sentence card cannot lose its German
   sentence, and a simple card cannot lose its front or back, by saving with an empty field.
+- Clicking "Update" again after a save, with nothing changed since, saves nothing and shows no
+  message.
 
 Editing grammar cards comes with F17, and adding and generating pictures with F53.
 
