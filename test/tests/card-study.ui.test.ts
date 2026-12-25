@@ -911,3 +911,74 @@ test("does not study cards waiting in review", async ({ page }) => {
   expect(await getStudySessionCards(sessionId)).toEqual(["lernen-tanulni"]);
   expect(await getReviewLogs("verstehen-erteni")).toEqual([]);
 });
+
+const cardActions = (page: Page) => page.getByRole("button", { name: "Card actions", exact: true });
+const skipCard = (page: Page) => page.getByRole("menuitem", { name: "Skip Card", exact: true });
+
+/** Reveals the shown card, whose front is `frontText`, and skips it from "Card actions". */
+async function skip(page: Page, frontText: string): Promise<void> {
+  await expect(flashcard(page)).toContainText(frontText);
+  await flashcard(page).click();
+  await cardActions(page).click();
+  await skipCard(page).click();
+  // The menu stays until the skip is saved and the next card is asked for.
+  await expect(cardActions(page)).toHaveCount(0);
+}
+
+test("skipping moves the card to the back without grading it", async ({ page }) => {
+  await createSource(goetheA1);
+  await createGoetheCard({
+    id: "uberspringen-atugrani",
+    frontText: "átugrani",
+    backText: "überspringen",
+    due: new Date(Date.now() - 2 * hour),
+  });
+  await createGoetheCard({
+    id: "warten-varni2",
+    frontText: "várni",
+    backText: "warten",
+    due: new Date(Date.now() - hour),
+  });
+
+  await startStudying(page, "goethe-a1");
+
+  await expect(flashcard(page)).toContainText("átugrani");
+  await skip(page, "átugrani");
+
+  await expect(flashcard(page)).toContainText("várni");
+  await expect(page.getByText("átugrani")).toHaveCount(0);
+  expect(await getReviewLogs("uberspringen-atugrani")).toEqual([]);
+  expect(await storedCard("uberspringen-atugrani")).toMatchObject({ state: "NEW", reps: 0, lapses: 0 });
+
+  await grade(page, "várni", correctButton);
+
+  await expect(flashcard(page)).toContainText("átugrani");
+});
+
+test("card actions are offered only after reveal", async ({ page }) => {
+  await createSource(goetheA1);
+  await createGoetheCard({ id: "uberspringen-atugrani", frontText: "átugrani", backText: "überspringen" });
+  await startStudying(page, "goethe-a1");
+
+  await expect(flashcard(page)).toContainText("átugrani");
+  await expect(cardActions(page)).toHaveCount(0);
+
+  await flashcard(page).click();
+
+  await expect(cardActions(page)).toBeVisible();
+  await cardActions(page).click();
+  await expect(skipCard(page)).toBeVisible();
+});
+
+test("skipping the only card shows it again", async ({ page }) => {
+  await createSource(goetheA1);
+  await createGoetheCard({ id: "uberspringen-atugrani", frontText: "átugrani", backText: "überspringen" });
+  await startStudying(page, "goethe-a1");
+
+  await skip(page, "átugrani");
+
+  await expect(flashcard(page)).toContainText("átugrani");
+  await expect(flashcard(page).getByText("überspringen")).toHaveCount(0);
+  await expect(flashcard(page).getByRole("separator")).toHaveCount(0);
+  expect(await getReviewLogs("uberspringen-atugrani")).toEqual([]);
+});

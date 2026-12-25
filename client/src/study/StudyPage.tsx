@@ -1,5 +1,13 @@
 import { useRef, useState } from "react"
+import { MoreVerticalIcon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import {
   Empty,
   EmptyDescription,
@@ -12,6 +20,7 @@ import {
   type StudyCard,
   useGradeCard,
   useNextCard,
+  useSkipCard,
   useStartSession,
   useTodaySession,
 } from "./api"
@@ -132,7 +141,8 @@ function StudySession({
 
 /**
  * One showing of a card: it starts hidden, and once revealed it can be
- * graded. A failed grading leaves the turn as it was, to grade again.
+ * graded or skipped. A failed grading or skip leaves the turn as it was, to
+ * try again.
  */
 function StudyTurn({
   sourceId,
@@ -148,6 +158,8 @@ function StudyTurn({
   const [shownAt] = useState(() => Date.now())
   const revealedAt = useRef(shownAt)
   const gradeCard = useGradeCard(sourceId, sessionId)
+  const skipCard = useSkipCard(sourceId, sessionId)
+  const busy = gradeCard.isPending || skipCard.isPending
   const grade = (grade: Grade) =>
     gradeCard.mutate({
       cardId: card.id,
@@ -163,22 +175,46 @@ function StudyTurn({
     <>
       <Flashcard card={card} revealed={revealed} onToggle={toggle} />
       {revealed && (
-        <div className="grid grid-cols-2 gap-3 sm:flex sm:justify-center">
+        <div className="flex gap-3 sm:justify-center">
           <Button
             variant="destructive"
             size="lg"
-            disabled={gradeCard.isPending}
+            className="flex-1 sm:flex-none"
+            disabled={busy}
             onClick={() => grade("INCORRECT")}
           >
             Incorrect
           </Button>
           <Button
             size="lg"
-            disabled={gradeCard.isPending}
+            className="flex-1 sm:flex-none"
+            disabled={busy}
             onClick={() => grade("CORRECT")}
           >
             Correct
           </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              disabled={busy}
+              render={
+                <Button
+                  variant="outline"
+                  size="icon-lg"
+                  aria-label="Card actions"
+                />
+              }
+            >
+              <HugeiconsIcon icon={MoreVerticalIcon} strokeWidth={2} />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-auto">
+              <DropdownMenuItem
+                disabled={busy}
+                onClick={() => skipCard.mutate(card.id)}
+              >
+                Skip Card
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       )}
     </>

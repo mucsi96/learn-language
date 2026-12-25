@@ -119,6 +119,28 @@ export function useGradeCard(sourceId: string, sessionId: string) {
   })
 }
 
+/**
+ * Skips a card without grading it, which moves it to the back of the
+ * session. Once saved, the next card is fetched afresh, so it starts hidden
+ * behind the loading placeholder, even when it is the same card again.
+ */
+export function useSkipCard(sourceId: string, sessionId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (cardId: string) =>
+      fetchApi<void>(
+        `/api/study/sessions/${encodeURIComponent(sessionId)}/skips`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ cardId }),
+        }
+      ),
+    onSuccess: () =>
+      queryClient.resetQueries({ queryKey: nextCardKey(sourceId, sessionId) }),
+  })
+}
+
 function sessionKey(sourceId: string) {
   return ["study", sourceId, "session"]
 }
