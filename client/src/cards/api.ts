@@ -82,10 +82,25 @@ export type EditableVocabularyCard = {
   examples: EditableExample[]
 }
 
+/** A sentence card as the Edit Card page shows it. */
+export type EditableSentenceCard = {
+  type: "SPEECH"
+  id: string
+  sourceId: string
+  /** The sentence the card shows while studying, with every picture it has. */
+  sentence: {
+    /** The German sentence. */
+    de: string
+    translation: Pick<Translations, "hu" | "en">
+    pictureIds: string[]
+  }
+}
+
 /** A card as the Edit Card page shows it, by its type. */
 export type EditableCard =
   | EditableVocabularyCard
-  | { type: "SIMPLE" | "SPEECH" | "GRAMMAR"; id: string; sourceId: string }
+  | EditableSentenceCard
+  | { type: "SIMPLE" | "GRAMMAR"; id: string; sourceId: string }
 
 /**
  * The source's card with everything the Edit Card page shows. Kept apart from
