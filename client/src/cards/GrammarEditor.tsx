@@ -1,14 +1,15 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
-import { gapPreview, gapWords, withoutGap } from "@/study/gaps"
+import { gapPreview, gapWords, withGap, withoutGap } from "@/study/gaps"
 import type { EditableGrammarCard } from "./api"
 import { CardHeader } from "./CardHeader"
 import { Section, TextField } from "./fields"
 
 /**
  * A grammar card's heading row, its German sentence with the gaps in square
- * brackets, its Hungarian translation and German hint, the list of its gaps
- * (each removable) and a preview of the sentence as the learner will practise
+ * brackets, its Hungarian translation and German hint, a button making the
+ * words selected in the sentence a gap, the list of its gaps (each
+ * removable) and a preview of the sentence as the learner will practise
  * it, both following the German sentence as typed. The changes stay on this page; `kind` is the heading.
  */
 export function GrammarEditor({
@@ -22,6 +23,15 @@ export function GrammarEditor({
   const { de, translation } = draft.sentence
   const changeSentence = (sentence: Partial<EditableGrammarCard["sentence"]>) =>
     setDraft({ ...draft, sentence: { ...draft.sentence, ...sentence } })
+  const germanField = useRef<HTMLTextAreaElement>(null)
+
+  // The field keeps its selection after losing focus to the button.
+  function addGapFromSelection() {
+    if (!germanField.current) return
+    const { selectionStart, selectionEnd } = germanField.current
+    const sentence = withGap(de, selectionStart, selectionEnd)
+    if (sentence !== de) changeSentence({ de: sentence })
+  }
 
   return (
     <>
@@ -32,6 +42,7 @@ export function GrammarEditor({
             multiline
             label="German Sentence"
             name="German sentence"
+            ref={germanField}
             value={de}
             onChange={(de) => changeSentence({ de })}
           />
@@ -48,6 +59,13 @@ export function GrammarEditor({
             value={draft.hint ?? ""}
             onChange={(hint) => setDraft({ ...draft, hint })}
           />
+          <Button
+            variant="outline"
+            className="self-start"
+            onClick={addGapFromSelection}
+          >
+            Add Gap from Selection
+          </Button>
         </div>
         <Section title="Gaps">
           <GapList
