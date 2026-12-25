@@ -9,7 +9,10 @@ const sourcesTable = (page: Page) => page.getByRole("table", { name: "Sources" }
 const addSourceButton = (page: Page) => page.getByRole("button", { name: "Add Source" });
 const dialog = (page: Page) => page.getByRole("dialog", { name: "Add New Source" });
 const nameInput = (page: Page) => dialog(page).getByRole("textbox", { name: "Name" });
-const simpleCheckbox = (page: Page) => dialog(page).getByRole("checkbox", { name: "Simple" });
+const cardTypesGroup = (page: Page) => dialog(page).getByRole("group", { name: "Card Types", exact: true });
+const cardTypeCheckbox = (page: Page, name: string) =>
+  cardTypesGroup(page).getByRole("checkbox", { name, exact: true });
+const simpleCheckbox = (page: Page) => cardTypeCheckbox(page, "Simple");
 const jsonRadio = (page: Page) => dialog(page).getByRole("radio", { name: "JSON" });
 const levelSelect = (page: Page) => dialog(page).getByRole("combobox", { name: "Language Level" });
 const typingCheckbox = (page: Page) =>
@@ -177,6 +180,54 @@ test("creates a JSON source with simple cards", async ({ page }) => {
     languageLevel: "A1",
     typingPractice: true,
   });
+});
+
+test("the Add Source dialog offers all four card types in order", async ({ page }) => {
+  await openSourcesPage(page);
+  await addSourceButton(page).click();
+
+  const cardTypes = cardTypesGroup(page).getByRole("checkbox");
+
+  await expect(cardTypes).toHaveCount(4);
+  for (const [index, name] of ["Vocabulary", "Speech", "Grammar", "Simple"].entries()) {
+    await expect(cardTypes.nth(index)).toHaveAccessibleName(name);
+  }
+});
+
+test("creates a JSON source with vocabulary cards", async ({ page }) => {
+  await openSourcesPage(page);
+
+  await addSourceButton(page).click();
+  await nameInput(page).fill("JSON Vocabulary");
+  await jsonRadio(page).check();
+  await cardTypeCheckbox(page, "Vocabulary").check();
+  await chooseLevel(page, "A1 - Beginner");
+  await createButton(page).click();
+
+  await expect(dialog(page)).toHaveCount(0);
+  await expect
+    .poll(() => tableData(sourcesTable(page)))
+    .toEqual([{ Name: "JSON Vocabulary", Level: "A1", Actions: "" }]);
+  expect(await getSource("json-vocabulary")).toMatchObject({ cardTypes: "VOCABULARY" });
+});
+
+test("remembers several card types in the offered order", async ({ page }) => {
+  await openSourcesPage(page);
+
+  await addSourceButton(page).click();
+  await nameInput(page).fill("Mixed Deutsch");
+  await jsonRadio(page).check();
+  await cardTypeCheckbox(page, "Grammar").check();
+  await cardTypeCheckbox(page, "Simple").check();
+  await cardTypeCheckbox(page, "Vocabulary").check();
+  await chooseLevel(page, "B1 - Intermediate");
+  await createButton(page).click();
+
+  await expect(dialog(page)).toHaveCount(0);
+  await expect
+    .poll(() => tableData(sourcesTable(page)))
+    .toEqual([{ Name: "Mixed Deutsch", Level: "B1", Actions: "" }]);
+  expect(await getSource("mixed-deutsch")).toMatchObject({ cardTypes: "VOCABULARY,GRAMMAR,SIMPLE" });
 });
 
 test("offers all six language levels", async ({ page }) => {
