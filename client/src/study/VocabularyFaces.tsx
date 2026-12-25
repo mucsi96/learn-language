@@ -1,9 +1,17 @@
+import { cn } from "@/lib/utils"
 import type { VocabularyStudyCard } from "./api"
+import {
+  genderColors,
+  genderNames,
+  wordTypeColors,
+  wordTypeNames,
+} from "./vocabulary"
 
 /**
- * A vocabulary card's face: the Hungarian meaning and the chosen example's
- * Hungarian sentence on the front; once `revealed`, the German word, its
- * forms and the example's German sentence instead.
+ * A vocabulary card's face: its word type label on both faces, then the
+ * Hungarian meaning and the chosen example's Hungarian sentence on the front;
+ * once `revealed`, the German word in its gender's colour, its forms and the
+ * example's German sentence instead.
  */
 export function VocabularyFaces({
   card,
@@ -16,9 +24,38 @@ export function VocabularyFaces({
 
   return (
     <div className="flex flex-col gap-3">
-      <h2 className="text-2xl font-semibold text-card-foreground">
-        {revealed ? card.word : card.hungarian}
-      </h2>
+      {card.wordType && (
+        <dl>
+          <dt className="sr-only">Word type</dt>
+          <dd
+            className={cn(
+              "inline-flex rounded-md border border-current px-2 py-0.5 text-sm font-medium",
+              wordTypeColors[card.wordType]
+            )}
+          >
+            {wordTypeNames[card.wordType]}
+          </dd>
+        </dl>
+      )}
+      {revealed ? (
+        <div>
+          <h2
+            className={cn(
+              "text-2xl font-semibold",
+              card.gender ? genderColors[card.gender] : "text-card-foreground"
+            )}
+          >
+            {card.word}
+          </h2>
+          {card.gender && (
+            <span className="sr-only">Gender: {genderNames[card.gender]}</span>
+          )}
+        </div>
+      ) : (
+        <h2 className="text-2xl font-semibold text-card-foreground">
+          {card.hungarian}
+        </h2>
+      )}
       {revealed && card.forms.length > 0 && (
         <p className="text-muted-foreground">{card.forms.join(", ")}</p>
       )}

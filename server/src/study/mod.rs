@@ -158,11 +158,43 @@ enum StudyCard {
         word: String,
         #[serde(skip_serializing_if = "Option::is_none")]
         hungarian: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        word_type: Option<WordType>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        gender: Option<Gender>,
         forms: Vec<String>,
         /// The chosen example, if the card has one.
         #[serde(skip_serializing_if = "Option::is_none")]
         example: Option<StudyExample>,
     },
+}
+
+/// The part of speech of a vocabulary card's word.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
+enum WordType {
+    Verb,
+    Adjective,
+    Adverb,
+    Pronoun,
+    Preposition,
+    Conjunction,
+    Interjection,
+    Article,
+    Numeral,
+    Determiner,
+    Noun,
+    Expression,
+    Other,
+}
+
+/// The grammatical gender of a vocabulary card's German word.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
+enum Gender {
+    Masculine,
+    Feminine,
+    Neuter,
 }
 
 /// The example sentence a vocabulary card shows.
@@ -190,6 +222,8 @@ impl From<store::DueCard> for StudyCard {
                 id,
                 word: data.word,
                 hungarian: data.translation.hu,
+                word_type: data.word_type,
+                gender: data.gender,
                 forms: data.forms,
                 // Only the first chosen example is shown; the others never leave the server.
                 example: data
