@@ -1,8 +1,9 @@
 import type { Page } from "@playwright/test";
 import { expectNoSidewaysScrolling, tableData } from "../app.ts";
 import { signInAsReader, signInWithoutRoles } from "../auth.ts";
-import { createSource, getSource, sourceIds } from "../db.ts";
+import { createCard, createSource, deleteSource, getCard, getSource, sourceIds } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
+import { whilePaused } from "../pod.ts";
 
 const heading = (page: Page) => page.getByRole("heading", { level: 1, name: "Sources", exact: true });
 const sourcesTable = (page: Page) => page.getByRole("table", { name: "Sources" });
@@ -20,6 +21,18 @@ const typingCheckbox = (page: Page) =>
   dialog(page).getByRole("checkbox", { name: "Practice typing the answer" });
 const createButton = (page: Page) => dialog(page).getByRole("button", { name: "Create" });
 const cancelButton = (page: Page) => dialog(page).getByRole("button", { name: "Cancel" });
+const editDialog = (page: Page) => page.getByRole("dialog", { name: "Edit Source" });
+const editNameInput = (page: Page) => editDialog(page).getByRole("textbox", { name: "Name" });
+const editCardTypeCheckbox = (page: Page, name: string) =>
+  editDialog(page).getByRole("group", { name: "Card Types", exact: true }).getByRole("checkbox", { name, exact: true });
+const editJsonRadio = (page: Page) => editDialog(page).getByRole("radio", { name: "JSON" });
+const editLevelSelect = (page: Page) => editDialog(page).getByRole("combobox", { name: "Language Level" });
+const editAiLanguageSelect = (page: Page) =>
+  editDialog(page).getByRole("combobox", { name: "AI Interaction Language" });
+const editTypingCheckbox = (page: Page) =>
+  editDialog(page).getByRole("checkbox", { name: "Practice typing the answer" });
+const updateButton = (page: Page) => editDialog(page).getByRole("button", { name: "Update" });
+const editCancelButton = (page: Page) => editDialog(page).getByRole("button", { name: "Cancel" });
 const notifications = (page: Page) => page.getByRole("region", { name: /^Notifications/ });
 const contentText = "Cards are added by importing a JSON array after creating the source.";
 
@@ -57,6 +70,14 @@ async function addSource(page: Page, source: { name: string; level: string }): P
 async function openSourcesPage(page: Page): Promise<void> {
   await page.goto("/sources");
   await expect(addSourceButton(page)).toBeVisible();
+}
+
+/** Opens the Edit Source dialog of the source named `name` from the Sources page, once it shows its settings. */
+async function openEdit(page: Page, name: string): Promise<void> {
+  await sourcesTable(page).getByRole("button", { name: `Actions for ${name}`, exact: true }).click();
+  await page.getByRole("menu").getByRole("menuitem", { name: "Edit", exact: true }).click();
+  await expect(editDialog(page)).toBeVisible();
+  await expect(editNameInput(page)).toHaveValue(name);
 }
 
 test("lists every source with its level", async ({ page }) => {
@@ -365,7 +386,7 @@ test("the actions menu offers Cards before Pages and opens the Cards page", asyn
   await sourcesTable(page).getByRole("button", { name: "Actions for Goethe A1", exact: true }).click();
 
   const menu = page.getByRole("menu");
-  await expect(menu.getByRole("menuitem")).toHaveText(["Cards", "Pages"]);
+  await expect(menu.getByRole("menuitem")).toHaveText(["Cards", "Pages", "Edit"]);
 
   await menu.getByRole("menuitem", { name: "Cards", exact: true }).click();
 
@@ -504,6 +525,207 @@ test("the Add Source dialog fits a phone screen", async ({ page }) => {
   await expect(cancelButton(page)).toBeInViewport();
   await expect(createButton(page)).toBeInViewport();
   await expect(nameInput(page)).not.toBeInViewport();
+});
+
+test("edits an existing source's name and AI interaction language", async ({ page }) => {
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" });
+  await openSourcesPage(page);
+
+  await openEdit(page, "Goethe A1");
+
+  await expect(editDialog(page).getByRole("textbox")).toHaveCount(1);
+  await expect(editDialog(page).getByText(/identifier/i)).toHaveCount(0);
+  await expect(editNameInput(page)).toHaveValue("Goethe A1");
+
+  await editNameInput(page).fill("Goethe A1 Updated");
+  await editAiLanguageSelect(page).click();
+  await page.getByRole("option", { name: "English", exact: true }).click();
+  await expect(editAiLanguageSelect(page)).toHaveText("English");
+  await updateButton(page).click();
+
+  await expect(editDialog(page)).toHaveCount(0);
+  await expect
+    .poll(() => tableData(sourcesTable(page)))
+    .toEqual([{ Name: "Goethe A1 Updated", Level: "A1", Actions: "" }]);
+  expect(await getSource("goethe-a1")).toMatchObject({ name: "Goethe A1 Updated", aiLanguage: "ENGLISH" });
+});
+
+test("editing a source again starts from its updated settings", async ({ page }) => {
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" });
+  await openSourcesPage(page);
+
+  await openEdit(page, "Goethe A1");
+  await editNameInput(page).fill("Goethe A1 Updated");
+  await updateButton(page).click();
+  await expect(editDialog(page)).toHaveCount(0);
+  await expect
+    .poll(() => tableData(sourcesTable(page)))
+    .toEqual([{ Name: "Goethe A1 Updated", Level: "A1", Actions: "" }]);
+
+  await openEdit(page, "Goethe A1 Updated");
+  await expect(editNameInput(page)).toHaveValue("Goethe A1 Updated");
+});
+
+test("editing a source that no longer exists says so", async ({ page }) => {
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1" });
+  await openSourcesPage(page);
+  await expect.poll(() => tableData(sourcesTable(page))).toEqual([{ Name: "Goethe A1", Level: "A1", Actions: "" }]);
+  await deleteSource("goethe-a1");
+
+  await sourcesTable(page).getByRole("button", { name: "Actions for Goethe A1", exact: true }).click();
+  await page.getByRole("menu").getByRole("menuitem", { name: "Edit", exact: true }).click();
+
+  await expect(editDialog(page).getByRole("alert")).toHaveText("This source no longer exists.");
+  await expect(updateButton(page)).toHaveCount(0);
+});
+
+test("adds a card type to an existing source", async ({ page }) => {
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" });
+  await openSourcesPage(page);
+
+  await openEdit(page, "Goethe A1");
+  await editCardTypeCheckbox(page, "Grammar").check();
+  await updateButton(page).click();
+
+  await expect(editDialog(page)).toHaveCount(0);
+  await expect.poll(async () => (await getSource("goethe-a1"))?.cardTypes).toBe("VOCABULARY,GRAMMAR");
+});
+
+test("typing practice can be turned off when editing", async ({ page }) => {
+  await createSource({ id: "ckad-toggle", name: "CKAD Toggle", languageLevel: "A1", typingPractice: true });
+  await openSourcesPage(page);
+
+  await openEdit(page, "CKAD Toggle");
+
+  await expect(editTypingCheckbox(page)).toBeChecked();
+
+  await editTypingCheckbox(page).uncheck();
+  await updateButton(page).click();
+
+  await expect(editDialog(page)).toHaveCount(0);
+  await expect.poll(async () => (await getSource("ckad-toggle"))?.typingPractice).toBe(false);
+});
+
+test("the Edit Source dialog shows the current settings with a fixed source type", async ({ page }) => {
+  await createSource({
+    id: "mixed-deutsch",
+    name: "Mixed Deutsch",
+    languageLevel: "B1",
+    cardTypes: "VOCABULARY,GRAMMAR,SIMPLE",
+    aiLanguage: "ENGLISH",
+    typingPractice: true,
+  });
+  await openSourcesPage(page);
+
+  await openEdit(page, "Mixed Deutsch");
+
+  await expect(editNameInput(page)).toHaveValue("Mixed Deutsch");
+  await expect(editCardTypeCheckbox(page, "Vocabulary")).toBeChecked();
+  await expect(editCardTypeCheckbox(page, "Speech")).not.toBeChecked();
+  await expect(editCardTypeCheckbox(page, "Grammar")).toBeChecked();
+  await expect(editCardTypeCheckbox(page, "Simple")).toBeChecked();
+  await expect(editLevelSelect(page)).toHaveText("B1 - Intermediate");
+  await expect(editJsonRadio(page)).toBeChecked();
+  await expect(editAiLanguageSelect(page)).toHaveText("English");
+  await expect(editTypingCheckbox(page)).toBeChecked();
+  await expect(editJsonRadio(page)).toBeDisabled();
+});
+
+test("renaming keeps the identifier and the cards", async ({ page }) => {
+  await createSource({ id: "ckad-prep", name: "CKAD Prep", languageLevel: "A1" });
+  await createCard({ id: "ckad-pod", sourceId: "ckad-prep", readiness: "READY", frontText: "Pod", backText: "Smallest unit" });
+  await openSourcesPage(page);
+
+  await openEdit(page, "CKAD Prep");
+  await editNameInput(page).fill("Kubernetes Prep");
+  await editLevelSelect(page).click();
+  await page.getByRole("option", { name: "B2 - Upper Intermediate", exact: true }).click();
+  await expect(editLevelSelect(page)).toHaveText("B2 - Upper Intermediate");
+  await updateButton(page).click();
+
+  await expect(editDialog(page)).toHaveCount(0);
+  await expect
+    .poll(() => tableData(sourcesTable(page)))
+    .toEqual([{ Name: "Kubernetes Prep", Level: "B2", Actions: "" }]);
+  expect(await sourceIds()).toEqual(["ckad-prep"]);
+  expect(await getSource("ckad-prep")).toMatchObject({ name: "Kubernetes Prep", languageLevel: "B2" });
+  expect(await getCard("ckad-pod")).toMatchObject({ sourceId: "ckad-prep" });
+  expect(await getSource("kubernetes-prep")).toBeUndefined();
+});
+
+test("Update is enabled only with a name and a card type", async ({ page }) => {
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" });
+  await openSourcesPage(page);
+  await openEdit(page, "Goethe A1");
+
+  await expect(updateButton(page)).toBeEnabled();
+
+  await editNameInput(page).clear();
+
+  await expect(updateButton(page)).toBeDisabled();
+
+  await editNameInput(page).fill("Goethe A1");
+  await editCardTypeCheckbox(page, "Vocabulary").uncheck();
+
+  await expect(updateButton(page)).toBeDisabled();
+
+  await editCardTypeCheckbox(page, "Vocabulary").check();
+
+  await expect(updateButton(page)).toBeEnabled();
+});
+
+test("cancelling an edit changes nothing", async ({ page }) => {
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1" });
+  await openSourcesPage(page);
+
+  await openEdit(page, "Goethe A1");
+  await editNameInput(page).fill("Something Else");
+  await editCancelButton(page).click();
+
+  await expect(editDialog(page)).toHaveCount(0);
+  await expect.poll(() => tableData(sourcesTable(page))).toEqual([{ Name: "Goethe A1", Level: "A1", Actions: "" }]);
+  await expect(page.getByText("Something Else")).toHaveCount(0);
+  expect(await getSource("goethe-a1")).toMatchObject({ name: "Goethe A1" });
+});
+
+test("a failed update is reported and the source stays", async ({ page }) => {
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1" });
+  await openSourcesPage(page);
+  await openEdit(page, "Goethe A1");
+  await editNameInput(page).fill("Goethe A1 Updated");
+
+  await whilePaused("db", async () => {
+    await updateButton(page).click();
+
+    await expect(editDialog(page)).toHaveCount(0);
+    // The server gives up waiting for the database after a few seconds.
+    await expect(notifications(page).getByRole("listitem")).toHaveText(/^An error occurred\.\s*Service unavailable$/, {
+      timeout: 15_000,
+    });
+  });
+
+  expect(await getSource("goethe-a1")).toMatchObject({ name: "Goethe A1" });
+  await page.reload();
+  await expect.poll(() => tableData(sourcesTable(page))).toEqual([{ Name: "Goethe A1", Level: "A1", Actions: "" }]);
+});
+
+test("the Edit Source dialog fits a phone screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 500 });
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1" });
+  await openSourcesPage(page);
+
+  await openEdit(page, "Goethe A1");
+
+  await expectNoSidewaysScrolling(page);
+  await expect(editCancelButton(page)).toBeInViewport();
+  await expect(updateButton(page)).toBeInViewport();
+
+  // The last field is reached by scrolling inside the dialog; its buttons stay in view.
+  await editTypingCheckbox(page).scrollIntoViewIfNeeded();
+  await expect(editTypingCheckbox(page)).toBeInViewport();
+  await expect(editCancelButton(page)).toBeInViewport();
+  await expect(updateButton(page)).toBeInViewport();
+  await expect(editNameInput(page)).not.toBeInViewport();
 });
 
 test("the profile menu leads to the Sources page", async ({ page }) => {

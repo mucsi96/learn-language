@@ -28,11 +28,15 @@ import {
 import { cardsPagePath } from "@/cards/api"
 import { pageTitle } from "@/lib/title"
 import { AddSourceDialog } from "./AddSourceDialog"
-import { jsonPagePath, useSources, type Source } from "./api"
+import { jsonPagePath, useSources, useUpdateSource, type Source } from "./api"
+import { EditSourceDialog } from "./EditSourceDialog"
 
 export function SourcesPage() {
   const { data: sources, isPending, isError } = useSources()
   const [adding, setAdding] = useState(false)
+  const [editing, setEditing] = useState<string | null>(null)
+  // Held here, not in the dialog, which closes before saving finishes.
+  const updateSource = useUpdateSource()
   const addSourceButton = (
     <Button onClick={() => setAdding(true)}>Add Source</Button>
   )
@@ -56,8 +60,14 @@ export function SourcesPage() {
         isPending={isPending}
         isError={isError}
         addSourceButton={addSourceButton}
+        onEdit={setEditing}
       />
       <AddSourceDialog open={adding} onOpenChange={setAdding} />
+      <EditSourceDialog
+        sourceId={editing}
+        onClose={() => setEditing(null)}
+        onUpdate={(id, changes) => updateSource.mutate({ id, changes })}
+      />
     </section>
   )
 }
@@ -67,11 +77,13 @@ function SourceList({
   isPending,
   isError,
   addSourceButton,
+  onEdit,
 }: {
   sources: Source[] | undefined
   isPending: boolean
   isError: boolean
   addSourceButton: ReactNode
+  onEdit: (id: string) => void
 }) {
   if (isPending) {
     return (
@@ -95,10 +107,16 @@ function SourceList({
       </Empty>
     )
   }
-  return <SourceTable sources={sources} />
+  return <SourceTable sources={sources} onEdit={onEdit} />
 }
 
-function SourceTable({ sources }: { sources: Source[] }) {
+function SourceTable({
+  sources,
+  onEdit,
+}: {
+  sources: Source[]
+  onEdit: (id: string) => void
+}) {
   return (
     <Table aria-label="Sources">
       <TableHeader>
@@ -118,7 +136,7 @@ function SourceTable({ sources }: { sources: Source[] }) {
             </TableCell>
             <TableCell>{source.languageLevel}</TableCell>
             <TableCell>
-              <SourceActions source={source} />
+              <SourceActions source={source} onEdit={() => onEdit(source.id)} />
             </TableCell>
           </TableRow>
         ))}
@@ -131,7 +149,13 @@ function SourceTable({ sources }: { sources: Source[] }) {
  * The actions on one source. Every source has cards, and every source is a JSON source,
  * so each has its JSON page.
  */
-function SourceActions({ source }: { source: Source }) {
+function SourceActions({
+  source,
+  onEdit,
+}: {
+  source: Source
+  onEdit: () => void
+}) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -152,6 +176,7 @@ function SourceActions({ source }: { source: Source }) {
         <DropdownMenuItem render={<AppLink href={jsonPagePath(source.id)} />}>
           Pages
         </DropdownMenuItem>
+        <DropdownMenuItem onClick={onEdit}>Edit</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   )

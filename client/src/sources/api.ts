@@ -52,13 +52,30 @@ export function useCreateSource() {
   })
 }
 
+/** The settings of a source the learner may change; its identifier and type stay. */
+export type SourceChanges = Omit<NewSource, "sourceType">
+
+/** Saves a source's changed settings and refreshes the list and the source. */
+export function useUpdateSource() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, changes }: { id: string; changes: SourceChanges }) =>
+      fetchApi<void>(`/api/source?id=${encodeURIComponent(id)}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(changes),
+      }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: sourcesKey }),
+  })
+}
+
 /** A source with what its own page shows. */
 export type SourceDetails = {
   id: string
   name: string
   cardTypes: string[]
-  languageLevel: string
-  sourceType: string
+  languageLevel: LanguageLevel
+  sourceType: NewSource["sourceType"]
   aiLanguage: AiLanguage
   typingPractice: boolean
   /** Cards ready to study; drafts are not counted. */
