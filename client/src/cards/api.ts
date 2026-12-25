@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { fetchApi } from "@/lib/api"
+import type { Gender, WordType } from "@/study/api"
 import type { CardEntry, CardType } from "./card-import"
 
 /** Where a card is in its learning. */
@@ -46,6 +47,57 @@ export function cardsPagePath(
 ): string {
   const path = `/sources/${encodeURIComponent(sourceId)}/cards`
   return view === "draft" ? `${path}?readiness=draft` : path
+}
+
+/** The address of a card's Edit Card page. */
+export function cardPagePath(sourceId: string, cardId: string): string {
+  return `/sources/${encodeURIComponent(sourceId)}/cards/${encodeURIComponent(cardId)}`
+}
+
+/** A German text's translations: Hungarian, English and Swiss German, each only if given. */
+export type Translations = { hu?: string; en?: string; ch?: string }
+
+/** An example of a vocabulary card, with every picture it has. */
+export type EditableExample = {
+  /** The German sentence. */
+  de: string
+  translation: Translations
+  /** Whether the card shows it while studying. */
+  isSelected: boolean
+  pictureIds: string[]
+}
+
+/** A vocabulary card as the Edit Card page shows it. */
+export type EditableVocabularyCard = {
+  type: "VOCABULARY"
+  id: string
+  sourceId: string
+  /** The German word. */
+  word: string
+  wordType?: WordType
+  gender?: Gender
+  forms: string[]
+  translation: Translations
+  examples: EditableExample[]
+}
+
+/** A card as the Edit Card page shows it, by its type. */
+export type EditableCard =
+  | EditableVocabularyCard
+  | { type: "SIMPLE" | "SPEECH" | "GRAMMAR"; id: string; sourceId: string }
+
+/**
+ * The source's card with everything the Edit Card page shows. Kept apart from
+ * the `["cards", …]` lists, so refreshing a list never refetches this card.
+ */
+export function useCard(sourceId: string, cardId: string) {
+  return useQuery({
+    queryKey: ["card", sourceId, cardId],
+    queryFn: () =>
+      fetchApi<EditableCard>(
+        `/api/card?${new URLSearchParams({ sourceId, id: cardId })}`
+      ),
+  })
 }
 
 /** How an import went: how many cards were saved and how many were not. */

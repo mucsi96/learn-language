@@ -10,8 +10,8 @@ use serde::Deserialize;
 
 use super::due_counts::DueCounts;
 use super::schedule::{self, CardState, Rating, Schedule};
-use super::{Gender, WordType};
 use crate::cards::store::ready_to_study;
+use crate::cards::{Gender, WordType};
 use crate::schema::learn_language::{
     cards, review_logs, sources, study_session_cards, study_sessions,
 };

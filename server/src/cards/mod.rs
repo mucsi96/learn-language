@@ -13,14 +13,70 @@ use crate::error::AppError;
 use crate::extract;
 use crate::sources::{self, CardType};
 
+mod edit;
 pub mod store;
 
 pub fn routes() -> Router<AppState> {
     // The source identifier travels in the query: an empty one is allowed,
-    // and a path segment could not carry it.
+    // and a path segment could not carry it. A single card's route is
+    // singular, so no card identifier can collide with `/cards/complete`.
     Router::new()
         .route("/cards", get(list).post(create))
         .route("/cards/complete", post(complete))
+        .route("/card", get(show))
+}
+
+/// The part of speech of a vocabulary card's word, as stored and on the wire.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
+pub(crate) enum WordType {
+    Verb,
+    Adjective,
+    Adverb,
+    Pronoun,
+    Preposition,
+    Conjunction,
+    Interjection,
+    Article,
+    Numeral,
+    Determiner,
+    Noun,
+    Expression,
+    Other,
+}
+
+/// The grammatical gender of a vocabulary card's German word, as stored and on
+/// the wire.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
+pub(crate) enum Gender {
+    Masculine,
+    Feminine,
+    Neuter,
+}
+
+/// One card of a source.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CardQuery {
+    /// The source's identifier, which may be empty.
+    source_id: String,
+    id: String,
+}
+
+/// The card with everything the Edit Card page shows of it. A card the source
+/// does not hold is not found.
+async fn show(
+    _: ReadDecks,
+    DbConn(mut conn): DbConn,
+    extract::Query(CardQuery { source_id, id }): extract::Query<CardQuery>,
+) -> Result<Json<edit::CardDetails>, AppError> {
+    let (card_type, data) = store::find(&mut conn, &source_id, &id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let card =
+        edit::CardDetails::new(id, source_id, &card_type, data).map_err(AppError::internal)?;
+    Ok(Json(card))
 }
 
 /// Whether a card is offered for study.

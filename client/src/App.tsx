@@ -1,5 +1,6 @@
 import type { ReactNode } from "react"
 import { CardsPage } from "@/cards/CardsPage"
+import { EditCardPage } from "@/cards/EditCardPage"
 import { AppLink, NavLink } from "@/components/nav-link"
 import {
   Empty,
@@ -52,6 +53,17 @@ function page(pathname: string): ReactNode {
   if (cardsPageOf !== null) {
     return <CardsPage key={cardsPageOf} sourceId={cardsPageOf} />
   }
+  const cardPageOf = cardIn(pathname)
+  if (cardPageOf !== null) {
+    const { sourceId, cardId } = cardPageOf
+    return (
+      <EditCardPage
+        key={`${sourceId}/${cardId}`}
+        sourceId={sourceId}
+        cardId={cardId}
+      />
+    )
+  }
   const studyPageOf = sourceIdIn(pathname, "study")
   if (studyPageOf !== null) {
     return <StudyPage key={studyPageOf} sourceId={studyPageOf} />
@@ -65,12 +77,36 @@ function page(pathname: string): ReactNode {
  * The identifier may be empty, so the segment may be too.
  */
 function sourceIdIn(pathname: string, page: string): string | null {
-  const match = new RegExp(`^/sources/([^/]*)/${page}$`).exec(pathname)
+  return (
+    decodedSegments(new RegExp(`^/sources/([^/]*)/${page}$`), pathname)?.[0] ??
+    null
+  )
+}
+
+/**
+ * The card whose Edit Card page `/sources/<sourceId>/cards/<cardId>` the path
+ * is, or `null` when it is not that page or an identifier is not validly
+ * encoded. A source identifier may be empty, a card's may not.
+ */
+function cardIn(pathname: string): { sourceId: string; cardId: string } | null {
+  const segments = decodedSegments(
+    /^\/sources\/([^/]*)\/cards\/([^/]+)$/,
+    pathname
+  )
+  return segments && { sourceId: segments[0], cardId: segments[1] }
+}
+
+/**
+ * The path segments `pattern` captures, decoded, or `null` when the path does
+ * not match or a segment is not validly encoded.
+ */
+function decodedSegments(pattern: RegExp, pathname: string): string[] | null {
+  const match = pattern.exec(pathname)
   if (!match) {
     return null
   }
   try {
-    return decodeURIComponent(match[1])
+    return match.slice(1).map(decodeURIComponent)
   } catch {
     return null
   }

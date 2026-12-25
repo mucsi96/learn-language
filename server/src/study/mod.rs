@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::AppState;
 use crate::auth::{CreateDeck, ReadDecks};
+use crate::cards::{Gender, WordType};
 use crate::db::DbConn;
 use crate::error::AppError;
 use crate::extract;
@@ -184,34 +185,6 @@ enum StudyCard {
         #[serde(skip_serializing_if = "Option::is_none")]
         hint: Option<String>,
     },
-}
-
-/// The part of speech of a vocabulary card's word.
-#[derive(Serialize, Deserialize)]
-#[serde(rename_all = "UPPERCASE")]
-enum WordType {
-    Verb,
-    Adjective,
-    Adverb,
-    Pronoun,
-    Preposition,
-    Conjunction,
-    Interjection,
-    Article,
-    Numeral,
-    Determiner,
-    Noun,
-    Expression,
-    Other,
-}
-
-/// The grammatical gender of a vocabulary card's German word.
-#[derive(Serialize, Deserialize)]
-#[serde(rename_all = "UPPERCASE")]
-enum Gender {
-    Masculine,
-    Feminine,
-    Neuter,
 }
 
 /// The sentence a vocabulary, sentence or grammar card shows.

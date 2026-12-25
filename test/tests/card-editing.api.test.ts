@@ -1,0 +1,38 @@
+// The Edit Card page's own checks: the browser tests stand in for the gateway
+// with a token that may create decks, so a refusal can only be seen here.
+import { describe, expect, test } from "vitest";
+import { getAccessTokenWithoutRoles } from "../auth.ts";
+import { createCard, createSource } from "../db.ts";
+import { pod } from "../pod.ts";
+
+/** Asks for a card as the app does, from its own site, signed in with `token`. */
+function readCard(sourceId: string, id: string, token: string): Promise<Response> {
+  const query = new URLSearchParams({ sourceId, id });
+  return fetch(`${pod.baseUrl}/api/card?${query}`, {
+    headers: {
+      authorization: `Bearer ${token}`,
+      "sec-fetch-site": "same-origin",
+      "sec-fetch-mode": "cors",
+      "sec-fetch-dest": "empty",
+      origin: pod.baseUrl,
+    },
+  });
+}
+
+describe("opening a card", () => {
+  test("refuses to read a card without permission to read decks", async () => {
+    await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" });
+    await createCard({
+      id: "lernen-tanulni",
+      sourceId: "goethe-a1",
+      readiness: "READY",
+      type: "VOCABULARY",
+      data: { word: "lernen", forms: [], translation: { hu: "tanulni" }, examples: [] },
+    });
+
+    const response = await readCard("goethe-a1", "lernen-tanulni", await getAccessTokenWithoutRoles());
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "Forbidden" });
+  });
+});

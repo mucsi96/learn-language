@@ -1,8 +1,8 @@
 use chrono::NaiveDateTime;
 use diesel::upsert::excluded;
 use diesel::{
-    BoolExpressionMethods, ExpressionMethods, Insertable, QueryDsl, Queryable, Selectable,
-    SelectableHelper,
+    BoolExpressionMethods, ExpressionMethods, Insertable, OptionalExtension, QueryDsl, Queryable,
+    Selectable, SelectableHelper,
 };
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 use serde::Serialize;
@@ -99,6 +99,22 @@ pub async fn save(
         .execute(conn)
         .await?;
     Ok(written == 1)
+}
+
+/// The stored type and content of the source's card `id`, or `None` when the
+/// source holds no such card.
+pub async fn find(
+    conn: &mut AsyncPgConnection,
+    source_id: &str,
+    id: &str,
+) -> diesel::QueryResult<Option<(String, serde_json::Value)>> {
+    cards::table
+        .filter(cards::id.eq(id))
+        .filter(cards::source_id.eq(source_id))
+        .select((cards::type_, cards::data))
+        .first(conn)
+        .await
+        .optional()
 }
 
 /// Makes the simple draft `id` ready to study, touching nothing else of it.

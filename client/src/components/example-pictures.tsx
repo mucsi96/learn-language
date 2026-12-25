@@ -2,8 +2,9 @@ import { useState } from "react"
 import { cn } from "@/lib/utils"
 
 /**
- * The pictures of a card's chosen example, each named `name` (the sentence
- * the face shows), with a placeholder in its place until it is loaded.
+ * The pictures of an example, each named `name` for assistive technology (a
+ * sentence of the example), with a placeholder in its place until it is
+ * loaded.
  */
 export function ExamplePictures({
   pictureIds,

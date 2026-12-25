@@ -1,5 +1,5 @@
 import type { SpeechStudyCard } from "./api"
-import { ExamplePictures } from "./ExamplePictures"
+import { ExamplePictures } from "@/components/example-pictures"
 
 /**
  * A sentence card's face: the chosen sentence's favourite pictures, then its

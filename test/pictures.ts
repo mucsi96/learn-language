@@ -35,3 +35,5 @@ function solidPicture(red: number, green: number, blue: number, size = 16): Pict
 
 export const greenPicture = solidPicture(0, 160, 0);
 export const yellowPicture = solidPicture(240, 200, 0);
+export const redPicture = solidPicture(220, 0, 0);
+export const bluePicture = solidPicture(0, 0, 220);
