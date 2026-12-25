@@ -1,0 +1,335 @@
+## ADDED Requirements
+
+### Requirement: Edit Card page
+
+Every card SHALL have an Edit Card page, reachable directly by an address naming the card's source
+and the card's identifier, and surviving a reload. Its browser tab title SHALL be
+"Edit Card | Learn language". While the card is loading the page SHALL show a loading indicator named
+"Loading card". When the card cannot be loaded (for example because no card has that identifier),
+the failure is reported like any failed request and the page offers neither "Update" nor
+"Delete card".
+
+#### Scenario: Card page title
+
+- **GIVEN** a signed-in learner with the source "Goethe A1" (identifier goethe-a1) holding the ready vocabulary card abfahren-elindulni from page 9, for the German noun "abfahren" with the gender feminine, the forms "fährt ab", "fuhr ab" and "abgefahren", the translations "elindulni, elhagyni" (Hungarian), "to leave" (English) and "abfahra, verlah" (Swiss German), and the examples "Wir fahren um zwölf Uhr ab." and "Wann fährt der Zug ab?", the second one chosen
+- **WHEN** the learner opens the Edit Card page of abfahren-elindulni
+- **THEN** the browser tab title is "Edit Card | Learn language"
+
+#### Scenario: The Edit Card page survives a reload
+
+- **GIVEN** a signed-in learner on the Edit Card page of the vocabulary card abfahren-elindulni of the source "Goethe A1" (identifier goethe-a1), for the German word "abfahren"
+- **WHEN** the learner reloads the page
+- **THEN** the browser tab title is still "Edit Card | Learn language"
+- **AND** the field "German translation" still shows "abfahren"
+
+#### Scenario: Opening a card that does not exist
+
+- **GIVEN** a signed-in learner with the source "Goethe A1" (identifier goethe-a1) without a card with the identifier no-such-card
+- **WHEN** the learner opens the Edit Card page of no-such-card in goethe-a1 by its address
+- **THEN** a notification beginning with "An error occurred." is shown
+- **AND** neither an "Update" button nor a "Delete card" button is shown
+
+### Requirement: Heading names the kind of card
+
+Above the fields, the page SHALL show a heading naming the card's kind, followed on the same line by
+the "Delete card" and "Update" buttons. For a vocabulary card the heading SHALL be the Hungarian
+name of its saved word type ("Ige" for a verb, "Főnév" for a noun, as on the flashcard), or "-"
+without one. A simple card's heading SHALL be "Simple", a sentence card's "Sentence" and a grammar
+card's "Grammar".
+
+#### Scenario: A verb's heading
+
+- **GIVEN** a signed-in learner with the source "Goethe A1" (identifier goethe-a1) holding the ready vocabulary card abfahren-elindulni for the German verb "abfahren"
+- **WHEN** the learner opens the Edit Card page of abfahren-elindulni
+- **THEN** the heading reads "Ige"
+- **AND** the buttons "Delete card" and "Update" are shown next to it
+
+#### Scenario: A simple card's heading
+
+- **GIVEN** a signed-in learner with the JSON source "CKAD Prep" (identifier ckad-prep) holding the ready simple card ckad-pod with the front "What is a Pod?"
+- **WHEN** the learner opens the Edit Card page of ckad-pod
+- **THEN** the heading reads "Simple"
+- **AND** the buttons "Delete card" and "Update" are shown
+
+### Requirement: Word and translations of a vocabulary card
+
+For a vocabulary card the page SHALL show four text fields holding the card's current content: the
+German word in a field labelled "German" and named "German translation" for assistive technology,
+and the translations in fields labelled "Hungarian", "Swiss German" and "English", named
+"Hungarian translation", "Swiss German translation" and "English translation". A translation the
+card does not have shows an empty field. The learner can change every field.
+
+#### Scenario: Card editing page
+
+- **GIVEN** a signed-in learner with the source "Goethe A1" (identifier goethe-a1) holding the ready vocabulary card abfahren-elindulni from page 9, for the German noun "abfahren" with the gender feminine, the forms "fährt ab", "fuhr ab" and "abgefahren", the translations "elindulni, elhagyni" (Hungarian), "to leave" (English) and "abfahra, verlah" (Swiss German), and two examples: "Wir fahren um zwölf Uhr ab." (Hungarian "Tizenkét órakor indulunk.", English "We leave at twelve o'clock.", Swiss German "Mir fahred am zwöufi ab.") with a yellow picture, and "Wann fährt der Zug ab?" (Hungarian "Mikor indul a vonat?", English "When does the train leave?", Swiss German "Wänn fahrt dr") with a red picture, the second one chosen
+- **WHEN** the learner opens the Edit Card page of abfahren-elindulni
+- **THEN** the field "German translation" shows "abfahren"
+- **AND** the field "Hungarian translation" shows "elindulni, elhagyni"
+- **AND** the field "Swiss German translation" shows "abfahra, verlah"
+- **AND** the field "English translation" shows "to leave"
+- **AND** the "Word type" choice shows "Főnév" and the "Gender" choice shows "Feminine"
+- **AND** the three "Form" fields show, in order, "fährt ab", "fuhr ab" and "abgefahren"
+- **AND** the first example's fields show "Wir fahren um zwölf Uhr ab." (Example in German), "Tizenkét órakor indulunk." (Example in Hungarian), "Mir fahred am zwöufi ab." (Example in Swiss German) and "We leave at twelve o'clock." (Example in English)
+- **AND** the picture described as "Wir fahren um zwölf Uhr ab." is yellow and the picture described as "Wann fährt der Zug ab?" is red
+
+### Requirement: Word type and gender
+
+For a vocabulary card the page SHALL offer a "Type" choice, named "Word type" for assistive
+technology, showing the card's word type by its Hungarian name. Its options SHALL be, in this order:
+"Ige", "Melléknév", "Határozószó", "Névmás", "Elöljárószó", "Kötőszó", "Indulatszó", "Névelő",
+"Számnév", "Determináns", "Főnév", "Kifejezés" and "Egyéb", each in its word type's own colour
+(see "Word type colours").
+
+#### Scenario: The word type choice offers every word type
+
+- **GIVEN** a signed-in learner on the Edit Card page of the vocabulary card abfahren-elindulni, a verb
+- **WHEN** the learner opens the "Word type" choice
+- **THEN** the options are, in order, "Ige", "Melléknév", "Határozószó", "Névmás", "Elöljárószó", "Kötőszó", "Indulatszó", "Névelő", "Számnév", "Determináns", "Főnév", "Kifejezés" and "Egyéb"
+
+### Requirement: Word type colours
+
+Each word type option SHALL be shown in its word type's colour: "Ige" green, "Melléknév" blue,
+"Határozószó" purple, "Névmás" orange, "Elöljárószó" brown, "Kötőszó" blue-grey, "Indulatszó" deep
+orange, "Névelő" amber, "Számnév" light blue, "Determináns" deep purple, "Főnév" pink, "Kifejezés"
+teal and "Egyéb" grey.
+
+#### Scenario: Word type options are coloured by word type
+
+- **GIVEN** a signed-in learner on the Edit Card page of the vocabulary card abfahren-elindulni, a verb
+- **WHEN** the learner opens the "Word type" choice
+- **THEN** the option "Ige" is green, "Főnév" is pink and "Egyéb" is grey
+
+### Requirement: Gender of a noun
+
+While the chosen word type is noun ("Főnév"), the page SHALL offer a "Gender" choice (named
+"Gender") with the options "Masculine" (blue), "Feminine" (red) and "Neuter" (green), showing the
+card's gender, or nothing when it has none. For other word types it SHALL NOT be shown, and changing
+the word type SHALL keep the card's gender as it was.
+
+#### Scenario: Word type editing
+
+- **GIVEN** a signed-in learner with the source "Goethe A1" (identifier goethe-a1) holding the ready vocabulary card abfahren-elindulni for the German verb "abfahren" with the gender neuter, the forms "fährt ab", "fuhr ab" and "abgefahren" and the Hungarian translation "elindulni, elhagyni"
+- **WHEN** the learner opens the Edit Card page of abfahren-elindulni
+- **THEN** the "Word type" choice shows "Ige"
+- **AND** no "Gender" choice is shown
+- **WHEN** the learner chooses "Főnév" as the word type, chooses "Masculine" as the gender and clicks "Update"
+- **THEN** the message "Card updated successfully" is shown
+- **AND** abfahren-elindulni is now a noun with the gender masculine
+- **AND** it still has the German word "abfahren", the Hungarian translation "elindulni, elhagyni" and the form "fährt ab"
+
+#### Scenario: Gender is offered only for nouns
+
+- **GIVEN** a signed-in learner on the Edit Card page of the vocabulary card zeitung-ujsag, a noun with the gender feminine
+- **WHEN** the learner chooses "Ige" as the word type
+- **THEN** no "Gender" choice is shown
+- **WHEN** the learner chooses "Főnév" again
+- **THEN** the "Gender" choice shows "Feminine"
+
+### Requirement: Forms of a vocabulary card
+
+For a vocabulary card the page SHALL show, under the heading "Forms", one text field named "Form"
+per form of the card, in the card's order. Next to every form it SHALL offer "Remove form", which
+removes that form, and "Insert form below", which inserts an empty form right after it. Below the
+list an "Add form" button SHALL add an empty form at the end. When saved, the card's forms are the
+fields' values in the order shown.
+
+#### Scenario: Forms list editing - add, insert and remove
+
+- **GIVEN** a signed-in learner with the source "Goethe A1" (identifier goethe-a1) holding the ready vocabulary card abfahren-elindulni for the German verb "abfahren" with the forms "fährt ab", "fuhr ab" and "abgefahren"
+- **WHEN** the learner opens the Edit Card page of abfahren-elindulni
+- **THEN** 3 "Form" fields are shown
+- **WHEN** the learner clicks "Add form"
+- **THEN** 4 "Form" fields are shown
+- **WHEN** the learner types "partizip" into the fourth form
+- **AND** clicks "Insert form below" next to the first form
+- **THEN** 5 "Form" fields are shown, the first "fährt ab", the second empty and the third "fuhr ab"
+- **WHEN** the learner types "inserted" into the second form, clicks "Remove form" next to the fourth form ("abgefahren") and clicks "Update"
+- **THEN** 4 "Form" fields are shown
+- **AND** the message "Card updated successfully" is shown
+- **AND** the forms of abfahren-elindulni are, in order, "fährt ab", "inserted", "fuhr ab" and "partizip"
+
+### Requirement: Examples of a vocabulary card
+
+For a vocabulary card the page SHALL show, under the heading "Examples", every example of the card in
+the card's order, each with four text fields the learner can change: the German sentence (labelled
+"German", named "Example in German") and its translations (labelled "Hungarian", "Swiss German" and
+"English", named "Example in Hungarian", "Example in Swiss German" and "Example in English"). The
+pictures an example already has SHALL be shown with it (see "Pictures of an example").
+
+#### Scenario: Choosing a different example and changing translations
+
+- **GIVEN** a signed-in learner with the source "Goethe A1" (identifier goethe-a1) holding the ready vocabulary card abfahren-elindulni for the German verb "abfahren" with the forms "fährt ab", "fuhr ab" and "abgefahren", the translations "elindulni, elhagyni" (Hungarian), "to leave" (English) and "abfahra, verlah" (Swiss German), and two examples, "Wir fahren um zwölf Uhr ab." with a blue picture (chosen) and "Wann fährt der Zug ab?" with a yellow picture
+- **WHEN** the learner opens the Edit Card page of abfahren-elindulni
+- **THEN** 2 pictures are shown and the first example's radio button is selected
+- **WHEN** the learner changes the Hungarian translation to "elindulni, elutazni" and the English translation to "to depart", selects the second example's radio button and clicks "Update"
+- **THEN** the second example's radio button is selected
+- **AND** the message "Card updated successfully" is shown
+- **AND** abfahren-elindulni has the Hungarian translation "elindulni, elutazni" and the English translation "to depart"
+- **AND** it shows the example "Wann fährt der Zug ab?" while studying, and the example "Wir fahren um zwölf Uhr ab." is no longer chosen
+- **AND** it still has the German word "abfahren", the Swiss German translation "abfahra, verlah" and the form "fährt ab"
+- **AND** the first example still has its one blue picture and the second its one yellow picture
+
+#### Scenario: Changing an example sentence
+
+- **GIVEN** a signed-in learner on the Edit Card page of the vocabulary card abfahren-elindulni, whose only example is "Wir fahren um zwölf Uhr ab." with the Hungarian translation "Tizenkét órakor indulunk."
+- **WHEN** the learner changes the example's German sentence to "Wir fahren um eins ab.", its Hungarian translation to "Egykor indulunk." and clicks "Update"
+- **THEN** the message "Card updated successfully" is shown
+- **AND** the example of abfahren-elindulni is "Wir fahren um eins ab." with the Hungarian translation "Egykor indulunk."
+
+### Requirement: Pictures of an example
+
+Each picture an example already has SHALL be shown with that example, described for assistive
+technology by the example's German sentence; an example without pictures shows none.
+
+#### Scenario: Each example shows its own pictures
+
+- **GIVEN** a signed-in learner with the vocabulary card abfahren-elindulni whose example "Wir fahren um zwölf Uhr ab." has a yellow picture and whose example "Wann fährt der Zug ab?" has a red picture
+- **WHEN** the learner opens its Edit Card page
+- **THEN** exactly 2 pictures are shown: a yellow one described as "Wir fahren um zwölf Uhr ab." and a red one described as "Wann fährt der Zug ab?"
+
+#### Scenario: An example without pictures
+
+- **GIVEN** a signed-in learner with the vocabulary card abfahren-elindulni whose examples "Wir fahren um zwölf Uhr ab." and "Wann fährt der Zug ab?" have no pictures
+- **WHEN** the learner opens its Edit Card page
+- **THEN** no picture is shown
+
+### Requirement: Chosen example
+
+Each example SHALL have a radio button; together they choose the one example the card shows while
+studying. The example the card currently shows is selected; when the card has none chosen, no radio
+button is selected until the learner picks one.
+
+#### Scenario: A card without a chosen example
+
+- **GIVEN** a signed-in learner with the vocabulary card lernen-tanulni whose two examples, "Ich lerne Deutsch." and "Wir lernen zusammen.", are neither chosen
+- **WHEN** the learner opens its Edit Card page
+- **THEN** neither example's radio button is selected
+- **WHEN** the learner selects the radio button of "Wir lernen zusammen." and clicks "Update"
+- **THEN** lernen-tanulni shows the example "Wir lernen zusammen." while studying
+
+### Requirement: Saving with Update
+
+Changes on the page SHALL NOT change the card until the learner clicks "Update", which saves the
+German word, translations, word type, gender, forms, examples and chosen example as shown and then
+shows "Card updated successfully". Saving SHALL keep the card's source, pictures, readiness, learning
+state, repetitions, due date and learning history. Leaving without "Update" discards the changes.
+
+#### Scenario: Card edits stored locally until save
+
+- **GIVEN** a signed-in learner with the source "Goethe A1" (identifier goethe-a1) holding the ready vocabulary card lernen-tanulni from page 5, for the German verb "lernen" with the forms "lernt", "lernte" and "gelernt", the translations "tanulni" (Hungarian), "to learn" (English) and "lärne" (Swiss German), and the chosen example "Ich lerne Deutsch." with a yellow picture
+- **WHEN** the learner opens the Edit Card page of lernen-tanulni and changes the Hungarian translation to "megtanulni"
+- **THEN** lernen-tanulni still has the Hungarian translation "tanulni"
+- **WHEN** the learner clicks "Update"
+- **THEN** the message "Card updated successfully" is shown
+- **AND** lernen-tanulni has the Hungarian translation "megtanulni"
+
+#### Scenario: Leaving without Update discards the changes
+
+- **GIVEN** a signed-in learner on the Edit Card page of the vocabulary card lernen-tanulni with the Hungarian translation "tanulni"
+- **WHEN** the learner changes the Hungarian translation to "megtanulni", goes back to the Cards page without clicking "Update" and opens lernen-tanulni again
+- **THEN** the field "Hungarian translation" shows "tanulni"
+- **AND** lernen-tanulni still has the Hungarian translation "tanulni"
+
+#### Scenario: Saving keeps the learning progress
+
+- **GIVEN** a signed-in learner with the source "Goethe A1" (identifier goethe-a1) holding the ready vocabulary card lernen-tanulni in the review state with 5 repetitions, due in 3 days
+- **WHEN** the learner opens its Edit Card page, changes the English translation to "to study" and clicks "Update"
+- **THEN** lernen-tanulni has the English translation "to study"
+- **AND** it is still ready to study, in the review state with 5 repetitions and due in 3 days
+- **AND** the Cards page of goethe-a1 still lists it with State "REVIEW" and Reps "5"
+
+#### Scenario: The studied card shows the saved content
+
+- **GIVEN** a signed-in learner who changed the Hungarian translation of the ready vocabulary card lernen-tanulni, due now, from "tanulni" to "megtanulni" and clicked "Update"
+- **WHEN** the learner studies the source "Goethe A1"
+- **THEN** the flashcard of lernen-tanulni shows "megtanulni"
+
+### Requirement: A failed save
+
+When saving fails, the failure SHALL be reported like any failed request, "Card updated
+successfully" SHALL NOT be shown, and the changes SHALL stay on the page so the learner can click
+"Update" again.
+
+#### Scenario: Saving fails
+
+- **GIVEN** a signed-in learner on the Edit Card page of the vocabulary card lernen-tanulni, who changed the Hungarian translation from "tanulni" to "megtanulni"
+- **WHEN** the learner clicks "Update" and saving fails with the reason "Service unavailable"
+- **THEN** a notification shows "An error occurred." followed by "Service unavailable"
+- **AND** "Card updated successfully" is not shown
+- **AND** the field "Hungarian translation" still shows "megtanulni"
+
+### Requirement: A vocabulary card keeps its German word
+
+While the German field is empty, "Update" SHALL save the card exactly as it was the last time the
+German field was filled (as opened, when it has not been filled since): the saved card keeps its
+German word, and changes made to any field while the German field is empty SHALL NOT be saved.
+"Card updated successfully" is still shown.
+
+#### Scenario: Emptying the German word keeps the last version that had one
+
+- **GIVEN** a signed-in learner on the Edit Card page of the vocabulary card lernen-tanulni for the German word "lernen" with the Hungarian translation "tanulni"
+- **WHEN** the learner empties the field "German translation", changes the field "Hungarian translation" to "megtanulni" and clicks "Update"
+- **THEN** the message "Card updated successfully" is shown
+- **AND** lernen-tanulni still has the German word "lernen" and the Hungarian translation "tanulni"
+
+### Requirement: Edit Card page on a phone
+
+On a phone-sized screen the Edit Card page SHALL fit the screen width without scrolling the page
+sideways, with every field, button and picture reachable by scrolling down.
+
+#### Scenario: Editing on a phone-sized screen
+
+- **GIVEN** a signed-in learner with the vocabulary card abfahren-elindulni with the forms "fährt ab", "fuhr ab" and "abgefahren" and the example "Wir fahren um zwölf Uhr ab."
+- **WHEN** the learner opens its Edit Card page on a screen 390 pixels wide
+- **THEN** the page does not scroll sideways
+- **AND** the fields "German translation", "Hungarian translation", the three "Form" fields, the field "Example in English" and the buttons "Update" and "Delete card" can all be reached by scrolling down
+
+### Requirement: Deleting a card
+
+"Delete card" SHALL ask in a dialog titled "Confirmation": "Are you sure you want to delete this
+card?", with the buttons "No" and "Yes". "No" closes the dialog and keeps the card. "Yes" SHALL
+delete the card for good, show "Card deleted successfully" and take the learner back to the page
+they opened the card from. A deleted card is no longer listed, studied or counted as due.
+
+#### Scenario: Card deletion
+
+- **GIVEN** a signed-in learner with the source "Goethe A1" (identifier goethe-a1) holding the ready vocabulary card abfahren-elindulni from page 9, for the German verb "abfahren" with the examples "Wir fahren um zwölf Uhr ab." and "Wann fährt der Zug ab?"
+- **WHEN** the learner opens the Cards page of goethe-a1, clicks the row abfahren-elindulni and, on its Edit Card page, clicks "Delete card"
+- **THEN** the text "Are you sure you want to delete this card?" is shown
+- **WHEN** the learner clicks "Yes"
+- **THEN** the message "Card deleted successfully" is shown
+- **AND** the learner is back on the Cards page of goethe-a1, which no longer lists abfahren-elindulni
+- **AND** the source goethe-a1 no longer holds the card abfahren-elindulni
+
+#### Scenario: Declining the confirmation keeps the card
+
+- **GIVEN** a signed-in learner on the Edit Card page of the vocabulary card abfahren-elindulni
+- **WHEN** the learner clicks "Delete card" and then "No"
+- **THEN** the dialog closes and the learner is still on the Edit Card page of abfahren-elindulni
+- **AND** the card abfahren-elindulni still exists
+
+### Requirement: Who may read, change and delete cards
+
+Opening a card SHALL require a signed-in learner allowed to read their decks. Saving changes to a
+card and deleting a card SHALL require a signed-in learner allowed to create decks. Anyone else is
+refused as forbidden and the card stays unchanged.
+
+#### Scenario: Changing a card requires permission to create decks
+
+- **GIVEN** a signed-in learner who may read decks but not create them, and the source "Goethe A1" (identifier goethe-a1) holding the vocabulary card lernen-tanulni with the Hungarian translation "tanulni"
+- **WHEN** a request from the app's own site asks to change the Hungarian translation of lernen-tanulni to "megtanulni"
+- **THEN** the request is refused as forbidden
+- **AND** lernen-tanulni still has the Hungarian translation "tanulni"
+
+#### Scenario: Deleting a card requires permission to create decks
+
+- **GIVEN** a signed-in learner who may read decks but not create them, and the source "Goethe A1" (identifier goethe-a1) holding the vocabulary card lernen-tanulni
+- **WHEN** a request from the app's own site asks to delete lernen-tanulni
+- **THEN** the request is refused as forbidden
+- **AND** lernen-tanulni still exists
+
+#### Scenario: Opening a card requires permission to read decks
+
+- **GIVEN** a signed-in learner who may not read decks, and the source "Goethe A1" (identifier goethe-a1) holding the vocabulary card lernen-tanulni
+- **WHEN** the learner's request asks for the card lernen-tanulni
+- **THEN** the request is refused as forbidden
