@@ -23,6 +23,7 @@ pub fn routes() -> Router<AppState> {
         .route("/study/sessions/today", get(today_session))
         .route("/study/sessions/{session_id}/next-card", get(next_card))
         .route("/study/sessions/{session_id}/grades", post(grade))
+        .route("/study/sessions/{session_id}/skips", post(skip))
 }
 
 /// A study session of one source and one learner day.
@@ -189,6 +190,26 @@ async fn grade(
     .await
     .map_err(AppError::internal)?;
     if !graded {
+        return Err(AppError::NotFound);
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// A card the learner puts off for now.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Skip {
+    card_id: String,
+}
+
+/// Moves the card behind the session's other cards without grading it.
+async fn skip(
+    _: ReadDecks,
+    DbConn(mut conn): DbConn,
+    extract::Path(session_id): extract::Path<String>,
+    extract::Json(Skip { card_id }): extract::Json<Skip>,
+) -> Result<StatusCode, AppError> {
+    if !store::skip(&mut conn, &session_id, &card_id).await? {
         return Err(AppError::NotFound);
     }
     Ok(StatusCode::NO_CONTENT)

@@ -2,7 +2,7 @@
 // token that may read decks, so a refusal can only be seen here.
 import { describe, expect, test } from "vitest";
 import { getAccessTokenWithoutRoles, getReaderAccessToken } from "../auth.ts";
-import { createCard, createSource, createStudySession, getCard, getReviewLogs } from "../db.ts";
+import { createCard, createSource, createStudySession, getCard, getReviewLogs, getStudySessionCards } from "../db.ts";
 import { pod } from "../pod.ts";
 
 const day = 24 * 60 * 60 * 1000;
@@ -70,5 +70,23 @@ describe("grading cards", () => {
     expect(await response.json()).toEqual({ error: "Forbidden" });
     expect(await getCard("ckad-pod")).toMatchObject({ state: "NEW", reps: 0 });
     expect(await getReviewLogs("ckad-pod")).toEqual([]);
+  });
+});
+
+describe("skipping cards", () => {
+  test("refuses to skip without permission to read decks", async () => {
+    await createCkadPrepWithPod();
+    const sessionId = "2d7e9f1a-3b4c-4d5e-8f6a-7b8c9d0e1f2a";
+    await createStudySession({ id: sessionId, sourceId: "ckad-prep", createdAt: new Date(), cardIds: ["ckad-pod"] });
+
+    const response = await post(
+      `/study/sessions/${sessionId}/skips`,
+      { cardId: "ckad-pod" },
+      await getAccessTokenWithoutRoles(),
+    );
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "Forbidden" });
+    expect(await getStudySessionCards(sessionId)).toEqual(["ckad-pod"]);
   });
 });

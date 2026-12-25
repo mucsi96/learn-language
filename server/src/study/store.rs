@@ -254,6 +254,18 @@ pub async fn move_to_back(
     Ok(moved > 0)
 }
 
+/// Moves the card `card_id` behind every other card of the session
+/// `session_id`, leaving its schedule as it is. Returns whether the session
+/// holds the card.
+pub async fn skip(
+    conn: &mut AsyncPgConnection,
+    session_id: &str,
+    card_id: &str,
+) -> diesel::QueryResult<bool> {
+    conn.transaction(async |conn| move_to_back(conn, session_id, card_id).await)
+        .await
+}
+
 /// Grades the card `card_id` of the session `session_id` with `rating` at
 /// `now`, its answer revealed after `reveal_duration_ms` when that is known:
 /// schedules it from its stored schedule, records the grading and moves it
