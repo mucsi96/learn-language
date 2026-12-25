@@ -2,7 +2,7 @@
 // with a valid token from the same site, so rejections can only be seen here.
 import { describe, expect, test } from "vitest";
 import { getAccessToken, getAccessTokenWithoutRoles, getReaderAccessToken } from "../auth.ts";
-import { createSource, getSource, sourceIds } from "../db.ts";
+import { cardIds, createCard, createSource, getSource, sourceIds } from "../db.ts";
 import { pod } from "../pod.ts";
 
 const sourcesUrl = `${pod.baseUrl}/api/sources`;
@@ -244,5 +244,46 @@ describe("changing a source", () => {
     expect(response.status).toBe(403);
     expect(await response.json()).toEqual({ error: "Forbidden" });
     expect(await getSource("goethe-a1")).toMatchObject({ name: "Goethe A1" });
+  });
+});
+
+/** Asks to delete the source `id` as the app does, from its own site, signed in with `token`. */
+function deleteSourceFromApp(id: string, token: string): Promise<Response> {
+  return fetch(`${pod.baseUrl}/api/source?id=${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    headers: {
+      authorization: `Bearer ${token}`,
+      "sec-fetch-site": "same-origin",
+      "sec-fetch-mode": "cors",
+      "sec-fetch-dest": "empty",
+      origin: pod.baseUrl,
+    },
+  });
+}
+
+describe("deleting a source", () => {
+  test("refuses to delete a source that does not exist", async () => {
+    const response = await deleteSourceFromApp("no-such-source", await getAccessToken());
+
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error: "Not found" });
+  });
+
+  test("refuses to delete a source without permission to create decks", async () => {
+    await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" });
+    await createCard({
+      id: "lernen-tanulni",
+      sourceId: "goethe-a1",
+      readiness: "READY",
+      type: "VOCABULARY",
+      data: { word: "lernen", translation: { hu: "tanulni" }, examples: [] },
+    });
+
+    const response = await deleteSourceFromApp("goethe-a1", await getReaderAccessToken());
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "Forbidden" });
+    expect(await getSource("goethe-a1")).toMatchObject({ name: "Goethe A1" });
+    expect(await cardIds("goethe-a1")).toEqual(["lernen-tanulni"]);
   });
 });

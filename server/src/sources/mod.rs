@@ -22,7 +22,7 @@ pub fn routes() -> Router<AppState> {
     // path segment could not carry it.
     Router::new()
         .route("/sources", get(list).post(create))
-        .route("/source", get(show).put(update))
+        .route("/source", get(show).put(update).delete(remove))
 }
 
 /// A source as the Sources page lists it.
@@ -97,6 +97,21 @@ async fn update(
         Ok(StatusCode::NO_CONTENT)
     } else {
         Err(AppError::NotFound)
+    }
+}
+
+/// Deletes the source with its cards for good, unless any card has been graded.
+async fn remove(
+    _: CreateDeck,
+    DbConn(mut conn): DbConn,
+    extract::Query(SourceQuery { id }): extract::Query<SourceQuery>,
+) -> Result<StatusCode, AppError> {
+    match store::delete(&mut conn, &id).await? {
+        store::Deletion::Deleted => Ok(StatusCode::NO_CONTENT),
+        store::Deletion::NotFound => Err(AppError::NotFound),
+        store::Deletion::Graded => Err(AppError::Conflict(
+            "A source with graded cards cannot be deleted",
+        )),
     }
 }
 
