@@ -11,7 +11,7 @@ use crate::auth::{CreateDeck, ReadDecks};
 use crate::db::DbConn;
 use crate::error::AppError;
 use crate::extract;
-use crate::sources::CardType;
+use crate::sources::{self, CardType};
 
 pub mod store;
 
@@ -100,12 +100,18 @@ struct CreatedCard {
     id: String,
 }
 
-/// Adds a draft card to a source, refusing an id another card already has.
+/// Adds a draft card to a source, refusing a card type the source does not
+/// hold and an id another card already has.
 async fn create(
     _: CreateDeck,
     DbConn(mut conn): DbConn,
     extract::Json(card): extract::Json<NewCard>,
 ) -> Result<(StatusCode, Json<CreatedCard>), AppError> {
+    match sources::holds_card_type(&mut conn, &card.source_id, card.content.card_type()).await? {
+        None => return Err(AppError::NotFound),
+        Some(false) => return Err(AppError::BadRequest),
+        Some(true) => {}
+    }
     let now = chrono::Utc::now().naive_utc();
     store::add_draft(&mut conn, &card, now)
         .await

@@ -4,6 +4,7 @@
 use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Json, Router};
+use diesel_async::AsyncPgConnection;
 use serde::{Deserialize, Serialize};
 
 use crate::AppState;
@@ -94,6 +95,22 @@ async fn create(
 ) -> Result<(StatusCode, Json<SourceSummary>), AppError> {
     let saved = store::save(&mut conn, &source).await?;
     Ok((StatusCode::CREATED, Json(saved.into())))
+}
+
+/// Whether the source `source_id` holds cards of `card_type`, or none when
+/// there is no such source.
+pub(crate) async fn holds_card_type(
+    conn: &mut AsyncPgConnection,
+    source_id: &str,
+    card_type: CardType,
+) -> diesel::QueryResult<Option<bool>> {
+    let source = store::find(conn, source_id).await?;
+    Ok(source.map(|source| {
+        source
+            .card_types
+            .split(',')
+            .any(|stored| stored == card_type.as_str())
+    }))
 }
 
 /// Where a source's cards come from.
