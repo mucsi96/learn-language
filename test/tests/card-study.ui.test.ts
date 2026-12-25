@@ -1966,3 +1966,106 @@ test("a sentence card is revealed and graded with the keyboard", async ({ page }
   await expect(gradingButtons(page)).toHaveCount(0);
   expect((await getReviewLogs("guten-abend")).map(({ rating }) => rating)).toEqual([1]);
 });
+
+test("a sentence card's front shows the Hungarian sentence and its picture", async ({ page }) => {
+  await createSource(speechA1);
+  await createPictures();
+  await createSentenceCard({
+    id: "a1b2c3d4",
+    sourcePageNumber: 5,
+    german: "Guten Morgen, wie geht es Ihnen?",
+    hungarian: "Jó reggelt, hogy van?",
+    english: "Good morning, how are you?",
+    pictures: [{ id: yellowPictureId, favourite: true }],
+  });
+
+  await page.goto("/sources/speech-a1/study");
+  await startButton(page).click();
+
+  await expect(flashcard(page).getByText("Jó reggelt, hogy van?", { exact: true })).toBeVisible();
+  await expect(page.getByText("Guten Morgen, wie geht es Ihnen?")).toHaveCount(0);
+  await expect(page.getByText("Good morning, how are you?")).toHaveCount(0);
+  await expect(picture(page, "Jó reggelt, hogy van?")).toBeVisible();
+  expect(await pictureColor(picture(page, "Jó reggelt, hogy van?"))).toBe(yellowPicture.color);
+  await expect(gradingButtons(page)).toHaveCount(0);
+});
+
+/**
+ * Adds Speech A1 holding e5f6g7h8 from page 6, a learning card due now whose
+ * chosen sentence has a favourite green picture.
+ */
+async function createBusSentence(): Promise<void> {
+  await createSource(speechA1);
+  await createPictures();
+  await createSentenceCard({
+    id: "e5f6g7h8",
+    sourcePageNumber: 6,
+    german: "Ich fahre jeden Tag mit dem Bus zur Arbeit.",
+    hungarian: "Minden nap busszal járok dolgozni.",
+    english: "I take the bus to work every day.",
+    pictures: [{ id: greenPictureId, favourite: true }],
+    state: "LEARNING",
+    learningSteps: 1,
+    stability: 0.4,
+    difficulty: 5,
+    reps: 1,
+    lastReview: new Date(Date.now() - day),
+  });
+}
+
+test("a sentence card's back shows the German sentence and its picture", async ({ page }) => {
+  await createBusSentence();
+
+  await page.goto("/sources/speech-a1/study");
+  await startButton(page).click();
+  await flashcard(page).getByText("Minden nap busszal járok dolgozni.", { exact: true }).click();
+
+  await expect(flashcard(page).getByText("Ich fahre jeden Tag mit dem Bus zur Arbeit.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Minden nap busszal járok dolgozni.")).toHaveCount(0);
+  await expect(page.getByText("I take the bus to work every day.")).toHaveCount(0);
+  await expect(picture(page, "Ich fahre jeden Tag mit dem Bus zur Arbeit.")).toBeVisible();
+  expect(await pictureColor(picture(page, "Ich fahre jeden Tag mit dem Bus zur Arbeit."))).toBe(greenPicture.color);
+  await expect(incorrectButton(page)).toBeVisible();
+  await expect(correctButton(page)).toBeVisible();
+});
+
+test("hiding a sentence card's answer shows the Hungarian sentence again", async ({ page }) => {
+  await createBusSentence();
+  await startStudying(page, "speech-a1");
+  await flashcard(page).click();
+  await expect(flashcard(page).getByText("Ich fahre jeden Tag mit dem Bus zur Arbeit.", { exact: true })).toBeVisible();
+
+  await flashcard(page).click();
+
+  await expect(flashcard(page).getByText("Minden nap busszal járok dolgozni.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Ich fahre jeden Tag mit dem Bus zur Arbeit.")).toHaveCount(0);
+  await expect(picture(page, "Minden nap busszal járok dolgozni.")).toBeVisible();
+  expect(await pictureColor(picture(page, "Minden nap busszal járok dolgozni."))).toBe(greenPicture.color);
+  await expect(gradingButtons(page)).toHaveCount(0);
+});
+
+test("a sentence card shows only its favourite pictures", async ({ page }) => {
+  await createSource(speechA1);
+  await createPictures();
+  await createSentenceCard({
+    id: "wetter-heute",
+    german: "Das Wetter ist heute sehr schön.",
+    hungarian: "Ma nagyon szép az idő.",
+    pictures: [
+      { id: greenPictureId, favourite: true },
+      { id: yellowPictureId, favourite: false },
+    ],
+  });
+
+  await startStudying(page, "speech-a1");
+
+  await expect(picture(page, "Ma nagyon szép az idő.")).toBeVisible();
+  await expect(pictures(page)).toHaveCount(1);
+  expect(await pictureColor(picture(page, "Ma nagyon szép az idő."))).toBe(greenPicture.color);
+
+  await flashcard(page).click();
+
+  await expect(picture(page, "Das Wetter ist heute sehr schön.")).toBeVisible();
+  await expect(pictures(page)).toHaveCount(1);
+  expect(await pictureColor(picture(page, "Das Wetter ist heute sehr schön."))).toBe(greenPicture.color);
+});
