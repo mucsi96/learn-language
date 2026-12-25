@@ -70,7 +70,7 @@ All four card types can be imported, studied and edited, and sources can be main
 - [x] **F18 `card-study` (extend)** - Flag and edit while studying: a card menu next to the card lets the learner flag, unflag or edit the current card.
   - Scope: card actions menu with Skip Card, Flag Card / Remove Flag and Edit Card; "Remove flag" on the edit page of a flagged card.
   - Notes: Depends on: F15, F07.
-- [~] **F19 `source-management` (extend)** - Edit and delete sources.
+- [x] **F19 `source-management` (extend)** - Edit and delete sources.
   - Scope: source actions menu (Pages, Cards, Edit, Delete); edit name, card types (at least one), AI interaction language (Hungarian or English) and typing practice, source type fixed after creation; delete a source with all its cards after confirmation.
   - Notes: Depends on: F02.
 - [ ] **F20 `card-study` (extend)** - Card limits per session: each source limits how many cards and how many new cards a day's session holds.
