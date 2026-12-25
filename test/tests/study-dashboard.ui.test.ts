@@ -39,11 +39,8 @@ const selectSource = (page: Page) => page.getByText("Select a source to start le
 const loading = (page: Page) => page.getByRole("status", { name: "Loading study overview", exact: true });
 const sourceList = (page: Page) => page.getByRole("list", { name: "Sources", exact: true });
 const tileHeadings = (page: Page) => sourceList(page).getByRole("heading", { level: 2 });
-/** The tile of the source named `name`. */
-const tile = (page: Page, name: string) =>
-  sourceList(page)
-    .getByRole("listitem")
-    .filter({ has: page.getByRole("heading", { level: 2, name, exact: true }) });
+/** The tile of the source named `name`, a link named after it. */
+const tile = (page: Page, name: string) => sourceList(page).getByRole("link", { name, exact: true });
 /** The tile's count labelled with the learning state `state`. */
 const count = (page: Page, source: string, state: string) =>
   tile(page, source).getByRole("listitem", { name: state, exact: true });
@@ -191,4 +188,106 @@ test("does not count drafts", async ({ page }) => {
   await page.goto("/");
 
   await expect(count(page, "Goethe A1", "New")).toHaveText("1");
+});
+
+const readyToStudy = (page: Page) => page.getByRole("heading", { name: "Ready to study?", exact: true });
+const startButton = (page: Page) => page.getByRole("button", { name: "Start study session", exact: true });
+const flashcard = (page: Page) => page.getByRole("region", { name: "Flashcard", exact: true });
+const gradingButtons = (page: Page) => page.getByRole("button", { name: /^(Incorrect|Correct)$/ });
+const correctButton = (page: Page) => page.getByRole("button", { name: "Correct", exact: true });
+const cardActions = (page: Page) => page.getByRole("button", { name: "Card actions", exact: true });
+const skipCard = (page: Page) => page.getByRole("menuitem", { name: "Skip Card", exact: true });
+
+/** Reveals the shown card, whose front is `frontText`, and grades it Correct. */
+async function gradeCorrect(page: Page, frontText: string): Promise<void> {
+  await expect(flashcard(page)).toContainText(frontText);
+  await flashcard(page).click();
+  await correctButton(page).click();
+  // The buttons stay until the grading is saved and the next card is asked for.
+  await expect(gradingButtons(page)).toHaveCount(0);
+}
+
+/** Reveals the shown card, whose front is `frontText`, and skips it from "Card actions". */
+async function skip(page: Page, frontText: string): Promise<void> {
+  await expect(flashcard(page)).toContainText(frontText);
+  await flashcard(page).click();
+  await cardActions(page).click();
+  await skipCard(page).click();
+  // The menu stays until the skip is saved and the next card is asked for.
+  await expect(cardActions(page)).toHaveCount(0);
+}
+
+test("a tile with due cards opens the study page", async ({ page }) => {
+  await createSource(goetheA1);
+  await createGoetheCard({ id: "new-1", state: "NEW", due: yesterday() });
+  await page.goto("/");
+
+  await tile(page, "Goethe A1").click();
+
+  await expect(page).toHaveURL("/sources/goethe-a1/study");
+  await expect(readyToStudy(page)).toBeVisible();
+  await expect(startButton(page)).toBeVisible();
+});
+
+test("a tile with nothing due is dimmed and cannot be opened", async ({ page }) => {
+  await createSource(goetheA1);
+  await createGoetheCard({ id: "new-1", state: "NEW", due: yesterday() });
+  await createSource({ id: "goethe-b1", name: "Goethe B1", languageLevel: "B1" });
+  await createCard({
+    id: "review-1",
+    sourceId: "goethe-b1",
+    readiness: "READY",
+    frontText: "review-1",
+    backText: "review-1",
+    state: "REVIEW",
+    due: new Date(Date.now() + 5 * day),
+  });
+
+  await page.goto("/");
+
+  const goetheB1 = tile(page, "Goethe B1");
+  await expect(goetheB1).toBeVisible();
+  await expect(goetheB1).toHaveCSS("opacity", "0.5");
+  await expect(goetheB1.getByRole("listitem")).toHaveCount(0);
+  await expect(goetheB1).toBeDisabled();
+  await expect(goetheB1).not.toHaveAttribute("href");
+  await goetheB1.focus();
+  await expect(goetheB1).not.toBeFocused();
+  const goetheA1Tile = tile(page, "Goethe A1");
+  await expect(goetheA1Tile).toBeEnabled();
+  await expect(goetheA1Tile).toHaveAttribute("href", "/sources/goethe-a1/study");
+
+  // A disabled link takes no click of its own, so the click is forced onto it.
+  await goetheB1.click({ force: true });
+
+  await expect(page).toHaveURL("/");
+  await expect(welcome(page)).toBeVisible();
+  await expect(goetheB1).toBeVisible();
+});
+
+test("counts are current when returning home after studying", async ({ page }) => {
+  await createSource(goetheA1);
+  await createGoetheCard({ id: "bleiben-maradni", frontText: "maradni", backText: "bleiben", state: "NEW", due: yesterday() });
+  await createGoetheCard({
+    id: "warten-varni",
+    frontText: "várni",
+    backText: "warten",
+    state: "NEW",
+    due: new Date(yesterday().getTime() + 1000),
+  });
+  await page.goto("/");
+  await expect(count(page, "Goethe A1", "New")).toHaveText("2");
+
+  await tile(page, "Goethe A1").click();
+  await startButton(page).click();
+  await gradeCorrect(page, "maradni");
+  // "várni" is due before "maradni" comes back, so it is set aside to show "maradni" again.
+  await skip(page, "várni");
+  await gradeCorrect(page, "maradni");
+  await expect(flashcard(page)).toContainText("várni");
+  await page.getByRole("link", { name: "Learn language", exact: true }).click();
+
+  await expect(welcome(page)).toBeVisible();
+  await expect(count(page, "Goethe A1", "New")).toHaveText("1");
+  await expect(tile(page, "Goethe A1").getByRole("listitem")).toHaveCount(1);
 });
