@@ -1,14 +1,15 @@
 import { useState } from "react"
-import { gapPreview } from "@/study/gaps"
+import { Button } from "@/components/ui/button"
+import { gapPreview, gapWords, withoutGap } from "@/study/gaps"
 import type { EditableGrammarCard } from "./api"
 import { CardHeader } from "./CardHeader"
 import { Section, TextField } from "./fields"
 
 /**
  * A grammar card's heading row, its German sentence with the gaps in square
- * brackets, its Hungarian translation and German hint, and a preview of the
- * sentence as the learner will practise it, following the German sentence as
- * typed. The changes stay on this page; `kind` is the heading.
+ * brackets, its Hungarian translation and German hint, the list of its gaps
+ * (each removable) and a preview of the sentence as the learner will practise
+ * it, both following the German sentence as typed. The changes stay on this page; `kind` is the heading.
  */
 export function GrammarEditor({
   card,
@@ -48,6 +49,12 @@ export function GrammarEditor({
             onChange={(hint) => setDraft({ ...draft, hint })}
           />
         </div>
+        <Section title="Gaps">
+          <GapList
+            sentence={de}
+            onRemove={(index) => changeSentence({ de: withoutGap(de, index) })}
+          />
+        </Section>
         <Section title="Preview (with gaps)">
           <p lang="de" className="break-words">
             {gapPreview(de)}
@@ -55,5 +62,43 @@ export function GrammarEditor({
         </Section>
       </div>
     </>
+  )
+}
+
+/** The gaps of `sentence`, in order, or how to create one when it has none. */
+function GapList({
+  sentence,
+  onRemove,
+}: {
+  sentence: string
+  onRemove: (index: number) => void
+}) {
+  const gaps = gapWords(sentence)
+  if (gaps.length === 0) {
+    return (
+      <p className="text-muted-foreground">
+        Select text in the sentence above and click "Add Gap from Selection" to
+        create gaps.
+      </p>
+    )
+  }
+  return (
+    <ul className="flex flex-col gap-2">
+      {gaps.map((words, index) => (
+        <li
+          // A gap is known only by its place: the same words may recur.
+          key={index}
+          aria-label={`Gap: ${words}`}
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2"
+        >
+          <span lang="de" className="min-w-0 break-words">
+            {words}
+          </span>
+          <Button variant="outline" size="sm" onClick={() => onRemove(index)}>
+            Remove gap
+          </Button>
+        </li>
+      ))}
+    </ul>
   )
 }

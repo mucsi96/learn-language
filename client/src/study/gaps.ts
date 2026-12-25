@@ -34,3 +34,21 @@ export function gapPreview(sentence: string): string {
     .map(({ text, gap }) => (gap ? "_".repeat([...text].length) : text))
     .join("")
 }
+
+/** The words of each gap of a grammar sentence, in order. */
+export function gapWords(sentence: string): string[] {
+  return sentenceParts(sentence)
+    .filter(({ gap }) => gap)
+    .map(({ text }) => text)
+}
+
+/**
+ * The grammar sentence with the brackets of its gap at `index` removed,
+ * keeping that gap's words, the other gaps and the rest as written.
+ */
+export function withoutGap(sentence: string, index: number): string {
+  let gapIndex = 0
+  return sentenceParts(sentence)
+    .map(({ text, gap }) => (gap && gapIndex++ !== index ? `[${text}]` : text))
+    .join("")
+}
