@@ -64,7 +64,7 @@ All four card types can be imported, studied and edited, and sources can be main
 - [x] **F16 `card-editing` (extend)** - Edit sentence and simple cards.
   - Scope: sentence form (German sentence, Hungarian and English); simple card form (category, topic, front and back Markdown with a live preview).
   - Notes: Depends on: F15.
-- [ ] **F17 `card-editing` (extend)** - Edit grammar gaps and hints.
+- [~] **F17 `card-editing` (extend)** - Edit grammar gaps and hints.
   - Scope: grammar form with German sentence, Hungarian translation and German hint; "Add Gap from Selection"; removable gaps; preview with gaps; adding a hint to a card without one.
   - Notes: Depends on: F15, F14.
 - [ ] **F18 `card-study` (extend)** - Flag and edit while studying: a card menu next to the card lets the learner flag, unflag or edit the current card.
