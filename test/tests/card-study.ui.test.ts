@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { timeZoneWhereItIs } from "../app.ts";
+import { pressRemoteKey, timeZoneWhereItIs } from "../app.ts";
 import {
   createCard,
   createSource,
@@ -1243,4 +1243,123 @@ test("a second grading key while saving grades only once", async ({ page }) => {
   expect(gradings).toBe(1);
   expect((await getReviewLogs("letter-keys-wrong")).map(({ rating }) => rating)).toEqual([3]);
   expect(await getReviewLogs("letter-keys-correct")).toEqual([]);
+});
+
+test("the Green key grades a revealed card Correct", async ({ page }) => {
+  await createSource(goetheA1);
+  await createGoetheCard({
+    id: "green-key-test-1",
+    frontText: "távirányító",
+    backText: "Fernbedienung",
+    due: new Date(Date.now() - 2 * hour),
+  });
+  await createGoetheCard({
+    id: "green-key-test-2",
+    frontText: "televízió",
+    backText: "Fernseher",
+    due: new Date(Date.now() - hour),
+  });
+
+  await startStudying(page, "goethe-a1");
+
+  await expect(flashcard(page)).toContainText("távirányító");
+
+  await page.keyboard.press("Enter");
+  await expect(correctButton(page)).toBeVisible();
+
+  await pressRemoteKey(page, "Green");
+
+  await expect(flashcard(page)).toContainText("televízió");
+  await expect(correctButton(page)).toHaveCount(0);
+  expect((await getReviewLogs("green-key-test-1")).map(({ rating }) => rating)).toEqual([3]);
+});
+
+test("the Red key grades Incorrect and the Green key Correct", async ({ page }) => {
+  await createSource(goetheA1);
+  const learning = {
+    state: "LEARNING",
+    learningSteps: 1,
+    stability: 0.4,
+    difficulty: 5,
+    reps: 1,
+    lastReview: new Date(Date.now() - 2 * day),
+  };
+  await createGoetheCard({
+    id: "color-keys-card-1",
+    frontText: "piros",
+    backText: "rot",
+    due: new Date(Date.now() - 4 * hour),
+    ...learning,
+  });
+  await createGoetheCard({
+    id: "color-keys-card-3",
+    frontText: "zöld",
+    backText: "grün",
+    due: new Date(Date.now() - 2 * hour),
+    ...learning,
+  });
+
+  await startStudying(page, "goethe-a1");
+  await expect(flashcard(page)).toContainText("piros");
+  await flashcard(page).click();
+  await expect(incorrectButton(page)).toBeVisible();
+  await pressRemoteKey(page, "Red");
+
+  await expect(flashcard(page)).toContainText("zöld");
+  await expect(incorrectButton(page)).toHaveCount(0);
+
+  await flashcard(page).click();
+  await expect(incorrectButton(page)).toBeVisible();
+  await pressRemoteKey(page, "Green");
+
+  await expect.poll(async () => (await getReviewLogs("color-keys-card-3")).map(({ rating }) => rating)).toEqual([3]);
+  expect((await getReviewLogs("color-keys-card-1")).map(({ rating }) => rating)).toEqual([1]);
+});
+
+test("coloured keys do not grade a hidden card", async ({ page }) => {
+  await createSource(goetheA1);
+  await createGoetheCard({ id: "no-grade-unrevealed", frontText: "védelem", backText: "Schutz" });
+
+  await startStudying(page, "goethe-a1");
+  await expect(flashcard(page)).toContainText("védelem");
+  await expect(page.getByText("Schutz")).toHaveCount(0);
+  await pressRemoteKey(page, "Green");
+  await pressRemoteKey(page, "Red");
+
+  await expect(flashcard(page)).toContainText("védelem");
+  await expect(page.getByText("Schutz")).toHaveCount(0);
+  await expect(correctButton(page)).toHaveCount(0);
+  expect(await getReviewLogs("no-grade-unrevealed")).toEqual([]);
+});
+
+test("the Yellow and Blue keys do nothing", async ({ page }) => {
+  await createSource(goetheA1);
+  await createGoetheCard({ id: "no-grade-unrevealed", frontText: "védelem", backText: "Schutz" });
+  await startStudying(page, "goethe-a1");
+  await expect(flashcard(page)).toContainText("védelem");
+  await flashcard(page).click();
+  await expect(correctButton(page)).toBeVisible();
+
+  await pressRemoteKey(page, "Yellow");
+  await pressRemoteKey(page, "Blue");
+
+  await expect(flashcard(page).getByText("védelem", { exact: true })).toBeVisible();
+  await expect(flashcard(page).getByText("Schutz", { exact: true })).toBeVisible();
+  await expect(correctButton(page)).toBeVisible();
+  expect(await getReviewLogs("no-grade-unrevealed")).toEqual([]);
+});
+
+test("study keys do nothing on the All caught up page", async ({ page }) => {
+  await createSource(goetheA1);
+  await startStudying(page, "goethe-a1");
+  await expect(page.getByText("All caught up!", { exact: true })).toBeVisible();
+
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("h");
+  await page.keyboard.press("k");
+  await pressRemoteKey(page, "Green");
+
+  await expect(page.getByText("All caught up!", { exact: true })).toBeVisible();
+  await expect(flashcard(page)).toHaveCount(0);
+  await expect(gradingButtons(page)).toHaveCount(0);
 });

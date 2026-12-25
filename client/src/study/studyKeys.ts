@@ -7,6 +7,10 @@ export type StudyKeyAction = "toggle" | Grade
 /** Elements that keep Enter for themselves. */
 const ownsEnter = 'button, a, [role="button"], [role="link"], [role="menuitem"]'
 
+/** The key codes TV browsers give the remote control's Red and Green keys. */
+const redKeyCode = 403
+const greenKeyCode = 404
+
 /** Whether typing at `target` would go into text the learner is editing. */
 function isTextField(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false
@@ -37,8 +41,17 @@ export function studyKeyAction(event: KeyboardEvent): StudyKeyAction | null {
     case "l":
       return "toggle"
     case "j":
+    case "colorf0red":
       return "INCORRECT"
     case "k":
+    case "colorf1green":
+      return "CORRECT"
+  }
+  // Some TV browsers report the remote's coloured keys only by their key code.
+  switch (event.keyCode) {
+    case redKeyCode:
+      return "INCORRECT"
+    case greenKeyCode:
       return "CORRECT"
     default:
       return null
@@ -46,8 +59,8 @@ export function studyKeyAction(event: KeyboardEvent): StudyKeyAction | null {
 }
 
 /**
- * Turns the shown card over and grades it from the keyboard, wherever the
- * focus is on the page, while `enabled`. Only a `revealed` card is graded.
+ * Turns the shown card over and grades it from the keyboard or a remote
+ * control, wherever the focus is on the page, while `enabled`. Only a `revealed` card is graded.
  */
 export function useStudyKeys({
   enabled,

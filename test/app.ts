@@ -54,6 +54,28 @@ export function timeZoneWhereItIs(hour: number): { timezoneId: string; utcOffset
   return { timezoneId, utcOffsetHours };
 }
 
+/** The UI Events key value of each coloured key of a remote control. */
+const remoteKeys = {
+  Red: "ColorF0Red",
+  Green: "ColorF1Green",
+  Yellow: "ColorF2Yellow",
+  Blue: "ColorF3Blue",
+} as const;
+
+/**
+ * Presses a coloured key of a remote control. Playwright's keyboard has no such
+ * keys, so the key is dispatched as the browser delivers it: a bubbling
+ * `keydown` and `keyup` on the focused element.
+ */
+export async function pressRemoteKey(page: Page, color: keyof typeof remoteKeys): Promise<void> {
+  await page.evaluate((key) => {
+    const target = document.activeElement ?? document.body;
+    for (const type of ["keydown", "keyup"]) {
+      target.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true, cancelable: true }));
+    }
+  }, remoteKeys[color]);
+}
+
 /** Checks that the page fits its viewport's width, so it doesn't scroll sideways. */
 export async function expectNoSidewaysScrolling(page: Page): Promise<void> {
   await expect
