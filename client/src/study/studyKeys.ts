@@ -1,7 +1,8 @@
 import { useEffect, useEffectEvent } from "react"
+import type { Grade } from "./api"
 
-/** What a key press asks of the shown card. */
-export type StudyKeyAction = "toggle"
+/** What a key press asks of the shown card: to turn it over or to grade it. */
+export type StudyKeyAction = "toggle" | Grade
 
 /** Elements that keep Enter for themselves. */
 const ownsEnter = 'button, a, [role="button"], [role="link"], [role="menuitem"]'
@@ -35,28 +36,37 @@ export function studyKeyAction(event: KeyboardEvent): StudyKeyAction | null {
     case "h":
     case "l":
       return "toggle"
+    case "j":
+      return "INCORRECT"
+    case "k":
+      return "CORRECT"
     default:
       return null
   }
 }
 
 /**
- * Turns the shown card over from the keyboard, wherever the focus is on the
- * page, while `enabled`.
+ * Turns the shown card over and grades it from the keyboard, wherever the
+ * focus is on the page, while `enabled`. Only a `revealed` card is graded.
  */
 export function useStudyKeys({
   enabled,
+  revealed,
   onToggle,
+  onGrade,
 }: {
   enabled: boolean
+  revealed: boolean
   onToggle: () => void
+  onGrade: (grade: Grade) => void
 }) {
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
     if (!enabled) return
     const action = studyKeyAction(event)
     if (action === null) return
     event.preventDefault()
-    onToggle()
+    if (action === "toggle") onToggle()
+    else if (revealed) onGrade(action)
   })
 
   useEffect(() => {

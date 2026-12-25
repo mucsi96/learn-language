@@ -1086,3 +1086,161 @@ test("holding Enter turns the card over only once", async ({ page }) => {
   await expect(flashcard(page).getByText("rot", { exact: true })).toBeVisible();
   await expect(correctButton(page)).toBeVisible();
 });
+
+/** Adds piros (due four hours ago) and zöld (due two hours ago) to Goethe A1, both new. */
+async function createLetterKeyCards(card: Partial<Parameters<typeof createCard>[0]> = {}): Promise<void> {
+  await createSource(goetheA1);
+  await createGoetheCard({
+    id: "letter-keys-wrong",
+    frontText: "piros",
+    backText: "rot",
+    due: new Date(Date.now() - 4 * hour),
+    ...card,
+  });
+  await createGoetheCard({
+    id: "letter-keys-correct",
+    frontText: "zöld",
+    backText: "grün",
+    due: new Date(Date.now() - 2 * hour),
+    ...card,
+  });
+}
+
+/** Opens a study session of the letter key cards showing "piros" with its answer revealed. */
+async function studyRevealedPiros(page: Page): Promise<void> {
+  await createLetterKeyCards();
+  await startStudying(page, "goethe-a1");
+  await expect(flashcard(page)).toContainText("piros");
+  await flashcard(page).click();
+  await expect(correctButton(page)).toBeVisible();
+}
+
+test("j and k grade a revealed card, also from a focused button", async ({ page }) => {
+  await createLetterKeyCards({
+    state: "LEARNING",
+    learningSteps: 1,
+    stability: 0.4,
+    difficulty: 5,
+    reps: 1,
+    lastReview: new Date(Date.now() - day),
+  });
+
+  await startStudying(page, "goethe-a1");
+
+  await expect(flashcard(page)).toContainText("piros");
+
+  await page.keyboard.press("j");
+  await page.keyboard.press("k");
+  await page.keyboard.press("Control+h");
+
+  await expect(flashcard(page)).toContainText("piros");
+  await expect(correctButton(page)).toHaveCount(0);
+  expect(await getReviewLogs("letter-keys-wrong")).toEqual([]);
+  expect(await getReviewLogs("letter-keys-correct")).toEqual([]);
+
+  await page.keyboard.press("h");
+  await expect(correctButton(page)).toBeVisible();
+  await page.keyboard.press("h");
+  await expect(correctButton(page)).toHaveCount(0);
+  await page.keyboard.press("l");
+  await expect(correctButton(page)).toBeVisible();
+  await page.keyboard.press("l");
+  await expect(correctButton(page)).toHaveCount(0);
+
+  await page.keyboard.press("h");
+  await expect(correctButton(page)).toBeVisible();
+  await correctButton(page).focus();
+  await page.keyboard.press("j");
+
+  await expect(flashcard(page)).toContainText("zöld");
+
+  await page.keyboard.press("l");
+  await expect(correctButton(page)).toBeVisible();
+  await page.keyboard.press("k");
+
+  await expect.poll(async () => (await getReviewLogs("letter-keys-correct")).map(({ rating }) => rating)).toEqual([3]);
+  expect((await getReviewLogs("letter-keys-wrong")).map(({ rating }) => rating)).toEqual([1]);
+});
+
+test("study keys with Ctrl, Alt or Command do nothing", async ({ page }) => {
+  await studyPiros(page);
+
+  await page.keyboard.press("Control+h");
+  await page.keyboard.press("Alt+l");
+  await page.keyboard.press("Meta+Enter");
+
+  await expect(flashcard(page)).toContainText("piros");
+  await expect(page.getByText("rot")).toHaveCount(0);
+  await expect(correctButton(page)).toHaveCount(0);
+
+  await flashcard(page).click();
+  await expect(correctButton(page)).toBeVisible();
+  await page.keyboard.press("Control+k");
+
+  await expect(flashcard(page).getByText("piros", { exact: true })).toBeVisible();
+  await expect(flashcard(page).getByText("rot", { exact: true })).toBeVisible();
+  await expect(correctButton(page)).toBeVisible();
+  expect(await getReviewLogs("piros-rot")).toEqual([]);
+});
+
+test("typing in a text field does not turn or grade the card", async ({ page }) => {
+  await studyPiros(page);
+  await flashcard(page).click();
+  await expect(correctButton(page)).toBeVisible();
+  // The study page has no text field of its own.
+  await page.evaluate(() => {
+    const notes = document.createElement("input");
+    notes.setAttribute("aria-label", "Notes");
+    document.querySelector("main")?.append(notes);
+  });
+  const notes = page.getByRole("textbox", { name: "Notes", exact: true });
+  await notes.focus();
+
+  await notes.pressSequentially("hjkl");
+  await notes.press("Enter");
+
+  await expect(notes).toHaveValue("hjkl");
+  await expect(flashcard(page).getByText("piros", { exact: true })).toBeVisible();
+  await expect(flashcard(page).getByText("rot", { exact: true })).toBeVisible();
+  await expect(correctButton(page)).toBeVisible();
+  expect(await getReviewLogs("piros-rot")).toEqual([]);
+});
+
+test("holding a grading key grades only one card", async ({ page }) => {
+  await studyRevealedPiros(page);
+
+  await page.keyboard.down("k");
+  await page.keyboard.down("k");
+  await page.keyboard.down("k");
+  await page.keyboard.up("k");
+
+  await expect(flashcard(page)).toContainText("zöld");
+  await expect(page.getByText("grün")).toHaveCount(0);
+  await expect(correctButton(page)).toHaveCount(0);
+  expect((await getReviewLogs("letter-keys-wrong")).map(({ rating }) => rating)).toEqual([3]);
+  expect(await getReviewLogs("letter-keys-correct")).toEqual([]);
+});
+
+test("a second grading key while saving grades only once", async ({ page }) => {
+  await studyRevealedPiros(page);
+  let gradings = 0;
+  let answer = () => {};
+  const answering = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/api/study/sessions/*/grades", async (route) => {
+    gradings += 1;
+    await answering;
+    await route.fallback();
+  });
+
+  await page.keyboard.press("k");
+  await expect.poll(() => gradings).toBe(1);
+  await page.keyboard.press("j");
+  answer();
+
+  await expect(flashcard(page)).toContainText("zöld");
+  await expect(page.getByText("grün")).toHaveCount(0);
+  await expect(correctButton(page)).toHaveCount(0);
+  expect(gradings).toBe(1);
+  expect((await getReviewLogs("letter-keys-wrong")).map(({ rating }) => rating)).toEqual([3]);
+  expect(await getReviewLogs("letter-keys-correct")).toEqual([]);
+});

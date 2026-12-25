@@ -161,17 +161,31 @@ function StudyTurn({
   const gradeCard = useGradeCard(sourceId, sessionId)
   const skipCard = useSkipCard(sourceId, sessionId)
   const busy = gradeCard.isPending || skipCard.isPending
-  const grade = (grade: Grade) =>
-    gradeCard.mutate({
-      cardId: card.id,
-      grade,
-      revealDurationMs: Math.max(0, revealedAt.current - shownAt),
-    })
+  // A second key can arrive before `busy` is rendered, so a pending grading
+  // is also tracked here, to grade the card at most once.
+  const grading = useRef(false)
+  const grade = (grade: Grade) => {
+    if (grading.current) return
+    grading.current = true
+    gradeCard.mutate(
+      {
+        cardId: card.id,
+        grade,
+        revealDurationMs: Math.max(0, revealedAt.current - shownAt),
+      },
+      { onSettled: () => (grading.current = false) }
+    )
+  }
   const toggle = () => {
     if (!revealed) revealedAt.current = Date.now()
     setRevealed(!revealed)
   }
-  useStudyKeys({ enabled: !busy, onToggle: toggle })
+  useStudyKeys({
+    enabled: !busy,
+    revealed,
+    onToggle: toggle,
+    onGrade: grade,
+  })
 
   return (
     <>
