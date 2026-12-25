@@ -31,6 +31,8 @@ pub fn routes() -> Router<AppState> {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct DueCountsQuery {
+    /// The start of the learner's day: a session started since is today's.
+    day_start: DateTime<Utc>,
     /// The end of the learner's day: only cards due before it are counted.
     day_end: DateTime<Utc>,
 }
@@ -48,9 +50,9 @@ struct SourceDueCounts {
 async fn due_counts(
     _: ReadDecks,
     DbConn(mut conn): DbConn,
-    extract::Query(DueCountsQuery { day_end }): extract::Query<DueCountsQuery>,
+    extract::Query(DueCountsQuery { day_start, day_end }): extract::Query<DueCountsQuery>,
 ) -> Result<Json<Vec<SourceDueCounts>>, AppError> {
-    let sources = store::due_counts(&mut conn, day_end.naive_utc())
+    let sources = store::due_counts(&mut conn, day_start.naive_utc(), day_end.naive_utc())
         .await
         .map_err(AppError::internal)?;
     Ok(Json(
