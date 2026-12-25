@@ -6,12 +6,7 @@ import {
 } from "@/components/ui/dialog"
 import { Spinner } from "@/components/ui/spinner"
 import { cardTypeOrder } from "@/cards/card-import"
-import {
-  useSource,
-  type LanguageLevel,
-  type SourceChanges,
-  type SourceDetails,
-} from "./api"
+import { useSource, type SourceChanges, type SourceDetails } from "./api"
 import { SourceForm, type SourceFormValues } from "./SourceForm"
 
 /**
@@ -62,11 +57,19 @@ function EditSourceForm({
   sourceId: string
   onUpdate: (changes: SourceChanges) => void
 }) {
-  const { data: source } = useSource(sourceId)
-  if (!source) {
+  // Fill the form only from settings read since the dialog opened: the
+  // cached ones may predate the last update, and saving them would undo it.
+  const { data: source, status, isFetchedAfterMount } = useSource(sourceId)
+  if (status === "error") {
+    return <p>The source could not be loaded.</p>
+  }
+  if (!isFetchedAfterMount || source === undefined) {
     return (
       <Spinner aria-label="Loading source" className="size-6 self-center" />
     )
+  }
+  if (source === null) {
+    return <p role="alert">This source no longer exists.</p>
   }
   return (
     <SourceForm
@@ -90,8 +93,8 @@ function formValues(source: SourceDetails): SourceFormValues {
   return {
     name: source.name,
     cardTypes: cardTypeOrder.filter((type) => source.cardTypes.includes(type)),
-    languageLevel: source.languageLevel as LanguageLevel,
-    sourceType: "JSON",
+    languageLevel: source.languageLevel,
+    sourceType: source.sourceType,
     aiLanguage: source.aiLanguage,
     typingPractice: source.typingPractice,
   }

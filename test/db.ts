@@ -307,6 +307,11 @@ export async function getReviewLogs(cardId: string): Promise<StoredReviewLog[]> 
   return rows;
 }
 
+/** Removes the source with the identifier `id`, if there is one. */
+export async function deleteSource(id: string): Promise<void> {
+  await pool.query(`DELETE FROM learn_language.sources WHERE id = $1`, [id]);
+}
+
 /** The identifiers of the source's cards, in ascending order. */
 export async function cardIds(sourceId: string): Promise<string[]> {
   const { rows } = await pool.query<{ id: string }>(

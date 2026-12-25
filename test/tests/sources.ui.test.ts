@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expectNoSidewaysScrolling, tableData } from "../app.ts";
 import { signInAsReader, signInWithoutRoles } from "../auth.ts";
-import { createCard, createSource, getCard, getSource, sourceIds } from "../db.ts";
+import { createCard, createSource, deleteSource, getCard, getSource, sourceIds } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { whilePaused } from "../pod.ts";
 
@@ -548,6 +548,35 @@ test("edits an existing source's name and AI interaction language", async ({ pag
     .poll(() => tableData(sourcesTable(page)))
     .toEqual([{ Name: "Goethe A1 Updated", Level: "A1", Actions: "" }]);
   expect(await getSource("goethe-a1")).toMatchObject({ name: "Goethe A1 Updated", aiLanguage: "ENGLISH" });
+});
+
+test("editing a source again starts from its updated settings", async ({ page }) => {
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" });
+  await openSourcesPage(page);
+
+  await openEdit(page, "Goethe A1");
+  await editNameInput(page).fill("Goethe A1 Updated");
+  await updateButton(page).click();
+  await expect(editDialog(page)).toHaveCount(0);
+  await expect
+    .poll(() => tableData(sourcesTable(page)))
+    .toEqual([{ Name: "Goethe A1 Updated", Level: "A1", Actions: "" }]);
+
+  await openEdit(page, "Goethe A1 Updated");
+  await expect(editNameInput(page)).toHaveValue("Goethe A1 Updated");
+});
+
+test("editing a source that no longer exists says so", async ({ page }) => {
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1" });
+  await openSourcesPage(page);
+  await expect.poll(() => tableData(sourcesTable(page))).toEqual([{ Name: "Goethe A1", Level: "A1", Actions: "" }]);
+  await deleteSource("goethe-a1");
+
+  await sourcesTable(page).getByRole("button", { name: "Actions for Goethe A1", exact: true }).click();
+  await page.getByRole("menu").getByRole("menuitem", { name: "Edit", exact: true }).click();
+
+  await expect(editDialog(page).getByRole("alert")).toHaveText("This source no longer exists.");
+  await expect(updateButton(page)).toHaveCount(0);
 });
 
 test("adds a card type to an existing source", async ({ page }) => {
