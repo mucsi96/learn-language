@@ -1,16 +1,18 @@
-import { useRef, useState } from "react"
+import { useRef } from "react"
 import { Button } from "@/components/ui/button"
 import { gapPreview, gapWords, withGap, withoutGap } from "@/study/gaps"
-import type { EditableGrammarCard } from "./api"
+import type { EditableGrammarCard, GrammarEdit } from "./api"
 import { CardHeader } from "./CardHeader"
 import { Section, TextField } from "./fields"
+import { useCardEditor } from "./useCardEditor"
 
 /**
  * A grammar card's heading row, its German sentence with the gaps in square
  * brackets, its Hungarian translation and German hint, a button making the
  * words selected in the sentence a gap, the list of its gaps (each
  * removable) and a preview of the sentence as the learner will practise
- * it, both following the German sentence as typed. The changes stay on this page; `kind` is the heading.
+ * it, both following the German sentence as typed. The changes stay here
+ * until "Update" saves them; `kind` is the heading.
  */
 export function GrammarEditor({
   card,
@@ -19,10 +21,14 @@ export function GrammarEditor({
   card: EditableGrammarCard
   kind: string
 }) {
-  const [draft, setDraft] = useState(card)
+  const { draft, change, headerProps } = useCardEditor(
+    card,
+    hasGermanSentence,
+    grammarEdit
+  )
   const { de, translation } = draft.sentence
   const changeSentence = (sentence: Partial<EditableGrammarCard["sentence"]>) =>
-    setDraft({ ...draft, sentence: { ...draft.sentence, ...sentence } })
+    change({ ...draft, sentence: { ...draft.sentence, ...sentence } })
   const germanField = useRef<HTMLTextAreaElement>(null)
 
   // The field keeps its selection after losing focus to the button.
@@ -35,7 +41,7 @@ export function GrammarEditor({
 
   return (
     <>
-      <CardHeader sourceId={card.sourceId} cardId={card.id} kind={kind} />
+      <CardHeader {...headerProps} kind={kind} />
       <div className="flex flex-col gap-8">
         <div className="flex flex-col gap-3">
           <TextField
@@ -57,7 +63,7 @@ export function GrammarEditor({
             label="Hint (German)"
             name="Hint in German"
             value={draft.hint ?? ""}
-            onChange={(hint) => setDraft({ ...draft, hint })}
+            onChange={(hint) => change({ ...draft, hint })}
           />
           <Button
             variant="outline"
@@ -119,4 +125,19 @@ function GapList({
       ))}
     </ul>
   )
+}
+
+/** A grammar card cannot lose its German sentence. */
+function hasGermanSentence(card: EditableGrammarCard): boolean {
+  return card.sentence.de.trim() !== ""
+}
+
+/** The card as typed; the server trims the hint. */
+function grammarEdit({ sentence, hint }: EditableGrammarCard): GrammarEdit {
+  return {
+    type: "GRAMMAR",
+    de: sentence.de,
+    translation: sentence.translation,
+    hint,
+  }
 }

@@ -298,6 +298,7 @@ pub enum CardEdit {
     Vocabulary(VocabularyEdit),
     Speech(SentenceEdit),
     Simple(SimpleEdit),
+    Grammar(GrammarEdit),
 }
 
 /// A vocabulary card as the learner saves it from the Edit Card page: its
@@ -332,6 +333,19 @@ pub struct SentenceEdit {
     de: String,
     /// Never holds a Swiss German translation: the page does not show one.
     translation: Translations,
+}
+
+/// A grammar card as the learner saves it: the German sentence as typed, its
+/// gaps in square brackets, its Hungarian translation unless blank, and its
+/// hint trimmed, a blank one left out.
+#[derive(Deserialize)]
+#[serde(try_from = "GrammarEditInput")]
+pub struct GrammarEdit {
+    /// The German sentence, never blank.
+    de: String,
+    /// Only ever a Hungarian translation: the page shows no other.
+    translation: Translations,
+    hint: Option<String>,
 }
 
 /// A simple card as the learner saves it: its front and back in Markdown as
@@ -390,6 +404,21 @@ struct SentenceTranslationsInput {
     en: Option<String>,
 }
 
+/// What the Edit Card page sends for a grammar card, and nothing else.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GrammarEditInput {
+    de: String,
+    translation: HungarianTranslationInput,
+    hint: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HungarianTranslationInput {
+    hu: Option<String>,
+}
+
 /// What the Edit Card page sends for a simple card, and nothing else.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -403,6 +432,11 @@ struct SimpleEditInput {
 /// The text, or none when it is blank.
 fn given(text: Option<String>) -> Option<String> {
     text.filter(|text| !text.trim().is_empty())
+}
+
+/// The text without spaces at its start and end, or none when it is blank.
+fn trimmed(text: Option<String>) -> Option<String> {
+    given(text).map(|text| text.trim().to_owned())
 }
 
 impl From<TranslationsInput> for Translations {
@@ -476,6 +510,30 @@ impl TryFrom<SentenceEditInput> for SentenceEdit {
     }
 }
 
+impl TryFrom<GrammarEditInput> for GrammarEdit {
+    type Error = &'static str;
+
+    fn try_from(
+        GrammarEditInput {
+            de,
+            translation,
+            hint,
+        }: GrammarEditInput,
+    ) -> Result<Self, Self::Error> {
+        if de.trim().is_empty() {
+            return Err("a grammar card needs a German sentence");
+        }
+        Ok(Self {
+            de,
+            translation: Translations {
+                hu: given(translation.hu),
+                ..Translations::default()
+            },
+            hint: trimmed(hint),
+        })
+    }
+}
+
 impl TryFrom<SimpleEditInput> for SimpleEdit {
     type Error = &'static str;
 
@@ -490,7 +548,6 @@ impl TryFrom<SimpleEditInput> for SimpleEdit {
         if front_text.trim().is_empty() || back_text.trim().is_empty() {
             return Err("a simple card needs a front and a back");
         }
-        let trimmed = |text: Option<String>| given(text).map(|text| text.trim().to_owned());
         Ok(Self {
             front_text,
             back_text,
@@ -527,6 +584,7 @@ pub fn apply_edit(
         CardEdit::Vocabulary(_) => CardType::Vocabulary,
         CardEdit::Speech(_) => CardType::Speech,
         CardEdit::Simple(_) => CardType::Simple,
+        CardEdit::Grammar(_) => CardType::Grammar,
     };
     if card_type != edited.as_str() {
         return Err(EditError::OtherKind {
@@ -538,6 +596,7 @@ pub fn apply_edit(
         CardEdit::Vocabulary(edit) => apply_vocabulary_edit(stored, edit),
         CardEdit::Speech(edit) => apply_sentence_edit(stored, edit),
         CardEdit::Simple(edit) => apply_simple_edit(stored, edit),
+        CardEdit::Grammar(edit) => apply_grammar_edit(stored, edit),
     }
 }
 
@@ -595,21 +654,53 @@ fn apply_vocabulary_edit(
 }
 
 /// The stored sentence card content `stored` with `edit` applied to the
-/// sentence it shows (the first chosen example, else the first): its German
-/// sentence and translations replaced, so a Swiss German one goes, and made
-/// the chosen one, keeping its pictures and every other key. The speaker
-/// gender noted for it goes when the German sentence changed. A sentence card
-/// holds one sentence, so the other examples go; any other key of the card
-/// stays.
+/// sentence it shows, as [`edit_shown_sentence`] does; any other key of the
+/// card stays.
 fn apply_sentence_edit(
     stored: serde_json::Value,
     edit: &SentenceEdit,
+) -> Result<serde_json::Value, EditError> {
+    let serde_json::Value::Object(mut data) = stored else {
+        return Err(EditError::Unreadable);
+    };
+    edit_shown_sentence(&mut data, &edit.de, &edit.translation)?;
+    Ok(serde_json::Value::Object(data))
+}
+
+/// The stored grammar card content `stored` with `edit` applied: the sentence
+/// it shows edited as [`edit_shown_sentence`] does, and the hint set, or
+/// removed when the edit has none. The grammar topic and any other key of the
+/// card stay.
+fn apply_grammar_edit(
+    stored: serde_json::Value,
+    edit: &GrammarEdit,
 ) -> Result<serde_json::Value, EditError> {
     use serde_json::{Value, json};
 
     let Value::Object(mut data) = stored else {
         return Err(EditError::Unreadable);
     };
+    edit_shown_sentence(&mut data, &edit.de, &edit.translation)?;
+    match &edit.hint {
+        Some(hint) => data.insert("hint".into(), json!(hint)),
+        None => data.remove("hint"),
+    };
+    Ok(Value::Object(data))
+}
+
+/// Edits, in a card's stored content `data`, the sentence it shows (the first
+/// chosen example, else the first): its German sentence set to `de` and its
+/// translations replaced by `translation`, so any other goes, and made the
+/// chosen one, keeping its pictures and every other key. The speaker gender
+/// noted for it goes when the German sentence changed. The card holds one
+/// sentence, so the other examples go.
+fn edit_shown_sentence(
+    data: &mut serde_json::Map<String, serde_json::Value>,
+    de: &str,
+    translation: &Translations,
+) -> Result<(), EditError> {
+    use serde_json::{Value, json};
+
     let Some(Value::Array(mut examples)) = data.remove("examples") else {
         return Err(EditError::Unreadable);
     };
@@ -623,14 +714,14 @@ fn apply_sentence_edit(
     let Value::Object(mut example) = examples.swap_remove(shown) else {
         return Err(EditError::Unreadable);
     };
-    if example.get("de").and_then(Value::as_str) != Some(edit.de.as_str()) {
+    if example.get("de").and_then(Value::as_str) != Some(de) {
         example.remove("speakerGender");
     }
-    example.insert("de".into(), json!(edit.de));
-    example.insert("translation".into(), json!(edit.translation));
+    example.insert("de".into(), json!(de));
+    example.insert("translation".into(), json!(translation));
     example.insert("isSelected".into(), json!(true));
     data.insert("examples".into(), json!([example]));
-    Ok(Value::Object(data))
+    Ok(())
 }
 
 /// The stored simple card content `stored` with `edit` applied: front and
@@ -969,6 +1060,129 @@ mod tests {
     }
 
     #[test]
+    fn applies_grammar_edits_to_stored_content() {
+        let grammar_edit = |de: &str, hu: Option<&str>, hint: Option<&str>| {
+            edit(json!({ "type": "GRAMMAR", "de": de, "translation": { "hu": hu }, "hint": hint }))
+        };
+        let cases = [
+            (
+                "saves the gaps and translation, keeps the topic and unknown keys",
+                json!({
+                    "grammarTopic": "Präsens",
+                    "audio": "a1",
+                    "examples": [{
+                        "de": "Das Kind spielt im Garten.",
+                        "translation": { "hu": "A gyerek a kertben játszik." },
+                        "isSelected": true,
+                        "note": 1,
+                    }],
+                }),
+                grammar_edit(
+                    "Das Kind [spielt] im Garten.",
+                    Some("A gyerek éppen a kertben játszik."),
+                    None,
+                ),
+                Ok(json!({
+                    "grammarTopic": "Präsens",
+                    "audio": "a1",
+                    "examples": [{
+                        "de": "Das Kind [spielt] im Garten.",
+                        "translation": { "hu": "A gyerek éppen a kertben játszik." },
+                        "isSelected": true,
+                        "note": 1,
+                    }],
+                })),
+            ),
+            (
+                "makes an unchosen sentence the chosen one",
+                json!({ "examples": [{ "de": "Wir [lernen] Deutsch.", "translation": { "hu": "Németül tanulunk." }, "isSelected": false }] }),
+                grammar_edit("Wir [lernen] Deutsch.", Some("Németül tanulunk."), None),
+                Ok(
+                    json!({ "examples": [{ "de": "Wir [lernen] Deutsch.", "translation": { "hu": "Németül tanulunk." }, "isSelected": true }] }),
+                ),
+            ),
+            (
+                "edits the first chosen sentence, dropping the others and other translations",
+                json!({ "examples": [
+                    { "de": "A", "translation": { "hu": "a" } },
+                    { "de": "B", "translation": { "hu": "b", "en": "b", "ch": "b" }, "isSelected": true },
+                    { "de": "C", "isSelected": true },
+                ] }),
+                grammar_edit("[B]", Some("b"), None),
+                Ok(
+                    json!({ "examples": [{ "de": "[B]", "translation": { "hu": "b" }, "isSelected": true }] }),
+                ),
+            ),
+            (
+                "leaves out a blank translation",
+                json!({ "examples": [{ "de": "Ich [gehe].", "translation": { "hu": "Megyek." } }] }),
+                grammar_edit("Ich [gehe].", Some("  "), None),
+                Ok(
+                    json!({ "examples": [{ "de": "Ich [gehe].", "translation": {}, "isSelected": true }] }),
+                ),
+            ),
+            (
+                "sets a trimmed hint",
+                json!({ "hint": "sein", "examples": [{ "de": "Heute [bin] ich müde.", "isSelected": true }] }),
+                grammar_edit("Heute [bin] ich müde.", None, Some("  sein / haben  ")),
+                Ok(json!({
+                    "hint": "sein / haben",
+                    "examples": [{ "de": "Heute [bin] ich müde.", "translation": {}, "isSelected": true }],
+                })),
+            ),
+            (
+                "adds a hint to a card without one",
+                json!({ "examples": [{ "de": "Der Hund läuft durch den [Park].", "isSelected": true }] }),
+                grammar_edit("Der Hund läuft durch den [Park].", None, Some("der Park")),
+                Ok(json!({
+                    "hint": "der Park",
+                    "examples": [{ "de": "Der Hund läuft durch den [Park].", "translation": {}, "isSelected": true }],
+                })),
+            ),
+            (
+                "removes a blank hint",
+                json!({ "hint": "sein", "examples": [{ "de": "Heute [bin] ich müde.", "isSelected": true }] }),
+                grammar_edit("Heute [bin] ich müde.", None, Some("   ")),
+                Ok(
+                    json!({ "examples": [{ "de": "Heute [bin] ich müde.", "translation": {}, "isSelected": true }] }),
+                ),
+            ),
+            (
+                "keeps the speaker gender of an unchanged German sentence",
+                json!({ "examples": [{ "de": "Heute [bin] ich müde.", "speakerGender": "MALE", "isSelected": true }] }),
+                grammar_edit("Heute [bin] ich müde.", None, Some("sein / der")),
+                Ok(json!({
+                    "hint": "sein / der",
+                    "examples": [{ "de": "Heute [bin] ich müde.", "translation": {}, "speakerGender": "MALE", "isSelected": true }],
+                })),
+            ),
+            (
+                "drops the speaker gender when a gap is added",
+                json!({ "examples": [{ "de": "Heute [bin] ich müde.", "speakerGender": "MALE", "isSelected": true }] }),
+                grammar_edit("Heute [bin] ich [müde].", None, None),
+                Ok(
+                    json!({ "examples": [{ "de": "Heute [bin] ich [müde].", "translation": {}, "isSelected": true }] }),
+                ),
+            ),
+            (
+                "refuses a card without a sentence",
+                json!({ "examples": [], "hint": "sein" }),
+                grammar_edit("A", None, None),
+                Err(EditError::Unreadable),
+            ),
+            (
+                "refuses content that is not an object",
+                json!(["Ich [gehe]."]),
+                grammar_edit("Ich [gehe].", None, None),
+                Err(EditError::Unreadable),
+            ),
+        ];
+        for (name, stored, edit, expected) in cases {
+            assert_eq!(apply_edit("GRAMMAR", stored, &edit), expected, "{name}");
+        }
+    }
+
+    #[test]
     fn applies_simple_edits_to_stored_content() {
         let simple_edit = |fields: Value| {
             let mut body =
@@ -1028,7 +1242,14 @@ mod tests {
         let vocabulary = edit_with_examples(json!([]));
         let simple =
             edit(json!({ "type": "SIMPLE", "frontText": "What is a Pod?", "backText": "A unit." }));
+        let grammar = edit(json!({ "type": "GRAMMAR", "de": "Guten [Abend]!", "translation": {} }));
         let cases = [
+            (
+                "a grammar edit of a sentence card",
+                "SPEECH",
+                &grammar,
+                "GRAMMAR",
+            ),
             (
                 "a sentence edit of a vocabulary card",
                 "VOCABULARY",
@@ -1088,7 +1309,19 @@ mod tests {
             ),
             (
                 "a card type that cannot be edited",
-                json!({ "type": "GRAMMAR", "sentence": "Ich habe gelernt." }),
+                json!({ "type": "PICTURE", "de": "Ich habe gelernt." }),
+            ),
+            (
+                "a blank German grammar sentence",
+                json!({ "type": "GRAMMAR", "de": " ", "translation": { "hu": "Tanultam." }, "hint": "haben" }),
+            ),
+            (
+                "an English translation of a grammar sentence",
+                json!({ "type": "GRAMMAR", "de": "Ich [habe] gelernt.", "translation": { "en": "I learned." } }),
+            ),
+            (
+                "a grammar card's topic",
+                json!({ "type": "GRAMMAR", "de": "Ich [habe] gelernt.", "translation": {}, "grammarTopic": "Perfekt" }),
             ),
             (
                 "a blank German sentence",
