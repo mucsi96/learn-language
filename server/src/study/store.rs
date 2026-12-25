@@ -150,13 +150,25 @@ pub struct SentenceData {
     pub examples: Vec<StoredExample>,
 }
 
+/// A grammar card's content as stored in `data`.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GrammarData {
+    /// Its sentences, the words to practise marked in square brackets.
+    #[serde(default)]
+    pub examples: Vec<StoredExample>,
+    /// The name of the grammar topic it trains.
+    pub grammar_topic: Option<String>,
+    pub hint: Option<String>,
+}
+
 /// A word's or sentence's translations; only the Hungarian one is studied.
 #[derive(Default, Deserialize)]
 pub struct Translations {
     pub hu: Option<String>,
 }
 
-/// A sentence of a vocabulary or sentence card as stored.
+/// A sentence of a vocabulary, sentence or grammar card as stored.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StoredExample {
@@ -186,6 +198,7 @@ pub enum CardContent {
     Simple(SimpleTexts),
     Vocabulary(VocabularyData),
     Speech(SentenceData),
+    Grammar(GrammarData),
 }
 
 /// A card to study: its identifier and content.
@@ -223,6 +236,9 @@ pub async fn next_card(
             t if t == CardType::Speech.as_str() => {
                 CardContent::Speech(serde_json::from_value(data)?)
             }
+            t if t == CardType::Grammar.as_str() => {
+                CardContent::Grammar(serde_json::from_value(data)?)
+            }
             _ => return Err(NextCardError::UnsupportedType(card_type)),
         };
         Ok(DueCard { id, content })
@@ -231,7 +247,7 @@ pub async fn next_card(
 }
 
 /// Reading the next card failed, its stored content does not match its type,
-/// or its type cannot be studied yet.
+/// or its stored type is none a card can have.
 #[derive(Debug, thiserror::Error)]
 pub enum NextCardError {
     #[error(transparent)]

@@ -1,0 +1,26 @@
+/** A run of a grammar sentence: plain text, or the words of one gap. */
+export type SentencePart = { text: string; gap: boolean }
+
+/** A bracketed part holding at least one character and no other bracket. */
+const gapPattern = /\[([^[\]]+)\]/g
+
+/**
+ * Splits a grammar sentence into its plain text and its gaps, the parts
+ * marked in square brackets, in order. A gap holds its words without the
+ * brackets; empty and unmatched brackets stay plain text as written.
+ */
+export function sentenceParts(sentence: string): SentencePart[] {
+  const parts: SentencePart[] = []
+  let rest = 0
+  for (const match of sentence.matchAll(gapPattern)) {
+    if (match.index > rest) {
+      parts.push({ text: sentence.slice(rest, match.index), gap: false })
+    }
+    parts.push({ text: match[1], gap: true })
+    rest = match.index + match[0].length
+  }
+  if (rest < sentence.length) {
+    parts.push({ text: sentence.slice(rest), gap: false })
+  }
+  return parts
+}
