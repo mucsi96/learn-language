@@ -27,7 +27,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { cardTypeOrder, cardTypes, type CardType } from "@/cards/card-import"
-import { useCreateSource, type LanguageLevel } from "./api"
+import { useCreateSource, type AiLanguage, type LanguageLevel } from "./api"
 
 const languageLevels: { value: LanguageLevel; label: string }[] = [
   { value: "A1", label: "A1 - Beginner" },
@@ -36,6 +36,11 @@ const languageLevels: { value: LanguageLevel; label: string }[] = [
   { value: "B2", label: "B2 - Upper Intermediate" },
   { value: "C1", label: "C1 - Advanced" },
   { value: "C2", label: "C2 - Proficient" },
+]
+
+const aiLanguages: { value: AiLanguage; label: string }[] = [
+  { value: "HUNGARIAN", label: "Hungarian" },
+  { value: "ENGLISH", label: "English" },
 ]
 
 export function AddSourceDialog({
@@ -66,6 +71,7 @@ function AddSourceForm({ onCreated }: { onCreated: () => void }) {
   >(new Set())
   const [languageLevel, setLanguageLevel] = useState<LanguageLevel | null>(null)
   const [sourceType, setSourceType] = useState<"JSON" | null>(null)
+  const [aiLanguage, setAiLanguage] = useState<AiLanguage>("HUNGARIAN")
   const [typingPractice, setTypingPractice] = useState(false)
   const createSource = useCreateSource()
 
@@ -98,6 +104,7 @@ function AddSourceForm({ onCreated }: { onCreated: () => void }) {
         sourceType,
         cardTypes: cardTypeOrder.filter((type) => checkedCardTypes.has(type)),
         languageLevel,
+        aiLanguage,
         typingPractice,
       },
       { onSuccess: onCreated }
@@ -174,29 +181,54 @@ function AddSourceForm({ onCreated }: { onCreated: () => void }) {
           </FieldGroup>
         </FieldSet>
         {sourceType === "JSON" && (
-          <>
-            <FieldSet>
-              <FieldLegend>Content</FieldLegend>
-              <FieldDescription>
-                Cards are added by importing a JSON array after creating the
-                source.
-              </FieldDescription>
-            </FieldSet>
-            <FieldSet>
-              <FieldLegend>Study Settings</FieldLegend>
-              <Field orientation="horizontal">
-                <Checkbox
-                  id={`${id}-typing`}
-                  checked={typingPractice}
-                  onCheckedChange={setTypingPractice}
-                />
-                <FieldLabel htmlFor={`${id}-typing`}>
-                  Practice typing the answer
-                </FieldLabel>
-              </Field>
-            </FieldSet>
-          </>
+          <FieldSet>
+            <FieldLegend>Content</FieldLegend>
+            <FieldDescription>
+              Cards are added by importing a JSON array after creating the
+              source.
+            </FieldDescription>
+          </FieldSet>
         )}
+        <FieldSet>
+          <FieldLegend>Study Settings</FieldLegend>
+          <Field>
+            <FieldLabel htmlFor={`${id}-ai-language`}>
+              AI Interaction Language
+            </FieldLabel>
+            <Select
+              items={aiLanguages}
+              value={aiLanguage}
+              onValueChange={(value) => {
+                if (value !== null) {
+                  setAiLanguage(value)
+                }
+              }}
+            >
+              <SelectTrigger id={`${id}-ai-language`} className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {aiLanguages.map((language) => (
+                  <SelectItem key={language.value} value={language.value}>
+                    {language.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+          {sourceType === "JSON" && (
+            <Field orientation="horizontal">
+              <Checkbox
+                id={`${id}-typing`}
+                checked={typingPractice}
+                onCheckedChange={setTypingPractice}
+              />
+              <FieldLabel htmlFor={`${id}-typing`}>
+                Practice typing the answer
+              </FieldLabel>
+            </Field>
+          )}
+        </FieldSet>
       </FieldGroup>
       <DialogFooter>
         <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>

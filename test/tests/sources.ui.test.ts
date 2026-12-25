@@ -15,6 +15,7 @@ const cardTypeCheckbox = (page: Page, name: string) =>
 const simpleCheckbox = (page: Page) => cardTypeCheckbox(page, "Simple");
 const jsonRadio = (page: Page) => dialog(page).getByRole("radio", { name: "JSON" });
 const levelSelect = (page: Page) => dialog(page).getByRole("combobox", { name: "Language Level" });
+const aiLanguageSelect = (page: Page) => dialog(page).getByRole("combobox", { name: "AI Interaction Language" });
 const typingCheckbox = (page: Page) =>
   dialog(page).getByRole("checkbox", { name: "Practice typing the answer" });
 const createButton = (page: Page) => dialog(page).getByRole("button", { name: "Create" });
@@ -449,6 +450,41 @@ test("a new source gets the default study settings", async ({ page }) => {
     newCardIntroduction: "DIRECT",
     aiLanguage: "HUNGARIAN",
   });
+});
+
+test("a new source can talk to the learner in English", async ({ page }) => {
+  await openSourcesPage(page);
+  await addSourceButton(page).click();
+
+  await expect(aiLanguageSelect(page)).toHaveText("Hungarian");
+
+  await aiLanguageSelect(page).click();
+
+  await expect(page.getByRole("option")).toHaveText(["Hungarian", "English"]);
+
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("option")).toHaveCount(0);
+  await nameInput(page).fill("English Talk");
+  await jsonRadio(page).check();
+  await simpleCheckbox(page).check();
+  await chooseLevel(page, "B1 - Intermediate");
+  await aiLanguageSelect(page).click();
+  await page.getByRole("option", { name: "English", exact: true }).click();
+  await expect(aiLanguageSelect(page)).toHaveText("English");
+  await createButton(page).click();
+
+  await expect(dialog(page)).toHaveCount(0);
+  await expect.poll(() => tableData(sourcesTable(page))).toEqual([{ Name: "English Talk", Level: "B1", Actions: "" }]);
+  expect(await getSource("english-talk")).toMatchObject({ id: "english-talk", aiLanguage: "ENGLISH" });
+});
+
+test("a new source talks Hungarian unless chosen otherwise", async ({ page }) => {
+  await openSourcesPage(page);
+
+  await addSource(page, { name: "Magyar Talk", level: "A2 - Elementary" });
+
+  await expect.poll(() => tableData(sourcesTable(page))).toEqual([{ Name: "Magyar Talk", Level: "A2", Actions: "" }]);
+  expect(await getSource("magyar-talk")).toMatchObject({ id: "magyar-talk", aiLanguage: "HUNGARIAN" });
 });
 
 test("the Add Source dialog fits a phone screen", async ({ page }) => {

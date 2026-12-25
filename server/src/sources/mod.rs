@@ -195,15 +195,18 @@ impl NewCardIntroduction {
 }
 
 /// The language the AI talks to the learner in about a source's cards.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
 enum AiLanguage {
     Hungarian,
+    English,
 }
 
 impl AiLanguage {
     fn as_str(self) -> &'static str {
         match self {
             Self::Hungarian => "HUNGARIAN",
+            Self::English => "ENGLISH",
         }
     }
 }
@@ -237,6 +240,7 @@ struct NewSourceInput {
     source_type: SourceType,
     card_types: Vec<CardType>,
     language_level: LanguageLevel,
+    ai_language: AiLanguage,
     typing_practice: bool,
 }
 
@@ -263,7 +267,7 @@ impl TryFrom<NewSourceInput> for NewSource {
             card_limit: 50,
             new_card_limit: 50,
             new_card_introduction: NewCardIntroduction::Direct,
-            ai_language: AiLanguage::Hungarian,
+            ai_language: input.ai_language,
         })
     }
 }
