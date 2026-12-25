@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use chrono::{DateTime, NaiveDateTime, Utc};
 use diesel::{
     ExpressionMethods, Insertable, OptionalExtension, QueryDsl, Queryable, Selectable,
@@ -6,6 +8,7 @@ use diesel::{
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 use serde::Deserialize;
 
+use super::due_counts::DueCounts;
 use super::schedule::{self, CardState, Rating, Schedule};
 use crate::cards::store::ready_to_study;
 use crate::schema::learn_language::{
@@ -351,6 +354,54 @@ fn rating_number(rating: Rating) -> i32 {
 /// Grading failed, or the card's stored state is none the scheduler knows.
 #[derive(Debug, thiserror::Error)]
 pub enum GradeError {
+    #[error(transparent)]
+    Database(#[from] diesel::result::Error),
+    #[error("stored card state is unknown: {0}")]
+    State(String),
+}
+
+/// A source with how many of its cards are due by the end of the learner's day.
+pub struct SourceDueCounts {
+    pub id: String,
+    pub name: Option<String>,
+    pub due: DueCounts,
+}
+
+/// Every source, in ascending order of identifier, with its cards ready to
+/// study and due strictly before `day_end` (UTC) counted under their state.
+pub async fn due_counts(
+    conn: &mut AsyncPgConnection,
+    day_end: NaiveDateTime,
+) -> Result<Vec<SourceDueCounts>, DueCountsError> {
+    let mut sources: Vec<(String, Option<String>)> = sources::table
+        .select((sources::id, sources::name))
+        .load(conn)
+        .await?;
+    // The order of the Sources page: by identifier, byte for byte.
+    sources.sort_by(|(a, _), (b, _)| a.cmp(b));
+    let counted: Vec<(String, String)> = cards::table
+        .filter(ready_to_study())
+        .filter(cards::due.lt(day_end))
+        .select((cards::source_id, cards::state))
+        .load(conn)
+        .await?;
+    let mut states: HashMap<String, Vec<CardState>> = HashMap::new();
+    for (source_id, state) in counted {
+        let state = CardState::parse(&state).ok_or(DueCountsError::State(state))?;
+        states.entry(source_id).or_default().push(state);
+    }
+    Ok(sources
+        .into_iter()
+        .map(|(id, name)| {
+            let due = DueCounts::tally(states.remove(&id).unwrap_or_default());
+            SourceDueCounts { id, name, due }
+        })
+        .collect())
+}
+
+/// Counting failed, or a card's stored state is none the scheduler knows.
+#[derive(Debug, thiserror::Error)]
+pub enum DueCountsError {
     #[error(transparent)]
     Database(#[from] diesel::result::Error),
     #[error("stored card state is unknown: {0}")]

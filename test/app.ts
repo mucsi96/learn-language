@@ -60,3 +60,18 @@ export async function expectNoSidewaysScrolling(page: Page): Promise<void> {
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
     .toBeLessThanOrEqual(0);
 }
+
+/**
+ * The colour the theme variable `name` (such as `--primary`) resolves to in
+ * the page, in the form computed styles report colours.
+ */
+export async function themeColor(page: Page, name: string): Promise<string> {
+  return page.evaluate((variable) => {
+    const probe = document.createElement("div");
+    probe.style.backgroundColor = `var(${variable})`;
+    document.body.append(probe);
+    const color = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return color;
+  }, name);
+}

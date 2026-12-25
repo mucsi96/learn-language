@@ -421,7 +421,7 @@ test("the Add Source dialog fits a phone screen", async ({ page }) => {
 
 test("the profile menu leads to the Sources page", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1, name: "Learn Language", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Welcome to Learn Language", exact: true })).toBeVisible();
 
   await page.getByRole("banner").getByRole("button", { name: "Profile menu", exact: true }).click();
 
@@ -440,6 +440,6 @@ test("header link returns home from the Sources page", async ({ page }) => {
   await page.getByRole("banner").getByRole("link", { name: "Learn language", exact: true }).click();
 
   await expect(page).toHaveURL("/");
-  await expect(page.getByRole("heading", { level: 1, name: "Learn Language", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Welcome to Learn Language", exact: true })).toBeVisible();
   await expect(heading(page)).toHaveCount(0);
 });
