@@ -69,6 +69,21 @@ export function useUpdateSource() {
   })
 }
 
+/**
+ * Deletes a source with its cards for good. The list is refreshed whether or
+ * not deleting succeeds, so it shows what is stored.
+ */
+export function useDeleteSource() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) =>
+      fetchApi<void>(`/api/source?id=${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: sourcesKey }),
+  })
+}
+
 /** A source with what its own page shows. */
 export type SourceDetails = {
   id: string

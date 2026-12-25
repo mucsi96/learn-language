@@ -28,15 +28,24 @@ import {
 import { cardsPagePath } from "@/cards/api"
 import { pageTitle } from "@/lib/title"
 import { AddSourceDialog } from "./AddSourceDialog"
-import { jsonPagePath, useSources, useUpdateSource, type Source } from "./api"
+import {
+  jsonPagePath,
+  useDeleteSource,
+  useSources,
+  useUpdateSource,
+  type Source,
+} from "./api"
+import { DeleteSourceDialog } from "./DeleteSourceDialog"
 import { EditSourceDialog } from "./EditSourceDialog"
 
 export function SourcesPage() {
   const { data: sources, isPending, isError } = useSources()
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<string | null>(null)
-  // Held here, not in the dialog, which closes before saving finishes.
+  const [deleting, setDeleting] = useState<Source | null>(null)
+  // Held here, not in the dialogs, which close before their requests finish.
   const updateSource = useUpdateSource()
+  const deleteSource = useDeleteSource()
   const addSourceButton = (
     <Button onClick={() => setAdding(true)}>Add Source</Button>
   )
@@ -61,12 +70,18 @@ export function SourcesPage() {
         isError={isError}
         addSourceButton={addSourceButton}
         onEdit={setEditing}
+        onDelete={setDeleting}
       />
       <AddSourceDialog open={adding} onOpenChange={setAdding} />
       <EditSourceDialog
         sourceId={editing}
         onClose={() => setEditing(null)}
         onUpdate={(id, changes) => updateSource.mutate({ id, changes })}
+      />
+      <DeleteSourceDialog
+        source={deleting}
+        onClose={() => setDeleting(null)}
+        onDelete={(id) => deleteSource.mutate(id)}
       />
     </section>
   )
@@ -78,12 +93,14 @@ function SourceList({
   isError,
   addSourceButton,
   onEdit,
+  onDelete,
 }: {
   sources: Source[] | undefined
   isPending: boolean
   isError: boolean
   addSourceButton: ReactNode
   onEdit: (id: string) => void
+  onDelete: (source: Source) => void
 }) {
   if (isPending) {
     return (
@@ -107,15 +124,17 @@ function SourceList({
       </Empty>
     )
   }
-  return <SourceTable sources={sources} onEdit={onEdit} />
+  return <SourceTable sources={sources} onEdit={onEdit} onDelete={onDelete} />
 }
 
 function SourceTable({
   sources,
   onEdit,
+  onDelete,
 }: {
   sources: Source[]
   onEdit: (id: string) => void
+  onDelete: (source: Source) => void
 }) {
   return (
     <Table aria-label="Sources">
@@ -136,7 +155,11 @@ function SourceTable({
             </TableCell>
             <TableCell>{source.languageLevel}</TableCell>
             <TableCell>
-              <SourceActions source={source} onEdit={() => onEdit(source.id)} />
+              <SourceActions
+                source={source}
+                onEdit={() => onEdit(source.id)}
+                onDelete={() => onDelete(source)}
+              />
             </TableCell>
           </TableRow>
         ))}
@@ -152,9 +175,11 @@ function SourceTable({
 function SourceActions({
   source,
   onEdit,
+  onDelete,
 }: {
   source: Source
   onEdit: () => void
+  onDelete: () => void
 }) {
   return (
     <DropdownMenu>
@@ -177,6 +202,9 @@ function SourceActions({
           Pages
         </DropdownMenuItem>
         <DropdownMenuItem onClick={onEdit}>Edit</DropdownMenuItem>
+        <DropdownMenuItem variant="destructive" onClick={onDelete}>
+          Delete
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   )

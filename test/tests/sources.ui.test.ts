@@ -1,7 +1,18 @@
 import type { Page } from "@playwright/test";
 import { expectNoSidewaysScrolling, tableData } from "../app.ts";
 import { signInAsReader, signInWithoutRoles } from "../auth.ts";
-import { createCard, createSource, deleteSource, getCard, getSource, sourceIds } from "../db.ts";
+import {
+  cardIds,
+  createCard,
+  createReviewLog,
+  createSource,
+  createStudySession,
+  deleteSource,
+  getCard,
+  getReviewLogs,
+  getSource,
+  sourceIds,
+} from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { whilePaused } from "../pod.ts";
 
@@ -33,6 +44,9 @@ const editTypingCheckbox = (page: Page) =>
   editDialog(page).getByRole("checkbox", { name: "Practice typing the answer" });
 const updateButton = (page: Page) => editDialog(page).getByRole("button", { name: "Update" });
 const editCancelButton = (page: Page) => editDialog(page).getByRole("button", { name: "Cancel" });
+const confirmation = (page: Page) => page.getByRole("dialog", { name: "Confirmation" });
+const noButton = (page: Page) => confirmation(page).getByRole("button", { name: "No", exact: true });
+const yesButton = (page: Page) => confirmation(page).getByRole("button", { name: "Yes", exact: true });
 const notifications = (page: Page) => page.getByRole("region", { name: /^Notifications/ });
 const contentText = "Cards are added by importing a JSON array after creating the source.";
 
@@ -386,7 +400,7 @@ test("the actions menu offers Cards before Pages and opens the Cards page", asyn
   await sourcesTable(page).getByRole("button", { name: "Actions for Goethe A1", exact: true }).click();
 
   const menu = page.getByRole("menu");
-  await expect(menu.getByRole("menuitem")).toHaveText(["Cards", "Pages", "Edit"]);
+  await expect(menu.getByRole("menuitem")).toHaveText(["Cards", "Pages", "Edit", "Delete"]);
 
   await menu.getByRole("menuitem", { name: "Cards", exact: true }).click();
 
@@ -726,6 +740,159 @@ test("the Edit Source dialog fits a phone screen", async ({ page }) => {
   await expect(editCancelButton(page)).toBeInViewport();
   await expect(updateButton(page)).toBeInViewport();
   await expect(editNameInput(page)).not.toBeInViewport();
+});
+
+/** Adds the vocabulary card `id` for the noun `word`, ready to study, to the source `sourceId`. */
+async function createVocabularyCard(
+  { id, sourceId, word, due }: { id: string; sourceId: string; word: string; due?: Date },
+): Promise<void> {
+  await createCard({
+    id,
+    sourceId,
+    readiness: "READY",
+    type: "VOCABULARY",
+    data: { word, wordType: "NOUN", translation: { hu: word }, examples: [] },
+    due,
+  });
+}
+
+/** Opens the Confirmation dialog for deleting the source named `name` from the Sources page. */
+async function openDelete(page: Page, name: string): Promise<void> {
+  await sourcesTable(page).getByRole("button", { name: `Actions for ${name}`, exact: true }).click();
+  await page.getByRole("menu").getByRole("menuitem", { name: "Delete", exact: true }).click();
+  await expect(confirmation(page)).toBeVisible();
+}
+
+test("the actions menu offers Cards, Pages, Edit and Delete in order", async ({ page }) => {
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1" });
+  await openSourcesPage(page);
+
+  await sourcesTable(page).getByRole("button", { name: "Actions for Goethe A1", exact: true }).click();
+
+  const items = page.getByRole("menu").getByRole("menuitem");
+  for (const name of ["Pages", "Cards", "Edit", "Delete"]) {
+    await expect(page.getByRole("menu").getByRole("menuitem", { name, exact: true })).toBeVisible();
+  }
+  await expect(items).toHaveText(["Cards", "Pages", "Edit", "Delete"]);
+});
+
+test("deletes a source with its cards after confirmation", async ({ page }) => {
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" });
+  await createVocabularyCard({ id: "lernen-tanulni", sourceId: "goethe-a1", word: "lernen" });
+  await createSource({ id: "goethe-b1", name: "Goethe B1", languageLevel: "B1", cardTypes: "VOCABULARY" });
+  await createVocabularyCard({ id: "test-card-b1-1", sourceId: "goethe-b1", word: "test1" });
+  await createVocabularyCard({ id: "test-card-b1-2", sourceId: "goethe-b1", word: "test2" });
+  await openSourcesPage(page);
+
+  await openDelete(page, "Goethe B1");
+
+  await expect(confirmation(page).getByText(
+    'Are you sure you want to delete "Goethe B1"? All associated cards will also be deleted. This action cannot be undone.',
+    { exact: true },
+  )).toBeVisible();
+
+  await yesButton(page).click();
+
+  await expect(confirmation(page)).toHaveCount(0);
+  await expect.poll(() => tableData(sourcesTable(page))).toEqual([{ Name: "Goethe A1", Level: "A1", Actions: "" }]);
+  expect(await getSource("goethe-b1")).toBeUndefined();
+  expect(await getCard("test-card-b1-1")).toBeUndefined();
+  expect(await getCard("test-card-b1-2")).toBeUndefined();
+  expect(await cardIds("goethe-a1")).toEqual(["lernen-tanulni"]);
+});
+
+test("declining the confirmation keeps the source", async ({ page }) => {
+  await createSource({ id: "goethe-b1", name: "Goethe B1", languageLevel: "B1", cardTypes: "VOCABULARY" });
+  await createVocabularyCard({ id: "test-card-b1-1", sourceId: "goethe-b1", word: "test1" });
+  await openSourcesPage(page);
+
+  await openDelete(page, "Goethe B1");
+  await noButton(page).click();
+
+  await expect(confirmation(page)).toHaveCount(0);
+  await expect.poll(() => tableData(sourcesTable(page))).toEqual([{ Name: "Goethe B1", Level: "B1", Actions: "" }]);
+  expect(await cardIds("goethe-b1")).toEqual(["test-card-b1-1"]);
+});
+
+test("a failed deletion is reported and the source stays", async ({ page }) => {
+  await createSource({ id: "goethe-b1", name: "Goethe B1", languageLevel: "B1", cardTypes: "VOCABULARY" });
+  await createVocabularyCard({ id: "test-card-b1-1", sourceId: "goethe-b1", word: "test1" });
+  await openSourcesPage(page);
+  await openDelete(page, "Goethe B1");
+
+  await whilePaused("db", async () => {
+    await yesButton(page).click();
+
+    await expect(confirmation(page)).toHaveCount(0);
+    // The server gives up waiting for the database after a few seconds.
+    await expect(notifications(page).getByRole("listitem").first()).toHaveText(
+      /^An error occurred\.\s*Service unavailable$/,
+      { timeout: 15_000 },
+    );
+  });
+
+  expect(await cardIds("goethe-b1")).toEqual(["test-card-b1-1"]);
+  await page.reload();
+  await expect.poll(() => tableData(sourcesTable(page))).toEqual([{ Name: "Goethe B1", Level: "B1", Actions: "" }]);
+});
+
+test("a deleted source's cards are no longer due", async ({ page }) => {
+  await createSource({ id: "goethe-b1", name: "Goethe B1", languageLevel: "B1", cardTypes: "VOCABULARY" });
+  await createVocabularyCard({
+    id: "test-card-b1-1",
+    sourceId: "goethe-b1",
+    word: "test1",
+    due: new Date(Date.now() - 24 * 60 * 60 * 1000),
+  });
+  await createStudySession({
+    id: "b1-today",
+    sourceId: "goethe-b1",
+    createdAt: new Date(),
+    cardIds: ["test-card-b1-1"],
+  });
+  await page.goto("/");
+  await expect(
+    page.getByRole("list", { name: "Sources", exact: true }).getByRole("link", { name: "Goethe B1", exact: true }),
+  ).toBeVisible();
+  await openSourcesPage(page);
+
+  await openDelete(page, "Goethe B1");
+  await yesButton(page).click();
+
+  await expect(confirmation(page)).toHaveCount(0);
+  await expect(sourcesTable(page)).toHaveCount(0);
+  expect(await getCard("test-card-b1-1")).toBeUndefined();
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1, name: "Welcome to Learn Language", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Goethe B1", exact: true })).toHaveCount(0);
+});
+
+test("a source with graded cards cannot be deleted", async ({ page }) => {
+  const reviewed = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+  const due = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  await createSource({ id: "goethe-b1", name: "Goethe B1", languageLevel: "B1", cardTypes: "VOCABULARY" });
+  await createVocabularyCard({ id: "test-card-b1-1", sourceId: "goethe-b1", word: "test1", due });
+  await createReviewLog({
+    cardId: "test-card-b1-1",
+    rating: 3,
+    review: reviewed,
+    state: "REVIEW",
+    due,
+    stability: 1,
+    difficulty: 5,
+    elapsedDays: 0,
+    scheduledDays: 1,
+  });
+  await openSourcesPage(page);
+
+  await openDelete(page, "Goethe B1");
+  await yesButton(page).click();
+
+  await expect(confirmation(page)).toHaveCount(0);
+  await expect(notifications(page).getByRole("listitem")).toHaveText(/^An error occurred\./);
+  await expect.poll(() => tableData(sourcesTable(page))).toEqual([{ Name: "Goethe B1", Level: "B1", Actions: "" }]);
+  expect(await cardIds("goethe-b1")).toEqual(["test-card-b1-1"]);
+  expect(await getReviewLogs("test-card-b1-1")).toMatchObject([{ rating: 3, state: "REVIEW" }]);
 });
 
 test("the profile menu leads to the Sources page", async ({ page }) => {
