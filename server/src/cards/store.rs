@@ -16,8 +16,13 @@ const READY: &str = "READY";
 /// The learning state of a card that has never been studied.
 const NEW: &str = "NEW";
 
-/// Cards ready to study: every stored readiness other than a draft's.
-pub(crate) fn not_a_draft() -> diesel::dsl::NotEq<cards::readiness, &'static str> {
+/// Cards ready to study, leaving out drafts and cards still waiting in review.
+pub(crate) fn ready_to_study() -> diesel::dsl::Eq<cards::readiness, &'static str> {
+    cards::readiness.eq(READY)
+}
+
+/// Cards that are not drafts: every stored readiness other than a draft's.
+fn not_a_draft() -> diesel::dsl::NotEq<cards::readiness, &'static str> {
     cards::readiness.ne(DRAFT)
 }
 

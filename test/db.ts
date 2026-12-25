@@ -238,7 +238,10 @@ export async function deleteCard(id: string): Promise<void> {
   await pool.query(`DELETE FROM learn_language.cards WHERE id = $1`, [id]);
 }
 
-/** Sets how ready to study the card `cardId` is: `DRAFT` or `READY`. */
+/**
+ * Sets how ready to study the card `cardId` is: `DRAFT`, `READY`, or
+ * `IN_REVIEW` for a card still waiting in review.
+ */
 export async function setReadiness(cardId: string, readiness: string): Promise<void> {
   await pool.query(`UPDATE learn_language.cards SET readiness = $2 WHERE id = $1`, [cardId, readiness]);
 }

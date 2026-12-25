@@ -871,3 +871,43 @@ test("a card that stopped being ready is passed over", async ({ page }) => {
   await expect(page.getByText("What is a Service?")).toHaveCount(0);
   expect(await getReviewLogs("ckad-service")).toEqual([]);
 });
+
+test("does not study cards waiting in review", async ({ page }) => {
+  await createSource(goetheA1);
+  await createGoetheCard({
+    id: "verstehen-erteni",
+    frontText: "érteni",
+    backText: "verstehen",
+    due: localTime(-1, 10),
+  });
+  await setReadiness("verstehen-erteni", "IN_REVIEW");
+  await createGoetheCard({
+    id: "lernen-tanulni",
+    frontText: "tanulni",
+    backText: "lernen",
+    due: localTime(-1, 10),
+    state: "REVIEW",
+    stability: 10,
+    difficulty: 5,
+    reps: 3,
+    lastReview: new Date(Date.now() - 3 * day),
+  });
+  await page.goto("/sources/goethe-a1/study");
+  const started = page.waitForResponse(
+    (response) => response.request().method() === "POST" && response.url().endsWith("/api/study/sessions"),
+  );
+
+  await startButton(page).click();
+  const { id: sessionId } = (await (await started).json()) as { id: string };
+
+  await expect(flashcard(page)).toContainText("tanulni");
+  await expect(page.getByText("érteni")).toHaveCount(0);
+
+  await grade(page, "tanulni", correctButton);
+
+  await expect(page.getByText("All caught up!", { exact: true })).toBeVisible();
+  await expect(page.getByText("érteni")).toHaveCount(0);
+  // Never shown: the session never held it, so it was never offered.
+  expect(await getStudySessionCards(sessionId)).toEqual(["lernen-tanulni"]);
+  expect(await getReviewLogs("verstehen-erteni")).toEqual([]);
+});
