@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { sentenceParts, type SentencePart } from "./gaps"
+import { gapPreview, sentenceParts, type SentencePart } from "./gaps"
 
 const text = (words: string): SentencePart => ({ text: words, gap: false })
 const gap = (words: string): SentencePart => ({ text: words, gap: true })
@@ -46,5 +46,23 @@ describe("sentenceParts", () => {
     ["an empty sentence", "", []],
   ])("splits %s", (_, sentence, parts) => {
     expect(sentenceParts(sentence)).toEqual(parts)
+  })
+})
+
+describe("gapPreview", () => {
+  it.each<[string, string, string]>([
+    ["no gaps", "Ich wohne in Berlin.", "Ich wohne in Berlin."],
+    ["one gap", "Der Hund [läuft] schnell.", "Der Hund _____ schnell."],
+    [
+      "several gaps, one of several words",
+      "Der [Hund] läuft [sehr schnell].",
+      "Der ____ läuft ____________.",
+    ],
+    ["empty brackets", "Der Hund [] schnell.", "Der Hund [] schnell."],
+    ["an unmatched bracket", "Ich [gehe.", "Ich [gehe."],
+    ["a character outside the basic plane", "Ich [😀] lache.", "Ich _ lache."],
+    ["an empty sentence", "", ""],
+  ])("shows %s", (_, sentence, preview) => {
+    expect(gapPreview(sentence)).toBe(preview)
   })
 })

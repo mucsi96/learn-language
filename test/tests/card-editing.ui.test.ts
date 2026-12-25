@@ -1158,3 +1158,118 @@ test("Update again without a change saves nothing", async ({ page }) => {
   expect(saves).toHaveLength(2);
   await expect(updated(page)).toHaveCount(1);
 });
+
+const grammarA1 = { id: "grammar-a1", name: "Grammar A1", languageLevel: "A1", cardTypes: "GRAMMAR" };
+
+/**
+ * Adds a grammar card to Grammar A1, by default ready, new and due now, with
+ * its one sentence in the stored shape, chosen unless `chosen` is false.
+ */
+async function createGrammarCard({
+  german,
+  hungarian,
+  chosen = true,
+  hint,
+  grammarTopic,
+  speakerGender,
+  ...card
+}: {
+  id: string;
+  german: string;
+  hungarian?: string;
+  chosen?: boolean;
+  hint?: string;
+  grammarTopic?: string;
+  speakerGender?: "MALE" | "FEMALE";
+} & Partial<Omit<Parameters<typeof createCard>[0], "data" | "type">>): Promise<void> {
+  await createCard({
+    sourceId: "grammar-a1",
+    readiness: "READY",
+    type: "GRAMMAR",
+    data: {
+      examples: [{ de: german, translation: { hu: hungarian }, isSelected: chosen, speakerGender }],
+      grammarTopic,
+      hint,
+    },
+    ...card,
+  });
+}
+
+/** A grammar card's content as stored. */
+type StoredGrammarCard = {
+  examples: { de: string; translation: { hu?: string }; isSelected?: boolean; speakerGender?: string }[];
+  grammarTopic?: string;
+  hint?: string;
+};
+
+/** The grammar card's content as stored. */
+async function storedGrammarCard(id: string): Promise<StoredGrammarCard> {
+  return (await getCard(id))?.data as StoredGrammarCard;
+}
+
+/** The sentence as the grammar card's preview shows it. */
+const grammarPreview = (page: Page) =>
+  page.getByRole("region", { name: "Preview (with gaps)", exact: true }).getByRole("paragraph");
+
+/** Adds Grammar A1 holding grammar-edit-card from page 1, "Der Hund [läuft] schnell." */
+async function createRunningDog(): Promise<void> {
+  await createSource(grammarA1);
+  await createGrammarCard({
+    id: "grammar-edit-card",
+    sourcePageNumber: 1,
+    german: "Der Hund [läuft] schnell.",
+    hungarian: "A kutya gyorsan fut.",
+  });
+}
+
+test("shows a grammar card's sentence with its gaps, translation and preview", async ({ page }) => {
+  await createRunningDog();
+
+  await openCard(page, "grammar-a1", "grammar-edit-card");
+
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Grammar");
+  await expect(field(page, "German sentence")).toHaveValue("Der Hund [läuft] schnell.");
+  await expect(field(page, "Hungarian translation")).toHaveValue("A kutya gyorsan fut.");
+  await expect(grammarPreview(page)).toHaveText("Der Hund _____ schnell.");
+});
+
+test("shows a grammar card's hint", async ({ page }) => {
+  await createSource(grammarA1);
+  await createGrammarCard({
+    id: "grammar-hint-edit-card",
+    sourcePageNumber: 7,
+    hint: "sein",
+    german: "Heute [bin] ich müde.",
+    hungarian: "Ma fáradt vagyok.",
+  });
+
+  await openCard(page, "grammar-a1", "grammar-hint-edit-card");
+
+  await expect(field(page, "Hint in German")).toHaveValue("sein");
+});
+
+test("a grammar card without a hint shows an empty hint field", async ({ page }) => {
+  await createSource(grammarA1);
+  await createGrammarCard({
+    id: "grammar-no-hint-edit-card",
+    sourcePageNumber: 8,
+    german: "Der Hund läuft durch den [Park].",
+    hungarian: "A kutya átfut a parkon.",
+  });
+
+  await openCard(page, "grammar-a1", "grammar-no-hint-edit-card");
+
+  await expect(field(page, "German sentence")).toHaveValue("Der Hund läuft durch den [Park].");
+  await expect(field(page, "Hint in German")).toHaveValue("");
+});
+
+test("the grammar preview follows the typed sentence before saving", async ({ page }) => {
+  await createRunningDog();
+  await openCard(page, "grammar-a1", "grammar-edit-card");
+  await expect(grammarPreview(page)).toHaveText("Der Hund _____ schnell.");
+
+  await field(page, "German sentence").fill("Der [Hund] läuft [sehr schnell].");
+
+  await expect(grammarPreview(page)).toHaveText("Der ____ läuft ____________.");
+  expect((await storedGrammarCard("grammar-edit-card")).examples[0].de).toBe("Der Hund [läuft] schnell.");
+});
