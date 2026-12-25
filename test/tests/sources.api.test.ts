@@ -22,7 +22,7 @@ function listSources(headers: Record<string, string> = {}): Promise<Response> {
 
 /** What the Add Source dialog sends for a JSON source with simple cards. */
 function newSource(name: string): Record<string, unknown> {
-  return { name, sourceType: "JSON", cardTypes: ["SIMPLE"], languageLevel: "A1", typingPractice: false };
+  return { name, sourceType: "JSON", cardTypes: ["SIMPLE"], languageLevel: "A1", aiLanguage: "HUNGARIAN", typingPractice: false };
 }
 
 /** Asks to create a source with the given headers, by default as the app does, from its own site. */

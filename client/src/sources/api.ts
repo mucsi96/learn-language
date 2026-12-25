@@ -11,6 +11,9 @@ export type Source = {
 
 export type LanguageLevel = "A1" | "A2" | "B1" | "B2" | "C1" | "C2"
 
+/** The language the AI talks to the learner in about a source's cards. */
+export type AiLanguage = "HUNGARIAN" | "ENGLISH"
+
 /** What the learner chooses when adding a source. */
 export type NewSource = {
   name: string
@@ -18,6 +21,7 @@ export type NewSource = {
   /** In the order the card types are offered. */
   cardTypes: CardType[]
   languageLevel: LanguageLevel
+  aiLanguage: AiLanguage
   typingPractice: boolean
 }
 
