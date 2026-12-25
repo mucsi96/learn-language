@@ -35,7 +35,7 @@ make them ready and study them with spaced repetition.
 - [x] **F08 `study-dashboard` (new)** - Home page: the learner sees every source with how many cards are due today in each learning state and opens study from there.
   - Scope: "Welcome to Learn Language"; one card per source with due counts for New, Learning, Review and Relearning (only ready cards, due any time today, at most the session's 50 cards, the session's own cards once it has started); a source with nothing due is shown but cannot be opened. Grouping comes in F44.
   - Notes: Depends on: F07.
-- [ ] **F09 `card-study` (extend)** - Keyboard and remote control: the learner can study without the mouse.
+- [~] **F09 `card-study` (extend)** - Keyboard and remote control: the learner can study without the mouse.
   - Scope: Enter, h and l flip the card; j grades Incorrect and k Correct after reveal; the remote's coloured keys grade (Green is Correct) only after reveal; keys are ignored while typing, with modifier keys and on auto-repeat.
   - Notes: Depends on: F06.
 
