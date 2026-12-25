@@ -80,31 +80,31 @@ async fn show(
     Ok(Json(card))
 }
 
-/// Saves a vocabulary card's word, translations, word type, gender, forms and
-/// examples, keeping its pictures, readiness and learning progress. A card the
-/// source does not hold is not found; any other kind of card cannot be changed
-/// this way.
+/// Saves a card's content as the Edit Card page shows it, keeping its
+/// pictures, readiness and learning progress. A card the source does not hold
+/// is not found; an edit of another kind of card than the stored one is
+/// refused.
 async fn update(
     _: CreateDeck,
     DbConn(mut conn): DbConn,
     extract::Query(CardQuery { source_id, id }): extract::Query<CardQuery>,
-    extract::Json(edit): extract::Json<edit::VocabularyEdit>,
+    extract::Json(edit): extract::Json<edit::CardEdit>,
 ) -> Result<StatusCode, AppError> {
     conn.transaction(async |conn| {
         let (card_type, data) = store::find_for_update(conn, &source_id, &id)
             .await?
             .ok_or(AppError::NotFound)?;
-        if card_type != CardType::Vocabulary.as_str() {
-            return Err(AppError::Invalid("Only a vocabulary card can be changed"));
-        }
-        let data = edit::apply_vocabulary_edit(data, &edit).map_err(|error| match error {
+        let data = edit::apply_edit(&card_type, data, &edit).map_err(|error| match error {
+            edit::EditError::OtherKind { .. } => {
+                AppError::Invalid("The card cannot be changed into another kind of card")
+            }
             edit::EditError::ExampleCount { .. } => {
                 AppError::Invalid("The card's examples cannot be added or removed")
             }
             error @ edit::EditError::Unreadable => AppError::internal(error),
         })?;
         store::replace_data(conn, &id, data).await?;
-        Ok(())
+        Ok::<_, AppError>(())
     })
     .await?;
     Ok(StatusCode::NO_CONTENT)

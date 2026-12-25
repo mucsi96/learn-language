@@ -34,8 +34,8 @@ import {
 import { CardHeader } from "./CardHeader"
 import { Section, TextField } from "./fields"
 import {
-  savedCard,
   startEditing,
+  vocabularyEdit,
   vocabularyEditReducer,
   type FormField,
   type TranslationLanguage,
@@ -79,7 +79,7 @@ export function VocabularyEditor({
         sourceId={card.sourceId}
         cardId={card.id}
         kind={kind}
-        onUpdate={() => update.mutate(savedCard(saveable))}
+        onUpdate={() => update.mutate(vocabularyEdit(saveable))}
         updating={update.isPending}
       />
       <div className="flex flex-col gap-8">
