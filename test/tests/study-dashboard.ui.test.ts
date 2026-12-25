@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { themeColor, timeZoneWhereItIs } from "../app.ts";
-import { createCard, createSource, type CardRow } from "../db.ts";
+import { createCard, createSource, createStudySession, setReadiness, type CardRow } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 
 // Ten in the morning in the browser: yesterday and tomorrow at this hour are
@@ -348,5 +348,89 @@ test("counts are current when returning home after studying", async ({ page }) =
 
   await expect(welcome(page)).toBeVisible();
   await expect(count(page, "Goethe A1", "New")).toHaveText("1");
+  await expect(tile(page, "Goethe A1").getByRole("listitem")).toHaveCount(1);
+});
+
+test("counts today's session of one source without changing another's", async ({ page }) => {
+  await createSource(goetheA1);
+  await createSource({ id: "goethe-a2", name: "Goethe A2", languageLevel: "A2" });
+  for (const id of ["a1-new-1", "a1-new-2", "a1-new-3"]) {
+    await createGoetheCard({ id, state: "NEW", due: yesterday() });
+  }
+  await createStudySession({
+    id: "a1-today",
+    sourceId: "goethe-a1",
+    createdAt: new Date(),
+    cardIds: ["a1-new-1", "a1-new-2", "a1-new-3"],
+  });
+  for (const [id, state] of [
+    ["a2-new-1", "NEW"],
+    ["a2-new-2", "NEW"],
+    ["a2-review-1", "REVIEW"],
+  ]) {
+    await createCard({ id, sourceId: "goethe-a2", readiness: "READY", frontText: id, backText: id, state, due: yesterday() });
+  }
+
+  await page.goto("/");
+
+  await expect(count(page, "Goethe A1", "New")).toHaveText("3");
+  await expect(tile(page, "Goethe A1").getByRole("listitem")).toHaveCount(1);
+  await expect(count(page, "Goethe A2", "New")).toHaveText("2");
+  await expect(count(page, "Goethe A2", "Review")).toHaveText("1");
+  await expect(tile(page, "Goethe A2").getByRole("listitem")).toHaveCount(2);
+});
+
+test("counts a graded session card under its new state", async ({ page }) => {
+  await createSource(goetheA1);
+  await createGoetheCard({ id: "bleiben-maradni", frontText: "maradni", backText: "bleiben", state: "NEW", due: yesterday() });
+  await createGoetheCard({
+    id: "warten-varni",
+    frontText: "várni",
+    backText: "warten",
+    state: "NEW",
+    due: new Date(yesterday().getTime() + 1000),
+  });
+  await page.goto("/sources/goethe-a1/study");
+  await startButton(page).click();
+  await gradeCorrect(page, "maradni");
+  await expect(flashcard(page)).toContainText("várni");
+
+  await page.goto("/");
+
+  await expect(count(page, "Goethe A1", "New")).toHaveText("1");
+  await expect(count(page, "Goethe A1", "Learning")).toHaveText("1");
+  await expect(tile(page, "Goethe A1").getByRole("listitem")).toHaveCount(2);
+});
+
+test("does not count a card made ready after the session started", async ({ page }) => {
+  await createSource(goetheA1);
+  await createGoetheCard({ id: "bleiben-maradni", frontText: "maradni", backText: "bleiben", state: "NEW", due: yesterday() });
+  await createGoetheCard({
+    id: "warten-varni",
+    frontText: "várni",
+    backText: "warten",
+    readiness: "DRAFT",
+    state: "NEW",
+    due: yesterday(),
+  });
+  await createStudySession({ id: "today", sourceId: "goethe-a1", createdAt: new Date(), cardIds: ["bleiben-maradni"] });
+
+  await setReadiness("warten-varni", "READY");
+  await page.goto("/");
+
+  await expect(count(page, "Goethe A1", "New")).toHaveText("1");
+  await expect(tile(page, "Goethe A1").getByRole("listitem")).toHaveCount(1);
+});
+
+test("ignores a session of an earlier day", async ({ page }) => {
+  await createSource(goetheA1);
+  const twoDaysAgo = new Date(Date.now() - 2 * day);
+  await createGoetheCard({ id: "new-1", state: "NEW", due: twoDaysAgo });
+  await createGoetheCard({ id: "new-2", state: "NEW", due: twoDaysAgo });
+  await createStudySession({ id: "yesterday", sourceId: "goethe-a1", createdAt: yesterday(), cardIds: ["new-1"] });
+
+  await page.goto("/");
+
+  await expect(count(page, "Goethe A1", "New")).toHaveText("2");
   await expect(tile(page, "Goethe A1").getByRole("listitem")).toHaveCount(1);
 });

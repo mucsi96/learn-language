@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, NaiveDateTime, Utc};
 use diesel::{
@@ -372,11 +372,13 @@ pub struct SourceDueCounts {
 const DEFAULT_LIMIT: i32 = 50;
 
 /// Every source, in ascending order of identifier, with its cards ready to
-/// study and due strictly before `day_end` (UTC) counted under their state,
-/// at most as many as a day's session of the source holds (see
-/// [`DueCounts::before_session`]).
+/// study and due strictly before `day_end` (UTC) counted under their state.
+/// A source with a study session started at or after `day_start` counts that
+/// session's cards; any other at most as many as a day's session of it holds
+/// (see [`DueCounts::before_session`]).
 pub async fn due_counts(
     conn: &mut AsyncPgConnection,
+    day_start: NaiveDateTime,
     day_end: NaiveDateTime,
 ) -> Result<Vec<SourceDueCounts>, DueCountsError> {
     let mut sources: Vec<SourceLimits> = sources::table
@@ -385,26 +387,45 @@ pub async fn due_counts(
         .await?;
     // The order of the Sources page: by identifier, byte for byte.
     sources.sort_by(|a, b| a.id.cmp(&b.id));
-    let counted: Vec<(String, String)> = cards::table
-        .filter(ready_to_study())
-        .filter(cards::due.lt(day_end))
-        .order((cards::source_id, cards::due, cards::id))
-        .select((cards::source_id, cards::state))
-        .load(conn)
-        .await?;
-    let mut states: HashMap<String, Vec<CardState>> = HashMap::new();
-    for (source_id, state) in counted {
-        let state = CardState::parse(&state).ok_or(DueCountsError::State(state))?;
-        states.entry(source_id).or_default().push(state);
-    }
+    let in_session: HashSet<String> = study_sessions::table
+        .filter(study_sessions::created_at.ge(day_start))
+        .select(study_sessions::source_id)
+        .load::<String>(conn)
+        .await?
+        .into_iter()
+        .collect();
+    let mut session_states = states_by_source(
+        study_session_cards::table
+            .inner_join(cards::table)
+            .inner_join(study_sessions::table)
+            .filter(study_sessions::created_at.ge(day_start))
+            .filter(ready_to_study())
+            .filter(cards::due.lt(day_end))
+            .select((study_sessions::source_id, cards::state))
+            .load(conn)
+            .await?,
+    )?;
+    let mut states = states_by_source(
+        cards::table
+            .filter(ready_to_study())
+            .filter(cards::due.lt(day_end))
+            .order((cards::source_id, cards::due, cards::id))
+            .select((cards::source_id, cards::state))
+            .load(conn)
+            .await?,
+    )?;
     Ok(sources
         .into_iter()
         .map(|source| {
-            let due = DueCounts::before_session(
-                states.remove(&source.id).unwrap_or_default(),
-                limit(source.card_limit),
-                limit(source.new_card_limit),
-            );
+            let due = if in_session.contains(&source.id) {
+                DueCounts::tally(session_states.remove(&source.id).unwrap_or_default())
+            } else {
+                DueCounts::before_session(
+                    states.remove(&source.id).unwrap_or_default(),
+                    limit(source.card_limit),
+                    limit(source.new_card_limit),
+                )
+            };
             SourceDueCounts {
                 id: source.id,
                 name: source.name,
@@ -412,6 +433,18 @@ pub async fn due_counts(
             }
         })
         .collect())
+}
+
+/// Cards' `(source_id, state)` pairs grouped by source, keeping their order.
+fn states_by_source(
+    cards: Vec<(String, String)>,
+) -> Result<HashMap<String, Vec<CardState>>, DueCountsError> {
+    let mut states: HashMap<String, Vec<CardState>> = HashMap::new();
+    for (source_id, state) in cards {
+        let state = CardState::parse(&state).ok_or(DueCountsError::State(state))?;
+        states.entry(source_id).or_default().push(state);
+    }
+    Ok(states)
 }
 
 /// A source with how many cards a day's session of it holds.
