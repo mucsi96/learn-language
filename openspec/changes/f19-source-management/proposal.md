@@ -21,7 +21,9 @@ source together with its cards, deliberately and after confirming.
 - The source dialog offers the "AI Interaction Language" choice, Hungarian or English, both when
   adding a source (Hungarian at first) and when editing one.
 - "Delete" asks for confirmation, warning that all the source's cards will be deleted too; "Yes"
-  removes the source and all its cards, "No" keeps everything.
+  removes the source and all its cards, "No" keeps everything. A source with any card that has
+  already been graded cannot be deleted: the attempt fails with an error notification and the
+  source and its cards stay.
 - Changing and deleting sources need the same permission as adding them, and a source can never be
   left without card types or switched to another source type.
 

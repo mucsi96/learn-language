@@ -171,7 +171,15 @@ dialog SHALL close, the app SHALL show its notification beginning with "An error
 
 The product SHALL never leave a source without card types and SHALL never change a source's type,
 even when asked to without the dialog: such a request is refused as invalid and the source stays
-unchanged. Asking to change a source that does not exist SHALL be refused as not found.
+unchanged. Asking to change a source that does not exist SHALL be refused as not found, except
+that a request leaving no card types is refused as invalid even for a source that does not exist.
+
+#### Scenario: Changing a source's type is refused
+
+- **GIVEN** a signed-in learner allowed to create decks, with the JSON source "Goethe A1" (identifier goethe-a1)
+- **WHEN** a request from the app's own site asks to change goethe-a1 to another source type
+- **THEN** the request is refused as invalid
+- **AND** the product remembers the source goethe-a1 as a JSON source with the name "Goethe A1"
 
 #### Scenario: Removing every card type from a source is refused
 
@@ -231,15 +239,27 @@ occurred." (see the `app-shell` capability) and the source and its cards SHALL s
 ### Requirement: A deleted source takes its cards with it
 
 Deleting a source SHALL delete for good every card it holds, with their learning progress and
-review history. Those cards are no longer listed, studied or counted as due. Cards of other sources
-SHALL be unaffected. Asking to delete a source that does not exist SHALL be refused as not found.
+their place in today's study session, but only when none of its cards has ever been graded. Those
+cards are no longer listed, studied or counted as due. When any card of the source has been graded,
+deleting SHALL fail as a whole: the app shows its notification beginning with "An error occurred."
+(see "A failed deletion is reported") and the source and all its cards, with their gradings, stay.
+Cards of other sources SHALL be unaffected. Asking to delete a source that does not exist SHALL be
+refused as not found.
 
 #### Scenario: Deleting a source removes its cards from study
 
-- **GIVEN** a signed-in learner with the JSON source "Goethe B1" (identifier goethe-b1) holding the ready vocabulary card test-card-b1-1, due yesterday, which has been graded before
+- **GIVEN** a signed-in learner with the JSON source "Goethe B1" (identifier goethe-b1) holding the ready vocabulary card test-card-b1-1, due yesterday, which has never been graded
 - **WHEN** the learner deletes "Goethe B1" and confirms with "Yes"
-- **THEN** the card test-card-b1-1 and its review history no longer exist
+- **THEN** the card test-card-b1-1 no longer exists
 - **AND** the home page counts no due card of goethe-b1
+
+#### Scenario: A source with graded cards cannot be deleted
+
+- **GIVEN** a signed-in learner with the JSON source "Goethe B1" (identifier goethe-b1) holding the ready vocabulary card test-card-b1-1, which has been graded before
+- **WHEN** the learner deletes "Goethe B1" and confirms with "Yes"
+- **THEN** a notification beginning with "An error occurred." is shown
+- **AND** the Sources page still lists "Goethe B1"
+- **AND** the source goethe-b1 still holds the card test-card-b1-1 with its gradings
 
 #### Scenario: A source not found cannot be deleted
 
