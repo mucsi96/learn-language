@@ -43,7 +43,7 @@ make them ready and study them with spaced repetition.
 
 All four card types can be imported, studied and edited, and sources can be maintained.
 
-- [ ] **F10 `json-card-import` (extend)** - Vocabulary, sentence and grammar imports: the learner can create JSON sources for any card type and import those cards.
+- [~] **F10 `json-card-import` (extend)** - Vocabulary, sentence and grammar imports: the learner can create JSON sources for any card type and import those cards.
   - Scope: card types Vocabulary, Sentence and Grammar in the source dialog; the import dialog picks one of the source's card types and shows that type's structure and validation (vocabulary: word, optional hu/en/ch and German example; sentence: German sentence, optional hu/en/ch; grammar: German sentence, optional hu, grammar topic and hint).
   - Notes: Depends on: F03.
 - [ ] **F11 `json-card-import` (extend)** - Re-importing updates cards: importing an id that exists updates that card's content and keeps its learning history.
