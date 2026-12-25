@@ -10,6 +10,7 @@ use serde::Deserialize;
 
 use super::due_counts::DueCounts;
 use super::schedule::{self, CardState, Rating, Schedule};
+use super::{Gender, WordType};
 use crate::cards::store::ready_to_study;
 use crate::schema::learn_language::{
     cards, review_logs, sources, study_session_cards, study_sessions,
@@ -132,6 +133,8 @@ pub struct SimpleTexts {
 pub struct VocabularyData {
     /// The German word.
     pub word: String,
+    pub word_type: Option<WordType>,
+    pub gender: Option<Gender>,
     #[serde(default)]
     pub forms: Vec<String>,
     #[serde(default)]

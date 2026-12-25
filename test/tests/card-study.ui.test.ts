@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { pressRemoteKey, timeZoneWhereItIs } from "../app.ts";
+import { pressRemoteKey, themeColor, timeZoneWhereItIs } from "../app.ts";
 import {
   createCard,
   createSource,
@@ -1367,6 +1367,12 @@ test("study keys do nothing on the All caught up page", async ({ page }) => {
 /** An example of a vocabulary card: its German sentence and Hungarian translation. */
 type VocabularyExample = { german: string; hungarian?: string; chosen?: boolean };
 
+/** A word type as stored. */
+type WordType = "VERB" | "ADJECTIVE" | "NOUN";
+
+/** A grammatical gender as stored. */
+type Gender = "MASCULINE" | "FEMININE" | "NEUTER";
+
 /**
  * Adds a vocabulary card to `sourceId` (Goethe A1 by default), by default ready,
  * new and due now, with its content in the stored shape.
@@ -1377,6 +1383,8 @@ async function createVocabularyCard({
   hungarian,
   english,
   swissGerman,
+  wordType,
+  gender,
   forms,
   examples = [],
   ...card
@@ -1387,6 +1395,8 @@ async function createVocabularyCard({
   hungarian: string;
   english?: string;
   swissGerman?: string;
+  wordType?: WordType;
+  gender?: Gender;
   forms?: string[];
   examples?: VocabularyExample[];
 } & Partial<Omit<Parameters<typeof createCard>[0], "data" | "type">>): Promise<void> {
@@ -1396,6 +1406,8 @@ async function createVocabularyCard({
     type: "VOCABULARY",
     data: {
       word,
+      wordType,
+      gender,
       forms,
       translation: { hu: hungarian, en: english, ch: swissGerman },
       examples: examples.map(({ german, hungarian, chosen }) => ({
@@ -1496,4 +1508,155 @@ test("a vocabulary card is graded and the next one shown", async ({ page }) => {
   expect(logs).toHaveLength(1);
   expect(logs[0].rating).toBe(3);
   expect(await storedCard("bleiben-maradni")).toMatchObject({ state: "LEARNING", reps: 1 });
+});
+
+const goetheA1Vocabulary = { ...goetheA1, cardTypes: "VOCABULARY" };
+
+/** Expects the flashcard's only label to be "Word type" reading `name`. */
+async function expectWordType(page: Page, name: string): Promise<void> {
+  await expect(flashcard(page).getByRole("term")).toHaveText(["Word type"]);
+  await expect(flashcard(page).getByRole("definition")).toHaveText([name]);
+}
+
+test("labels a noun Főnév on both faces", async ({ page }) => {
+  await createSource(goetheA1Vocabulary);
+  await createVocabularyCard({
+    id: "zeitung-ujsag",
+    word: "die Zeitung",
+    hungarian: "újság",
+    wordType: "NOUN",
+    gender: "FEMININE",
+  });
+
+  await startStudying(page, "goethe-a1");
+
+  await expect(flashcard(page).getByRole("heading", { name: "újság", exact: true })).toBeVisible();
+  await expectWordType(page, "Főnév");
+
+  await flashcard(page).click();
+
+  await expect(flashcard(page).getByRole("heading", { name: "die Zeitung", exact: true })).toBeVisible();
+  await expectWordType(page, "Főnév");
+});
+
+test("labels an adjective Melléknév", async ({ page }) => {
+  await createSource(goetheA1Vocabulary);
+  await createVocabularyCard({ id: "schnell-gyors", word: "schnell", hungarian: "gyors", wordType: "ADJECTIVE" });
+
+  await startStudying(page, "goethe-a1");
+
+  await expect(flashcard(page).getByRole("heading", { name: "gyors", exact: true })).toBeVisible();
+  await expectWordType(page, "Melléknév");
+});
+
+test("colours the German word by its gender on the back", async ({ page }) => {
+  await createSource(goetheA1Vocabulary);
+  await createVocabularyCard({
+    id: "tisch-asztal",
+    word: "der Tisch",
+    hungarian: "asztal",
+    wordType: "NOUN",
+    gender: "MASCULINE",
+    due: new Date(Date.now() - 3 * hour),
+  });
+  await createVocabularyCard({
+    id: "zeitung-ujsag",
+    word: "die Zeitung",
+    hungarian: "újság",
+    wordType: "NOUN",
+    gender: "FEMININE",
+    due: new Date(Date.now() - 2 * hour),
+  });
+  await createVocabularyCard({
+    id: "haus-haz",
+    word: "das Haus",
+    hungarian: "ház",
+    wordType: "NOUN",
+    gender: "NEUTER",
+    due: new Date(Date.now() - hour),
+  });
+
+  await startStudying(page, "goethe-a1");
+
+  const asztal = flashcard(page).getByRole("heading", { name: "asztal", exact: true });
+  await expect(asztal).toHaveCSS("color", await themeColor(page, "--card-foreground"));
+  await expect(page.getByText("Gender: Masculine")).toHaveCount(0);
+
+  await flashcard(page).click();
+
+  await expect(flashcard(page).getByRole("heading", { name: "der Tisch", exact: true })).toHaveCSS(
+    "color",
+    await themeColor(page, "--gender-masculine"),
+  );
+  await expect(flashcard(page).getByText("Gender: Masculine", { exact: true })).toBeVisible();
+
+  await correctButton(page).click();
+  await flashcard(page).getByRole("heading", { name: "újság", exact: true }).click();
+
+  await expect(flashcard(page).getByRole("heading", { name: "die Zeitung", exact: true })).toHaveCSS(
+    "color",
+    await themeColor(page, "--gender-feminine"),
+  );
+  await expect(flashcard(page).getByText("Gender: Feminine", { exact: true })).toBeVisible();
+
+  await correctButton(page).click();
+  await flashcard(page).getByRole("heading", { name: "ház", exact: true }).click();
+
+  await expect(flashcard(page).getByRole("heading", { name: "das Haus", exact: true })).toHaveCSS(
+    "color",
+    await themeColor(page, "--gender-neuter"),
+  );
+  await expect(flashcard(page).getByText("Gender: Neuter", { exact: true })).toBeVisible();
+});
+
+test("a vocabulary card without a chosen example shows only the word", async ({ page }) => {
+  await createSource({ id: "wortschatz", name: "Wortschatz", languageLevel: "A1", cardTypes: "VOCABULARY" });
+  await createVocabularyCard({
+    id: "wortschatz-haus",
+    sourceId: "wortschatz",
+    word: "das Haus",
+    hungarian: "ház",
+    examples: [{ german: "Das Haus ist groß." }],
+  });
+
+  await startStudying(page, "wortschatz");
+
+  await expect(flashcard(page).getByRole("heading", { name: "ház", exact: true })).toBeVisible();
+  await expect(flashcard(page).getByRole("term")).toHaveCount(0);
+  await expect(flashcard(page).getByRole("img")).toHaveCount(0);
+
+  await flashcard(page).click();
+
+  await expect(flashcard(page).getByRole("heading", { name: "das Haus", exact: true })).toHaveCSS(
+    "color",
+    await themeColor(page, "--card-foreground"),
+  );
+  await expect(page.getByText("Das Haus ist groß.")).toHaveCount(0);
+  await expect(page.getByText(/Gender:/)).toHaveCount(0);
+  await expect(flashcard(page).getByRole("term")).toHaveCount(0);
+  await expect(flashcard(page).getByRole("img")).toHaveCount(0);
+  await expect(incorrectButton(page)).toBeVisible();
+  await expect(correctButton(page)).toBeVisible();
+});
+
+test("a chosen example without a Hungarian sentence shows no front sentence", async ({ page }) => {
+  await createSource(goetheA1Vocabulary);
+  await createVocabularyCard({
+    id: "gehen-menni",
+    word: "gehen",
+    hungarian: "menni",
+    wordType: "VERB",
+    examples: [{ german: "Ich gehe nach Hause.", chosen: true }],
+  });
+
+  await startStudying(page, "goethe-a1");
+
+  await expect(flashcard(page).getByRole("heading", { name: "menni", exact: true })).toBeVisible();
+  await expectWordType(page, "Ige");
+  await expect(page.getByText("Ich gehe nach Hause.")).toHaveCount(0);
+
+  await flashcard(page).click();
+
+  await expect(flashcard(page).getByRole("heading", { name: "gehen", exact: true })).toBeVisible();
+  await expect(flashcard(page).getByText("Ich gehe nach Hause.", { exact: true })).toBeVisible();
 });

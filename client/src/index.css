@@ -7,8 +7,50 @@
 /* Dark-only: <html class="dark"> turns on the components' dark: variants. */
 @custom-variant dark (&:is(.dark *));
 
+/*
+ * Vocabulary colours: a German word's gender (masculine blue, feminine red,
+ * neuter green), and one colour per word type for its label.
+ */
+:root {
+  --gender-masculine: var(--link);
+  --gender-feminine: var(--destructive-soft);
+  --gender-neuter: var(--success-soft);
+
+  --word-type-verb: var(--bt-link);
+  --word-type-adjective: var(--bt-warn-soft);
+  --word-type-adverb: color-mix(in srgb, var(--bt-warn-soft) 50%, var(--bt-success-soft));
+  --word-type-pronoun: var(--bt-link-hint);
+  --word-type-preposition: color-mix(in srgb, var(--bt-link) 50%, var(--bt-error-soft));
+  --word-type-conjunction: color-mix(in srgb, var(--bt-link-hint) 50%, var(--bt-success-soft));
+  --word-type-interjection: var(--bt-error-soft);
+  --word-type-article: var(--bt-text-muted);
+  --word-type-numeral: var(--bt-warn);
+  --word-type-determiner: color-mix(in srgb, var(--bt-text-muted) 50%, var(--bt-link-hint));
+  --word-type-noun: var(--bt-success-soft);
+  --word-type-expression: color-mix(in srgb, var(--bt-error-soft) 50%, var(--bt-warn));
+  --word-type-other: var(--bt-text-default);
+}
+
 @theme inline {
   --font-heading: var(--font-sans);
+
+  --color-gender-masculine: var(--gender-masculine);
+  --color-gender-feminine: var(--gender-feminine);
+  --color-gender-neuter: var(--gender-neuter);
+
+  --color-word-type-verb: var(--word-type-verb);
+  --color-word-type-adjective: var(--word-type-adjective);
+  --color-word-type-adverb: var(--word-type-adverb);
+  --color-word-type-pronoun: var(--word-type-pronoun);
+  --color-word-type-preposition: var(--word-type-preposition);
+  --color-word-type-conjunction: var(--word-type-conjunction);
+  --color-word-type-interjection: var(--word-type-interjection);
+  --color-word-type-article: var(--word-type-article);
+  --color-word-type-numeral: var(--word-type-numeral);
+  --color-word-type-determiner: var(--word-type-determiner);
+  --color-word-type-noun: var(--word-type-noun);
+  --color-word-type-expression: var(--word-type-expression);
+  --color-word-type-other: var(--word-type-other);
 }
 
 /* Card text rendered from Markdown, with highlight.js tokens in theme colours. */

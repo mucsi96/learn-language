@@ -14,6 +14,25 @@ export type SimpleStudyCard = {
   category?: string
 }
 
+/** The part of speech of a vocabulary card's word. */
+export type WordType =
+  | "VERB"
+  | "ADJECTIVE"
+  | "ADVERB"
+  | "PRONOUN"
+  | "PREPOSITION"
+  | "CONJUNCTION"
+  | "INTERJECTION"
+  | "ARTICLE"
+  | "NUMERAL"
+  | "DETERMINER"
+  | "NOUN"
+  | "EXPRESSION"
+  | "OTHER"
+
+/** The grammatical gender of a vocabulary card's German word. */
+export type Gender = "MASCULINE" | "FEMININE" | "NEUTER"
+
 /** A vocabulary card as the study page shows it. */
 export type VocabularyStudyCard = {
   type: "VOCABULARY"
@@ -21,6 +40,8 @@ export type VocabularyStudyCard = {
   /** The German word. */
   word: string
   hungarian?: string
+  wordType?: WordType
+  gender?: Gender
   forms: string[]
   /** The chosen example, if the card has one. */
   example?: {
