@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expectNoSidewaysScrolling, textLines } from "../app.ts";
-import { cardIds, createCard, createSource, getCard, getSource } from "../db.ts";
+import { cardIds, createCard, createReviewLog, createSource, getCard, getReviewLogs, getSource } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 
 const heading = (page: Page, name: string) =>
@@ -880,5 +880,261 @@ test("creates a vocabulary source and imports a vocabulary card", async ({ page 
     word: "das Haus",
     translation: { hu: "ház", en: "house", ch: "s Huus" },
     examples: [{ de: "Das Haus ist groß.", translation: {} }],
+  });
+});
+
+const dayMs = 24 * 60 * 60 * 1000;
+
+test("re-importing updates existing cards with matching ids", async ({ page }) => {
+  const now = new Date();
+  await createSource({ id: "ckad-upsert", name: "CKAD Upsert", languageLevel: "A1" });
+  await createCard({
+    id: "ckad-upsert-pod",
+    sourceId: "ckad-upsert",
+    sourcePageNumber: 5,
+    readiness: "READY",
+    frontText: "What is a Pod?",
+    backText: "An outdated answer.",
+    topic: "Pods",
+    state: "REVIEW",
+    reps: 3,
+    stability: 10,
+    difficulty: 5,
+    lastReview: now,
+    due: new Date(now.getTime() + 10 * dayMs),
+  });
+  await openImportDialog(page, "ckad-upsert", "CKAD Upsert");
+
+  await cardsJson(page).fill(
+    JSON.stringify([
+      {
+        id: "ckad-upsert-pod",
+        frontText: "What is a **Pod**?",
+        backText: "The smallest deployable unit.",
+        topic: "Core Concepts",
+        category: "Workloads",
+      },
+      {
+        id: "ckad-upsert-service",
+        frontText: "What is a Service?",
+        backText: "A stable endpoint for a set of pods.",
+      },
+    ]),
+  );
+  await dialog(page).getByRole("button", { name: "Import 2 cards", exact: true }).click();
+
+  await expect(notification(page, "Imported 2 cards as drafts")).toBeVisible();
+  await expect.poll(() => cardIds("ckad-upsert")).toEqual(["ckad-upsert-pod", "ckad-upsert-service"]);
+  await expect.poll(async () => (await getCard("ckad-upsert-pod"))?.data).toEqual({
+    frontText: "What is a **Pod**?",
+    backText: "The smallest deployable unit.",
+    topic: "Core Concepts",
+    category: "Workloads",
+  });
+  expect(await getCard("ckad-upsert-pod")).toMatchObject({
+    readiness: "READY",
+    state: "REVIEW",
+    reps: 3,
+    stability: 10,
+    difficulty: 5,
+    lastReview: now,
+    due: new Date(now.getTime() + 10 * dayMs),
+    sourcePageNumber: 5,
+  });
+  expect(await getCard("ckad-upsert-service")).toMatchObject({
+    readiness: "DRAFT",
+    state: "NEW",
+    data: { backText: "A stable endpoint for a set of pods." },
+  });
+});
+
+test("re-importing keeps the schedule and the gradings", async ({ page }) => {
+  const now = new Date();
+  const lastReview = new Date(now.getTime() - 2 * dayMs);
+  const due = new Date(now.getTime() + 10 * dayMs);
+  await createSource({ id: "ckad-keep", name: "CKAD Keep", languageLevel: "A1" });
+  await createCard({
+    id: "ckad-keep-pod",
+    sourceId: "ckad-keep",
+    readiness: "READY",
+    frontText: "What is a Pod?",
+    backText: "Old answer.",
+    topic: "Pods",
+    category: "Workloads",
+    state: "REVIEW",
+    reps: 4,
+    lapses: 1,
+    stability: 12,
+    difficulty: 6,
+    lastReview,
+    due,
+  });
+  for (const [daysAgo, rating, state, stability] of [
+    [20, 3, "LEARNING", 1],
+    [18, 3, "REVIEW", 4],
+    [10, 1, "RELEARNING", 2],
+    [2, 3, "REVIEW", 12],
+  ] as const) {
+    await createReviewLog({
+      cardId: "ckad-keep-pod",
+      rating,
+      review: new Date(now.getTime() - daysAgo * dayMs),
+      state,
+      due: new Date(now.getTime() - daysAgo * dayMs + stability * dayMs),
+      stability,
+      difficulty: 6,
+      elapsedDays: 2,
+      scheduledDays: stability,
+    });
+  }
+  const gradings = await getReviewLogs("ckad-keep-pod");
+  expect(gradings).toHaveLength(4);
+  await openImportDialog(page, "ckad-keep", "CKAD Keep");
+
+  await cardsJson(page).fill(
+    '[{"id":"ckad-keep-pod","frontText":"What is a Pod?","backText":"The smallest deployable unit."}]',
+  );
+  await importButton(page).click();
+
+  await expect(notification(page, "Imported 1 cards as drafts")).toBeVisible();
+  await expect.poll(async () => (await getCard("ckad-keep-pod"))?.data).toEqual({
+    frontText: "What is a Pod?",
+    backText: "The smallest deployable unit.",
+  });
+  expect(await getCard("ckad-keep-pod")).toMatchObject({
+    readiness: "READY",
+    state: "REVIEW",
+    reps: 4,
+    lapses: 1,
+    stability: 12,
+    difficulty: 6,
+    lastReview,
+    due,
+  });
+  expect(await getReviewLogs("ckad-keep-pod")).toEqual(gradings);
+  await expect(cardsSection(page).getByText("1 cards in this source", { exact: true })).toBeVisible();
+});
+
+test("a re-imported draft stays a draft", async ({ page }) => {
+  await createSource({ id: "wortschatz", name: "Wortschatz", languageLevel: "A1", cardTypes: "VOCABULARY" });
+  await createCard({
+    id: "wortschatz-haus",
+    sourceId: "wortschatz",
+    readiness: "DRAFT",
+    type: "VOCABULARY",
+    data: { word: "das Haus", translation: { hu: "ház" }, examples: [] },
+  });
+  await openImportDialog(page, "wortschatz", "Wortschatz");
+  await expect(cardTypeChoice(page)).toHaveText("Vocabulary");
+
+  await cardsJson(page).fill('[{"id":"wortschatz-haus","word":"das Haus","hu":"ház","en":"house"}]');
+  await importButton(page).click();
+
+  await expect(notification(page, "Imported 1 cards as drafts")).toBeVisible();
+  await expect.poll(async () => (await getCard("wortschatz-haus"))?.data).toEqual({
+    word: "das Haus",
+    translation: { hu: "ház", en: "house" },
+    examples: [],
+  });
+  expect(await cardIds("wortschatz")).toEqual(["wortschatz-haus"]);
+  expect(await getCard("wortschatz-haus")).toMatchObject({
+    sourceId: "wortschatz",
+    type: "VOCABULARY",
+    readiness: "DRAFT",
+    state: "NEW",
+  });
+});
+
+test("a ready card stays ready with its progress", async ({ page }) => {
+  const due = new Date(Date.now() + 10 * 60 * 1000);
+  await createSource({ id: "ckad-ready", name: "CKAD Ready", languageLevel: "A1" });
+  await createCard({
+    id: "ckad-ready-pod",
+    sourceId: "ckad-ready",
+    readiness: "READY",
+    frontText: "What is a Pod?",
+    backText: "Old answer.",
+    state: "LEARNING",
+    reps: 1,
+    due,
+  });
+  await openImportDialog(page, "ckad-ready", "CKAD Ready");
+
+  await cardsJson(page).fill('[{"id":"ckad-ready-pod","frontText":"What is a Pod?","backText":"New answer."}]');
+  await importButton(page).click();
+
+  await expect(notification(page, "Imported 1 cards as drafts")).toBeVisible();
+  await expect.poll(async () => (await getCard("ckad-ready-pod"))?.data).toEqual({
+    frontText: "What is a Pod?",
+    backText: "New answer.",
+  });
+  expect(await getCard("ckad-ready-pod")).toMatchObject({ readiness: "READY", state: "LEARNING", reps: 1, due });
+});
+
+test("re-importing does not touch cards belonging to another source", async ({ page }) => {
+  await createSource({ id: "ckad-owner", name: "CKAD Owner", languageLevel: "A1" });
+  await createSource({ id: "ckad-intruder", name: "CKAD Intruder", languageLevel: "A1" });
+  await createCard({
+    id: "ckad-shared-id",
+    sourceId: "ckad-owner",
+    readiness: "DRAFT",
+    frontText: "What is a Pod?",
+    backText: "The smallest deployable unit.",
+  });
+  await openImportDialog(page, "ckad-intruder", "CKAD Intruder");
+
+  await cardsJson(page).fill(
+    JSON.stringify([
+      { id: "ckad-shared-id", frontText: "A different question", backText: "A different answer" },
+      {
+        id: "ckad-intruder-service",
+        frontText: "What is a Service?",
+        backText: "A stable endpoint for a set of pods.",
+      },
+    ]),
+  );
+  await dialog(page).getByRole("button", { name: "Import 2 cards", exact: true }).click();
+
+  await expect(notification(page, "Failed to import 1 of 2 cards")).toBeVisible();
+  await expect.poll(() => cardIds("ckad-intruder")).toEqual(["ckad-intruder-service"]);
+  expect(await getCard("ckad-shared-id")).toMatchObject({ sourceId: "ckad-owner" });
+  expect((await getCard("ckad-shared-id"))?.data).toEqual({
+    frontText: "What is a Pod?",
+    backText: "The smallest deployable unit.",
+  });
+});
+
+test("re-importing rejects an id already used by a different card type", async ({ page }) => {
+  await createSource({ id: "ckad-type-clash", name: "CKAD Type Clash", languageLevel: "A1" });
+  await createCard({
+    id: "ckad-type-clash-word",
+    sourceId: "ckad-type-clash",
+    readiness: "DRAFT",
+    type: "VOCABULARY",
+    data: { word: "gehen", translation: { en: "to go" }, examples: [] },
+  });
+  await openImportDialog(page, "ckad-type-clash", "CKAD Type Clash");
+
+  await cardsJson(page).fill(
+    JSON.stringify([
+      { id: "ckad-type-clash-word", frontText: "What does gehen mean?", backText: "To go." },
+      {
+        id: "ckad-type-clash-service",
+        frontText: "What is a Service?",
+        backText: "A stable endpoint for a set of pods.",
+      },
+    ]),
+  );
+  await dialog(page).getByRole("button", { name: "Import 2 cards", exact: true }).click();
+
+  await expect(notification(page, "Failed to import 1 of 2 cards")).toBeVisible();
+  await expect
+    .poll(() => cardIds("ckad-type-clash"))
+    .toEqual(["ckad-type-clash-service", "ckad-type-clash-word"]);
+  expect(await getCard("ckad-type-clash-word")).toMatchObject({ type: "VOCABULARY" });
+  expect((await getCard("ckad-type-clash-word"))?.data).toEqual({
+    word: "gehen",
+    translation: { en: "to go" },
+    examples: [],
   });
 });

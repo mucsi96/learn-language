@@ -100,8 +100,9 @@ struct CreatedCard {
     id: String,
 }
 
-/// Adds a draft card to a source, refusing a card type the source does not
-/// hold and an id another card already has.
+/// Adds a draft card to a source, or replaces the content of the source's card
+/// of that type with the same id. Refuses a card type the source does not
+/// hold, and an id a card of another source or type already has.
 async fn create(
     _: CreateDeck,
     DbConn(mut conn): DbConn,
@@ -113,17 +114,17 @@ async fn create(
         Some(true) => {}
     }
     let now = chrono::Utc::now().naive_utc();
-    store::add_draft(&mut conn, &card, now)
+    let saved = store::save(&mut conn, &card, now)
         .await
         .map_err(|error| match error {
             DieselError::DatabaseError(DatabaseErrorKind::ForeignKeyViolation, _) => {
                 AppError::NotFound
             }
-            DieselError::DatabaseError(DatabaseErrorKind::UniqueViolation, _) => {
-                AppError::Conflict("A card with this id already exists")
-            }
             error => error.into(),
         })?;
+    if !saved {
+        return Err(AppError::Conflict("A card with this id already exists"));
+    }
     Ok((StatusCode::CREATED, Json(CreatedCard { id: card.id })))
 }
 

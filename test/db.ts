@@ -89,16 +89,25 @@ export async function sourceIds(): Promise<string[]> {
 }
 
 /**
- * A card as the tests arrange it: a simple card, by default new, never
- * studied and due now.
+ * A card as the tests arrange it: a simple card from page 0, by default new,
+ * never studied and due now.
  */
 export type CardRow = {
   id: string;
   sourceId: string;
   /** `DRAFT`, or `READY` for a card ready to study. */
   readiness: string;
-  frontText: string;
-  backText: string;
+  /** `SIMPLE`, `VOCABULARY`, `SPEECH` or `GRAMMAR`; `SIMPLE` by default. */
+  type?: string;
+  /** The page it came from; 0 by default. */
+  sourcePageNumber?: number;
+  /**
+   * Its content as stored, for a card of any type; when given, the simple
+   * card fields below are not used.
+   */
+  data?: unknown;
+  frontText?: string;
+  backText?: string;
   /** What the card is about; none by default. */
   topic?: string;
   /** The card's group; none by default. */
@@ -125,11 +134,14 @@ export type CardRow = {
   scheduledDays?: number;
 };
 
-/** Adds a simple card with the given schedule, by default a new card's, due now. */
+/** Adds a card with the given schedule, by default a new simple card's, due now. */
 export async function createCard({
   id,
   sourceId,
   readiness,
+  type = "SIMPLE",
+  sourcePageNumber = 0,
+  data,
   frontText,
   backText,
   topic,
@@ -150,12 +162,12 @@ export async function createCard({
     `INSERT INTO learn_language.cards
        (id, source_id, source_page_number, data, readiness, due, stability, difficulty,
         elapsed_days, scheduled_days, learning_steps, reps, lapses, state, last_review, type)
-     VALUES ($1, $2, 0, $3, $4, $5::timestamptz AT TIME ZONE 'UTC', $6, $7, $8, $9, $10, $11, $12, $13,
-             $14::timestamptz AT TIME ZONE 'UTC', 'SIMPLE')`,
+     VALUES ($1, $2, $15, $3, $4, $5::timestamptz AT TIME ZONE 'UTC', $6, $7, $8, $9, $10, $11, $12, $13,
+             $14::timestamptz AT TIME ZONE 'UTC', $16)`,
     [
       id,
       sourceId,
-      JSON.stringify({ frontText, backText, topic, category }),
+      JSON.stringify(data ?? { frontText, backText, topic, category }),
       readiness,
       due,
       stability,
@@ -167,6 +179,8 @@ export async function createCard({
       lapses,
       state,
       lastReview,
+      sourcePageNumber,
+      type,
     ],
   );
 }
@@ -175,8 +189,10 @@ export async function createCard({
 export type StoredCard = {
   id: string;
   sourceId: string;
+  sourcePageNumber: number;
   type: string;
   readiness: string;
+  flagged: boolean;
   data: unknown;
   state: string;
   reps: number;
@@ -195,7 +211,8 @@ export async function getCard(id: string): Promise<StoredCard | undefined> {
   // The columns hold UTC without a time zone; reading them as UTC gives the
   // right moment whatever the test machine's time zone.
   const { rows } = await pool.query<StoredCard>(
-    `SELECT id, source_id AS "sourceId", type, readiness, data, state, reps, lapses,
+    `SELECT id, source_id AS "sourceId", source_page_number AS "sourcePageNumber", type,
+            readiness, flagged, data, state, reps, lapses,
             last_review AT TIME ZONE 'UTC' AS "lastReview", due AT TIME ZONE 'UTC' AS due,
             stability, difficulty, elapsed_days AS "elapsedDays",
             scheduled_days AS "scheduledDays", learning_steps AS "learningSteps"
@@ -223,6 +240,47 @@ export type StoredReviewLog = {
   learningSteps: number | null;
   learningPartnerId: number | null;
 };
+
+/** A grading of a card as the tests arrange it: the card's schedule after it. */
+export type ReviewLogRow = {
+  cardId: string;
+  /** 1 for Incorrect (Again), 3 for Correct (Good). */
+  rating: number;
+  /** When the card was graded. */
+  review: Date;
+  state: string;
+  due: Date;
+  stability: number;
+  difficulty: number;
+  elapsedDays: number;
+  scheduledDays: number;
+  /** None (`null`) by default. */
+  learningSteps?: number | null;
+};
+
+/** Records one grading of the card `cardId`. */
+export async function createReviewLog({
+  cardId,
+  rating,
+  review,
+  state,
+  due,
+  stability,
+  difficulty,
+  elapsedDays,
+  scheduledDays,
+  learningSteps = null,
+}: ReviewLogRow): Promise<void> {
+  // The columns hold UTC without a time zone.
+  await pool.query(
+    `INSERT INTO learn_language.review_logs
+       (card_id, rating, review, state, due, stability, difficulty, elapsed_days,
+        scheduled_days, learning_steps)
+     VALUES ($1, $2, $3::timestamptz AT TIME ZONE 'UTC', $4, $5::timestamptz AT TIME ZONE 'UTC',
+             $6, $7, $8, $9, $10)`,
+    [cardId, rating, review, state, due, stability, difficulty, elapsedDays, scheduledDays, learningSteps],
+  );
+}
 
 /** Every grading of the card `cardId`, earliest first. */
 export async function getReviewLogs(cardId: string): Promise<StoredReviewLog[]> {

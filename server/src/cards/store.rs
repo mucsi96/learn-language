@@ -1,5 +1,9 @@
 use chrono::NaiveDateTime;
-use diesel::{ExpressionMethods, Insertable, QueryDsl, Queryable, Selectable, SelectableHelper};
+use diesel::upsert::excluded;
+use diesel::{
+    BoolExpressionMethods, ExpressionMethods, Insertable, QueryDsl, Queryable, Selectable,
+    SelectableHelper,
+};
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 use serde::Serialize;
 
@@ -69,19 +73,32 @@ pub async fn list(
     query.load(conn).await
 }
 
-/// Saves `card` as a draft that has never been studied, due at `now` (UTC).
-/// Fails with a foreign-key violation when its source does not exist and with
-/// a unique violation when another card has its id.
-pub async fn add_draft(
+/// Saves `card`: a new id becomes a draft that has never been studied, due at
+/// `now` (UTC); an id the same source already has for a card of the same type
+/// gets the new content and keeps everything else. Returns false, writing
+/// nothing, when the id belongs to a card of another source or type. Fails
+/// with a foreign-key violation when its source does not exist.
+pub async fn save(
     conn: &mut AsyncPgConnection,
     card: &NewCard,
     now: NaiveDateTime,
-) -> diesel::QueryResult<()> {
-    diesel::insert_into(cards::table)
+) -> diesel::QueryResult<bool> {
+    // The upsert's own `filter`, which adds the WHERE of its DO UPDATE.
+    use diesel::query_dsl::methods::FilterDsl as _;
+
+    let written = diesel::insert_into(cards::table)
         .values(new_draft(card, now))
+        .on_conflict(cards::id)
+        .do_update()
+        .set(cards::data.eq(excluded(cards::data)))
+        .filter(
+            cards::source_id
+                .eq(excluded(cards::source_id))
+                .and(cards::type_.eq(excluded(cards::type_))),
+        )
         .execute(conn)
         .await?;
-    Ok(())
+    Ok(written == 1)
 }
 
 /// Makes the simple draft `id` ready to study, touching nothing else of it.
