@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { fetchApi } from "@/lib/api"
-import type { CardType, SimpleCard } from "./card-import"
+import type { CardEntry, CardType } from "./card-import"
 
 /** Where a card is in its learning. */
 export type CardState = "NEW" | "LEARNING" | "REVIEW" | "RELEARNING"
@@ -69,7 +69,7 @@ export function useImportCards(sourceId: string) {
       cards,
     }: {
       type: CardType
-      cards: SimpleCard[]
+      cards: CardEntry[]
     }): Promise<ImportResult> => {
       let failed = 0
       for (const card of cards) {

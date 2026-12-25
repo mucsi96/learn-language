@@ -25,14 +25,15 @@ import {
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import {
+  cardTypeOrder,
   cardTypes as cardTypeDetails,
   checkCards,
+  type CardEntry,
   type CardType,
-  type SimpleCard,
 } from "./card-import"
 
 /** Cards the learner chose to import, checked and of one card type. */
-export type CardImport = { type: CardType; cards: SimpleCard[] }
+export type CardImport = { type: CardType; cards: CardEntry[] }
 
 export function ImportCardsDialog({
   open,
@@ -42,7 +43,7 @@ export function ImportCardsDialog({
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** The source's card types, the first chosen at first. */
+  /** The source's card types in their remembered order, the first chosen at first. */
   cardTypes: CardType[]
   onImport: (cardImport: CardImport) => void
 }) {
@@ -53,7 +54,8 @@ export function ImportCardsDialog({
           <DialogTitle>Import cards from JSON</DialogTitle>
           <DialogDescription>
             Paste a JSON array matching the selected card type. Each card needs
-            a unique id. Simple cards require frontText and backText. Other
+            a unique id. Simple cards require frontText and backText; speech and
+            grammar cards require sentence; vocabulary cards require word. Other
             shown fields are optional. Imported cards are created as drafts.
           </DialogDescription>
         </DialogHeader>
@@ -80,11 +82,11 @@ function ImportCardsForm({
   const id = useId()
   const [type, setType] = useState(cardTypes[0])
   const [text, setText] = useState("")
-  const check = useMemo(() => checkCards(text), [text])
-  const typeItems = cardTypes.map((value) => ({
-    value,
-    label: cardTypeDetails[value].label,
-  }))
+  // A new card type checks the text already entered against its own fields.
+  const check = useMemo(() => checkCards(text, type), [text, type])
+  const typeItems = cardTypeOrder
+    .filter((value) => cardTypes.includes(value))
+    .map((value) => ({ value, label: cardTypeDetails[value].label }))
 
   function startImport(event: React.FormEvent) {
     event.preventDefault()

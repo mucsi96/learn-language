@@ -153,65 +153,152 @@ async fn complete(
 /// Longest card or source id, in characters, as the database stores it.
 const MAX_ID_LEN: usize = 255;
 
-/// A simple card to add, with every text trimmed and empty optional texts left out.
+/// A card to add, with every text trimmed and empty optional texts left out.
 #[derive(Deserialize)]
 #[serde(try_from = "NewCardInput")]
 pub struct NewCard {
     /// The source's identifier, which may be empty.
     source_id: String,
-    card_type: CardType,
     id: String,
-    front_text: String,
-    back_text: String,
-    topic: Option<String>,
-    category: Option<String>,
+    content: CardContent,
 }
 
-/// What the import dialog sends for each card.
+/// What a card holds, which also decides its card type.
+enum CardContent {
+    /// A question and its answer, both in Markdown.
+    Simple {
+        front_text: String,
+        back_text: String,
+        topic: Option<String>,
+        category: Option<String>,
+    },
+    /// A German word, its translations and at most one German example sentence.
+    Vocabulary {
+        word: String,
+        translation: Translation,
+        example: Option<String>,
+    },
+}
+
+impl CardContent {
+    fn card_type(&self) -> CardType {
+        match self {
+            Self::Simple { .. } => CardType::Simple,
+            Self::Vocabulary { .. } => CardType::Vocabulary,
+        }
+    }
+}
+
+/// The translations given of a German text.
+struct Translation {
+    /// Hungarian.
+    hu: Option<String>,
+    /// English.
+    en: Option<String>,
+    /// Swiss German.
+    ch: Option<String>,
+}
+
+/// What the import dialog sends for each card: its source, its card type, its
+/// id and the fields of that card type, and nothing else.
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct NewCardInput {
-    source_id: String,
-    #[serde(rename = "type")]
-    card_type: CardType,
-    id: String,
-    front_text: String,
-    back_text: String,
-    topic: Option<String>,
-    category: Option<String>,
+#[serde(
+    tag = "type",
+    rename_all = "UPPERCASE",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+enum NewCardInput {
+    Simple {
+        source_id: String,
+        id: String,
+        front_text: String,
+        back_text: String,
+        topic: Option<String>,
+        category: Option<String>,
+    },
+    Vocabulary {
+        source_id: String,
+        id: String,
+        word: String,
+        hu: Option<String>,
+        en: Option<String>,
+        ch: Option<String>,
+        example: Option<String>,
+    },
+}
+
+/// The trimmed `text`, or `problem` when nothing is left of it.
+fn required(text: String, problem: &'static str) -> Result<String, &'static str> {
+    let text = text.trim();
+    if text.is_empty() {
+        Err(problem)
+    } else {
+        Ok(text.to_owned())
+    }
+}
+
+/// The trimmed `text`, or none when nothing is left of it.
+fn optional(text: Option<String>) -> Option<String> {
+    text.map(|text| text.trim().to_owned())
+        .filter(|text| !text.is_empty())
 }
 
 impl TryFrom<NewCardInput> for NewCard {
     type Error = &'static str;
 
     fn try_from(input: NewCardInput) -> Result<Self, Self::Error> {
-        let required = |text: String, problem| {
-            let text = text.trim().to_owned();
-            if text.is_empty() {
-                Err(problem)
-            } else {
-                Ok(text)
-            }
+        let (source_id, id, content) = match input {
+            NewCardInput::Simple {
+                source_id,
+                id,
+                front_text,
+                back_text,
+                topic,
+                category,
+            } => (
+                source_id,
+                id,
+                CardContent::Simple {
+                    front_text: required(front_text, "a card needs a front")?,
+                    back_text: required(back_text, "a card needs a back")?,
+                    topic: optional(topic),
+                    category: optional(category),
+                },
+            ),
+            NewCardInput::Vocabulary {
+                source_id,
+                id,
+                word,
+                hu,
+                en,
+                ch,
+                example,
+            } => (
+                source_id,
+                id,
+                CardContent::Vocabulary {
+                    word: required(word, "a vocabulary card needs a word")?,
+                    translation: Translation {
+                        hu: optional(hu),
+                        en: optional(en),
+                        ch: optional(ch),
+                    },
+                    example: optional(example),
+                },
+            ),
         };
-        let optional = |text: Option<String>| {
-            text.map(|text| text.trim().to_owned())
-                .filter(|text| !text.is_empty())
-        };
-        if input.source_id.chars().count() > MAX_ID_LEN {
+        if source_id.chars().count() > MAX_ID_LEN {
             return Err("a source id must have at most 255 characters");
         }
-        let id = required(input.id, "a card needs an id")?;
+        let id = required(id, "a card needs an id")?;
         if id.chars().count() > MAX_ID_LEN {
             return Err("a card id must have at most 255 characters");
         }
         Ok(Self {
-            source_id: input.source_id,
-            card_type: input.card_type,
+            source_id,
             id,
-            front_text: required(input.front_text, "a card needs a front")?,
-            back_text: required(input.back_text, "a card needs a back")?,
-            topic: optional(input.topic),
-            category: optional(input.category),
+            content,
         })
     }
 }

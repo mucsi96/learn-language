@@ -78,6 +78,19 @@ describe("adding a card", () => {
     expect(await cardIds("ckad-import")).toEqual([]);
   });
 
+  test("refuses a vocabulary card without a word", async () => {
+    await createSource({ id: "wortschatz", name: "Wortschatz", languageLevel: "A1", cardTypes: "VOCABULARY" });
+
+    const response = await addCard(
+      { sourceId: "wortschatz", type: "VOCABULARY", id: "wortschatz-leer", word: "  ", hu: "üres" },
+      await getAccessToken(),
+    );
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "Bad request" });
+    expect(await cardIds("wortschatz")).toEqual([]);
+  });
+
   test("refuses a card whose source identifier is too long", async () => {
     const response = await addCard(simpleCard("s".repeat(256), "long-source-card"), await getAccessToken());
 

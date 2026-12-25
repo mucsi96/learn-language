@@ -3,7 +3,7 @@ use diesel::{ExpressionMethods, Insertable, QueryDsl, Queryable, Selectable, Sel
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 use serde::Serialize;
 
-use super::{NewCard, Readiness};
+use super::{CardContent, NewCard, Readiness, Translation};
 use crate::schema::learn_language::cards;
 use crate::sources::CardType;
 
@@ -130,20 +130,85 @@ struct SimpleCardData<'a> {
     category: Option<&'a str>,
 }
 
+/// A vocabulary card as stored in `data`: the German word, its translations
+/// and its example sentences, none when no example was given.
+#[derive(Serialize)]
+struct VocabularyCardData<'a> {
+    word: &'a str,
+    translation: TranslationData<'a>,
+    examples: Vec<Example<'a>>,
+}
+
+/// A German sentence and its translations, as every card type but simple
+/// stores its examples.
+#[derive(Serialize)]
+struct Example<'a> {
+    de: &'a str,
+    translation: TranslationData<'a>,
+}
+
+/// Only the translations given, by language code.
+#[derive(Default, Serialize)]
+struct TranslationData<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hu: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    en: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ch: Option<&'a str>,
+}
+
+impl<'a> From<&'a Translation> for TranslationData<'a> {
+    fn from(translation: &'a Translation) -> Self {
+        Self {
+            hu: translation.hu.as_deref(),
+            en: translation.en.as_deref(),
+            ch: translation.ch.as_deref(),
+        }
+    }
+}
+
+/// The card's content as stored in `data`.
+fn card_data(content: &CardContent) -> serde_json::Value {
+    let data = match content {
+        CardContent::Simple {
+            front_text,
+            back_text,
+            topic,
+            category,
+        } => serde_json::to_value(SimpleCardData {
+            front_text,
+            back_text,
+            topic: topic.as_deref(),
+            category: category.as_deref(),
+        }),
+        CardContent::Vocabulary {
+            word,
+            translation,
+            example,
+        } => serde_json::to_value(VocabularyCardData {
+            word,
+            translation: translation.into(),
+            examples: example
+                .iter()
+                .map(|de| Example {
+                    de,
+                    translation: TranslationData::default(),
+                })
+                .collect(),
+        }),
+    };
+    data.expect("card texts serialize to JSON")
+}
+
 /// The row of a new draft card: a new card's schedule, due at `now`, and no
 /// page, since a JSON source has none.
 fn new_draft(card: &NewCard, now: NaiveDateTime) -> CardRow<'_> {
-    let data = SimpleCardData {
-        front_text: &card.front_text,
-        back_text: &card.back_text,
-        topic: card.topic.as_deref(),
-        category: card.category.as_deref(),
-    };
     CardRow {
         id: &card.id,
         source_id: &card.source_id,
         source_page_number: 0,
-        data: serde_json::to_value(data).expect("card texts serialize to JSON"),
+        data: card_data(&card.content),
         readiness: DRAFT,
         due: now,
         stability: 0.0,
@@ -155,6 +220,6 @@ fn new_draft(card: &NewCard, now: NaiveDateTime) -> CardRow<'_> {
         lapses: 0,
         state: NEW,
         last_review: None,
-        type_: card.card_type.as_str(),
+        type_: card.content.card_type().as_str(),
     }
 }

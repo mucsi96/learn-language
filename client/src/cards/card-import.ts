@@ -1,24 +1,45 @@
-/** A simple question/answer card as the learner pastes it, texts as given. */
-export type SimpleCard = {
-  id: string
-  /** The question, in Markdown. */
-  frontText: string
-  /** The answer, in Markdown. */
-  backText: string
-  topic?: string
-  category?: string
-}
-
 /** The card types a JSON source can hold, as the source stores them. */
-export type CardType = "SIMPLE"
+export type CardType = "VOCABULARY" | "SIMPLE"
 
-/** Per card type, its name for the learner and the JSON structure it expects. */
+/** The card types in the order they are offered. */
+export const cardTypeOrder: readonly CardType[] = ["VOCABULARY", "SIMPLE"]
+
+/** A card as the learner pastes it, texts as given. */
+export type CardEntry = { id: string } & Record<string, string>
+
+/**
+ * Per card type, its name for the learner, the fields an entry must have and
+ * may have, each in the order problems are reported, and the JSON structure
+ * shown as an example.
+ */
 export const cardTypes: Record<
   CardType,
-  { label: string; example: Record<string, string>[] }
+  {
+    label: string
+    required: readonly string[]
+    optional: readonly string[]
+    example: Record<string, string>[]
+  }
 > = {
+  VOCABULARY: {
+    label: "Vocabulary",
+    required: ["id", "word"],
+    optional: ["hu", "en", "ch", "example"],
+    example: [
+      {
+        id: "vocabulary-1",
+        word: "das Haus",
+        hu: "ház",
+        en: "house",
+        ch: "s Huus",
+        example: "Das Haus ist groß.",
+      },
+    ],
+  },
   SIMPLE: {
     label: "Simple",
+    required: ["id", "frontText", "backText"],
+    optional: ["topic", "category"],
     example: [
       {
         id: "Card id",
@@ -35,11 +56,7 @@ export const cardTypes: Record<
 export type CardsCheck =
   | { kind: "empty" }
   | { kind: "invalid"; problems: string[] }
-  | { kind: "valid"; cards: SimpleCard[] }
-
-const requiredFields = ["id", "frontText", "backText"] as const
-const optionalFields = ["topic", "category"] as const
-const knownFields = new Set<string>([...requiredFields, ...optionalFields])
+  | { kind: "valid"; cards: CardEntry[] }
 
 const invalid = (...problems: string[]): CardsCheck => ({
   kind: "invalid",
@@ -48,10 +65,10 @@ const invalid = (...problems: string[]): CardsCheck => ({
 
 /**
  * Checks the pasted text before anything is saved: first that it is JSON, then
- * a non-empty array, then every entry against the simple card rules, and only
- * when every entry follows them, that no two ids are the same once trimmed.
+ * a non-empty array, then every entry against the fields of the card type, and
+ * only when every entry follows them, that no two ids are the same once trimmed.
  */
-export function checkCards(text: string): CardsCheck {
+export function checkCards(text: string, type: CardType): CardsCheck {
   if (!text.trim()) {
     return { kind: "empty" }
   }
@@ -69,14 +86,14 @@ export function checkCards(text: string): CardsCheck {
   }
   const fieldOrders = pastedFieldOrders(text)
   const problems = entries.flatMap((entry: unknown, index) =>
-    entryProblems(entry, fieldOrders[index] ?? []).map(
+    entryProblems(entry, type, fieldOrders[index] ?? []).map(
       (problem) => `Card ${index + 1}: ${problem}`
     )
   )
   if (problems.length) {
     return invalid(...problems)
   }
-  const cards = entries as SimpleCard[]
+  const cards = entries as CardEntry[]
   const ids = new Set(cards.map((card) => card.id.trim()))
   if (ids.size < cards.length) {
     return invalid("Card ids must be unique within an import.")
@@ -85,23 +102,28 @@ export function checkCards(text: string): CardsCheck {
 }
 
 /**
- * The problems of one entry, in the order the learner should fix them. Unknown
- * fields follow `fieldOrder`, the entry's fields as pasted.
+ * The problems of one entry of the card type, in the order the learner should
+ * fix them. Unknown fields follow `fieldOrder`, the entry's fields as pasted.
  */
-function entryProblems(entry: unknown, fieldOrder: string[]): string[] {
+function entryProblems(
+  entry: unknown,
+  type: CardType,
+  fieldOrder: string[]
+): string[] {
   if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
     return ["expected an object."]
   }
   const fields = entry as Record<string, unknown>
+  const { required, optional } = cardTypes[type]
   return [
-    ...requiredFields
+    ...required
       .filter((field) => !isText(fields[field]) || !fields[field].trim())
       .map((field) => `"${field}" must be a non-empty string.`),
-    ...optionalFields
+    ...optional
       .filter((field) => field in fields && !isText(fields[field]))
       .map((field) => `"${field}" must be a string.`),
     ...fieldOrder
-      .filter((field) => !knownFields.has(field))
+      .filter((field) => !required.includes(field) && !optional.includes(field))
       .map((field) => `unexpected field "${field}".`),
   ]
 }
