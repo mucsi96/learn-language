@@ -58,7 +58,10 @@ const notice = {
 
 /**
  * Saves the cards to the source as drafts, one request per card, so a card
- * that cannot be saved does not stop the others. It never fails as a whole:
+ * that cannot be saved does not stop the others. A card whose id the source
+ * already has for that card type gets the new content and keeps its readiness
+ * and learning history; an id of another source's or type's card fails. It
+ * never fails as a whole:
  * the result says how many cards failed, and the learner is told so.
  */
 export function useImportCards(sourceId: string) {
