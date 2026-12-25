@@ -2352,3 +2352,157 @@ test("a grammar card is revealed and graded with the keyboard", async ({ page })
   await expect(gradingButtons(page)).toHaveCount(0);
   expect((await getReviewLogs("lesen-buch")).map(({ rating }) => rating)).toEqual([1]);
 });
+
+const hint = (page: Page) => labelled(page, "Hint");
+const grammarTopic = (page: Page) => labelled(page, "Grammar topic");
+
+test("a grammar card shows its hint on both faces", async ({ page }) => {
+  await createSource(grammarA1);
+  await createGrammarCard({
+    id: "grammar-hint-card",
+    sourcePageNumber: 5,
+    hint: "sein",
+    german: "Heute [bin] ich müde.",
+    hungarian: "Ma fáradt vagyok.",
+  });
+
+  await page.goto("/sources/grammar-a1/study");
+  await startButton(page).click();
+
+  await expect(hint(page)).toHaveText("sein");
+
+  await flashcard(page).getByText(/^Heute\b/).click();
+
+  await expect(highlighted(page)).toHaveText(["bin"]);
+  await expect(hint(page)).toHaveText("sein");
+});
+
+test("a grammar card without a hint shows no hint", async ({ page }) => {
+  await createSource(grammarA1);
+  await createGrammarCard({
+    id: "grammar-no-hint-card",
+    sourcePageNumber: 6,
+    german: "Der Hund läuft durch den [Park].",
+    hungarian: "A kutya átfut a parkon.",
+  });
+
+  await page.goto("/sources/grammar-a1/study");
+  await startButton(page).click();
+
+  await expect(germanSentence(page)).toMatchAriaSnapshot(`
+    - paragraph:
+      - text: Der Hund läuft durch den
+      - img "Gap"
+      - text: .
+  `);
+  await expect(gaps(page)).toHaveCount(1);
+  await expectHidden(page, ["Park"]);
+  await expect(flashcard(page).getByRole("group", { name: "Hint", exact: true })).toHaveCount(0);
+  await expect(flashcard(page).getByLabel("Hint", { exact: true })).toHaveCount(0);
+});
+
+test("a grammar card shows its hint above the sentence", async ({ page }) => {
+  await createSource(grammarA1);
+  await createGrammarCard({
+    id: "grammar-hint-order-card",
+    sourcePageNumber: 7,
+    hint: "Perfekt",
+    german: "Ich [habe] gegessen.",
+    hungarian: "Ettem.",
+  });
+
+  await page.goto("/sources/grammar-a1/study");
+  await startButton(page).click();
+
+  await expect(hint(page)).toHaveText("Perfekt");
+  await expectAbove(hint(page), gaps(page));
+  await expectAbove(hint(page), hungarianTranslation(page));
+});
+
+test("a grammar card shows its grammar topic on both faces", async ({ page }) => {
+  await createSource(grammarA1);
+  await createGrammarCard({
+    id: "grammar-topic-card",
+    sourcePageNumber: 9,
+    grammarTopic: "Präsens",
+    german: "Ich [gehe] nach Hause.",
+    hungarian: "Hazamegyek.",
+  });
+
+  await page.goto("/sources/grammar-a1/study");
+  await startButton(page).click();
+
+  await expect(grammarTopic(page)).toHaveText("Präsens");
+
+  await flashcard(page).getByText(/^Ich\b/).click();
+
+  await expect(highlighted(page)).toHaveText(["gehe"]);
+  await expect(grammarTopic(page)).toHaveText("Präsens");
+});
+
+test("a grammar card without a grammar topic shows no topic", async ({ page }) => {
+  await createSource(grammarA1);
+  await createGrammarCard({
+    id: "no-topic-card",
+    sourcePageNumber: 10,
+    german: "Wir [lernen] Deutsch.",
+    hungarian: "Németül tanulunk.",
+  });
+
+  await page.goto("/sources/grammar-a1/study");
+  await startButton(page).click();
+
+  await expect(flashcard(page)).toBeVisible();
+  await expect(hungarianTranslation(page)).toHaveText("Németül tanulunk.");
+  await expect(flashcard(page).getByRole("group", { name: "Grammar topic", exact: true })).toHaveCount(0);
+  await expect(flashcard(page).getByLabel("Grammar topic", { exact: true })).toHaveCount(0);
+});
+
+test("a grammar card whose sentence is not chosen shows only its topic and hint", async ({ page }) => {
+  await createSource(grammarA1);
+  await createGrammarCard({
+    id: "json-grammar-1",
+    grammarTopic: "Perfekt",
+    hint: "Use sein with movement verbs.",
+    german: "Ich [bin] gestern nach Hause gegangen.",
+    hungarian: "Tegnap hazamentem.",
+    chosen: false,
+  });
+
+  await startStudying(page, "grammar-a1");
+
+  await expect(grammarTopic(page)).toHaveText("Perfekt");
+  await expect(hint(page)).toHaveText("Use sein with movement verbs.");
+  await expect(flashcard(page)).not.toContainText("Tegnap hazamentem.");
+  await expect(flashcard(page)).not.toContainText("gestern nach Hause gegangen.");
+
+  await flashcard(page).click();
+
+  await expect(incorrectButton(page)).toBeVisible();
+  await expect(correctButton(page)).toBeVisible();
+  await expect(flashcard(page)).not.toContainText("Ich bin gestern nach Hause gegangen.");
+  await expect(flashcard(page)).not.toContainText("Tegnap hazamentem.");
+  await expect(flashcard(page)).not.toContainText("gestern nach Hause gegangen.");
+});
+
+test("a long grammar topic is cut short on one line", async ({ page }) => {
+  const longTopic = "Perfekt mit sein und haben bei Verben der Bewegung und der Zustandsveränderung im Alltag";
+  await createSource(grammarA1);
+  await createGrammarCard({
+    id: "long-topic-card",
+    grammarTopic: longTopic,
+    german: "Ich [bin] gegangen.",
+    hungarian: "Mentem.",
+  });
+
+  await startStudying(page, "grammar-a1");
+
+  await expect(grammarTopic(page)).toHaveText(longTopic);
+  await expectAbove(grammarTopic(page), hungarianTranslation(page));
+  const lineHeight = await grammarTopic(page).evaluate((element) =>
+    Number.parseFloat(getComputedStyle(element).lineHeight),
+  );
+  const box = await grammarTopic(page).boundingBox();
+  expect(box!.height).toBeLessThanOrEqual(lineHeight + 1);
+  expect(await grammarTopic(page).evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
+});
