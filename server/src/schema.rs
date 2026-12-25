@@ -30,6 +30,16 @@ pub mod learn_language {
     }
 
     diesel::table! {
+        learn_language.example_images (id) {
+            id -> Uuid,
+            #[max_length = 100]
+            content_type -> Varchar,
+            data -> Bytea,
+            created_at -> Timestamp,
+        }
+    }
+
+    diesel::table! {
         learn_language.review_logs (id) {
             id -> Int4,
             rating -> Int4,
@@ -115,6 +125,7 @@ pub mod learn_language {
 
     diesel::allow_tables_to_appear_in_same_query!(
         cards,
+        example_images,
         review_logs,
         sources,
         study_session_cards,

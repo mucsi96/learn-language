@@ -1,7 +1,8 @@
 import type { Locator, Page } from "@playwright/test";
-import { pressRemoteKey, themeColor, timeZoneWhereItIs } from "../app.ts";
+import { pictureColor, pressRemoteKey, themeColor, timeZoneWhereItIs } from "../app.ts";
 import {
   createCard,
+  createExampleImage,
   createSource,
   createStudySession,
   getCard,
@@ -11,6 +12,7 @@ import {
   type StoredCard,
 } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
+import { greenPicture, yellowPicture } from "../pictures.ts";
 
 // Cards graded today come back before the learner's midnight, so the browser's
 // day must have hours left: UTC, or twelve hours behind it late in the UTC day.
@@ -1364,8 +1366,11 @@ test("study keys do nothing on the All caught up page", async ({ page }) => {
   await expect(gradingButtons(page)).toHaveCount(0);
 });
 
-/** An example of a vocabulary card: its German sentence and Hungarian translation. */
-type VocabularyExample = { german: string; hungarian?: string; chosen?: boolean };
+/** A picture of an example: the stored picture's identifier, and whether the learner marked it as a favourite. */
+type ExamplePicture = { id: string; favourite: boolean };
+
+/** An example of a vocabulary card: its German sentence and Hungarian translation, and its pictures. */
+type VocabularyExample = { german: string; hungarian?: string; chosen?: boolean; pictures?: ExamplePicture[] };
 
 /** A word type as stored. */
 type WordType = "VERB" | "ADJECTIVE" | "NOUN";
@@ -1410,10 +1415,11 @@ async function createVocabularyCard({
       gender,
       forms,
       translation: { hu: hungarian, en: english, ch: swissGerman },
-      examples: examples.map(({ german, hungarian, chosen }) => ({
+      examples: examples.map(({ german, hungarian, chosen, pictures }) => ({
         de: german,
         translation: hungarian === undefined ? {} : { hu: hungarian },
         isSelected: chosen,
+        images: pictures?.map(({ id, favourite }) => ({ id, isFavorite: favourite })),
       })),
     },
     ...card,
@@ -1659,4 +1665,152 @@ test("a chosen example without a Hungarian sentence shows no front sentence", as
 
   await expect(flashcard(page).getByRole("heading", { name: "gehen", exact: true })).toBeVisible();
   await expect(flashcard(page).getByText("Ich gehe nach Hause.", { exact: true })).toBeVisible();
+});
+
+const greenPictureId = "4f1c8e2a-6b3d-4a5e-9c7f-1d2e3f4a5b6c";
+const yellowPictureId = "8a9b0c1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d";
+
+/** Stores the green and the yellow picture. */
+async function createPictures(): Promise<void> {
+  await createExampleImage({ id: greenPictureId, png: greenPicture.png });
+  await createExampleImage({ id: yellowPictureId, png: yellowPicture.png });
+}
+
+/**
+ * Adds Goethe A1 (vocabulary cards) holding abfahren-elindulni from page 9,
+ * a neuter verb whose chosen second example has a favourite green picture and
+ * whose first example a favourite yellow one.
+ */
+async function createAbfahrenWithPictures(card: Partial<Parameters<typeof createCard>[0]> = {}): Promise<void> {
+  await createSource(goetheA1Vocabulary);
+  await createPictures();
+  await createVocabularyCard({
+    id: "abfahren-elindulni",
+    sourcePageNumber: 9,
+    word: "abfahren",
+    hungarian: "elindulni, elhagyni",
+    english: "to leave",
+    swissGerman: "abfahra, verlah",
+    wordType: "VERB",
+    gender: "NEUTER",
+    forms: ["fährt ab", "fuhr ab", "abgefahren"],
+    examples: [
+      {
+        german: "Wir fahren um zwölf Uhr ab.",
+        hungarian: "Tizenkét órakor indulunk.",
+        pictures: [{ id: yellowPictureId, favourite: true }],
+      },
+      {
+        german: "Wann fährt der Zug ab?",
+        hungarian: "Mikor indul a vonat?",
+        chosen: true,
+        pictures: [{ id: greenPictureId, favourite: true }],
+      },
+    ],
+    ...card,
+  });
+}
+
+const pictures = (page: Page) => flashcard(page).getByRole("img");
+const picture = (page: Page, name: string) => flashcard(page).getByRole("img", { name, exact: true });
+
+test("a vocabulary card's front shows the Hungarian meaning and the chosen example", async ({ page }) => {
+  await createAbfahrenWithPictures();
+
+  await startStudying(page, "goethe-a1");
+
+  await expect(flashcard(page).getByRole("heading", { name: "elindulni, elhagyni", exact: true })).toBeVisible();
+  await expect(flashcard(page).getByRole("heading", { name: "abfahren" })).toHaveCount(0);
+  await expectWordType(page, "Ige");
+  await expect(page.getByText("Gender: Neuter")).toHaveCount(0);
+  await expect(page.getByText("fährt ab")).toHaveCount(0);
+  await expect(page.getByText("fuhr ab")).toHaveCount(0);
+  await expect(page.getByText("abgefahren")).toHaveCount(0);
+  await expect(page.getByText("Tizenkét órakor indulunk.")).toHaveCount(0);
+  await expect(page.getByText("to leave")).toHaveCount(0);
+  await expect(page.getByText("abfahra, verlah")).toHaveCount(0);
+  await expect(flashcard(page).getByText("Mikor indul a vonat?", { exact: true })).toBeVisible();
+  await expect(picture(page, "Wir fahren um zwölf Uhr ab.")).toHaveCount(0);
+  await expect(picture(page, "Mikor indul a vonat?")).toBeVisible();
+  expect(await pictureColor(picture(page, "Mikor indul a vonat?"))).toBe(greenPicture.color);
+});
+
+test("a vocabulary card's back shows the German word with gender, forms and example", async ({ page }) => {
+  await createAbfahrenWithPictures({
+    state: "LEARNING",
+    learningSteps: 1,
+    stability: 0.4,
+    difficulty: 5,
+    reps: 1,
+    lastReview: new Date(Date.now() - day),
+  });
+  await startStudying(page, "goethe-a1");
+
+  await flashcard(page).getByRole("heading", { name: "elindulni, elhagyni", exact: true }).click();
+
+  await expect(flashcard(page).getByRole("heading", { name: "abfahren", exact: true })).toBeVisible();
+  await expect(page.getByText("elindulni, elhagyni")).toHaveCount(0);
+  await expect(page.getByText("abfahra, verlah")).toHaveCount(0);
+  await expect(page.getByText("to leave")).toHaveCount(0);
+  await expectWordType(page, "Ige");
+  await expect(flashcard(page).getByText("Gender: Neuter", { exact: true })).toBeVisible();
+  await expect(flashcard(page).getByText("fährt ab, fuhr ab, abgefahren", { exact: true })).toBeVisible();
+  await expect(page.getByText("Wir fahren um zwölf Uhr ab.")).toHaveCount(0);
+  await expect(flashcard(page).getByText("Wann fährt der Zug ab?", { exact: true })).toBeVisible();
+  await expect(page.getByText("Mikor indul a vonat?")).toHaveCount(0);
+  await expect(picture(page, "Wann fährt der Zug ab?")).toBeVisible();
+  expect(await pictureColor(picture(page, "Wann fährt der Zug ab?"))).toBe(greenPicture.color);
+  await expect(incorrectButton(page)).toBeVisible();
+  await expect(correctButton(page)).toBeVisible();
+});
+
+/** Adds Goethe A1 holding bahnhof-palyaudvar, whose chosen example has the green and the yellow picture. */
+async function createBahnhofWithPictures(yellowFavourite: boolean): Promise<void> {
+  await createSource(goetheA1Vocabulary);
+  await createPictures();
+  await createVocabularyCard({
+    id: "bahnhof-palyaudvar",
+    word: "der Bahnhof",
+    hungarian: "pályaudvar",
+    wordType: "NOUN",
+    gender: "MASCULINE",
+    examples: [
+      {
+        german: "Der Bahnhof ist groß.",
+        hungarian: "A pályaudvar nagy.",
+        chosen: true,
+        pictures: [
+          { id: greenPictureId, favourite: true },
+          { id: yellowPictureId, favourite: yellowFavourite },
+        ],
+      },
+    ],
+  });
+}
+
+test("shows only the favourite pictures of the chosen example", async ({ page }) => {
+  await createBahnhofWithPictures(false);
+
+  await startStudying(page, "goethe-a1");
+
+  await expect(pictures(page)).toHaveCount(1);
+  await expect(picture(page, "A pályaudvar nagy.")).toBeVisible();
+  expect(await pictureColor(picture(page, "A pályaudvar nagy."))).toBe(greenPicture.color);
+
+  await flashcard(page).click();
+
+  await expect(picture(page, "Der Bahnhof ist groß.")).toBeVisible();
+  await expect(pictures(page)).toHaveCount(1);
+  expect(await pictureColor(picture(page, "Der Bahnhof ist groß."))).toBe(greenPicture.color);
+});
+
+test("shows every favourite picture of the chosen example", async ({ page }) => {
+  await createBahnhofWithPictures(true);
+
+  await startStudying(page, "goethe-a1");
+
+  await expect(picture(page, "A pályaudvar nagy.")).toHaveCount(2);
+  await expect(pictures(page)).toHaveCount(2);
+  expect(await pictureColor(picture(page, "A pályaudvar nagy.").nth(0))).toBe(greenPicture.color);
+  expect(await pictureColor(picture(page, "A pályaudvar nagy.").nth(1))).toBe(yellowPicture.color);
 });

@@ -345,3 +345,15 @@ export async function getStudySessionCards(sessionId: string): Promise<string[]>
   );
   return rows.map(({ card_id }) => card_id);
 }
+
+/** A picture of an example as the tests arrange it: PNG bytes under the identifier `id` (a UUID). */
+export type ExampleImageRow = { id: string; png: Buffer };
+
+/** Stores the PNG picture `png` under `id`, for a vocabulary card's example to refer to. */
+export async function createExampleImage({ id, png }: ExampleImageRow): Promise<void> {
+  await pool.query(
+    `INSERT INTO learn_language.example_images (id, content_type, data, created_at)
+     VALUES ($1, 'image/png', $2, now() AT TIME ZONE 'UTC')`,
+    [id, png],
+  );
+}

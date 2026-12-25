@@ -12,6 +12,7 @@ pub mod db;
 pub mod error;
 pub mod extract;
 mod health;
+mod images;
 mod schema;
 mod sources;
 mod study;
@@ -33,6 +34,7 @@ pub fn app(state: AppState) -> Router {
     // the layer.
     let api = Router::new()
         .merge(cards::routes())
+        .merge(images::routes())
         .merge(sources::routes())
         .merge(study::routes())
         .merge(telemetry::routes())
