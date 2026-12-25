@@ -1363,3 +1363,137 @@ test("study keys do nothing on the All caught up page", async ({ page }) => {
   await expect(flashcard(page)).toHaveCount(0);
   await expect(gradingButtons(page)).toHaveCount(0);
 });
+
+/** An example of a vocabulary card: its German sentence and Hungarian translation. */
+type VocabularyExample = { german: string; hungarian?: string; chosen?: boolean };
+
+/**
+ * Adds a vocabulary card to `sourceId` (Goethe A1 by default), by default ready,
+ * new and due now, with its content in the stored shape.
+ */
+async function createVocabularyCard({
+  sourceId = "goethe-a1",
+  word,
+  hungarian,
+  english,
+  swissGerman,
+  forms,
+  examples = [],
+  ...card
+}: {
+  id: string;
+  sourceId?: string;
+  word: string;
+  hungarian: string;
+  english?: string;
+  swissGerman?: string;
+  forms?: string[];
+  examples?: VocabularyExample[];
+} & Partial<Omit<Parameters<typeof createCard>[0], "data" | "type">>): Promise<void> {
+  await createCard({
+    sourceId,
+    readiness: "READY",
+    type: "VOCABULARY",
+    data: {
+      word,
+      forms,
+      translation: { hu: hungarian, en: english, ch: swissGerman },
+      examples: examples.map(({ german, hungarian, chosen }) => ({
+        de: german,
+        translation: hungarian === undefined ? {} : { hu: hungarian },
+        isSelected: chosen,
+      })),
+    },
+    ...card,
+  });
+}
+
+const abfahrenExamples: VocabularyExample[] = [
+  { german: "Wir fahren um zwölf Uhr ab.", hungarian: "Tizenkét órakor indulunk." },
+  { german: "Wann fährt der Zug ab?", hungarian: "Mikor indul a vonat?", chosen: true },
+];
+
+test("lists a vocabulary card's forms in their order", async ({ page }) => {
+  await createSource(goetheA1);
+  await createVocabularyCard({
+    id: "abfahren-elindulni",
+    word: "abfahren",
+    hungarian: "elindulni",
+    forms: ["fährt ab", "fuhr ab", "abgefahren"],
+  });
+  await startStudying(page, "goethe-a1");
+
+  await flashcard(page).getByRole("heading", { name: "elindulni", exact: true }).click();
+
+  await expect(flashcard(page).getByText("fährt ab, fuhr ab, abgefahren", { exact: true })).toBeVisible();
+});
+
+test("hiding a vocabulary card's answer shows the Hungarian front again", async ({ page }) => {
+  await createSource(goetheA1);
+  await createVocabularyCard({
+    id: "abfahren-elindulni",
+    word: "abfahren",
+    hungarian: "elindulni, elhagyni",
+    examples: abfahrenExamples,
+  });
+  await startStudying(page, "goethe-a1");
+  await flashcard(page).click();
+  await expect(flashcard(page).getByRole("heading", { name: "abfahren", exact: true })).toBeVisible();
+
+  await flashcard(page).click();
+
+  await expect(flashcard(page).getByRole("heading", { name: "elindulni, elhagyni", exact: true })).toBeVisible();
+  await expect(flashcard(page).getByText("Mikor indul a vonat?", { exact: true })).toBeVisible();
+  await expect(page.getByText("abfahren")).toHaveCount(0);
+  await expect(page.getByText("Wann fährt der Zug ab?")).toHaveCount(0);
+  await expect(gradingButtons(page)).toHaveCount(0);
+});
+
+test("shows only the chosen example's sentences", async ({ page }) => {
+  await createSource(goetheA1);
+  await createVocabularyCard({
+    id: "abfahren-elindulni",
+    word: "abfahren",
+    hungarian: "elindulni",
+    examples: abfahrenExamples,
+  });
+
+  await startStudying(page, "goethe-a1");
+
+  await expect(flashcard(page).getByText("Mikor indul a vonat?", { exact: true })).toBeVisible();
+  await expect(page.getByText("Tizenkét órakor indulunk.")).toHaveCount(0);
+
+  await flashcard(page).click();
+
+  await expect(flashcard(page).getByText("Wann fährt der Zug ab?", { exact: true })).toBeVisible();
+  await expect(page.getByText("Wir fahren um zwölf Uhr ab.")).toHaveCount(0);
+});
+
+test("a vocabulary card is graded and the next one shown", async ({ page }) => {
+  await createSource(goetheA1);
+  await createVocabularyCard({
+    id: "bleiben-maradni",
+    word: "bleiben",
+    hungarian: "maradni",
+    due: new Date(Date.now() - 2 * hour),
+  });
+  await createVocabularyCard({
+    id: "warten-varni",
+    word: "warten",
+    hungarian: "várni",
+    due: new Date(Date.now() - hour),
+  });
+  await startStudying(page, "goethe-a1");
+  await expect(flashcard(page).getByRole("heading", { name: "maradni", exact: true })).toBeVisible();
+
+  await page.keyboard.press("Enter");
+  await correctButton(page).click();
+
+  await expect(flashcard(page).getByRole("heading", { name: "várni", exact: true })).toBeVisible();
+  await expect(page.getByText("warten")).toHaveCount(0);
+  await expect(gradingButtons(page)).toHaveCount(0);
+  const logs = await getReviewLogs("bleiben-maradni");
+  expect(logs).toHaveLength(1);
+  expect(logs[0].rating).toBe(3);
+  expect(await storedCard("bleiben-maradni")).toMatchObject({ state: "LEARNING", reps: 1 });
+});

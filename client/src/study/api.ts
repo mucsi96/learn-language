@@ -5,13 +5,34 @@ import { fetchApi } from "@/lib/api"
 export type StudySession = { id: string }
 
 /** A simple card as the study page shows it. */
-export type StudyCard = {
+export type SimpleStudyCard = {
+  type: "SIMPLE"
   id: string
   frontText: string
   backText: string
   topic?: string
   category?: string
 }
+
+/** A vocabulary card as the study page shows it. */
+export type VocabularyStudyCard = {
+  type: "VOCABULARY"
+  id: string
+  /** The German word. */
+  word: string
+  hungarian?: string
+  forms: string[]
+  /** The chosen example, if the card has one. */
+  example?: {
+    german: string
+    hungarian?: string
+    /** The example's favourite pictures. */
+    pictureIds: string[]
+  }
+}
+
+/** A card as the study page shows it, by its type. */
+export type StudyCard = SimpleStudyCard | VocabularyStudyCard
 
 /**
  * The learner's day around `now` in the browser's time zone: from its
