@@ -81,9 +81,8 @@ import button SHALL be disabled.
 
 ### Requirement: Order of reported card problems
 
-The message SHALL list every problem of every entry, one per line, entries in array order, whatever
-the chosen card type. Each line starts with "Card <position>:", the first entry being position 1.
-Within an entry, fields in the order the chosen type lists them: first `"<field>" must be a non-empty
+The message SHALL list every problem of every entry, one per line, entries in array order. Within an
+entry, fields in the order the chosen type lists them: first `"<field>" must be a non-empty
 string.` for id and each required field; then `"<field>" must be a string.` for each optional
 field present but not text (null included); then `unexpected field "<field>".` in the entry's own
 field order. An entry that is not an object gets only `expected an object.`
@@ -196,6 +195,18 @@ space; `topic` and `category` are optional, in that order. Any other field is re
 - **AND** the import button is disabled
 
 ## ADDED Requirements
+
+### Requirement: Position of a reported card problem
+
+Whatever the chosen card type, each line reporting a problem of an entry SHALL start with
+"Card <position>:", the first entry of the array being position 1.
+
+#### Scenario: A problem of a later speech entry names its position
+
+- **GIVEN** a signed-in learner with the import dialog open for a JSON source with the card type Speech
+- **WHEN** the learner enters `[{"id":"s-1","sentence":"Guten Tag!"},{"id":"s-2"}]` into "Cards JSON"
+- **THEN** the message "Card 2: "sentence" must be a non-empty string." is shown
+- **AND** the import button is disabled
 
 ### Requirement: Import dialog introduction
 
