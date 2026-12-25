@@ -1,12 +1,13 @@
+use diesel::dsl::exists;
 use diesel::upsert::excluded;
 use diesel::{
     ExpressionMethods, Insertable, OptionalExtension, QueryDsl, Queryable, Selectable,
     SelectableHelper,
 };
-use diesel_async::{AsyncPgConnection, RunQueryDsl};
+use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 
 use super::{NewSource, SourceChanges, stored_card_types};
-use crate::schema::learn_language::sources;
+use crate::schema::learn_language::{cards, review_logs, sources};
 
 #[derive(Queryable, Selectable)]
 #[diesel(table_name = sources)]
@@ -105,4 +106,50 @@ pub async fn update(
         .execute(conn)
         .await?;
     Ok(updated > 0)
+}
+
+/// What became of a request to delete a source.
+pub enum Deletion {
+    Deleted,
+    NotFound,
+    /// One of its cards has been graded, so nothing was deleted.
+    Graded,
+}
+
+/// Deletes the source `id` with its cards, unless any of them has been graded.
+/// The study sessions of the source, and their entries for its cards, go with
+/// them by themselves.
+pub async fn delete(conn: &mut AsyncPgConnection, id: &str) -> diesel::QueryResult<Deletion> {
+    conn.transaction(async |conn| {
+        // Locked, so no card can be added to the source while it is deleted.
+        let found = sources::table
+            .find(id)
+            .select(sources::id)
+            .for_update()
+            .first::<String>(conn)
+            .await
+            .optional()?;
+        if found.is_none() {
+            return Ok(Deletion::NotFound);
+        }
+        let its_cards = cards::table
+            .filter(cards::source_id.eq(id))
+            .select(cards::id);
+        let graded = diesel::select(exists(
+            review_logs::table.filter(review_logs::card_id.eq_any(its_cards)),
+        ))
+        .get_result::<bool>(conn)
+        .await?;
+        if graded {
+            return Ok(Deletion::Graded);
+        }
+        diesel::delete(cards::table.filter(cards::source_id.eq(id)))
+            .execute(conn)
+            .await?;
+        diesel::delete(sources::table.find(id))
+            .execute(conn)
+            .await?;
+        Ok(Deletion::Deleted)
+    })
+    .await
 }
