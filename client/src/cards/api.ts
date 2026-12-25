@@ -96,6 +96,21 @@ export type EditableSentenceCard = {
   }
 }
 
+/** A grammar card as the Edit Card page shows it. */
+export type EditableGrammarCard = {
+  type: "GRAMMAR"
+  id: string
+  sourceId: string
+  /** The sentence the card shows while studying. */
+  sentence: {
+    /** The German sentence, its gaps in square brackets. */
+    de: string
+    translation: Pick<Translations, "hu">
+  }
+  /** A German hint shown with the sentence while studying. */
+  hint?: string
+}
+
 /** A simple card as the Edit Card page shows it: its texts, front and back in Markdown. */
 export type EditableSimpleCard = {
   type: "SIMPLE"
@@ -136,7 +151,7 @@ export type EditableCard =
   | EditableVocabularyCard
   | EditableSentenceCard
   | EditableSimpleCard
-  | { type: "GRAMMAR"; id: string; sourceId: string }
+  | EditableGrammarCard
 
 /**
  * The source's card with everything the Edit Card page shows. Kept apart from

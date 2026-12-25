@@ -2,7 +2,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { pageTitle } from "@/lib/title"
 import { wordTypeNames } from "@/study/vocabulary"
 import { useCard, type EditableCard } from "./api"
-import { CardHeader } from "./CardHeader"
+import { GrammarEditor } from "./GrammarEditor"
 import { SentenceEditor } from "./SentenceEditor"
 import { SimpleEditor } from "./SimpleEditor"
 import { VocabularyEditor } from "./VocabularyEditor"
@@ -35,12 +35,7 @@ export function EditCardPage({
         ) : card.type === "SIMPLE" ? (
           <SimpleEditor key={card.id} card={card} kind={kindName(card)} />
         ) : (
-          // Grammar cards show only their heading so far.
-          <CardHeader
-            sourceId={card.sourceId}
-            cardId={card.id}
-            kind={kindName(card)}
-          />
+          <GrammarEditor key={card.id} card={card} kind={kindName(card)} />
         ))
       )}
     </section>

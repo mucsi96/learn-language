@@ -33,7 +33,33 @@ pub enum CardDetails {
     Grammar {
         id: String,
         source_id: String,
+        #[serde(flatten)]
+        content: GrammarDetails,
     },
+}
+
+/// A grammar card's sentence, its gaps in square brackets, and its hint.
+#[derive(Serialize)]
+pub struct GrammarDetails {
+    sentence: GrammarSentenceDetails,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hint: Option<String>,
+}
+
+/// The sentence a grammar card shows: the German sentence and its Hungarian
+/// translation.
+#[derive(Serialize)]
+struct GrammarSentenceDetails {
+    /// The German sentence, its gaps in square brackets.
+    de: String,
+    translation: HungarianTranslation,
+}
+
+/// A grammar sentence's only translation, Hungarian, when given.
+#[derive(Serialize)]
+struct HungarianTranslation {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hu: Option<String>,
 }
 
 /// A vocabulary card's word, its translations, word type, gender, forms and
@@ -124,20 +150,49 @@ struct StoredSentenceCard {
     examples: Vec<StoredExample>,
 }
 
+/// A grammar card's content as stored in `data`.
+#[derive(Deserialize)]
+struct StoredGrammarCard {
+    #[serde(default)]
+    examples: Vec<StoredExample>,
+    hint: Option<String>,
+}
+
+/// The sentence a sentence or grammar card shows: its first chosen example,
+/// else its first one.
+fn shown_example(mut examples: Vec<StoredExample>) -> Result<StoredExample, ContentError> {
+    let shown = examples
+        .iter()
+        .position(|example| example.is_selected)
+        .unwrap_or(0);
+    if shown >= examples.len() {
+        return Err(ContentError::NoSentence);
+    }
+    Ok(examples.swap_remove(shown))
+}
+
+impl TryFrom<StoredGrammarCard> for GrammarDetails {
+    type Error = ContentError;
+
+    fn try_from(stored: StoredGrammarCard) -> Result<Self, Self::Error> {
+        let example = shown_example(stored.examples)?;
+        Ok(Self {
+            sentence: GrammarSentenceDetails {
+                de: example.de,
+                translation: HungarianTranslation {
+                    hu: example.translation.hu,
+                },
+            },
+            hint: stored.hint,
+        })
+    }
+}
+
 impl TryFrom<StoredSentenceCard> for SentenceDetails {
     type Error = ContentError;
 
-    /// The sentence shown: the first chosen example, else the first one.
     fn try_from(stored: StoredSentenceCard) -> Result<Self, Self::Error> {
-        let mut examples = stored.examples;
-        let shown = examples
-            .iter()
-            .position(|example| example.is_selected)
-            .unwrap_or(0);
-        if shown >= examples.len() {
-            return Err(ContentError::NoSentence);
-        }
-        let example = examples.swap_remove(shown);
+        let example = shown_example(stored.examples)?;
         Ok(Self {
             de: example.de,
             translation: Translations {
@@ -198,7 +253,7 @@ pub enum ContentError {
     Unreadable(#[from] serde_json::Error),
     #[error("unknown card type {0}")]
     UnknownType(String),
-    #[error("a sentence card has no sentence")]
+    #[error("the card has no sentence")]
     NoSentence,
 }
 
@@ -226,7 +281,11 @@ impl CardDetails {
                 source_id,
                 sentence: serde_json::from_value::<StoredSentenceCard>(data)?.try_into()?,
             },
-            t if t == CardType::Grammar.as_str() => Self::Grammar { id, source_id },
+            t if t == CardType::Grammar.as_str() => Self::Grammar {
+                id,
+                source_id,
+                content: serde_json::from_value::<StoredGrammarCard>(data)?.try_into()?,
+            },
             _ => return Err(ContentError::UnknownType(card_type.to_owned())),
         })
     }
@@ -758,6 +817,59 @@ mod tests {
         ];
         for (name, data, expected) in cases {
             assert_eq!(sentence(data), expected, "{name}");
+        }
+    }
+
+    #[test]
+    fn shows_a_grammar_cards_sentence_and_hint() {
+        let details = |data: Value| {
+            CardDetails::new("g".into(), "s".into(), "GRAMMAR", data)
+                .map(|card| serde_json::to_value(card).expect("serializable"))
+                .map_err(|error| error.to_string())
+        };
+        let cases = [
+            (
+                "the first chosen sentence, only its Hungarian translation, and the hint",
+                json!({
+                    "grammarTopic": "Präsens",
+                    "hint": "sein",
+                    "examples": [
+                        { "de": "Ich [bin] da.", "translation": { "hu": "Itt vagyok." } },
+                        { "de": "Heute [bin] ich müde.", "translation": { "hu": "Ma fáradt vagyok.", "en": "I am tired.", "ch": "Hüt bin i müed." }, "isSelected": true },
+                        { "de": "Du [bist] müde.", "isSelected": true },
+                    ],
+                }),
+                Ok(json!({
+                    "type": "GRAMMAR",
+                    "id": "g",
+                    "sourceId": "s",
+                    "sentence": { "de": "Heute [bin] ich müde.", "translation": { "hu": "Ma fáradt vagyok." } },
+                    "hint": "sein",
+                })),
+            ),
+            (
+                "the first sentence when none is chosen, without a hint or translation",
+                json!({ "examples": [{ "de": "Der Hund läuft durch den [Park]." }, { "de": "B" }] }),
+                Ok(json!({
+                    "type": "GRAMMAR",
+                    "id": "g",
+                    "sourceId": "s",
+                    "sentence": { "de": "Der Hund läuft durch den [Park].", "translation": {} },
+                })),
+            ),
+            (
+                "no sentence is unreadable",
+                json!({ "examples": [], "hint": "sein" }),
+                Err(ContentError::NoSentence.to_string()),
+            ),
+            (
+                "no list of sentences is unreadable",
+                json!({ "hint": "sein" }),
+                Err(ContentError::NoSentence.to_string()),
+            ),
+        ];
+        for (name, data, expected) in cases {
+            assert_eq!(details(data), expected, "{name}");
         }
     }
 

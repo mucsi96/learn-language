@@ -24,3 +24,13 @@ export function sentenceParts(sentence: string): SentencePart[] {
   }
   return parts
 }
+
+/**
+ * The grammar sentence as the learner will practise it: each gap replaced by
+ * one underscore per character of its words, the rest as written.
+ */
+export function gapPreview(sentence: string): string {
+  return sentenceParts(sentence)
+    .map(({ text, gap }) => (gap ? "_".repeat([...text].length) : text))
+    .join("")
+}
