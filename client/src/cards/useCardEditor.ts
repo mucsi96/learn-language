@@ -13,11 +13,7 @@ type EditorAction<T> = { type: "change"; draft: T } | { type: "saved"; card: T }
  */
 export function useCardEditor<
   T extends { sourceId: string; id: string; flagged: boolean },
->(
-  card: T,
-  canSave: (draft: T) => boolean,
-  toEdit: (draft: T) => CardEdit
-) {
+>(card: T, canSave: (draft: T) => boolean, toEdit: (draft: T) => CardEdit) {
   const [state, dispatch] = useReducer(
     (state: editing.EditState<T>, action: EditorAction<T>) =>
       action.type === "change"
