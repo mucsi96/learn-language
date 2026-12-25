@@ -169,6 +169,11 @@ All three routes take the source and card identifiers in the query, like the oth
   expression teal, other grey (`--bt-text-muted`), each a `color-mix` of palette tokens. Reason:
   one colour per word type for the flashcard label and the editor alike; card-study names no hues,
   so its label simply follows.
+- The shared shadcn `SelectItem` (`components/ui/select.tsx`) no longer forces
+  `text-accent-foreground` onto its descendants on focus; the item itself still turns
+  `text-accent-foreground`. Reason: the highlighted option (the chosen one when the list opens)
+  would otherwise lose its word type or gender colour. Plain-text options in every other `Select`
+  inherit the item's colour, so they look as before.
 
 ### External services
 

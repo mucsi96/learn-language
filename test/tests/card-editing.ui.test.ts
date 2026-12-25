@@ -464,9 +464,21 @@ async function choose(choice: ReturnType<typeof wordTypeChoice>, name: string): 
   await option(choice.page(), name).click();
 }
 
+/** Adds Goethe A1 holding abfahren-elindulni, a verb. */
+async function createAbfahrenVerb(): Promise<void> {
+  await createSource(goetheA1);
+  await createVocabularyCard({
+    id: "abfahren-elindulni",
+    word: "abfahren",
+    wordType: "VERB",
+    forms: ["fährt ab", "fuhr ab", "abgefahren"],
+    hungarian: "elindulni, elhagyni",
+  });
+}
+
 test("the word type choice offers every word type in order", async ({ page }) => {
-  await createLernen();
-  await openCard(page, "goethe-a1", "lernen-tanulni");
+  await createAbfahrenVerb();
+  await openCard(page, "goethe-a1", "abfahren-elindulni");
 
   await wordTypeChoice(page).click();
 
@@ -488,8 +500,8 @@ test("the word type choice offers every word type in order", async ({ page }) =>
 });
 
 test("word type options are coloured by word type", async ({ page }) => {
-  await createLernen();
-  await openCard(page, "goethe-a1", "lernen-tanulni");
+  await createAbfahrenVerb();
+  await openCard(page, "goethe-a1", "abfahren-elindulni");
 
   await wordTypeChoice(page).click();
   await expect(option(page, "Egyéb")).toBeVisible();
