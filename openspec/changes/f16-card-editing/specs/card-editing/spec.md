@@ -8,7 +8,7 @@ technology, and its translations, labelled "Hungarian Translation" and "English 
 named "Hungarian translation" and "English translation". A translation the sentence does not have
 shows an empty field. The learner can change every field.
 
-#### Scenario: Speech card editing page displays sentence and translations
+#### Scenario: Sentence card editing page shows the sentence and its translations
 
 - **GIVEN** a signed-in learner with the source "Speech A1" (identifier speech-a1, card type Speech) holding the sentence card a1b2c3d4 from page 10, whose chosen sentence is the German "Guten Morgen, wie geht es Ihnen?" translated as "Jó reggelt, hogy van?" in Hungarian and "Good morning, how are you?" in English, with a yellow picture marked as favourite
 - **WHEN** the learner opens the Edit Card page of a1b2c3d4
@@ -46,7 +46,7 @@ translations as shown, keeping the sentence's pictures (with their favourite mar
 recorded audio. The saved sentence SHALL be the one the card shows while studying, even when it was
 not chosen before. A sentence card holds one sentence: saving keeps only the sentence shown.
 
-#### Scenario: Speech card editing updates sentence in database
+#### Scenario: Saving changed translations of a sentence card
 
 - **GIVEN** a signed-in learner with the source "Speech A1" (identifier speech-a1, card type Speech) holding the sentence card e5f6g7h8 from page 11, whose chosen sentence is the German "Ich fahre mit dem Bus." translated as "Busszal megyek." in Hungarian and "I take the bus." in English, with a yellow picture marked as favourite
 - **WHEN** the learner opens the Edit Card page of e5f6g7h8, changes the field "Hungarian translation" to "Busszal utazom." and the field "English translation" to "I ride the bus.", and clicks "Update"
@@ -103,7 +103,7 @@ content: a single-line field labelled and named "Category", a single-line field 
 labelled "Back (Markdown)" and named "Back text". A category or topic the card does not have shows
 an empty field. The learner can change every field.
 
-#### Scenario: Simple card can be edited on the card editing page
+#### Scenario: Editing a simple card
 
 - **GIVEN** a signed-in learner with the JSON source "CKAD Edit" (identifier ckad-edit, card type Simple) holding the simple card ckad-pods-edit from page 1, with the front "What is a **Pod**?", the back "The smallest deployable unit.", the topic "Pods" and the category "Workloads"
 - **WHEN** the learner opens the Edit Card page of ckad-pods-edit
