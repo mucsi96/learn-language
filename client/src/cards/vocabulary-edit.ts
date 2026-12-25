@@ -9,13 +9,24 @@ import type {
 export type TranslationLanguage = keyof Translations
 
 /**
+ * A form of the word being edited. Its `key` stays with it while forms are
+ * inserted or removed around it, so each field keeps its own identity.
+ */
+export type FormField = { key: string; value: string }
+
+/** A vocabulary card as the page edits it: its forms are fields. */
+export type VocabularyDraft = Omit<EditableVocabularyCard, "forms"> & {
+  forms: FormField[]
+}
+
+/**
  * A vocabulary card being edited: `draft` is what the page shows, `saveable`
  * what "Update" saves - the last draft whose German word was filled in, or the
  * card as opened, so a card never loses its word.
  */
 export type VocabularyEditState = {
-  draft: EditableVocabularyCard
-  saveable: EditableVocabularyCard
+  draft: VocabularyDraft
+  saveable: VocabularyDraft
 }
 
 /** A change the learner makes on the page. */
@@ -32,12 +43,25 @@ export type VocabularyEditAction =
       text: string
     }
   | { type: "chooseExample"; index: number }
+  /** Inserts an empty form with `key` so that it becomes the form at `index`. */
+  | { type: "insertForm"; index: number; key: string }
+  | { type: "changeForm"; index: number; value: string }
+  | { type: "removeForm"; index: number }
 
 /** The editing state of a card just opened. */
 export function startEditing(
   card: EditableVocabularyCard
 ): VocabularyEditState {
-  return { draft: card, saveable: card }
+  const draft = {
+    ...card,
+    forms: card.forms.map((value, index) => ({ key: String(index), value })),
+  }
+  return { draft, saveable: draft }
+}
+
+/** The card a draft saves as: its forms are the fields' values in order. */
+export function savedCard(draft: VocabularyDraft): EditableVocabularyCard {
+  return { ...draft, forms: draft.forms.map((form) => form.value) }
 }
 
 export function vocabularyEditReducer(
@@ -52,9 +76,9 @@ export function vocabularyEditReducer(
 }
 
 function applyAction(
-  card: EditableVocabularyCard,
+  card: VocabularyDraft,
   action: VocabularyEditAction
-): EditableVocabularyCard {
+): VocabularyDraft {
   switch (action.type) {
     case "changeWord":
       return { ...card, word: action.word }
@@ -85,14 +109,31 @@ function applyAction(
           isSelected: index === action.index,
         })),
       }
+    case "insertForm":
+      return {
+        ...card,
+        forms: card.forms.toSpliced(action.index, 0, {
+          key: action.key,
+          value: "",
+        }),
+      }
+    case "changeForm":
+      return {
+        ...card,
+        forms: card.forms.map((form, index) =>
+          index === action.index ? { ...form, value: action.value } : form
+        ),
+      }
+    case "removeForm":
+      return { ...card, forms: card.forms.toSpliced(action.index, 1) }
   }
 }
 
 function updateExample(
-  card: EditableVocabularyCard,
+  card: VocabularyDraft,
   index: number,
   update: (example: EditableExample) => EditableExample
-): EditableVocabularyCard {
+): VocabularyDraft {
   return {
     ...card,
     examples: card.examples.map((example, i) =>

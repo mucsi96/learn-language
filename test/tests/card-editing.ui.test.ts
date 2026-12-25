@@ -571,3 +571,40 @@ test("offers the gender only for nouns and keeps it", async ({ page }) => {
 
   await expect(genderChoice(page)).toHaveText("Feminine");
 });
+
+const formRow = (page: Page, number: number) => page.getByRole("group", { name: `Form ${number}`, exact: true });
+
+test("adds, inserts and removes forms", async ({ page }) => {
+  await createSource(goetheA1);
+  await createVocabularyCard({
+    id: "abfahren-elindulni",
+    word: "abfahren",
+    wordType: "VERB",
+    forms: ["fährt ab", "fuhr ab", "abgefahren"],
+    hungarian: "elindulni, elhagyni",
+  });
+  await openCard(page, "goethe-a1", "abfahren-elindulni");
+
+  await expect(formFields(page)).toHaveCount(3);
+
+  await page.getByRole("button", { name: "Add form", exact: true }).click();
+
+  await expect(formFields(page)).toHaveCount(4);
+
+  await formFields(page).nth(3).fill("partizip");
+  await formRow(page, 1).getByRole("button", { name: "Insert form below", exact: true }).click();
+
+  await expect(formFields(page)).toHaveCount(5);
+  await expect(formFields(page).nth(0)).toHaveValue("fährt ab");
+  await expect(formFields(page).nth(1)).toHaveValue("");
+  await expect(formFields(page).nth(2)).toHaveValue("fuhr ab");
+
+  await formFields(page).nth(1).fill("inserted");
+  await expect(formFields(page).nth(3)).toHaveValue("abgefahren");
+  await formRow(page, 4).getByRole("button", { name: "Remove form", exact: true }).click();
+  await updateButton(page).click();
+
+  await expect(formFields(page)).toHaveCount(4);
+  await expect(updated(page)).toBeVisible();
+  expect((await storedData("abfahren-elindulni")).forms).toEqual(["fährt ab", "inserted", "fuhr ab", "partizip"]);
+});
