@@ -2,8 +2,8 @@
 
 ### Requirement: Card limit of a session
 
-Every source SHALL have a card limit, a whole number of at least 1 (50 unless the learner changed
-it, see the `source-management` capability). When a day's session of the source starts, it SHALL
+A source added through the "Add Source" dialog SHALL have a card limit, a number of at least 1
+(50 unless the learner changed it, see the `source-management` capability). When a day's session of the source starts, it SHALL
 take the cards that qualify (see "Starting a study session") earliest due first, up to the card
 limit; the later due cards are left out of that day's session.
 
@@ -17,8 +17,8 @@ limit; the later due cards are left out of that day's session.
 
 ### Requirement: New-card limit of a session
 
-Every source SHALL have a new-card limit, a whole number of at least 1 (50 unless the learner
-changed it). Of the cards a starting session takes within the card limit, it SHALL keep every card
+A source added through the "Add Source" dialog SHALL have a new-card limit, a number of at least
+1 (50 unless the learner changed it). Of the cards a starting session takes within the card limit, it SHALL keep every card
 that is not new and at most the new-card limit of cards in the new state, the earliest due ones.
 New cards left out are not replaced by other cards, so a session can hold fewer cards than the card
 limit while more cards are due.

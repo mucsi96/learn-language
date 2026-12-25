@@ -36,18 +36,15 @@ they SHALL show the source's current limits. The source remembers both limits.
 
 ### Requirement: Valid session limits
 
-Each session limit SHALL be a whole number of at least 1. While "Card Limit" or "New Card Limit" is
-empty, below 1 or not a whole number, "Create" and "Update" SHALL be disabled.
+Each session limit SHALL be at least 1. While "Card Limit" or "New Card Limit" holds a number
+below 1, "Create" and "Update" SHALL be disabled. When "Update" is clicked while a limit field is
+empty, the source SHALL keep its previous value of that limit.
 
-#### Scenario: A limit must be a whole number of at least 1
+#### Scenario: A limit must be at least 1
 
 - **GIVEN** a signed-in learner who opened "Edit" for the JSON source "Goethe A1" with a card limit of 50 and a new-card limit of 50
 - **THEN** the "Update" button is enabled
 - **WHEN** the learner enters 0 as "Card Limit"
-- **THEN** the "Update" button is disabled
-- **WHEN** the learner clears "Card Limit"
-- **THEN** the "Update" button is disabled
-- **WHEN** the learner enters 2.5 as "Card Limit"
 - **THEN** the "Update" button is disabled
 - **WHEN** the learner enters 1 as "Card Limit" and 0 as "New Card Limit"
 - **THEN** the "Update" button is disabled
@@ -68,7 +65,7 @@ empty, below 1 or not a whole number, "Create" and "Update" SHALL be disabled.
 ### Requirement: Saving source changes
 
 "Update" SHALL be disabled while the name is empty, no card type or language level is chosen, or a
-session limit is invalid, and enabled otherwise. It SHALL close the dialog and save the name, card
+session limit is below 1 (see "Valid session limits"), and enabled otherwise. It SHALL close the dialog and save the name, card
 types (in the order offered), language level, both session limits, AI interaction language and
 typing practice. The Sources page SHALL then show the new name and level without reloading. The
 source SHALL keep its identifier, page addresses, cards with their progress and unshown settings.
