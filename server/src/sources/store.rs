@@ -5,7 +5,7 @@ use diesel::{
 };
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 
-use super::NewSource;
+use super::{NewSource, SourceChanges, stored_card_types};
 use crate::schema::learn_language::sources;
 
 #[derive(Queryable, Selectable)]
@@ -17,6 +17,9 @@ pub struct Source {
     pub language_level: Option<String>,
     /// The card types, comma-separated.
     pub card_types: String,
+    pub source_type: Option<String>,
+    pub ai_language: String,
+    pub typing_practice: bool,
 }
 
 /// Every source, in no particular order.
@@ -56,12 +59,7 @@ pub async fn save(conn: &mut AsyncPgConnection, source: &NewSource) -> diesel::Q
         id: &source.id,
         name: &source.name,
         source_type: source.source_type.as_str(),
-        card_types: source
-            .card_types
-            .iter()
-            .map(|card_type| card_type.as_str())
-            .collect::<Vec<_>>()
-            .join(","),
+        card_types: stored_card_types(&source.card_types),
         language_level: source.language_level.as_str(),
         typing_practice: source.typing_practice,
         card_limit: source.card_limit,
@@ -87,4 +85,24 @@ pub async fn save(conn: &mut AsyncPgConnection, source: &NewSource) -> diesel::Q
         .returning(Source::as_returning())
         .get_result(conn)
         .await
+}
+
+/// Writes `changes` to the source `id`, leaving its other columns as they are.
+/// Whether there was such a source.
+pub async fn update(
+    conn: &mut AsyncPgConnection,
+    id: &str,
+    changes: &SourceChanges,
+) -> diesel::QueryResult<bool> {
+    let updated = diesel::update(sources::table.find(id))
+        .set((
+            sources::name.eq(&changes.name),
+            sources::card_types.eq(stored_card_types(&changes.card_types)),
+            sources::language_level.eq(changes.language_level.as_str()),
+            sources::ai_language.eq(changes.ai_language.as_str()),
+            sources::typing_practice.eq(changes.typing_practice),
+        ))
+        .execute(conn)
+        .await?;
+    Ok(updated > 0)
 }

@@ -22,7 +22,7 @@ pub fn routes() -> Router<AppState> {
     // path segment could not carry it.
     Router::new()
         .route("/sources", get(list).post(create))
-        .route("/source", get(show))
+        .route("/source", get(show).put(update))
 }
 
 /// A source as the Sources page lists it.
@@ -51,6 +51,10 @@ struct SourceDetails {
     id: String,
     name: String,
     card_types: Vec<String>,
+    language_level: String,
+    source_type: String,
+    ai_language: String,
+    typing_practice: bool,
     /// Cards ready to study; drafts are not counted.
     card_count: i64,
 }
@@ -72,9 +76,28 @@ async fn show(
     Ok(Json(SourceDetails {
         card_types: source.card_types.split(',').map(String::from).collect(),
         name: source.name.unwrap_or_default(),
+        language_level: source.language_level.unwrap_or_default(),
+        source_type: source.source_type.unwrap_or_default(),
+        ai_language: source.ai_language,
+        typing_practice: source.typing_practice,
         id: source.id,
         card_count,
     }))
+}
+
+/// Changes the settings the Edit Source dialog shows; the identifier, the
+/// source type and every other setting stay.
+async fn update(
+    _: CreateDeck,
+    DbConn(mut conn): DbConn,
+    extract::Query(SourceQuery { id }): extract::Query<SourceQuery>,
+    extract::Json(changes): extract::Json<SourceChanges>,
+) -> Result<StatusCode, AppError> {
+    if store::update(&mut conn, &id, &changes).await? {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(AppError::NotFound)
+    }
 }
 
 async fn list(
@@ -248,18 +271,10 @@ impl TryFrom<NewSourceInput> for NewSource {
     type Error = &'static str;
 
     fn try_from(input: NewSourceInput) -> Result<Self, Self::Error> {
-        if input.name.is_empty() || input.name.chars().count() > MAX_NAME_LEN {
-            return Err("a source name must have 1 to 255 characters");
-        }
-        let mut card_types = input.card_types;
-        card_types.sort_unstable();
-        card_types.dedup();
-        if card_types.is_empty() {
-            return Err("a source needs at least one card type");
-        }
+        let (name, card_types) = validated_name_and_card_types(input.name, input.card_types)?;
         Ok(Self {
-            id: identifier::source_id(&input.name),
-            name: input.name,
+            id: identifier::source_id(&name),
+            name,
             source_type: input.source_type,
             card_types,
             language_level: input.language_level,
@@ -270,4 +285,68 @@ impl TryFrom<NewSourceInput> for NewSource {
             ai_language: input.ai_language,
         })
     }
+}
+
+/// New values for the settings of an existing source. The source type is not
+/// among them: a source keeps the type it was created with.
+#[derive(Deserialize)]
+#[serde(try_from = "SourceChangesInput")]
+struct SourceChanges {
+    name: String,
+    card_types: Vec<CardType>,
+    language_level: LanguageLevel,
+    ai_language: AiLanguage,
+    typing_practice: bool,
+}
+
+/// What the Edit Source dialog sends.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct SourceChangesInput {
+    name: String,
+    card_types: Vec<CardType>,
+    language_level: LanguageLevel,
+    ai_language: AiLanguage,
+    typing_practice: bool,
+}
+
+impl TryFrom<SourceChangesInput> for SourceChanges {
+    type Error = &'static str;
+
+    fn try_from(input: SourceChangesInput) -> Result<Self, Self::Error> {
+        let (name, card_types) = validated_name_and_card_types(input.name, input.card_types)?;
+        Ok(Self {
+            name,
+            card_types,
+            language_level: input.language_level,
+            ai_language: input.ai_language,
+            typing_practice: input.typing_practice,
+        })
+    }
+}
+
+/// Checks a source's name and card types, with the card types sorted into
+/// the order they are offered and each kept once.
+fn validated_name_and_card_types(
+    name: String,
+    mut card_types: Vec<CardType>,
+) -> Result<(String, Vec<CardType>), &'static str> {
+    if name.is_empty() || name.chars().count() > MAX_NAME_LEN {
+        return Err("a source name must have 1 to 255 characters");
+    }
+    card_types.sort_unstable();
+    card_types.dedup();
+    if card_types.is_empty() {
+        return Err("a source needs at least one card type");
+    }
+    Ok((name, card_types))
+}
+
+/// The card types as a source stores them: comma-separated.
+fn stored_card_types(card_types: &[CardType]) -> String {
+    card_types
+        .iter()
+        .map(|card_type| card_type.as_str())
+        .collect::<Vec<_>>()
+        .join(",")
 }
