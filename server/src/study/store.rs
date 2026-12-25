@@ -7,7 +7,7 @@ use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 use serde::Deserialize;
 
 use super::schedule::{self, CardState, Rating, Schedule};
-use crate::cards::store::not_a_draft;
+use crate::cards::store::ready_to_study;
 use crate::schema::learn_language::{
     cards, review_logs, sources, study_session_cards, study_sessions,
 };
@@ -74,7 +74,7 @@ pub async fn start_session(
             .await?;
         let card_ids: Vec<String> = cards::table
             .filter(cards::source_id.eq(source_id))
-            .filter(not_a_draft())
+            .filter(ready_to_study())
             .filter(cards::due.lt(day_end))
             .order((cards::due.asc(), cards::id.asc()))
             .select(cards::id)
@@ -139,7 +139,7 @@ pub async fn next_card(
     let card: Option<(String, serde_json::Value)> = study_session_cards::table
         .inner_join(cards::table)
         .filter(study_session_cards::session_id.eq(session_id))
-        .filter(not_a_draft())
+        .filter(ready_to_study())
         .filter(cards::due.lt(due_before))
         .order(study_session_cards::position.asc())
         .select((cards::id, cards::data))
@@ -271,7 +271,7 @@ pub async fn grade(
     conn.transaction(async |conn| {
         let stored: Option<StoredSchedule> = cards::table
             .filter(cards::id.eq(card_id))
-            .filter(not_a_draft())
+            .filter(ready_to_study())
             .select(StoredSchedule::as_select())
             .for_update()
             .first(conn)
