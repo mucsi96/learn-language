@@ -58,7 +58,7 @@ All four card types can be imported, studied and edited, and sources can be main
 - [x] **F14 `card-study` (extend)** - Studying grammar cards: the front shows the sentence with gaps, the back fills them in.
   - Scope: Hungarian translation above the sentence on both sides; gaps hidden on the front and highlighted on reveal; German hint above the sentence when present; grammar topic on both sides when present; card keeps the size of image cards.
   - Notes: Depends on: F10, F06.
-- [~] **F15 `card-editing` (new)** - Edit vocabulary cards: the learner opens a card from the cards table and corrects its word, translations, word type, gender, forms and examples.
+- [x] **F15 `card-editing` (new)** - Edit vocabulary cards: the learner opens a card from the cards table and corrects its word, translations, word type, gender, forms and examples.
   - Scope: "Edit Card" page opened from a cards table row; fields for German, Hungarian, Swiss German and English; word type and noun gender; forms list (add, insert, remove); examples with a choice of which one the card shows; changes stay local until "Update" saves them; delete with confirmation. Images come in F53.
   - Notes: Depends on: F12, F04.
 - [ ] **F16 `card-editing` (extend)** - Edit sentence and simple cards.
