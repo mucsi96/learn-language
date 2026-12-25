@@ -982,3 +982,107 @@ test("skipping the only card shows it again", async ({ page }) => {
   await expect(flashcard(page).getByRole("separator")).toHaveCount(0);
   expect(await getReviewLogs("uberspringen-atugrani")).toEqual([]);
 });
+
+/** Opens a study session of Goethe A1 showing the card "piros" with its answer hidden. */
+async function studyPiros(page: Page): Promise<void> {
+  await createSource(goetheA1);
+  await createGoetheCard({ id: "piros-rot", frontText: "piros", backText: "rot" });
+  await startStudying(page, "goethe-a1");
+  await expect(flashcard(page)).toContainText("piros");
+  await expect(correctButton(page)).toHaveCount(0);
+}
+
+test("Enter reveals and hides the answer", async ({ page }) => {
+  await createSource(goetheA1);
+  await createGoetheCard({
+    id: "keyboard-reveal-test",
+    frontText: "billentyűzet",
+    backText: "Tastatur",
+    state: "LEARNING",
+    learningSteps: 1,
+    stability: 0.4,
+    difficulty: 5,
+    reps: 1,
+    lastReview: new Date(Date.now() - 10 * minute),
+  });
+
+  await startStudying(page, "goethe-a1");
+
+  await expect(flashcard(page)).toContainText("billentyűzet");
+  await expect(correctButton(page)).toHaveCount(0);
+
+  await page.keyboard.press("Enter");
+
+  await expect(flashcard(page).getByText("Tastatur", { exact: true })).toBeVisible();
+  await expect(correctButton(page)).toBeVisible();
+
+  await page.keyboard.press("Enter");
+
+  await expect(flashcard(page).getByText("billentyűzet", { exact: true })).toBeVisible();
+  await expect(page.getByText("Tastatur")).toHaveCount(0);
+  await expect(correctButton(page)).toHaveCount(0);
+});
+
+test("h and l turn the card over", async ({ page }) => {
+  await studyPiros(page);
+
+  await page.keyboard.press("h");
+  await expect(correctButton(page)).toBeVisible();
+  await page.keyboard.press("h");
+  await expect(correctButton(page)).toHaveCount(0);
+  await page.keyboard.press("l");
+  await expect(correctButton(page)).toBeVisible();
+  await page.keyboard.press("l");
+  await expect(correctButton(page)).toHaveCount(0);
+});
+
+test("upper-case letters turn the card over", async ({ page }) => {
+  await studyPiros(page);
+
+  await page.keyboard.press("Shift+H");
+
+  await expect(flashcard(page).getByText("rot", { exact: true })).toBeVisible();
+  await expect(correctButton(page)).toBeVisible();
+});
+
+test("a key reveal counts for the time to reveal", async ({ page }) => {
+  await createSource(ckadPrep);
+  await createCkadCard({ id: "ckad-pod", frontText: "What is a Pod?" });
+  const shown = Date.now();
+  await page.clock.setFixedTime(shown);
+  await startStudying(page, "ckad-prep");
+  await expect(flashcard(page)).toContainText("What is a Pod?");
+
+  await page.clock.setFixedTime(shown + 4000);
+  await page.keyboard.press("Enter");
+  await correctButton(page).click();
+  await expect(gradingButtons(page)).toHaveCount(0);
+
+  const logs = await getReviewLogs("ckad-pod");
+  expect(logs).toHaveLength(1);
+  expect(logs[0].reviewDuration).toBe(4000);
+});
+
+test("Enter on a focused button does not turn the card over", async ({ page }) => {
+  await studyPiros(page);
+  await flashcard(page).click();
+  await cardActions(page).focus();
+
+  await page.keyboard.press("Enter");
+
+  await expect(skipCard(page)).toBeVisible();
+  await expect(flashcard(page).getByText("rot", { exact: true })).toBeVisible();
+  await expect(correctButton(page)).toBeVisible();
+});
+
+test("holding Enter turns the card over only once", async ({ page }) => {
+  await studyPiros(page);
+
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+
+  await expect(flashcard(page).getByText("rot", { exact: true })).toBeVisible();
+  await expect(correctButton(page)).toBeVisible();
+});

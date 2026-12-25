@@ -1,0 +1,66 @@
+import { useEffect, useEffectEvent } from "react"
+
+/** What a key press asks of the shown card. */
+export type StudyKeyAction = "toggle"
+
+/** Elements that keep Enter for themselves. */
+const ownsEnter = 'button, a, [role="button"], [role="link"], [role="menuitem"]'
+
+/** Whether typing at `target` would go into text the learner is editing. */
+function isTextField(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  return (
+    target.isContentEditable ||
+    target instanceof HTMLInputElement ||
+    target instanceof HTMLTextAreaElement ||
+    target instanceof HTMLSelectElement
+  )
+}
+
+/**
+ * The study action of a key press, or `null` when the press is left alone: a
+ * held key repeating, text being composed or typed, a shortcut with Ctrl, Alt
+ * or Command/Windows, or Enter on a focused button, link or menu item.
+ */
+export function studyKeyAction(event: KeyboardEvent): StudyKeyAction | null {
+  if (event.repeat || event.isComposing) return null
+  if (event.ctrlKey || event.altKey || event.metaKey) return null
+  if (isTextField(event.target)) return null
+  if (event.key === "Enter") {
+    const owner =
+      event.target instanceof Element && event.target.closest(ownsEnter)
+    return owner ? null : "toggle"
+  }
+  switch (event.key.toLowerCase()) {
+    case "h":
+    case "l":
+      return "toggle"
+    default:
+      return null
+  }
+}
+
+/**
+ * Turns the shown card over from the keyboard, wherever the focus is on the
+ * page, while `enabled`.
+ */
+export function useStudyKeys({
+  enabled,
+  onToggle,
+}: {
+  enabled: boolean
+  onToggle: () => void
+}) {
+  const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
+    if (!enabled) return
+    const action = studyKeyAction(event)
+    if (action === null) return
+    event.preventDefault()
+    onToggle()
+  })
+
+  useEffect(() => {
+    window.addEventListener("keydown", onKeyDown)
+    return () => window.removeEventListener("keydown", onKeyDown)
+  }, [])
+}
