@@ -73,3 +73,32 @@ describe("changing a card", () => {
     expect((await getCard("lernen-tanulni"))?.data).toMatchObject({ translation: { hu: "tanulni" } });
   });
 });
+
+describe("deleting a card", () => {
+  test("refuses to delete a card without permission to create decks", async () => {
+    await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" });
+    await createCard({
+      id: "lernen-tanulni",
+      sourceId: "goethe-a1",
+      readiness: "READY",
+      type: "VOCABULARY",
+      data: { word: "lernen", forms: [], translation: { hu: "tanulni" }, examples: [] },
+    });
+
+    const query = new URLSearchParams({ sourceId: "goethe-a1", id: "lernen-tanulni" });
+    const response = await fetch(`${pod.baseUrl}/api/card?${query}`, {
+      method: "DELETE",
+      headers: {
+        authorization: `Bearer ${await getReaderAccessToken()}`,
+        "sec-fetch-site": "same-origin",
+        "sec-fetch-mode": "cors",
+        "sec-fetch-dest": "empty",
+        origin: pod.baseUrl,
+      },
+    });
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "Forbidden" });
+    expect(await getCard("lernen-tanulni")).toBeDefined();
+  });
+});

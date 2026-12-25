@@ -24,7 +24,7 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/cards", get(list).post(create))
         .route("/cards/complete", post(complete))
-        .route("/card", get(show).put(update))
+        .route("/card", get(show).put(update).delete(remove))
 }
 
 /// The part of speech of a vocabulary card's word, as stored and on the wire.
@@ -107,6 +107,19 @@ async fn update(
         Ok(())
     })
     .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Deletes a card for good, with its learning history. A card the source does
+/// not hold is not found.
+async fn remove(
+    _: CreateDeck,
+    DbConn(mut conn): DbConn,
+    extract::Query(CardQuery { source_id, id }): extract::Query<CardQuery>,
+) -> Result<StatusCode, AppError> {
+    if !store::delete(&mut conn, &source_id, &id).await? {
+        return Err(AppError::NotFound);
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 

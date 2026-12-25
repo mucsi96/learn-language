@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { hueOf, pictureColor, saturationOf, tableData, themeColor } from "../app.ts";
+import { expectNoSidewaysScrolling, hueOf, pictureColor, saturationOf, tableData, themeColor } from "../app.ts";
 import { createCard, createExampleImage, createReviewLog, createSource, getCard, getReviewLogs } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { bluePicture, redPicture, yellowPicture } from "../pictures.ts";
@@ -607,4 +607,127 @@ test("adds, inserts and removes forms", async ({ page }) => {
   await expect(formFields(page)).toHaveCount(4);
   await expect(updated(page)).toBeVisible();
   expect((await storedData("abfahren-elindulni")).forms).toEqual(["fährt ab", "inserted", "fuhr ab", "partizip"]);
+});
+
+test("a verb's heading is Ige with Delete card and Update", async ({ page }) => {
+  await createAbfahrenVerb();
+
+  await openCard(page, "goethe-a1", "abfahren-elindulni");
+
+  const heading = page.getByRole("heading", { level: 1 });
+  await expect(heading).toHaveText("Ige");
+  for (const button of [deleteButton(page), updateButton(page)]) {
+    await expect(button).toBeVisible();
+    // On the heading's line: the button's middle lies within the heading's height.
+    const headingBox = (await heading.boundingBox())!;
+    const buttonBox = (await button.boundingBox())!;
+    const middle = buttonBox.y + buttonBox.height / 2;
+    expect(middle).toBeGreaterThanOrEqual(headingBox.y);
+    expect(middle).toBeLessThanOrEqual(headingBox.y + headingBox.height);
+  }
+});
+
+test("a simple card's heading is Simple", async ({ page }) => {
+  await createSource({ id: "ckad-prep", name: "CKAD Prep", languageLevel: "A1" });
+  await createCard({
+    id: "ckad-pod",
+    sourceId: "ckad-prep",
+    readiness: "READY",
+    frontText: "What is a Pod?",
+    backText: "The smallest deployable unit.",
+  });
+
+  await openCard(page, "ckad-prep", "ckad-pod");
+
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Simple");
+  await expect(deleteButton(page)).toBeVisible();
+  await expect(updateButton(page)).toBeVisible();
+});
+
+test("the Edit Card page fits a phone screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await createSource(goetheA1);
+  await createVocabularyCard({
+    id: "abfahren-elindulni",
+    word: "abfahren",
+    wordType: "VERB",
+    forms: ["fährt ab", "fuhr ab", "abgefahren"],
+    hungarian: "elindulni, elhagyni",
+    examples: [{ german: "Wir fahren um zwölf Uhr ab.", chosen: true }],
+  });
+
+  await openCard(page, "goethe-a1", "abfahren-elindulni");
+
+  await expect(field(page, "German translation")).toHaveValue("abfahren");
+  await expectNoSidewaysScrolling(page);
+  await expect(formFields(page)).toHaveCount(3);
+  for (const element of [
+    field(page, "German translation"),
+    field(page, "Hungarian translation"),
+    formFields(page).nth(0),
+    formFields(page).nth(1),
+    formFields(page).nth(2),
+    exampleField(page, 1, "Example in English"),
+    updateButton(page),
+    deleteButton(page),
+  ]) {
+    await element.scrollIntoViewIfNeeded();
+    await expect(element).toBeInViewport({ ratio: 1 });
+  }
+  await expectNoSidewaysScrolling(page);
+});
+
+const confirmation = (page: Page) => page.getByRole("dialog", { name: "Confirmation", exact: true });
+
+test("deletes a card after confirmation and returns to the Cards page", async ({ page }) => {
+  await createSource(goetheA1);
+  await createVocabularyCard({
+    id: "abfahren-elindulni",
+    sourcePageNumber: 9,
+    word: "abfahren",
+    wordType: "VERB",
+    examples: [{ german: "Wir fahren um zwölf Uhr ab." }, { german: "Wann fährt der Zug ab?" }],
+  });
+  // A card that was studied: its learning history goes with it.
+  await createReviewLog({
+    cardId: "abfahren-elindulni",
+    rating: 3,
+    review: new Date(Date.now() - 24 * 60 * 60 * 1000),
+    state: "NEW",
+    due: new Date(Date.now() - 24 * 60 * 60 * 1000),
+    stability: 0,
+    difficulty: 0,
+    elapsedDays: 0,
+    scheduledDays: 0,
+  });
+  await page.goto("/sources/goethe-a1/cards");
+  const cards = page.getByRole("table", { name: "Cards", exact: true });
+  await cards.getByRole("row").filter({ hasText: "abfahren-elindulni" }).getByRole("cell", { name: "READY", exact: true }).click();
+  await expect(page).toHaveURL("/sources/goethe-a1/cards/abfahren-elindulni");
+
+  await deleteButton(page).click();
+
+  await expect(confirmation(page).getByText("Are you sure you want to delete this card?", { exact: true })).toBeVisible();
+
+  await confirmation(page).getByRole("button", { name: "Yes", exact: true }).click();
+
+  await expect(notifications(page).getByText("Card deleted successfully", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL("/sources/goethe-a1/cards");
+  await expect(page).toHaveTitle("Cards | Learn language");
+  await expect(cards.getByRole("row").filter({ hasText: "abfahren-elindulni" })).toHaveCount(0);
+  expect(await getCard("abfahren-elindulni")).toBeUndefined();
+  expect(await getReviewLogs("abfahren-elindulni")).toEqual([]);
+});
+
+test("declining the confirmation keeps the card", async ({ page }) => {
+  await createAbfahrenVerb();
+  await openCard(page, "goethe-a1", "abfahren-elindulni");
+
+  await deleteButton(page).click();
+  await confirmation(page).getByRole("button", { name: "No", exact: true }).click();
+
+  await expect(confirmation(page)).toHaveCount(0);
+  await expect(page).toHaveURL("/sources/goethe-a1/cards/abfahren-elindulni");
+  await expect(field(page, "German translation")).toHaveValue("abfahren");
+  expect(await getCard("abfahren-elindulni")).toBeDefined();
 });

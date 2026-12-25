@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { fetchApi } from "@/lib/api"
+import { navigate } from "@/lib/location"
 import type { Gender, WordType } from "@/study/api"
 import type { CardEntry, CardType } from "./card-import"
 
@@ -138,6 +139,39 @@ export function useUpdateCard(sourceId: string, cardId: string) {
         }),
         queryClient.invalidateQueries({ queryKey: ["cards", sourceId] }),
         // The flashcard shows the saved content.
+        queryClient.invalidateQueries({ queryKey: ["study"] }),
+      ])
+    },
+  })
+}
+
+/**
+ * Deletes the card for good, with its learning history, then goes back to the
+ * source's Cards page: back in the history when the card was opened from it,
+ * else in place of this page. A failure is reported by the app's notification
+ * and the page stays.
+ */
+export function useDeleteCard(sourceId: string, cardId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () =>
+      fetchApi<void>(
+        `/api/card?${new URLSearchParams({ sourceId, id: cardId })}`,
+        { method: "DELETE" }
+      ),
+    onSuccess: () => {
+      toast.success("Card deleted successfully", notice)
+      if (window.history.state?.fromCardsPage) {
+        window.history.back()
+      } else {
+        navigate(cardsPagePath(sourceId), { replace: true })
+      }
+      queryClient.removeQueries({ queryKey: ["card", sourceId, cardId] })
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["cards", sourceId] }),
+        // The source's card count counts cards ready to study.
+        queryClient.invalidateQueries({ queryKey: ["sources", sourceId] }),
+        // A deleted card is no longer studied or counted as due.
         queryClient.invalidateQueries({ queryKey: ["study"] }),
       ])
     },

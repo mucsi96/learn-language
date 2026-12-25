@@ -75,6 +75,8 @@ export function VocabularyEditor({
   return (
     <>
       <CardHeader
+        sourceId={card.sourceId}
+        cardId={card.id}
         kind={kind}
         onUpdate={() => update.mutate(savedCard(saveable))}
         updating={update.isPending}
