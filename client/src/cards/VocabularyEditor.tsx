@@ -12,7 +12,12 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import type { Gender, WordType } from "@/study/api"
-import { genderNames, wordTypeNames } from "@/study/vocabulary"
+import {
+  genderColors,
+  genderNames,
+  wordTypeColors,
+  wordTypeNames,
+} from "@/study/vocabulary"
 import {
   useUpdateCard,
   type EditableExample,
@@ -80,14 +85,20 @@ export function VocabularyEditor({
             label="Type"
             name="Word type"
             items={wordTypeItems}
+            colors={wordTypeColors}
             value={draft.wordType ?? null}
+            onChange={(wordType) =>
+              dispatch({ type: "changeWordType", wordType })
+            }
           />
           {draft.wordType === "NOUN" && (
             <ChoiceField
               label="Gender"
               name="Gender"
               items={genderItems}
+              colors={genderColors}
               value={draft.gender ?? null}
+              onChange={(gender) => dispatch({ type: "changeGender", gender })}
             />
           )}
         </div>
@@ -192,29 +203,43 @@ function TextField({
   )
 }
 
+/**
+ * A choice among `items`, each option shown in its colour from `colors`.
+ * Shows nothing chosen while `value` is null.
+ */
 function ChoiceField<T extends string>({
   label,
   name,
   items,
+  colors,
   value,
+  onChange,
 }: {
   label: string
   name: string
   items: { value: T; label: string }[]
+  colors: Record<T, string>
   value: T | null
+  onChange: (value: T) => void
 }) {
   const id = useId()
   return (
     <Field className="w-auto">
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <Select items={items} value={value} disabled>
+      <Select
+        items={items}
+        value={value}
+        onValueChange={(chosen) => {
+          if (chosen !== null) onChange(chosen)
+        }}
+      >
         <SelectTrigger id={id} aria-label={name} className="w-48">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
           {items.map((item) => (
             <SelectItem key={item.value} value={item.value}>
-              {item.label}
+              <span className={colors[item.value]}>{item.label}</span>
             </SelectItem>
           ))}
         </SelectContent>

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { pictureColor, tableData } from "../app.ts";
+import { hueOf, pictureColor, saturationOf, tableData, themeColor } from "../app.ts";
 import { createCard, createExampleImage, createReviewLog, createSource, getCard, getReviewLogs } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { bluePicture, redPicture, yellowPicture } from "../pictures.ts";
@@ -445,4 +445,129 @@ test("emptying the German word saves the last version that had one", async ({ pa
   const data = await storedData("lernen-tanulni");
   expect(data.word).toBe("lernen");
   expect(data.translation.hu).toBe("tanulni");
+});
+
+const wordTypeChoice = (page: Page) => page.getByRole("combobox", { name: "Word type", exact: true });
+const genderChoice = (page: Page) => page.getByRole("combobox", { name: "Gender", exact: true });
+const option = (page: Page, name: string) => page.getByRole("option", { name, exact: true });
+
+/** The colour an option's text is shown in, in the form computed styles report colours. */
+async function optionColor(page: Page, name: string): Promise<string> {
+  return option(page, name)
+    .getByText(name, { exact: true })
+    .evaluate((text) => getComputedStyle(text).color);
+}
+
+/** Chooses `name` in a choice, opening it first. */
+async function choose(choice: ReturnType<typeof wordTypeChoice>, name: string): Promise<void> {
+  await choice.click();
+  await option(choice.page(), name).click();
+}
+
+/** Adds Goethe A1 holding abfahren-elindulni, a verb. */
+async function createAbfahrenVerb(): Promise<void> {
+  await createSource(goetheA1);
+  await createVocabularyCard({
+    id: "abfahren-elindulni",
+    word: "abfahren",
+    wordType: "VERB",
+    forms: ["fährt ab", "fuhr ab", "abgefahren"],
+    hungarian: "elindulni, elhagyni",
+  });
+}
+
+test("the word type choice offers every word type in order", async ({ page }) => {
+  await createAbfahrenVerb();
+  await openCard(page, "goethe-a1", "abfahren-elindulni");
+
+  await wordTypeChoice(page).click();
+
+  await expect(page.getByRole("option")).toHaveText([
+    "Ige",
+    "Melléknév",
+    "Határozószó",
+    "Névmás",
+    "Elöljárószó",
+    "Kötőszó",
+    "Indulatszó",
+    "Névelő",
+    "Számnév",
+    "Determináns",
+    "Főnév",
+    "Kifejezés",
+    "Egyéb",
+  ]);
+});
+
+test("word type options are coloured by word type", async ({ page }) => {
+  await createAbfahrenVerb();
+  await openCard(page, "goethe-a1", "abfahren-elindulni");
+
+  await wordTypeChoice(page).click();
+  await expect(option(page, "Egyéb")).toBeVisible();
+
+  const verb = await optionColor(page, "Ige");
+  const noun = await optionColor(page, "Főnév");
+  const other = await optionColor(page, "Egyéb");
+  expect(verb).toBe(await themeColor(page, "--word-type-verb"));
+  expect(noun).toBe(await themeColor(page, "--word-type-noun"));
+  expect(other).toBe(await themeColor(page, "--word-type-other"));
+  expect(hueOf(verb)).toBeGreaterThanOrEqual(90);
+  expect(hueOf(verb)).toBeLessThanOrEqual(160);
+  expect(saturationOf(verb)).toBeGreaterThanOrEqual(30);
+  expect(hueOf(noun)).toBeGreaterThanOrEqual(300);
+  expect(hueOf(noun)).toBeLessThanOrEqual(350);
+  expect(saturationOf(noun)).toBeGreaterThanOrEqual(30);
+  expect(saturationOf(other)).toBeLessThan(15);
+});
+
+test("changes a verb into a masculine noun", async ({ page }) => {
+  await createSource(goetheA1);
+  await createVocabularyCard({
+    id: "abfahren-elindulni",
+    word: "abfahren",
+    wordType: "VERB",
+    gender: "NEUTER",
+    forms: ["fährt ab", "fuhr ab", "abgefahren"],
+    hungarian: "elindulni, elhagyni",
+  });
+
+  await openCard(page, "goethe-a1", "abfahren-elindulni");
+
+  await expect(wordTypeChoice(page)).toHaveText("Ige");
+  await expect(genderChoice(page)).toHaveCount(0);
+
+  await choose(wordTypeChoice(page), "Főnév");
+  await choose(genderChoice(page), "Masculine");
+  await updateButton(page).click();
+
+  await expect(updated(page)).toBeVisible();
+  const data = (await storedData("abfahren-elindulni")) as StoredVocabulary & { wordType: string; gender: string };
+  expect(data.wordType).toBe("NOUN");
+  expect(data.gender).toBe("MASCULINE");
+  expect(data.word).toBe("abfahren");
+  expect(data.translation.hu).toBe("elindulni, elhagyni");
+  expect(data.forms[0]).toBe("fährt ab");
+});
+
+test("offers the gender only for nouns and keeps it", async ({ page }) => {
+  await createSource(goetheA1);
+  await createVocabularyCard({
+    id: "zeitung-ujsag",
+    word: "Zeitung",
+    wordType: "NOUN",
+    gender: "FEMININE",
+    hungarian: "újság",
+  });
+  await openCard(page, "goethe-a1", "zeitung-ujsag");
+  await expect(genderChoice(page)).toHaveText("Feminine");
+
+  await choose(wordTypeChoice(page), "Ige");
+
+  await expect(wordTypeChoice(page)).toHaveText("Ige");
+  await expect(genderChoice(page)).toHaveCount(0);
+
+  await choose(wordTypeChoice(page), "Főnév");
+
+  await expect(genderChoice(page)).toHaveText("Feminine");
 });

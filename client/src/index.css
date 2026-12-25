@@ -9,26 +9,33 @@
 
 /*
  * Vocabulary colours: a German word's gender (masculine blue, feminine red,
- * neuter green), and one colour per word type for its label.
+ * neuter green), and one colour per word type for its label and options: verb
+ * green, adjective blue, adverb purple, pronoun orange, preposition brown,
+ * conjunction blue-grey, interjection deep orange, article amber, numeral light
+ * blue, determiner deep purple, noun pink, expression teal, other grey.
  */
 :root {
   --gender-masculine: var(--link);
   --gender-feminine: var(--destructive-soft);
   --gender-neuter: var(--success-soft);
 
-  --word-type-verb: var(--bt-link);
-  --word-type-adjective: var(--bt-warn-soft);
-  --word-type-adverb: color-mix(in srgb, var(--bt-warn-soft) 50%, var(--bt-success-soft));
-  --word-type-pronoun: var(--bt-link-hint);
-  --word-type-preposition: color-mix(in srgb, var(--bt-link) 50%, var(--bt-error-soft));
-  --word-type-conjunction: color-mix(in srgb, var(--bt-link-hint) 50%, var(--bt-success-soft));
-  --word-type-interjection: var(--bt-error-soft);
-  --word-type-article: var(--bt-text-muted);
-  --word-type-numeral: var(--bt-warn);
-  --word-type-determiner: color-mix(in srgb, var(--bt-text-muted) 50%, var(--bt-link-hint));
-  --word-type-noun: var(--bt-success-soft);
-  --word-type-expression: color-mix(in srgb, var(--bt-error-soft) 50%, var(--bt-warn));
-  --word-type-other: var(--bt-text-default);
+  --word-type-verb: var(--bt-success-soft);
+  --word-type-adjective: var(--bt-link);
+  --word-type-adverb: color-mix(in srgb, var(--bt-link) 50%, var(--bt-error-soft));
+  --word-type-pronoun: color-mix(in srgb, var(--bt-warn) 60%, var(--bt-error));
+  --word-type-preposition: color-mix(
+    in srgb,
+    color-mix(in srgb, var(--bt-warn) 50%, var(--bt-error)) 75%,
+    var(--bt-surface-1)
+  );
+  --word-type-conjunction: color-mix(in srgb, var(--bt-link) 30%, var(--bt-text-muted));
+  --word-type-interjection: color-mix(in srgb, var(--bt-error) 60%, var(--bt-warn));
+  --word-type-article: var(--bt-warn);
+  --word-type-numeral: var(--bt-link-hint);
+  --word-type-determiner: color-mix(in srgb, var(--bt-primary) 55%, var(--bt-error));
+  --word-type-noun: color-mix(in srgb, var(--bt-error-soft) 65%, var(--bt-link-hint));
+  --word-type-expression: color-mix(in srgb, var(--bt-success) 60%, var(--bt-link-hint));
+  --word-type-other: var(--bt-text-muted);
 }
 
 @theme inline {
