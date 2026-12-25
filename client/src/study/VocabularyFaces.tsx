@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils"
 import type { VocabularyStudyCard } from "./api"
-import { ExamplePictures } from "./ExamplePictures"
+import { ExamplePictures } from "@/components/example-pictures"
 import {
   genderColors,
   genderNames,
