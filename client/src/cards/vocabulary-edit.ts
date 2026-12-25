@@ -1,3 +1,4 @@
+import type { Gender, WordType } from "@/study/api"
 import type {
   EditableExample,
   EditableVocabularyCard,
@@ -21,6 +22,8 @@ export type VocabularyEditState = {
 export type VocabularyEditAction =
   | { type: "changeWord"; word: string }
   | { type: "changeTranslation"; language: TranslationLanguage; text: string }
+  | { type: "changeWordType"; wordType: WordType }
+  | { type: "changeGender"; gender: Gender }
   | { type: "changeExampleSentence"; index: number; de: string }
   | {
       type: "changeExampleTranslation"
@@ -60,6 +63,10 @@ function applyAction(
         ...card,
         translation: { ...card.translation, [action.language]: action.text },
       }
+    case "changeWordType":
+      return { ...card, wordType: action.wordType }
+    case "changeGender":
+      return { ...card, gender: action.gender }
     case "changeExampleSentence":
       return updateExample(card, action.index, (example) => ({
         ...example,

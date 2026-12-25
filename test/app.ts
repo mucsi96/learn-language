@@ -117,3 +117,36 @@ export async function pictureColor(img: Locator): Promise<string> {
     return `rgb(${red}, ${green}, ${blue})`;
   });
 }
+
+/**
+ * The red, green and blue channels (0-1) of a colour as computed styles report
+ * it: `rgb(r, g, b)` or, for a colour mixed in sRGB, `color(srgb r g b)`.
+ */
+function channels(color: string): [number, number, number] {
+  const rgb = color.match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/);
+  if (rgb) return [Number(rgb[1]) / 255, Number(rgb[2]) / 255, Number(rgb[3]) / 255];
+  const srgb = color.match(/^color\(srgb\s+([\d.e-]+)\s+([\d.e-]+)\s+([\d.e-]+)/);
+  if (srgb) return [Number(srgb[1]), Number(srgb[2]), Number(srgb[3])];
+  throw new Error(`Unsupported colour: ${color}`);
+}
+
+/** The hue of a computed colour, in degrees from 0 (red) to 360. */
+export function hueOf(color: string): number {
+  const [red, green, blue] = channels(color);
+  const max = Math.max(red, green, blue);
+  const delta = max - Math.min(red, green, blue);
+  if (delta === 0) return 0;
+  const sector =
+    max === red ? ((green - blue) / delta + 6) % 6 : max === green ? (blue - red) / delta + 2 : (red - green) / delta + 4;
+  return sector * 60;
+}
+
+/** The HSL saturation of a computed colour, in percent. */
+export function saturationOf(color: string): number {
+  const [red, green, blue] = channels(color);
+  const max = Math.max(red, green, blue);
+  const min = Math.min(red, green, blue);
+  const lightness = (max + min) / 2;
+  if (max === min) return 0;
+  return ((max - min) / (1 - Math.abs(2 * lightness - 1))) * 100;
+}
