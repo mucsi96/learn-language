@@ -1233,7 +1233,8 @@ test("shows a grammar card's sentence with its gaps, translation and preview", a
   await expect(grammarPreview(page)).toHaveText("Der Hund _____ schnell.");
 });
 
-test("shows a grammar card's hint", async ({ page }) => {
+/** Adds Grammar A1 holding grammar-hint-edit-card from page 7, "Heute [bin] ich müde." with the hint "sein". */
+async function createTiredToday(card: Partial<Parameters<typeof createGrammarCard>[0]> = {}): Promise<void> {
   await createSource(grammarA1);
   await createGrammarCard({
     id: "grammar-hint-edit-card",
@@ -1241,14 +1242,20 @@ test("shows a grammar card's hint", async ({ page }) => {
     hint: "sein",
     german: "Heute [bin] ich müde.",
     hungarian: "Ma fáradt vagyok.",
+    ...card,
   });
+}
+
+test("shows a grammar card's hint", async ({ page }) => {
+  await createTiredToday();
 
   await openCard(page, "grammar-a1", "grammar-hint-edit-card");
 
   await expect(field(page, "Hint in German")).toHaveValue("sein");
 });
 
-test("a grammar card without a hint shows an empty hint field", async ({ page }) => {
+/** Adds Grammar A1 holding grammar-no-hint-edit-card from page 8, "Der Hund läuft durch den [Park]." without a hint. */
+async function createDogInThePark(): Promise<void> {
   await createSource(grammarA1);
   await createGrammarCard({
     id: "grammar-no-hint-edit-card",
@@ -1256,6 +1263,10 @@ test("a grammar card without a hint shows an empty hint field", async ({ page })
     german: "Der Hund läuft durch den [Park].",
     hungarian: "A kutya átfut a parkon.",
   });
+}
+
+test("a grammar card without a hint shows an empty hint field", async ({ page }) => {
+  await createDogInThePark();
 
   await openCard(page, "grammar-a1", "grammar-no-hint-edit-card");
 
@@ -1443,4 +1454,188 @@ test("a selection of only spaces or with a bracket is not turned into a gap", as
 
   await expect(field(page, "German sentence")).toHaveValue("Wir [gehen] ins Kino.");
   await expectGaps(page, ["gehen"]);
+});
+
+test("saves a grammar card's new gap and translation", async ({ page }) => {
+  await createSource(grammarA1);
+  await createGrammarCard({
+    id: "grammar-save-card",
+    sourcePageNumber: 4,
+    german: "Das Kind spielt im Garten.",
+    hungarian: "A gyerek a kertben játszik.",
+  });
+  await openCard(page, "grammar-a1", "grammar-save-card");
+
+  await selectText(field(page, "German sentence"), "spielt");
+  await addGapButton(page).click();
+  await field(page, "Hungarian translation").fill("A gyerek éppen a kertben játszik.");
+  await updateButton(page).click();
+
+  await expect(updated(page)).toBeVisible();
+  const { examples } = await storedGrammarCard("grammar-save-card");
+  expect(examples).toHaveLength(1);
+  expect(examples[0].de).toBe("Das Kind [spielt] im Garten.");
+  expect(examples[0].translation).toEqual({ hu: "A gyerek éppen a kertben játszik." });
+});
+
+test("saves a grammar card's edited hint", async ({ page }) => {
+  await createTiredToday();
+  await openCard(page, "grammar-a1", "grammar-hint-edit-card");
+
+  await field(page, "Hint in German").fill("sein / der");
+  await updateButton(page).click();
+
+  await expect(updated(page)).toBeVisible();
+  expect((await storedGrammarCard("grammar-hint-edit-card")).hint).toBe("sein / der");
+});
+
+test("adds a hint to a grammar card without one", async ({ page }) => {
+  await createDogInThePark();
+  await openCard(page, "grammar-a1", "grammar-no-hint-edit-card");
+  await expect(field(page, "Hint in German")).toHaveValue("");
+
+  await field(page, "Hint in German").fill("der Park");
+  await updateButton(page).click();
+
+  await expect(updated(page)).toBeVisible();
+  expect((await storedGrammarCard("grammar-no-hint-edit-card")).hint).toBe("der Park");
+});
+
+test("saves the hint trimmed and removes an empty one", async ({ page }) => {
+  await createTiredToday();
+  await openCard(page, "grammar-a1", "grammar-hint-edit-card");
+
+  await field(page, "Hint in German").fill("  sein / haben  ");
+  await updateButton(page).click();
+
+  await expect.poll(async () => (await storedGrammarCard("grammar-hint-edit-card")).hint).toBe("sein / haben");
+
+  await field(page, "Hint in German").fill("   ");
+  await updateButton(page).click();
+
+  await expect.poll(async () => "hint" in (await storedGrammarCard("grammar-hint-edit-card"))).toBe(false);
+
+  await startStudying(page, "grammar-a1");
+
+  await expect(flashcard(page).getByRole("paragraph")).toContainText("Heute");
+  await expect(flashcard(page).getByRole("group", { name: "Hint", exact: true })).toHaveCount(0);
+});
+
+test("saving a grammar card keeps its topic and learning progress", async ({ page }) => {
+  const due = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+  await createSource(grammarA1);
+  await createGrammarCard({
+    id: "grammar-topic-card",
+    german: "Ich [gehe] nach Hause.",
+    hungarian: "Hazamegyek.",
+    grammarTopic: "Präsens",
+    state: "REVIEW",
+    reps: 4,
+    due,
+    lastReview: new Date(Date.now() - 6 * 24 * 60 * 60 * 1000),
+    stability: 8,
+    difficulty: 5,
+  });
+  const before = await getCard("grammar-topic-card");
+  await openCard(page, "grammar-a1", "grammar-topic-card");
+
+  await field(page, "Hungarian translation").fill("Megyek haza.");
+  await updateButton(page).click();
+
+  await expect(updated(page)).toBeVisible();
+  const after = await getCard("grammar-topic-card");
+  const data = after?.data as StoredGrammarCard;
+  expect(data.examples.map(({ de, translation }) => ({ de, translation }))).toEqual([
+    { de: "Ich [gehe] nach Hause.", translation: { hu: "Megyek haza." } },
+  ]);
+  expect(data.grammarTopic).toBe("Präsens");
+  expect(after).toEqual({ ...before, data: after?.data });
+  expect(after?.readiness).toBe("READY");
+  expect(after?.state).toBe("REVIEW");
+  expect(after?.reps).toBe(4);
+  expect(after?.due).toEqual(before?.due);
+});
+
+test("saving makes the grammar sentence the one studied", async ({ page }) => {
+  await createSource(grammarA1);
+  await createGrammarCard({
+    id: "json-grammar",
+    german: "Wir [lernen] Deutsch.",
+    hungarian: "Németül tanulunk.",
+    chosen: false,
+  });
+  await openCard(page, "grammar-a1", "json-grammar");
+  await expect(field(page, "German sentence")).toHaveValue("Wir [lernen] Deutsch.");
+
+  await updateButton(page).click();
+
+  await expect(updated(page)).toBeVisible();
+
+  await startStudying(page, "grammar-a1");
+
+  await expect(
+    flashcard(page).getByRole("group", { name: "Hungarian translation", exact: true }).getByRole("definition"),
+  ).toHaveText("Németül tanulunk.");
+  await expect(flashcard(page).getByRole("paragraph")).toMatchAriaSnapshot(`
+    - paragraph:
+      - text: Wir
+      - img "Gap"
+      - text: Deutsch.
+  `);
+  await expect(flashcard(page).getByRole("img", { name: "Gap", exact: true })).toHaveCount(1);
+});
+
+test("emptying a grammar card's German sentence saves the last version that had one", async ({ page }) => {
+  await createTiredToday();
+  await openCard(page, "grammar-a1", "grammar-hint-edit-card");
+
+  await field(page, "German sentence").fill("");
+  await field(page, "Hint in German").fill("haben");
+  await updateButton(page).click();
+
+  await expect(updated(page)).toBeVisible();
+  const { examples, hint } = await storedGrammarCard("grammar-hint-edit-card");
+  expect(examples.map(({ de, translation }) => ({ de, translation }))).toEqual([
+    { de: "Heute [bin] ich müde.", translation: { hu: "Ma fáradt vagyok." } },
+  ]);
+  expect(hint).toBe("sein");
+});
+
+test("leaving a grammar card without Update discards the new gap", async ({ page }) => {
+  await createCoffeeDrinker();
+  await page.goto("/sources/grammar-a1/cards");
+  const row = page
+    .getByRole("table", { name: "Cards", exact: true })
+    .getByRole("row")
+    .filter({ hasText: "grammar-add-gap-card" });
+  await row.getByRole("cell", { name: "READY", exact: true }).click();
+  await selectText(field(page, "German sentence"), "Kaffee");
+  await addGapButton(page).click();
+  await expect(field(page, "German sentence")).toHaveValue("Sie trinkt [Kaffee].");
+
+  await page.goBack();
+  await row.getByRole("cell", { name: "READY", exact: true }).click();
+
+  await expect(field(page, "German sentence")).toHaveValue("Sie trinkt Kaffee.");
+  expect((await storedGrammarCard("grammar-add-gap-card")).examples[0].de).toBe("Sie trinkt Kaffee.");
+});
+
+test("a grammar sentence keeps its speaker until a gap is added", async ({ page }) => {
+  await createTiredToday({ speakerGender: "MALE" });
+  await openCard(page, "grammar-a1", "grammar-hint-edit-card");
+
+  await field(page, "Hint in German").fill("sein / der");
+  await updateButton(page).click();
+
+  await expect(updated(page)).toBeVisible();
+  expect((await storedGrammarCard("grammar-hint-edit-card")).examples[0].speakerGender).toBe("MALE");
+
+  await selectText(field(page, "German sentence"), "müde");
+  await addGapButton(page).click();
+  await updateButton(page).click();
+
+  await expect.poll(async () => (await storedGrammarCard("grammar-hint-edit-card")).examples[0].de).toBe(
+    "Heute [bin] ich [müde].",
+  );
+  expect((await storedGrammarCard("grammar-hint-edit-card")).examples[0]).not.toHaveProperty("speakerGender");
 });
