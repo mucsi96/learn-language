@@ -65,6 +65,32 @@ describe("adding a card", () => {
     });
   });
 
+  test("refuses a card of a card type the source does not hold", async () => {
+    await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" });
+
+    const response = await addCard(
+      { sourceId: "goethe-a1", type: "GRAMMAR", id: "rejected-grammar-card", sentence: "Ich gehe nach Hause." },
+      await getAccessToken(),
+    );
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "Bad request" });
+    expect(await getCard("rejected-grammar-card")).toBeUndefined();
+  });
+
+  test("refuses a card without a card type", async () => {
+    await createSource({ id: "ckad-import", name: "CKAD Import", languageLevel: "A1" });
+
+    const response = await addCard(
+      { sourceId: "ckad-import", id: "untyped-card", frontText: "Q", backText: "A" },
+      await getAccessToken(),
+    );
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "Bad request" });
+    expect(await getCard("untyped-card")).toBeUndefined();
+  });
+
   test("refuses a card with an empty front", async () => {
     await createSource({ id: "ckad-import", name: "CKAD Import", languageLevel: "A1" });
 
