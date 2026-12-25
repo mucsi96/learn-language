@@ -367,21 +367,28 @@ pub struct SourceDueCounts {
     pub due: DueCounts,
 }
 
+/// The cards and new cards a day's session of a source holds when the source
+/// sets no limit, as for a new source.
+const DEFAULT_LIMIT: i32 = 50;
+
 /// Every source, in ascending order of identifier, with its cards ready to
-/// study and due strictly before `day_end` (UTC) counted under their state.
+/// study and due strictly before `day_end` (UTC) counted under their state,
+/// at most as many as a day's session of the source holds (see
+/// [`DueCounts::before_session`]).
 pub async fn due_counts(
     conn: &mut AsyncPgConnection,
     day_end: NaiveDateTime,
 ) -> Result<Vec<SourceDueCounts>, DueCountsError> {
-    let mut sources: Vec<(String, Option<String>)> = sources::table
-        .select((sources::id, sources::name))
+    let mut sources: Vec<SourceLimits> = sources::table
+        .select(SourceLimits::as_select())
         .load(conn)
         .await?;
     // The order of the Sources page: by identifier, byte for byte.
-    sources.sort_by(|(a, _), (b, _)| a.cmp(b));
+    sources.sort_by(|a, b| a.id.cmp(&b.id));
     let counted: Vec<(String, String)> = cards::table
         .filter(ready_to_study())
         .filter(cards::due.lt(day_end))
+        .order((cards::source_id, cards::due, cards::id))
         .select((cards::source_id, cards::state))
         .load(conn)
         .await?;
@@ -392,11 +399,34 @@ pub async fn due_counts(
     }
     Ok(sources
         .into_iter()
-        .map(|(id, name)| {
-            let due = DueCounts::tally(states.remove(&id).unwrap_or_default());
-            SourceDueCounts { id, name, due }
+        .map(|source| {
+            let due = DueCounts::before_session(
+                states.remove(&source.id).unwrap_or_default(),
+                limit(source.card_limit),
+                limit(source.new_card_limit),
+            );
+            SourceDueCounts {
+                id: source.id,
+                name: source.name,
+                due,
+            }
         })
         .collect())
+}
+
+/// A source with how many cards a day's session of it holds.
+#[derive(Queryable, Selectable)]
+#[diesel(table_name = sources)]
+struct SourceLimits {
+    id: String,
+    name: Option<String>,
+    card_limit: Option<i32>,
+    new_card_limit: Option<i32>,
+}
+
+/// A source's stored limit, 50 when unset; a negative one allows nothing.
+fn limit(stored: Option<i32>) -> usize {
+    usize::try_from(stored.unwrap_or(DEFAULT_LIMIT)).unwrap_or(0)
 }
 
 /// Counting failed, or a card's stored state is none the scheduler knows.
