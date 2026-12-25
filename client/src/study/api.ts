@@ -44,16 +44,27 @@ export type VocabularyStudyCard = {
   gender?: Gender
   forms: string[]
   /** The chosen example, if the card has one. */
-  example?: {
-    german: string
-    hungarian?: string
-    /** The example's favourite pictures. */
-    pictureIds: string[]
-  }
+  example?: StudyExample
+}
+
+/** The sentence a vocabulary or sentence card shows. */
+export type StudyExample = {
+  german: string
+  hungarian?: string
+  /** The sentence's favourite pictures. */
+  pictureIds: string[]
+}
+
+/** A sentence card as the study page shows it. */
+export type SpeechStudyCard = {
+  type: "SPEECH"
+  id: string
+  /** The chosen sentence, if the card has one. */
+  example?: StudyExample
 }
 
 /** A card as the study page shows it, by its type. */
-export type StudyCard = SimpleStudyCard | VocabularyStudyCard
+export type StudyCard = SimpleStudyCard | VocabularyStudyCard | SpeechStudyCard
 
 /**
  * The learner's day around `now` in the browser's time zone: from its

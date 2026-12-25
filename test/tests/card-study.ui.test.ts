@@ -1814,3 +1814,155 @@ test("shows every favourite picture of the chosen example", async ({ page }) => 
   expect(await pictureColor(picture(page, "A pályaudvar nagy.").nth(0))).toBe(greenPicture.color);
   expect(await pictureColor(picture(page, "A pályaudvar nagy.").nth(1))).toBe(yellowPicture.color);
 });
+
+const speechA1 = { id: "speech-a1", name: "Speech A1", languageLevel: "A1", cardTypes: "SPEECH" };
+
+/**
+ * Adds a sentence card to Speech A1, by default ready, new and due now, with
+ * its sentence in the stored shape, chosen unless `chosen` is false.
+ */
+async function createSentenceCard({
+  german,
+  hungarian,
+  english,
+  chosen = true,
+  pictures,
+  ...card
+}: {
+  id: string;
+  german: string;
+  hungarian?: string;
+  english?: string;
+  chosen?: boolean;
+  pictures?: ExamplePicture[];
+} & Partial<Omit<Parameters<typeof createCard>[0], "data" | "type">>): Promise<void> {
+  await createCard({
+    sourceId: "speech-a1",
+    readiness: "READY",
+    type: "SPEECH",
+    data: {
+      examples: [
+        {
+          de: german,
+          translation: { hu: hungarian, en: english },
+          isSelected: chosen,
+          images: pictures?.map(({ id, favourite }) => ({ id, isFavorite: favourite })),
+        },
+      ],
+    },
+    ...card,
+  });
+}
+
+test("a sentence card without pictures shows only its sentence", async ({ page }) => {
+  await createSource(speechA1);
+  await createSentenceCard({ id: "guten-abend", german: "Guten Abend!", hungarian: "Jó estét!" });
+
+  await startStudying(page, "speech-a1");
+
+  await expect(flashcard(page)).toHaveText("Jó estét!");
+  await expect(pictures(page)).toHaveCount(0);
+
+  await flashcard(page).click();
+
+  await expect(flashcard(page)).toHaveText("Guten Abend!");
+  await expect(pictures(page)).toHaveCount(0);
+  await expect(incorrectButton(page)).toBeVisible();
+  await expect(correctButton(page)).toBeVisible();
+});
+
+test("a sentence without a Hungarian translation shows no front sentence", async ({ page }) => {
+  await createSource(speechA1);
+  await createSentenceCard({ id: "ich-gehe", german: "Ich gehe nach Hause." });
+
+  await startStudying(page, "speech-a1");
+
+  await expect(flashcard(page)).toBeVisible();
+  await expect(page.getByText("Ich gehe nach Hause.")).toHaveCount(0);
+
+  await flashcard(page).click();
+
+  await expect(flashcard(page).getByText("Ich gehe nach Hause.", { exact: true })).toBeVisible();
+  await expect(incorrectButton(page)).toBeVisible();
+  await expect(correctButton(page)).toBeVisible();
+});
+
+test("a sentence card whose sentence is not chosen shows no sentence", async ({ page }) => {
+  await createSource(speechA1);
+  await createSentenceCard({ id: "saetze-abend", german: "Guten Abend!", hungarian: "Jó estét!", chosen: false });
+
+  await startStudying(page, "speech-a1");
+
+  await expect(flashcard(page)).toBeVisible();
+  await expect(page.getByText("Jó estét!")).toHaveCount(0);
+
+  await flashcard(page).click();
+
+  await expect(incorrectButton(page)).toBeVisible();
+  await expect(correctButton(page)).toBeVisible();
+  await expect(page.getByText("Guten Abend!")).toHaveCount(0);
+});
+
+test("a sentence card is graded until it is learned", async ({ page }) => {
+  await createSource(speechA1);
+  await createPictures();
+  await createSentenceCard({
+    id: "i9j0k1l2",
+    sourcePageNumber: 7,
+    german: "Das Wetter ist heute sehr schön.",
+    hungarian: "Ma nagyon szép az idő.",
+    english: "The weather is very nice today.",
+    pictures: [{ id: yellowPictureId, favourite: true }],
+  });
+
+  await page.goto("/sources/speech-a1/study");
+  await startButton(page).click();
+
+  const front = flashcard(page).getByText("Ma nagyon szép az idő.", { exact: true });
+  await expect(front).toBeVisible();
+
+  await front.click();
+  await correctButton(page).click();
+
+  await expect(gradingButtons(page)).toHaveCount(0);
+  await expect(front).toBeVisible();
+  await expect(page.getByText("Das Wetter ist heute sehr schön.")).toHaveCount(0);
+  expect(await storedCard("i9j0k1l2")).toMatchObject({ state: "LEARNING", reps: 1 });
+  expect((await getReviewLogs("i9j0k1l2")).map(({ rating }) => rating)).toEqual([3]);
+
+  await front.click();
+  await correctButton(page).click();
+
+  await expect(page.getByText("All caught up!", { exact: true })).toBeVisible();
+  expect(await storedCard("i9j0k1l2")).toMatchObject({ state: "REVIEW", reps: 2 });
+});
+
+test("a sentence card is revealed and graded with the keyboard", async ({ page }) => {
+  await createSource(speechA1);
+  await createSentenceCard({
+    id: "guten-abend",
+    german: "Guten Abend!",
+    hungarian: "Jó estét!",
+    due: new Date(Date.now() - 2 * hour),
+  });
+  await createSentenceCard({
+    id: "danke-schoen",
+    german: "Danke schön!",
+    hungarian: "Köszönöm szépen!",
+    due: new Date(Date.now() - hour),
+  });
+  await startStudying(page, "speech-a1");
+  await expect(flashcard(page).getByText("Jó estét!", { exact: true })).toBeVisible();
+
+  await page.keyboard.press("Enter");
+
+  await expect(flashcard(page).getByText("Guten Abend!", { exact: true })).toBeVisible();
+  await expect(incorrectButton(page)).toBeVisible();
+
+  await page.keyboard.press("j");
+
+  await expect(flashcard(page).getByText("Köszönöm szépen!", { exact: true })).toBeVisible();
+  await expect(page.getByText("Danke schön!")).toHaveCount(0);
+  await expect(gradingButtons(page)).toHaveCount(0);
+  expect((await getReviewLogs("guten-abend")).map(({ rating }) => rating)).toEqual([1]);
+});
