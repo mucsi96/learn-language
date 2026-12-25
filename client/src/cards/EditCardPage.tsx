@@ -30,7 +30,11 @@ export function EditCardPage({
           <VocabularyEditor key={card.id} card={card} kind={kindName(card)} />
         ) : (
           // Only vocabulary cards have fields to change so far.
-          <CardHeader kind={kindName(card)} />
+          <CardHeader
+            sourceId={card.sourceId}
+            cardId={card.id}
+            kind={kindName(card)}
+          />
         ))
       )}
     </section>
