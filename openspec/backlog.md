@@ -32,7 +32,7 @@ make them ready and study them with spaced repetition.
 - [x] **F07 `card-study` (extend)** - Daily study session: a session lasts for the learner's day and keeps a sensible order.
   - Scope: one session per source per day in the learner's time zone; returning the same day shows "Welcome back!" and "Continue study session"; cards due any time today are included, tomorrow's are not; only ready cards are studied; a graded card moves to the back of the queue, so an Incorrect card returns after the other due cards; "Skip" moves a card to the back without grading.
   - Notes: Depends on: F06.
-- [~] **F08 `study-dashboard` (new)** - Home page: the learner sees every source with how many cards are due today in each learning state and opens study from there.
+- [x] **F08 `study-dashboard` (new)** - Home page: the learner sees every source with how many cards are due today in each learning state and opens study from there.
   - Scope: "Welcome to Learn Language"; one card per source with due counts for New, Learning, Review and Relearning (only ready cards, due any time today, at most the session's 50 cards, the session's own cards once it has started); a source with nothing due is shown but cannot be opened. Grouping comes in F44.
   - Notes: Depends on: F07.
 - [ ] **F09 `card-study` (extend)** - Keyboard and remote control: the learner can study without the mouse.
