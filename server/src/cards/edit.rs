@@ -238,6 +238,7 @@ impl CardDetails {
 pub enum CardEdit {
     Vocabulary(VocabularyEdit),
     Speech(SentenceEdit),
+    Simple(SimpleEdit),
 }
 
 /// A vocabulary card as the learner saves it from the Edit Card page: its
@@ -272,6 +273,19 @@ pub struct SentenceEdit {
     de: String,
     /// Never holds a Swiss German translation: the page does not show one.
     translation: Translations,
+}
+
+/// A simple card as the learner saves it: its front and back in Markdown as
+/// typed, and its topic and category trimmed, blank ones left out.
+#[derive(Deserialize)]
+#[serde(try_from = "SimpleEditInput")]
+pub struct SimpleEdit {
+    /// Never blank.
+    front_text: String,
+    /// Never blank.
+    back_text: String,
+    topic: Option<String>,
+    category: Option<String>,
 }
 
 /// What the Edit Card page sends for a vocabulary card, and nothing else.
@@ -315,6 +329,16 @@ struct SentenceEditInput {
 struct SentenceTranslationsInput {
     hu: Option<String>,
     en: Option<String>,
+}
+
+/// What the Edit Card page sends for a simple card, and nothing else.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct SimpleEditInput {
+    front_text: String,
+    back_text: String,
+    topic: Option<String>,
+    category: Option<String>,
 }
 
 /// The text, or none when it is blank.
@@ -393,6 +417,30 @@ impl TryFrom<SentenceEditInput> for SentenceEdit {
     }
 }
 
+impl TryFrom<SimpleEditInput> for SimpleEdit {
+    type Error = &'static str;
+
+    fn try_from(
+        SimpleEditInput {
+            front_text,
+            back_text,
+            topic,
+            category,
+        }: SimpleEditInput,
+    ) -> Result<Self, Self::Error> {
+        if front_text.trim().is_empty() || back_text.trim().is_empty() {
+            return Err("a simple card needs a front and a back");
+        }
+        let trimmed = |text: Option<String>| given(text).map(|text| text.trim().to_owned());
+        Ok(Self {
+            front_text,
+            back_text,
+            topic: trimmed(topic),
+            category: trimmed(category),
+        })
+    }
+}
+
 /// Why an edit cannot be applied to a stored card.
 #[derive(Debug, PartialEq, thiserror::Error)]
 pub enum EditError {
@@ -419,6 +467,7 @@ pub fn apply_edit(
     let edited = match edit {
         CardEdit::Vocabulary(_) => CardType::Vocabulary,
         CardEdit::Speech(_) => CardType::Speech,
+        CardEdit::Simple(_) => CardType::Simple,
     };
     if card_type != edited.as_str() {
         return Err(EditError::OtherKind {
@@ -429,6 +478,7 @@ pub fn apply_edit(
     match edit {
         CardEdit::Vocabulary(edit) => apply_vocabulary_edit(stored, edit),
         CardEdit::Speech(edit) => apply_sentence_edit(stored, edit),
+        CardEdit::Simple(edit) => apply_simple_edit(stored, edit),
     }
 }
 
@@ -521,6 +571,29 @@ fn apply_sentence_edit(
     example.insert("translation".into(), json!(edit.translation));
     example.insert("isSelected".into(), json!(true));
     data.insert("examples".into(), json!([example]));
+    Ok(Value::Object(data))
+}
+
+/// The stored simple card content `stored` with `edit` applied: front and
+/// back replaced, topic and category set, or removed when the edit has none,
+/// and every other key kept.
+fn apply_simple_edit(
+    stored: serde_json::Value,
+    edit: &SimpleEdit,
+) -> Result<serde_json::Value, EditError> {
+    use serde_json::{Value, json};
+
+    let Value::Object(mut data) = stored else {
+        return Err(EditError::Unreadable);
+    };
+    data.insert("frontText".into(), json!(edit.front_text));
+    data.insert("backText".into(), json!(edit.back_text));
+    for (key, value) in [("topic", &edit.topic), ("category", &edit.category)] {
+        match value {
+            Some(value) => data.insert(key.into(), json!(value)),
+            None => data.remove(key),
+        };
+    }
     Ok(Value::Object(data))
 }
 
@@ -784,9 +857,65 @@ mod tests {
     }
 
     #[test]
+    fn applies_simple_edits_to_stored_content() {
+        let simple_edit = |fields: Value| {
+            let mut body =
+                json!({ "type": "SIMPLE", "frontText": "What is a Pod?", "backText": "A unit." });
+            body.as_object_mut()
+                .expect("an object")
+                .extend(fields.as_object().expect("an object").clone());
+            edit(body)
+        };
+        let cases = [
+            (
+                "replaces front, back, topic and category and keeps unknown keys",
+                json!({ "frontText": "Pod?", "backText": "Unit.", "topic": "Pods", "category": "Workloads", "audio": "a1" }),
+                simple_edit(json!({
+                    "frontText": "What is a **Pod**?",
+                    "backText": " A Pod:\n\n- holds containers\n",
+                    "topic": "Core Concepts",
+                    "category": "Kubernetes Basics",
+                })),
+                Ok(json!({
+                    "frontText": "What is a **Pod**?",
+                    "backText": " A Pod:\n\n- holds containers\n",
+                    "topic": "Core Concepts",
+                    "category": "Kubernetes Basics",
+                    "audio": "a1",
+                })),
+            ),
+            (
+                "trims the topic and removes a blank category",
+                json!({ "frontText": "What is a Pod?", "backText": "A unit.", "topic": "Pods", "category": "Workloads" }),
+                simple_edit(json!({ "topic": "  Core Concepts  ", "category": "   " })),
+                Ok(
+                    json!({ "frontText": "What is a Pod?", "backText": "A unit.", "topic": "Core Concepts" }),
+                ),
+            ),
+            (
+                "removes a topic and category left out",
+                json!({ "frontText": "What is a Pod?", "backText": "A unit.", "topic": "Pods", "category": "Workloads" }),
+                simple_edit(json!({})),
+                Ok(json!({ "frontText": "What is a Pod?", "backText": "A unit." })),
+            ),
+            (
+                "refuses content that is not an object",
+                json!(["What is a Pod?"]),
+                simple_edit(json!({})),
+                Err(EditError::Unreadable),
+            ),
+        ];
+        for (name, stored, edit, expected) in cases {
+            assert_eq!(apply_edit("SIMPLE", stored, &edit), expected, "{name}");
+        }
+    }
+
+    #[test]
     fn refuses_an_edit_of_another_kind_of_card() {
         let sentence = edit(json!({ "type": "SPEECH", "de": "Guten Abend!", "translation": {} }));
         let vocabulary = edit_with_examples(json!([]));
+        let simple =
+            edit(json!({ "type": "SIMPLE", "frontText": "What is a Pod?", "backText": "A unit." }));
         let cases = [
             (
                 "a sentence edit of a vocabulary card",
@@ -805,6 +934,12 @@ mod tests {
                 "GRAMMAR",
                 &sentence,
                 "SPEECH",
+            ),
+            (
+                "a simple edit of a sentence card",
+                "SPEECH",
+                &simple,
+                "SIMPLE",
             ),
         ];
         for (name, stored, edit, edited) in cases {
@@ -854,6 +989,18 @@ mod tests {
             (
                 "a sentence's pictures",
                 json!({ "type": "SPEECH", "de": "Guten Abend!", "translation": {}, "pictureIds": [] }),
+            ),
+            (
+                "a blank front",
+                json!({ "type": "SIMPLE", "frontText": " ", "backText": "A unit." }),
+            ),
+            (
+                "a blank back",
+                json!({ "type": "SIMPLE", "frontText": "What is a Pod?", "backText": "" }),
+            ),
+            (
+                "a simple card's preview",
+                json!({ "type": "SIMPLE", "frontText": "What is a Pod?", "backText": "A unit.", "preview": "" }),
             ),
             (
                 "an unknown field",

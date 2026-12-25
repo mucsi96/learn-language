@@ -125,8 +125,11 @@ export type SentenceEdit = {
   translation: Pick<Translations, "hu" | "en">
 }
 
+/** What "Update" sends for a simple card: its texts as typed. */
+export type SimpleEdit = Omit<EditableSimpleCard, "id" | "sourceId">
+
 /** What "Update" sends for a card, by its type. */
-export type CardEdit = VocabularyEdit | SentenceEdit
+export type CardEdit = VocabularyEdit | SentenceEdit | SimpleEdit
 
 /** A card as the Edit Card page shows it, by its type. */
 export type EditableCard =

@@ -1010,3 +1010,127 @@ test("the front preview shows bold text", async ({ page }) => {
   await expect(front.getByText("What is a Service?", { exact: true })).toBeVisible();
   await expect(front.getByRole("strong")).toHaveText("Service");
 });
+
+/** A simple card's content as stored. */
+type StoredSimpleCard = { frontText: string; backText: string; topic?: string; category?: string };
+
+/** The simple card's content as stored. */
+async function storedSimpleCard(id: string): Promise<StoredSimpleCard> {
+  return (await getCard(id))?.data as StoredSimpleCard;
+}
+
+test("edits a simple card's back, topic and category and clears them", async ({ page }) => {
+  await createSource({ id: "ckad-edit", name: "CKAD Edit", languageLevel: "A1" });
+  await createSimpleCard({
+    id: "ckad-pods-edit",
+    sourceId: "ckad-edit",
+    sourcePageNumber: 1,
+    frontText: "What is a **Pod**?",
+    backText: "The smallest deployable unit.",
+    topic: "Pods",
+    category: "Workloads",
+  });
+  await openCard(page, "ckad-edit", "ckad-pods-edit");
+
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Simple");
+  await expect(field(page, "Front text")).toHaveValue("What is a **Pod**?");
+  await expect(field(page, "Back text")).toHaveValue("The smallest deployable unit.");
+  await expect(field(page, "Topic")).toHaveValue("Pods");
+  await expect(field(page, "Category")).toHaveValue("Workloads");
+  await expect(preview(page, "Front preview")).toHaveText("What is a Pod?");
+
+  await field(page, "Back text").fill("A Pod is the smallest deployable unit in Kubernetes.");
+  await field(page, "Topic").fill("Core Concepts");
+  await field(page, "Category").fill("Kubernetes Basics");
+  await updateButton(page).click();
+
+  await expect(updated(page)).toBeVisible();
+  expect(await storedSimpleCard("ckad-pods-edit")).toEqual({
+    frontText: "What is a **Pod**?",
+    backText: "A Pod is the smallest deployable unit in Kubernetes.",
+    topic: "Core Concepts",
+    category: "Kubernetes Basics",
+  });
+
+  await field(page, "Topic").fill("");
+  await field(page, "Category").fill("");
+  await updateButton(page).click();
+
+  await expect
+    .poll(() => storedSimpleCard("ckad-pods-edit"))
+    .toEqual({
+      frontText: "What is a **Pod**?",
+      backText: "A Pod is the smallest deployable unit in Kubernetes.",
+    });
+});
+
+test("saves topic and category without surrounding spaces", async ({ page }) => {
+  await createSource(ckadPrep);
+  await createSimpleCard({
+    id: "ckad-pod",
+    frontText: "What is a Pod?",
+    backText: "The smallest deployable unit.",
+    topic: "Pods",
+    category: "Workloads",
+  });
+  await openCard(page, "ckad-prep", "ckad-pod");
+
+  await field(page, "Topic").fill("  Core Concepts  ");
+  await field(page, "Category").fill("   ");
+  await updateButton(page).click();
+
+  await expect(updated(page)).toBeVisible();
+  const card = await storedSimpleCard("ckad-pod");
+  expect(card.topic).toBe("Core Concepts");
+  expect(card).not.toHaveProperty("category");
+});
+
+test("emptying the back saves the last version that had both", async ({ page }) => {
+  await createSource(ckadPrep);
+  await createSimpleCard({
+    id: "ckad-pod",
+    frontText: "What is a Pod?",
+    backText: "The smallest deployable unit.",
+    topic: "Pods",
+  });
+  await openCard(page, "ckad-prep", "ckad-pod");
+
+  await field(page, "Back text").fill("");
+  await field(page, "Topic").fill("Workloads");
+  await updateButton(page).click();
+
+  await expect(updated(page)).toBeVisible();
+  const card = await storedSimpleCard("ckad-pod");
+  expect(card.backText).toBe("The smallest deployable unit.");
+  expect(card.topic).toBe("Pods");
+});
+
+test("saving a simple card keeps the learning progress", async ({ page }) => {
+  const due = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
+  await createSource(ckadPrep);
+  await createSimpleCard({
+    id: "ckad-pod",
+    frontText: "What is a Pod?",
+    backText: "The smallest deployable unit.",
+    state: "REVIEW",
+    reps: 3,
+    due,
+    lastReview: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000),
+    stability: 9,
+    difficulty: 5,
+  });
+  const before = await getCard("ckad-pod");
+  await openCard(page, "ckad-prep", "ckad-pod");
+
+  await field(page, "Back text").fill("The smallest unit you can deploy.");
+  await updateButton(page).click();
+
+  await expect(updated(page)).toBeVisible();
+  const after = await getCard("ckad-pod");
+  expect((after?.data as StoredSimpleCard).backText).toBe("The smallest unit you can deploy.");
+  expect(after).toEqual({ ...before, data: after?.data });
+  expect(after?.readiness).toBe("READY");
+  expect(after?.state).toBe("REVIEW");
+  expect(after?.reps).toBe(3);
+  expect(after?.due).toEqual(before?.due);
+});

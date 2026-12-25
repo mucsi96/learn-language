@@ -1,14 +1,15 @@
-import { useState } from "react"
 import { Markdown } from "@/components/markdown"
 import { Separator } from "@/components/ui/separator"
-import type { EditableSimpleCard } from "./api"
+import type { EditableSimpleCard, SimpleEdit } from "./api"
 import { CardHeader } from "./CardHeader"
 import { Section, TextField } from "./fields"
+import { useCardEditor } from "./useCardEditor"
 
 /**
  * A simple card's heading row, its category, topic, front and back, and below
  * them a preview of the front and back formatted as the flashcard formats
- * them, following the fields as typed. `kind` is the heading.
+ * them, following the fields as typed. The changes stay here until "Update"
+ * saves them; `kind` is the heading.
  */
 export function SimpleEditor({
   card,
@@ -17,13 +18,17 @@ export function SimpleEditor({
   card: EditableSimpleCard
   kind: string
 }) {
-  const [draft, setDraft] = useState(card)
+  const {
+    draft,
+    change: changeCard,
+    headerProps,
+  } = useCardEditor(card, hasFrontAndBack, simpleEdit)
   const change = (texts: Partial<EditableSimpleCard>) =>
-    setDraft({ ...draft, ...texts })
+    changeCard({ ...draft, ...texts })
 
   return (
     <>
-      <CardHeader sourceId={card.sourceId} cardId={card.id} kind={kind} />
+      <CardHeader {...headerProps} kind={kind} />
       <div className="flex flex-col gap-8">
         <div className="flex flex-col gap-3">
           <TextField
@@ -67,4 +72,19 @@ export function SimpleEditor({
       </div>
     </>
   )
+}
+
+/** A simple card cannot lose its front or back. */
+function hasFrontAndBack({ frontText, backText }: EditableSimpleCard): boolean {
+  return frontText.trim() !== "" && backText.trim() !== ""
+}
+
+/** The texts as typed; the server trims the topic and category. */
+function simpleEdit({
+  frontText,
+  backText,
+  topic,
+  category,
+}: EditableSimpleCard): SimpleEdit {
+  return { type: "SIMPLE", frontText, backText, topic, category }
 }
