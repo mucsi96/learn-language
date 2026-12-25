@@ -96,6 +96,17 @@ export type EditableSentenceCard = {
   }
 }
 
+/** A simple card as the Edit Card page shows it: its texts, front and back in Markdown. */
+export type EditableSimpleCard = {
+  type: "SIMPLE"
+  id: string
+  sourceId: string
+  frontText: string
+  backText: string
+  topic?: string
+  category?: string
+}
+
 /** What "Update" sends for a vocabulary card. */
 export type VocabularyEdit = {
   type: "VOCABULARY"
@@ -121,7 +132,8 @@ export type CardEdit = VocabularyEdit | SentenceEdit
 export type EditableCard =
   | EditableVocabularyCard
   | EditableSentenceCard
-  | { type: "SIMPLE" | "GRAMMAR"; id: string; sourceId: string }
+  | EditableSimpleCard
+  | { type: "GRAMMAR"; id: string; sourceId: string }
 
 /**
  * The source's card with everything the Edit Card page shows. Kept apart from

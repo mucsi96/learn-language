@@ -4,6 +4,7 @@ import { wordTypeNames } from "@/study/vocabulary"
 import { useCard, type EditableCard } from "./api"
 import { CardHeader } from "./CardHeader"
 import { SentenceEditor } from "./SentenceEditor"
+import { SimpleEditor } from "./SimpleEditor"
 import { VocabularyEditor } from "./VocabularyEditor"
 
 /**
@@ -31,8 +32,10 @@ export function EditCardPage({
           <VocabularyEditor key={card.id} card={card} kind={kindName(card)} />
         ) : card.type === "SPEECH" ? (
           <SentenceEditor key={card.id} card={card} kind={kindName(card)} />
+        ) : card.type === "SIMPLE" ? (
+          <SimpleEditor key={card.id} card={card} kind={kindName(card)} />
         ) : (
-          // Simple and grammar cards show only their heading so far.
+          // Grammar cards show only their heading so far.
           <CardHeader
             sourceId={card.sourceId}
             cardId={card.id}
