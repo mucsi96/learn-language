@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils"
 import {
   type Grade,
   type StudyCard,
+  useFlagCard,
   useGradeCard,
   useNextCard,
   useSkipCard,
@@ -143,8 +144,8 @@ function StudySession({
 
 /**
  * One showing of a card: it starts hidden, and once revealed it can be
- * graded or skipped. A failed grading or skip leaves the turn as it was, to
- * try again.
+ * graded, skipped, flagged or unflagged. Flagging keeps the turn; a failed
+ * grading, skip or flagging leaves it as it was, to try again.
  */
 function StudyTurn({
   sourceId,
@@ -161,6 +162,7 @@ function StudyTurn({
   const revealedAt = useRef(shownAt)
   const gradeCard = useGradeCard(sourceId, sessionId)
   const skipCard = useSkipCard(sourceId, sessionId)
+  const flagCard = useFlagCard(sourceId, sessionId)
   const busy = gradeCard.isPending || skipCard.isPending
   // A second key can arrive before `busy` is rendered, so a pending grading
   // is also tracked here, to grade the card at most once.
@@ -229,6 +231,14 @@ function StudyTurn({
                 onClick={() => skipCard.mutate(card.id)}
               >
                 Skip Card
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={busy || flagCard.isPending}
+                onClick={() =>
+                  flagCard.mutate({ id: card.id, flagged: !card.flagged })
+                }
+              >
+                {card.flagged ? "Remove Flag" : "Flag Card"}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

@@ -201,9 +201,10 @@ pub enum CardContent {
     Grammar(GrammarData),
 }
 
-/// A card to study: its identifier and content.
+/// A card to study: its identifier, whether it is flagged, and its content.
 pub struct DueCard {
     pub id: String,
+    pub flagged: bool,
     pub content: CardContent,
 }
 
@@ -215,17 +216,17 @@ pub async fn next_card(
     session_id: &str,
     due_before: NaiveDateTime,
 ) -> Result<Option<DueCard>, NextCardError> {
-    let card: Option<(String, String, serde_json::Value)> = study_session_cards::table
+    let card: Option<(String, bool, String, serde_json::Value)> = study_session_cards::table
         .inner_join(cards::table)
         .filter(study_session_cards::session_id.eq(session_id))
         .filter(ready_to_study())
         .filter(cards::due.lt(due_before))
         .order(study_session_cards::position.asc())
-        .select((cards::id, cards::type_, cards::data))
+        .select((cards::id, cards::flagged, cards::type_, cards::data))
         .first(conn)
         .await
         .optional()?;
-    card.map(|(id, card_type, data)| {
+    card.map(|(id, flagged, card_type, data)| {
         let content = match card_type.as_str() {
             t if t == CardType::Simple.as_str() => {
                 CardContent::Simple(serde_json::from_value(data)?)
@@ -241,7 +242,11 @@ pub async fn next_card(
             }
             _ => return Err(NextCardError::UnsupportedType(card_type)),
         };
-        Ok(DueCard { id, content })
+        Ok(DueCard {
+            id,
+            flagged,
+            content,
+        })
     })
     .transpose()
 }

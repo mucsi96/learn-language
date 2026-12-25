@@ -2536,3 +2536,137 @@ test("a grammar card's flashcard has the same size as a sentence card's with a p
   expect(grammarCardBox).not.toBeNull();
   expect(sentenceCardBox).toEqual(grammarCardBox);
 });
+
+const flagCard = (page: Page) => page.getByRole("menuitem", { name: "Flag Card", exact: true });
+const removeFlag = (page: Page) => page.getByRole("menuitem", { name: "Remove Flag", exact: true });
+
+/** Adds Goethe A1's vocabulary card markieren-megjelolni, ready, new and due now unless `card` says otherwise. */
+async function createMarkieren(card: Partial<Parameters<typeof createCard>[0]> = {}): Promise<void> {
+  await createVocabularyCard({
+    id: "markieren-megjelolni",
+    sourcePageNumber: 25,
+    word: "markieren",
+    wordType: "VERB",
+    forms: ["markiert", "markierte", "markiert"],
+    hungarian: "megjelölni",
+    english: "to mark",
+    swissGerman: "markiere",
+    examples: [{ german: "Ich markiere die wichtigen Stellen.", chosen: true }],
+    ...card,
+  });
+}
+
+/** Adds Goethe A1's vocabulary card erste-elso, ready, new and due now unless `card` says otherwise. */
+async function createErste(card: Partial<Parameters<typeof createCard>[0]> = {}): Promise<void> {
+  await createVocabularyCard({
+    id: "erste-elso",
+    sourcePageNumber: 30,
+    word: "erste",
+    wordType: "ADJECTIVE",
+    hungarian: "első",
+    english: "first",
+    swissGerman: "erschti",
+    examples: [{ german: "Das ist meine erste Karte.", chosen: true }],
+    ...card,
+  });
+}
+
+/** Studies Goethe A1, reveals the card showing `hungarian` and opens "Card actions". */
+async function openCardActions(page: Page, hungarian: string): Promise<void> {
+  await startStudying(page, "goethe-a1");
+  await flashcard(page).getByRole("heading", { name: hungarian, exact: true }).click();
+  await cardActions(page).click();
+}
+
+/** Waits until the product remembers the card `id` with the flag `flagged`. */
+async function expectFlagged(id: string, flagged: boolean): Promise<void> {
+  await expect.poll(async () => (await storedCard(id)).flagged).toBe(flagged);
+}
+
+test("the card actions offer Flag Card for an unflagged card", async ({ page }) => {
+  await createSource(goetheA1);
+  await createVocabularyCard({
+    id: "testen-tesztelni",
+    sourcePageNumber: 15,
+    word: "testen",
+    wordType: "VERB",
+    forms: ["testet", "testete", "getestet"],
+    hungarian: "tesztelni",
+    english: "to test",
+    swissGerman: "teste",
+    examples: [{ german: "Wir testen das System.", chosen: true }],
+  });
+
+  await openCardActions(page, "tesztelni");
+
+  await expect(flagCard(page)).toBeVisible();
+});
+
+test("Flag Card flags the card and keeps it ready", async ({ page }) => {
+  await createSource(goetheA1);
+  await createMarkieren();
+  await openCardActions(page, "megjelölni");
+
+  await flagCard(page).click();
+
+  await expectFlagged("markieren-megjelolni", true);
+  expect((await storedCard("markieren-megjelolni")).readiness).toBe("READY");
+});
+
+test("Remove Flag clears a flagged card's mark", async ({ page }) => {
+  await createSource(goetheA1);
+  await createErste({ flagged: true });
+  await openCardActions(page, "első");
+
+  await expect(removeFlag(page)).toBeVisible();
+  await expect(flagCard(page)).toHaveCount(0);
+
+  await removeFlag(page).click();
+
+  await expectFlagged("erste-elso", false);
+});
+
+test("flagging keeps the card shown and ungraded", async ({ page }) => {
+  await createSource(goetheA1);
+  const markierenDue = new Date(Date.now() - 2 * hour);
+  await createMarkieren({ due: markierenDue });
+  await createErste({ due: new Date(Date.now() - hour) });
+  await openCardActions(page, "megjelölni");
+
+  await flagCard(page).click();
+
+  await expectFlagged("markieren-megjelolni", true);
+  await expect(flashcard(page).getByRole("heading", { name: "markieren", exact: true })).toBeVisible();
+  await expect(correctButton(page)).toBeVisible();
+  const card = await storedCard("markieren-megjelolni");
+  expect(card).toMatchObject({ state: "NEW", reps: 0, lapses: 0 });
+  expect(card.due.getTime()).toBe(markierenDue.getTime());
+  expect(await getReviewLogs("markieren-megjelolni")).toEqual([]);
+
+  await cardActions(page).click();
+
+  await expect(removeFlag(page)).toBeVisible();
+  await expect(flagCard(page)).toHaveCount(0);
+
+  await page.keyboard.press("Escape");
+  await correctButton(page).click();
+
+  await expect(flashcard(page).getByRole("heading", { name: "első", exact: true })).toBeVisible();
+});
+
+test("a failed flagging keeps the card unflagged", async ({ page }) => {
+  await createSource(goetheA1);
+  await createMarkieren();
+  await page.route("**/api/card/flag?*", (route) =>
+    route.fulfill({ status: 503, json: { error: "Service unavailable" } }),
+  );
+  await openCardActions(page, "megjelölni");
+
+  await flagCard(page).click();
+
+  await expect(notifications(page).getByRole("listitem")).toHaveText(/^An error occurred\.\s*Service unavailable$/);
+  expect((await storedCard("markieren-megjelolni")).flagged).toBe(false);
+  await expect(flashcard(page).getByRole("heading", { name: "markieren", exact: true })).toBeVisible();
+  await cardActions(page).click();
+  await expect(flagCard(page)).toBeVisible();
+});

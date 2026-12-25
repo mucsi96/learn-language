@@ -1,7 +1,7 @@
 //! The learner's flashcards.
 
 use axum::http::StatusCode;
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use diesel::result::{DatabaseErrorKind, Error as DieselError};
 use diesel_async::AsyncConnection;
@@ -25,6 +25,7 @@ pub fn routes() -> Router<AppState> {
         .route("/cards", get(list).post(create))
         .route("/cards/complete", post(complete))
         .route("/card", get(show).put(update).delete(remove))
+        .route("/card/flag", put(set_flag))
 }
 
 /// The part of speech of a vocabulary card's word, as stored and on the wire.
@@ -104,6 +105,32 @@ async fn update(
             error @ edit::EditError::Unreadable => AppError::internal(error),
         })?;
         store::replace_data(conn, &id, data).await?;
+        Ok::<_, AppError>(())
+    })
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// The mark a learner sets on a card for a closer look later.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Flag {
+    flagged: bool,
+}
+
+/// Flags a card or clears its flag, touching nothing else of it: flagging is
+/// no grading. A card the source does not hold is not found.
+async fn set_flag(
+    _: CreateDeck,
+    DbConn(mut conn): DbConn,
+    extract::Query(CardQuery { source_id, id }): extract::Query<CardQuery>,
+    extract::Json(Flag { flagged }): extract::Json<Flag>,
+) -> Result<StatusCode, AppError> {
+    conn.transaction(async |conn| {
+        store::find_for_update(conn, &source_id, &id)
+            .await?
+            .ok_or(AppError::NotFound)?;
+        store::set_flagged(conn, &id, flagged).await?;
         Ok::<_, AppError>(())
     })
     .await?;

@@ -147,6 +147,19 @@ pub async fn replace_data(
     Ok(())
 }
 
+/// Flags the card `id` or clears its flag, touching nothing else of it.
+pub async fn set_flagged(
+    conn: &mut AsyncPgConnection,
+    id: &str,
+    flagged: bool,
+) -> diesel::QueryResult<()> {
+    diesel::update(cards::table.find(id))
+        .set(cards::flagged.eq(flagged))
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
 /// Deletes the source's card `id` for good, with its learning history; the
 /// study sessions holding it let go of it by themselves. Returns whether the
 /// source held such a card.
