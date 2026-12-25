@@ -61,7 +61,7 @@ All four card types can be imported, studied and edited, and sources can be main
 - [x] **F15 `card-editing` (new)** - Edit vocabulary cards: the learner opens a card from the cards table and corrects its word, translations, word type, gender, forms and examples.
   - Scope: "Edit Card" page opened from a cards table row; fields for German, Hungarian, Swiss German and English; word type and noun gender; forms list (add, insert, remove); examples with a choice of which one the card shows; changes stay local until "Update" saves them; delete with confirmation. Images come in F53.
   - Notes: Depends on: F12, F04.
-- [~] **F16 `card-editing` (extend)** - Edit sentence and simple cards.
+- [x] **F16 `card-editing` (extend)** - Edit sentence and simple cards.
   - Scope: sentence form (German sentence, Hungarian and English); simple card form (category, topic, front and back Markdown with a live preview).
   - Notes: Depends on: F15.
 - [ ] **F17 `card-editing` (extend)** - Edit grammar gaps and hints.
