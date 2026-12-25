@@ -5,10 +5,11 @@ const invalid = (...problems: string[]) => ({ kind: "invalid", problems })
 
 describe("cardTypes", () => {
   it("lists the card types in the order they are offered", () => {
-    expect(cardTypeOrder).toEqual(["VOCABULARY", "SPEECH", "SIMPLE"])
+    expect(cardTypeOrder).toEqual(["VOCABULARY", "SPEECH", "GRAMMAR", "SIMPLE"])
     expect(cardTypeOrder.map((type) => cardTypes[type].label)).toEqual([
       "Vocabulary",
       "Speech",
+      "Grammar",
       "Simple",
     ])
   })
@@ -52,6 +53,23 @@ describe("cardTypes", () => {
           hu: "Hogy vagy?",
           en: "How are you?",
           ch: "Wie gahts dir?",
+        },
+      ],
+    })
+  })
+
+  it("describes grammar cards with every field they take", () => {
+    expect(cardTypes.GRAMMAR).toEqual({
+      label: "Grammar",
+      required: ["id", "sentence"],
+      optional: ["hu", "grammarTopic", "hint"],
+      example: [
+        {
+          id: "grammar-1",
+          sentence: "Ich bin gestern nach Hause gegangen.",
+          hu: "Tegnap hazamentem.",
+          grammarTopic: "Perfekt",
+          hint: "Use sein with movement verbs.",
         },
       ],
     })
@@ -535,5 +553,99 @@ describe("checkCards for speech cards", () => {
         "SPEECH"
       )
     ).toEqual(invalid('Card 2: "sentence" must be a non-empty string.'))
+  })
+})
+
+describe("checkCards for grammar cards", () => {
+  it("accepts a grammar card with every field and keeps them as given", () => {
+    const card = {
+      id: "grammar-1",
+      sentence: " Ich bin gestern nach Hause gegangen. ",
+      hu: "Tegnap hazamentem.",
+      grammarTopic: "Perfekt",
+      hint: "Use sein with movement verbs.",
+    }
+    expect(checkCards(JSON.stringify([card]), "GRAMMAR")).toEqual({
+      kind: "valid",
+      cards: [card],
+    })
+  })
+
+  it("accepts a grammar card with only its sentence", () => {
+    expect(
+      checkCards(
+        '[{"id":"grammatik-perfekt","sentence":"Ich bin nach Hause gegangen."}]',
+        "GRAMMAR"
+      )
+    ).toEqual({
+      kind: "valid",
+      cards: [
+        { id: "grammatik-perfekt", sentence: "Ich bin nach Hause gegangen." },
+      ],
+    })
+  })
+
+  it.each([
+    ["missing", '{"id":"g-1"}'],
+    ["empty", '{"id":"g-1","sentence":""}'],
+    ["only white space", '{"id":"g-1","sentence":" \\t "}'],
+    ["null", '{"id":"g-1","sentence":null}'],
+  ])("reports a sentence that is %s", (_, entry) => {
+    expect(checkCards(`[${entry}]`, "GRAMMAR")).toEqual(
+      invalid('Card 1: "sentence" must be a non-empty string.')
+    )
+  })
+
+  it.each(["hu", "grammarTopic", "hint"])(
+    "reports an optional %s that is not text",
+    (field) => {
+      expect(
+        checkCards(
+          `[{"id":"g-1","sentence":"Ich gehe.","${field}":123}]`,
+          "GRAMMAR"
+        )
+      ).toEqual(invalid(`Card 1: "${field}" must be a string.`))
+    }
+  )
+
+  it.each(["en", "ch", "word", "example", "frontText", "topic"])(
+    "rejects %s, a field grammar cards do not have",
+    (field) => {
+      expect(
+        checkCards(
+          `[{"id":"g-1","sentence":"Ich gehe.","${field}":"x"}]`,
+          "GRAMMAR"
+        )
+      ).toEqual(invalid(`Card 1: unexpected field "${field}".`))
+    }
+  )
+
+  it("lists missing fields, then wrong optional ones, then unknown ones", () => {
+    expect(
+      checkCards(
+        '[{"en":"I go.","hint":false,"hu":null,"id":"g-1","ch":"I gang."}]',
+        "GRAMMAR"
+      )
+    ).toEqual(
+      invalid(
+        'Card 1: "sentence" must be a non-empty string.',
+        'Card 1: "hu" must be a string.',
+        'Card 1: "hint" must be a string.',
+        'Card 1: unexpected field "en".',
+        'Card 1: unexpected field "ch".'
+      )
+    )
+  })
+
+  it("checks the same text against each card type's own fields", () => {
+    const text = '[{"id":"mixed-1","sentence":"Guten Tag!"}]'
+    expect(checkCards(text, "SPEECH").kind).toBe("valid")
+    expect(checkCards(text, "GRAMMAR").kind).toBe("valid")
+    expect(checkCards(text, "VOCABULARY")).toEqual(
+      invalid(
+        'Card 1: "word" must be a non-empty string.',
+        'Card 1: unexpected field "sentence".'
+      )
+    )
   })
 })

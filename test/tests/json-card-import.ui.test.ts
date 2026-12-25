@@ -51,6 +51,7 @@ const newSources = {
   SIMPLE: { id: "ckad-import-invalid", name: "CKAD Import Invalid" },
   VOCABULARY: { id: "vocabulary-import-invalid", name: "Vocabulary Import Invalid" },
   SPEECH: { id: "speech-import-invalid", name: "Speech Import Invalid" },
+  GRAMMAR: { id: "grammar-import-invalid", name: "Grammar Import Invalid" },
 } as const;
 
 /** Opens the import dialog of a new source with only the card type `cardType`. */
@@ -606,4 +607,117 @@ test("a problem of a later speech entry names its position", async ({ page }) =>
 
   await expect(problems(page)).toHaveText('Card 2: "sentence" must be a non-empty string.');
   await expect(importButton(page)).toBeDisabled();
+});
+
+test("the grammar structure is shown", async ({ page }) => {
+  await openImportDialogOfNewSource(page, "GRAMMAR");
+
+  await expect(expectedStructure(page)).toBeVisible();
+  expect(await expectedStructure(page).innerText()).toBe(
+    JSON.stringify(
+      [
+        {
+          id: "grammar-1",
+          sentence: "Ich bin gestern nach Hause gegangen.",
+          hu: "Tegnap hazamentem.",
+          grammarTopic: "Perfekt",
+          hint: "Use sein with movement verbs.",
+        },
+      ],
+      null,
+      2,
+    ),
+  );
+});
+
+test("a grammar card with only its sentence", async ({ page }) => {
+  await createSource({ id: "grammatik", name: "Grammatik", languageLevel: "A1", cardTypes: "GRAMMAR" });
+  await openImportDialog(page, "grammatik", "Grammatik");
+
+  await cardsJson(page).fill('[{"id":"grammatik-perfekt","sentence":"Ich bin nach Hause gegangen."}]');
+  await dialog(page).getByRole("button", { name: "Import 1 card", exact: true }).click();
+
+  await expect(notification(page, "Imported 1 cards as drafts")).toBeVisible();
+  expect(await getCard("grammatik-perfekt")).toMatchObject({
+    sourceId: "grammatik",
+    type: "GRAMMAR",
+    readiness: "DRAFT",
+  });
+  expect((await getCard("grammatik-perfekt"))?.data).toEqual({
+    examples: [{ de: "Ich bin nach Hause gegangen.", translation: {} }],
+  });
+});
+
+test("English and Swiss German are not grammar fields", async ({ page }) => {
+  await openImportDialogOfNewSource(page, "GRAMMAR");
+
+  await cardsJson(page).fill('[{"id":"g-1","sentence":"Ich gehe.","en":"I go."}]');
+
+  await expect(problems(page)).toHaveText('Card 1: unexpected field "en".');
+  await expect(importButton(page)).toBeDisabled();
+});
+
+test("the source's card types are offered in a fixed order", async ({ page }) => {
+  await createSource({
+    id: "mixed-json",
+    name: "Mixed JSON",
+    languageLevel: "A1",
+    cardTypes: "SPEECH,GRAMMAR,VOCABULARY",
+  });
+  await openImportDialog(page, "mixed-json", "Mixed JSON");
+
+  await expect(cardTypeChoice(page)).toHaveText("Speech");
+
+  await cardTypeChoice(page).click();
+
+  await expect(cardTypeOptions(page)).toHaveText(["Vocabulary", "Speech", "Grammar"]);
+  await expect(page.getByRole("option", { name: "Simple", exact: true })).toHaveCount(0);
+});
+
+test("changing the card type checks the text again", async ({ page }) => {
+  await createSource({
+    id: "mixed-json",
+    name: "Mixed JSON",
+    languageLevel: "A1",
+    cardTypes: "SPEECH,GRAMMAR,VOCABULARY",
+  });
+  await openImportDialog(page, "mixed-json", "Mixed JSON");
+
+  await cardsJson(page).fill('[{"id":"mixed-1","sentence":"Guten Tag!"}]');
+
+  await expect(importButton(page)).toBeEnabled();
+  await expect(importButton(page)).toHaveText("Import 1 card");
+
+  await cardTypeChoice(page).click();
+
+  await expect(cardTypeOptions(page)).toHaveText(["Vocabulary", "Speech", "Grammar"]);
+  await expect(page.getByRole("option", { name: "Simple", exact: true })).toHaveCount(0);
+
+  await page.getByRole("option", { name: "Grammar", exact: true }).click();
+
+  await expect(expectedStructure(page)).toContainText("grammarTopic");
+
+  await cardTypeChoice(page).click();
+  await page.getByRole("option", { name: "Vocabulary", exact: true }).click();
+
+  await expect(expectedStructure(page)).toContainText("word");
+  await expect(expectedStructure(page)).not.toContainText("grammarTopic");
+  await expect(problems(page)).toContainText('Card 1: "word" must be a non-empty string.');
+  await expect(importButton(page)).toHaveText("Import");
+  await expect(importButton(page)).toBeDisabled();
+  await expect(cardsJson(page)).toHaveValue('[{"id":"mixed-1","sentence":"Guten Tag!"}]');
+
+  await cardsJson(page).fill('[{"id":"mixed-1","word":"Haus"},{"id":"mixed-1","word":"Baum"}]');
+
+  await expect(problems(page)).toHaveText("Card ids must be unique within an import.");
+
+  await cardsJson(page).fill('[{"id":"mixed-1","word":"Haus"}]');
+  await dialog(page).getByRole("button", { name: "Import 1 card", exact: true }).click();
+
+  await expect(notification(page, "Imported 1 cards as drafts")).toBeVisible();
+  expect(await getCard("mixed-1")).toMatchObject({
+    sourceId: "mixed-json",
+    type: "VOCABULARY",
+    data: { word: "Haus" },
+  });
 });

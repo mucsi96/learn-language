@@ -183,6 +183,14 @@ enum CardContent {
         sentence: String,
         translation: Translation,
     },
+    /// A German sentence practising a grammar topic, with its Hungarian
+    /// translation and a hint for the learner.
+    Grammar {
+        sentence: String,
+        hu: Option<String>,
+        grammar_topic: Option<String>,
+        hint: Option<String>,
+    },
 }
 
 impl CardContent {
@@ -191,6 +199,7 @@ impl CardContent {
             Self::Simple { .. } => CardType::Simple,
             Self::Vocabulary { .. } => CardType::Vocabulary,
             Self::Speech { .. } => CardType::Speech,
+            Self::Grammar { .. } => CardType::Grammar,
         }
     }
 }
@@ -239,6 +248,14 @@ enum NewCardInput {
         hu: Option<String>,
         en: Option<String>,
         ch: Option<String>,
+    },
+    Grammar {
+        source_id: String,
+        id: String,
+        sentence: String,
+        hu: Option<String>,
+        grammar_topic: Option<String>,
+        hint: Option<String>,
     },
 }
 
@@ -318,6 +335,23 @@ impl TryFrom<NewCardInput> for NewCard {
                         en: optional(en),
                         ch: optional(ch),
                     },
+                },
+            ),
+            NewCardInput::Grammar {
+                source_id,
+                id,
+                sentence,
+                hu,
+                grammar_topic,
+                hint,
+            } => (
+                source_id,
+                id,
+                CardContent::Grammar {
+                    sentence: required(sentence, "a grammar card needs a sentence")?,
+                    hu: optional(hu),
+                    grammar_topic: optional(grammar_topic),
+                    hint: optional(hint),
                 },
             ),
         };
