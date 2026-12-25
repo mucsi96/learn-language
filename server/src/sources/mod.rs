@@ -112,10 +112,13 @@ impl SourceType {
     }
 }
 
-/// The kinds of cards a source holds.
+/// The kinds of cards a source holds, declared in the order they are offered,
+/// which is also the order a source keeps them in.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
 #[serde(rename_all = "UPPERCASE")]
 pub(crate) enum CardType {
+    /// A German word with its translations and examples.
+    Vocabulary,
     /// A question and its answer.
     Simple,
 }
@@ -123,6 +126,7 @@ pub(crate) enum CardType {
 impl CardType {
     pub(crate) fn as_str(self) -> &'static str {
         match self {
+            Self::Vocabulary => "VOCABULARY",
             Self::Simple => "SIMPLE",
         }
     }

@@ -11,6 +11,7 @@ const importJsonButton = (page: Page) => page.getByRole("button", { name: "Impor
 const importingCards = (page: Page) => page.getByRole("status", { name: "Importing cards", exact: true });
 const dialog = (page: Page) => page.getByRole("dialog", { name: "Import cards from JSON" });
 const cardTypeChoice = (page: Page) => dialog(page).getByRole("combobox", { name: "Card type" });
+const cardTypeOptions = (page: Page) => page.getByRole("option");
 const expectedStructure = (page: Page) =>
   dialog(page).getByRole("figure", { name: "Expected JSON structure", exact: true });
 const cardsJson = (page: Page) => dialog(page).getByRole("textbox", { name: "Cards JSON", exact: true });
@@ -21,7 +22,7 @@ const notifications = (page: Page) => page.getByRole("region", { name: /^Notific
 const notification = (page: Page, text: string) =>
   notifications(page).getByRole("listitem").filter({ hasText: text });
 const introduction =
-  "Paste a JSON array matching the selected card type. Each card needs a unique id. Simple cards require frontText and backText. Other shown fields are optional. Imported cards are created as drafts.";
+  "Paste a JSON array matching the selected card type. Each card needs a unique id. Simple cards require frontText and backText; speech and grammar cards require sentence; vocabulary cards require word. Other shown fields are optional. Imported cards are created as drafts.";
 const expectedJson = JSON.stringify(
   [
     {
@@ -45,10 +46,20 @@ async function openImportDialog(page: Page, sourceId: string, name: string): Pro
   await expect(dialog(page)).toBeVisible();
 }
 
-/** Opens the import dialog of a new source "CKAD Import Invalid" (identifier ckad-import-invalid). */
-async function openImportDialogOfNewSource(page: Page): Promise<void> {
-  await createSource({ id: "ckad-import-invalid", name: "CKAD Import Invalid", languageLevel: "A1" });
-  await openImportDialog(page, "ckad-import-invalid", "CKAD Import Invalid");
+/** A source of each single card type, for the scenarios that name only its card type. */
+const newSources = {
+  SIMPLE: { id: "ckad-import-invalid", name: "CKAD Import Invalid" },
+  VOCABULARY: { id: "vocabulary-import-invalid", name: "Vocabulary Import Invalid" },
+} as const;
+
+/** Opens the import dialog of a new source with only the card type `cardType`. */
+async function openImportDialogOfNewSource(
+  page: Page,
+  cardType: keyof typeof newSources = "SIMPLE",
+): Promise<void> {
+  const { id, name } = newSources[cardType];
+  await createSource({ id, name, languageLevel: "A1", cardTypes: cardType });
+  await openImportDialog(page, id, name);
 }
 
 const explanation =
@@ -449,4 +460,92 @@ test("the import dialog fits a phone screen", async ({ page }) => {
   await cancelButton(page).scrollIntoViewIfNeeded();
   await cancelButton(page).click();
   await expect(dialog(page)).toHaveCount(0);
+});
+
+test("the introduction names every card type's required fields", async ({ page }) => {
+  await createSource({ id: "json-vocabulary", name: "JSON Vocabulary", languageLevel: "A1", cardTypes: "VOCABULARY" });
+
+  await openImportDialog(page, "json-vocabulary", "JSON Vocabulary");
+
+  await expect(dialog(page).getByText(introduction, { exact: true })).toBeVisible();
+});
+
+test("a single card type is chosen from the start", async ({ page }) => {
+  await createSource({ id: "json-vocabulary", name: "JSON Vocabulary", languageLevel: "A1", cardTypes: "VOCABULARY" });
+  await openImportDialog(page, "json-vocabulary", "JSON Vocabulary");
+
+  await expect(cardTypeChoice(page)).toHaveText("Vocabulary");
+
+  await cardTypeChoice(page).click();
+
+  await expect(cardTypeOptions(page)).toHaveText(["Vocabulary"]);
+});
+
+test("the vocabulary structure is shown", async ({ page }) => {
+  await openImportDialogOfNewSource(page, "VOCABULARY");
+
+  await expect(expectedStructure(page)).toBeVisible();
+  expect(await expectedStructure(page).innerText()).toBe(
+    JSON.stringify(
+      [
+        {
+          id: "vocabulary-1",
+          word: "das Haus",
+          hu: "ház",
+          en: "house",
+          ch: "s Huus",
+          example: "Das Haus ist groß.",
+        },
+      ],
+      null,
+      2,
+    ),
+  );
+});
+
+test("a vocabulary card with only its word", async ({ page }) => {
+  await createSource({ id: "wortschatz", name: "Wortschatz", languageLevel: "A1", cardTypes: "VOCABULARY" });
+  await openImportDialog(page, "wortschatz", "Wortschatz");
+
+  await cardsJson(page).fill('[{"id":"wortschatz-baum","word":" der Baum ","hu":"fa","example":"   "}]');
+  await dialog(page).getByRole("button", { name: "Import 1 card", exact: true }).click();
+
+  await expect(notification(page, "Imported 1 cards as drafts")).toBeVisible();
+  expect(await cardIds("wortschatz")).toEqual(["wortschatz-baum"]);
+  expect(await getCard("wortschatz-baum")).toMatchObject({
+    sourceId: "wortschatz",
+    type: "VOCABULARY",
+    readiness: "DRAFT",
+    state: "NEW",
+    data: { word: "der Baum", translation: { hu: "fa" }, examples: [] },
+  });
+  expect((await getCard("wortschatz-baum"))?.data).toEqual({
+    word: "der Baum",
+    translation: { hu: "fa" },
+    examples: [],
+  });
+});
+
+test("a field of another card type is rejected", async ({ page }) => {
+  await openImportDialogOfNewSource(page, "VOCABULARY");
+
+  await cardsJson(page).fill('[{"id":"v-1","word":"Haus","frontText":"Q"}]');
+
+  await expect(problems(page)).toHaveText('Card 1: unexpected field "frontText".');
+  await expect(importButton(page)).toBeDisabled();
+});
+
+test("problems of a vocabulary card are listed in order", async ({ page }) => {
+  await openImportDialogOfNewSource(page, "VOCABULARY");
+
+  await cardsJson(page).fill('[{"sentence":"Das Haus ist groß.","example":7,"hu":false}]');
+
+  await expect.poll(() => textLines(problems(page))).toEqual([
+    'Card 1: "id" must be a non-empty string.',
+    'Card 1: "word" must be a non-empty string.',
+    'Card 1: "hu" must be a string.',
+    'Card 1: "example" must be a string.',
+    'Card 1: unexpected field "sentence".',
+  ]);
+  await expect(importButton(page)).toBeDisabled();
 });

@@ -1,6 +1,6 @@
 import { useId, useState } from "react"
 import { useImportCards } from "@/cards/api"
-import { cardTypes as knownCardTypes, type CardType } from "@/cards/card-import"
+import { cardTypeOrder, type CardType } from "@/cards/card-import"
 import { ImportCardsDialog } from "@/cards/ImportCardsDialog"
 import { AppLink } from "@/components/nav-link"
 import { Button } from "@/components/ui/button"
@@ -14,8 +14,8 @@ export function JsonSourcePage({ sourceId }: { sourceId: string }) {
   const cardsHeadingId = useId()
   const [importing, setImporting] = useState(false)
   const importCards = useImportCards(sourceId)
-  const cardTypes = (source?.cardTypes ?? []).filter(
-    (type): type is CardType => type in knownCardTypes
+  const cardTypes = (source?.cardTypes ?? []).filter((type): type is CardType =>
+    cardTypeOrder.includes(type as CardType)
   )
 
   return (

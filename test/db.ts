@@ -24,20 +24,23 @@ export async function resetState(): Promise<void> {
   }
 }
 
-/** A source as the tests arrange it: a JSON source with simple cards, by default limited to 50 cards and 50 new cards a day. */
+/** A source as the tests arrange it: a JSON source, by default with simple cards and limited to 50 cards and 50 new cards a day. */
 export type SourceRow = {
   id: string;
   name: string;
   languageLevel: string;
+  /** Its card types as stored, comma-separated in the remembered order; `SIMPLE` by default. */
+  cardTypes?: string;
   cardLimit?: number | null;
   newCardLimit?: number | null;
 };
 
-/** Adds a JSON source with simple cards, by default with the study settings of a new source. */
+/** Adds a JSON source, by default with simple cards and the study settings of a new source. */
 export async function createSource({
   id,
   name,
   languageLevel,
+  cardTypes = "SIMPLE",
   cardLimit = 50,
   newCardLimit = 50,
 }: SourceRow): Promise<void> {
@@ -45,8 +48,8 @@ export async function createSource({
     `INSERT INTO learn_language.sources
        (id, name, source_type, card_types, language_level, typing_practice,
         card_limit, new_card_limit, new_card_introduction, ai_language)
-     VALUES ($1, $2, 'JSON', 'SIMPLE', $3, false, $4, $5, 'DIRECT', 'HUNGARIAN')`,
-    [id, name, languageLevel, cardLimit, newCardLimit],
+     VALUES ($1, $2, 'JSON', $3, $4, false, $5, $6, 'DIRECT', 'HUNGARIAN')`,
+    [id, name, cardTypes, languageLevel, cardLimit, newCardLimit],
   );
 }
 
