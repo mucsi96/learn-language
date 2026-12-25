@@ -2506,3 +2506,33 @@ test("a long grammar topic is cut short on one line", async ({ page }) => {
   expect(box!.height).toBeLessThanOrEqual(lineHeight + 1);
   expect(await grammarTopic(page).evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
 });
+
+test("a grammar card's flashcard has the same size as a sentence card's with a picture", async ({ page }) => {
+  await createSource(grammarA1);
+  await createGrammarCard({
+    id: "grammar-size-card",
+    sourcePageNumber: 8,
+    german: "Ich [lese] ein Buch.",
+    hungarian: "Könyvet olvasok.",
+  });
+  await createSource(speechA1);
+  await createPictures();
+  await createSentenceCard({
+    id: "speech-size-card",
+    german: "Ich lese ein Buch.",
+    hungarian: "Könyvet olvasok.",
+    pictures: [{ id: yellowPictureId, favourite: true }],
+  });
+
+  await startStudying(page, "grammar-a1");
+  await expect(hungarianTranslation(page)).toHaveText("Könyvet olvasok.");
+  const grammarCardBox = await flashcard(page).boundingBox();
+
+  await startStudying(page, "speech-a1");
+  await expect(picture(page, "Könyvet olvasok.")).toBeVisible();
+  expect(await pictureColor(picture(page, "Könyvet olvasok."))).toBe(yellowPicture.color);
+  const sentenceCardBox = await flashcard(page).boundingBox();
+
+  expect(grammarCardBox).not.toBeNull();
+  expect(sentenceCardBox).toEqual(grammarCardBox);
+});

@@ -7,7 +7,7 @@
 
 ## 2. Flashcard size
 
-- [ ] 2.1 One flashcard size: `Flashcard.tsx` takes a fixed height (`h-[28rem]`, exported as `flashcardHeight`) with content scrolling inside (`overflow-y-auto`) instead of `min-h-48`, and `StudyPage.tsx`'s `LoadingCard` uses the same height. Verify: this test in `test/tests/card-study.ui.test.ts` passes along with every existing study test; screenshots of a grammar, a sentence and a vocabulary card at desktop and phone size. Scenarios: Grammar card without image keeps the same size as image cards.
+- [x] 2.1 One flashcard size: `Flashcard.tsx` takes a fixed height (`h-[28rem]`, exported as `flashcardHeight`) with content scrolling inside (`overflow-y-auto`) instead of `min-h-48`, and `StudyPage.tsx`'s `LoadingCard` uses the same height. Verify: this test in `test/tests/card-study.ui.test.ts` passes along with every existing study test; screenshots of a grammar, a sentence and a vocabulary card at desktop and phone size. Scenarios: Grammar card without image keeps the same size as image cards.
 
 ## Workflow follow-up
 
