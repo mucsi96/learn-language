@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import type { CardType } from "@/cards/card-import"
 import { ApiError, fetchApi } from "@/lib/api"
 
 /** A learning source as the Sources page lists it. */
@@ -14,7 +15,8 @@ export type LanguageLevel = "A1" | "A2" | "B1" | "B2" | "C1" | "C2"
 export type NewSource = {
   name: string
   sourceType: "JSON"
-  cardTypes: "SIMPLE"[]
+  /** In the order the card types are offered. */
+  cardTypes: CardType[]
   languageLevel: LanguageLevel
   typingPractice: boolean
 }

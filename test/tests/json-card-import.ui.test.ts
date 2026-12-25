@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expectNoSidewaysScrolling, textLines } from "../app.ts";
-import { cardIds, createCard, createSource, getCard } from "../db.ts";
+import { cardIds, createCard, createSource, getCard, getSource } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 
 const heading = (page: Page, name: string) =>
@@ -719,5 +719,166 @@ test("changing the card type checks the text again", async ({ page }) => {
     sourceId: "mixed-json",
     type: "VOCABULARY",
     data: { word: "Haus" },
+  });
+});
+
+/**
+ * Adds a JSON source with a single card type at the level A1 through the
+ * "Add Source" dialog of the Sources page.
+ */
+async function addSingleTypeSource(page: Page, name: string, cardType: string): Promise<void> {
+  await page.goto("/sources");
+  await page.getByRole("button", { name: "Add Source", exact: true }).click();
+  const addSource = page.getByRole("dialog", { name: "Add New Source" });
+  await addSource.getByRole("textbox", { name: "Name" }).fill(name);
+  await addSource.getByRole("radio", { name: "JSON", exact: true }).check();
+  await addSource
+    .getByRole("group", { name: "Card Types", exact: true })
+    .getByRole("checkbox", { name: cardType, exact: true })
+    .check();
+  await addSource.getByRole("combobox", { name: "Language Level" }).click();
+  await page.getByRole("option", { name: "A1 - Beginner", exact: true }).click();
+  await addSource.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(addSource).toHaveCount(0);
+}
+
+/** Opens a listed source's JSON page from its actions menu, then its import dialog. */
+async function openImportFromActionsMenu(page: Page, name: string): Promise<void> {
+  await page
+    .getByRole("table", { name: "Sources" })
+    .getByRole("button", { name: `Actions for ${name}`, exact: true })
+    .click();
+  await page.getByRole("menu").getByRole("menuitem", { name: "Pages", exact: true }).click();
+  await expect(heading(page, name)).toBeVisible();
+  await importJsonButton(page).click();
+  await expect(dialog(page)).toBeVisible();
+}
+
+test("creates a speech source and imports a speech card", async ({ page }) => {
+  await addSingleTypeSource(page, "JSON Speech", "Speech");
+
+  await expect.poll(async () => (await getSource("json-speech"))?.cardTypes).toBe("SPEECH");
+
+  await openImportFromActionsMenu(page, "JSON Speech");
+
+  await expect(cardTypeChoice(page)).toHaveText("Speech");
+  await expect(expectedStructure(page)).toContainText("sentence");
+  await expect(expectedStructure(page)).not.toContainText("frontText");
+
+  await cardsJson(page).fill('[{"id":"json-speech-1"}]');
+
+  await expect(problems(page)).toContainText('"sentence" must be a non-empty string.');
+  await expect(importButton(page)).toHaveText("Import");
+  await expect(importButton(page)).toBeDisabled();
+
+  await cardsJson(page).fill(
+    '[{"id":"json-speech-1","sentence":"Wie geht es dir?","hu":123,"en":"How are you?","ch":"Wie gahts dir?"}]',
+  );
+
+  await expect(problems(page)).toContainText('"hu" must be a string.');
+
+  await cardsJson(page).fill(
+    '[{"id":"json-speech-1","sentence":"Wie geht es dir?","hu":"Hogy vagy?","en":"How are you?","ch":"Wie gahts dir?"}]',
+  );
+  await dialog(page).getByRole("button", { name: "Import 1 card", exact: true }).click();
+
+  await expect(notification(page, "Imported 1 cards as drafts")).toBeVisible();
+  await expect.poll(() => getCard("json-speech-1")).toMatchObject({
+    sourceId: "json-speech",
+    type: "SPEECH",
+    readiness: "DRAFT",
+    state: "NEW",
+  });
+  expect((await getCard("json-speech-1"))?.data).toEqual({
+    examples: [
+      {
+        de: "Wie geht es dir?",
+        translation: { hu: "Hogy vagy?", en: "How are you?", ch: "Wie gahts dir?" },
+      },
+    ],
+  });
+});
+
+test("creates a grammar source and imports a grammar card", async ({ page }) => {
+  await addSingleTypeSource(page, "JSON Grammar", "Grammar");
+
+  await expect.poll(async () => (await getSource("json-grammar"))?.cardTypes).toBe("GRAMMAR");
+
+  await openImportFromActionsMenu(page, "JSON Grammar");
+
+  await expect(cardTypeChoice(page)).toHaveText("Grammar");
+  await expect(expectedStructure(page)).toContainText("sentence");
+  await expect(expectedStructure(page)).not.toContainText("frontText");
+
+  await cardsJson(page).fill('[{"id":"json-grammar-1"}]');
+
+  await expect(problems(page)).toContainText('"sentence" must be a non-empty string.');
+  await expect(importButton(page)).toHaveText("Import");
+  await expect(importButton(page)).toBeDisabled();
+
+  await cardsJson(page).fill(
+    '[{"id":"json-grammar-1","sentence":"Ich bin gestern nach Hause gegangen.","hu":123,"grammarTopic":"Perfekt","hint":"Use sein with movement verbs."}]',
+  );
+
+  await expect(problems(page)).toContainText('"hu" must be a string.');
+
+  await cardsJson(page).fill(
+    '[{"id":"json-grammar-1","sentence":"Ich bin gestern nach Hause gegangen.","hu":"Tegnap hazamentem.","grammarTopic":"Perfekt","hint":"Use sein with movement verbs."}]',
+  );
+  await dialog(page).getByRole("button", { name: "Import 1 card", exact: true }).click();
+
+  await expect(notification(page, "Imported 1 cards as drafts")).toBeVisible();
+  await expect.poll(() => getCard("json-grammar-1")).toMatchObject({
+    sourceId: "json-grammar",
+    type: "GRAMMAR",
+    readiness: "DRAFT",
+    state: "NEW",
+  });
+  expect((await getCard("json-grammar-1"))?.data).toEqual({
+    examples: [{ de: "Ich bin gestern nach Hause gegangen.", translation: { hu: "Tegnap hazamentem." } }],
+    grammarTopic: "Perfekt",
+    hint: "Use sein with movement verbs.",
+  });
+});
+
+test("creates a vocabulary source and imports a vocabulary card", async ({ page }) => {
+  await addSingleTypeSource(page, "JSON Vocabulary", "Vocabulary");
+
+  await expect.poll(async () => (await getSource("json-vocabulary"))?.cardTypes).toBe("VOCABULARY");
+
+  await openImportFromActionsMenu(page, "JSON Vocabulary");
+
+  await expect(cardTypeChoice(page)).toHaveText("Vocabulary");
+  await expect(expectedStructure(page)).toContainText("word");
+  await expect(expectedStructure(page)).not.toContainText("frontText");
+
+  await cardsJson(page).fill('[{"id":"json-vocabulary-1"}]');
+
+  await expect(problems(page)).toContainText('"word" must be a non-empty string.');
+  await expect(importButton(page)).toHaveText("Import");
+  await expect(importButton(page)).toBeDisabled();
+
+  await cardsJson(page).fill(
+    '[{"id":"json-vocabulary-1","word":"das Haus","hu":123,"en":"house","ch":"s Huus","example":"Das Haus ist groß."}]',
+  );
+
+  await expect(problems(page)).toContainText('"hu" must be a string.');
+
+  await cardsJson(page).fill(
+    '[{"id":"json-vocabulary-1","word":"das Haus","hu":"ház","en":"house","ch":"s Huus","example":"Das Haus ist groß."}]',
+  );
+  await dialog(page).getByRole("button", { name: "Import 1 card", exact: true }).click();
+
+  await expect(notification(page, "Imported 1 cards as drafts")).toBeVisible();
+  await expect.poll(() => getCard("json-vocabulary-1")).toMatchObject({
+    sourceId: "json-vocabulary",
+    type: "VOCABULARY",
+    readiness: "DRAFT",
+    state: "NEW",
+  });
+  expect((await getCard("json-vocabulary-1"))?.data).toEqual({
+    word: "das Haus",
+    translation: { hu: "ház", en: "house", ch: "s Huus" },
+    examples: [{ de: "Das Haus ist groß.", translation: {} }],
   });
 });

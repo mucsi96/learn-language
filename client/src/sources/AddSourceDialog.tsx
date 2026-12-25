@@ -26,6 +26,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { cardTypeOrder, cardTypes, type CardType } from "@/cards/card-import"
 import { useCreateSource, type LanguageLevel } from "./api"
 
 const languageLevels: { value: LanguageLevel; label: string }[] = [
@@ -60,14 +61,31 @@ export function AddSourceDialog({
 function AddSourceForm({ onCreated }: { onCreated: () => void }) {
   const id = useId()
   const [name, setName] = useState("")
-  const [simpleCards, setSimpleCards] = useState(false)
+  const [checkedCardTypes, setCheckedCardTypes] = useState<
+    ReadonlySet<CardType>
+  >(new Set())
   const [languageLevel, setLanguageLevel] = useState<LanguageLevel | null>(null)
   const [sourceType, setSourceType] = useState<"JSON" | null>(null)
   const [typingPractice, setTypingPractice] = useState(false)
   const createSource = useCreateSource()
 
   const complete =
-    name !== "" && sourceType !== null && simpleCards && languageLevel !== null
+    name !== "" &&
+    sourceType !== null &&
+    checkedCardTypes.size > 0 &&
+    languageLevel !== null
+
+  function setCardType(type: CardType, checked: boolean) {
+    setCheckedCardTypes((types) => {
+      const next = new Set(types)
+      if (checked) {
+        next.add(type)
+      } else {
+        next.delete(type)
+      }
+      return next
+    })
+  }
 
   function create(event: React.FormEvent) {
     event.preventDefault()
@@ -78,7 +96,7 @@ function AddSourceForm({ onCreated }: { onCreated: () => void }) {
       {
         name,
         sourceType,
-        cardTypes: ["SIMPLE"],
+        cardTypes: cardTypeOrder.filter((type) => checkedCardTypes.has(type)),
         languageLevel,
         typingPractice,
       },
@@ -106,14 +124,18 @@ function AddSourceForm({ onCreated }: { onCreated: () => void }) {
           <FieldGroup className="gap-6">
             <FieldSet>
               <FieldLegend variant="label">Card Types</FieldLegend>
-              <Field orientation="horizontal">
-                <Checkbox
-                  id={`${id}-simple`}
-                  checked={simpleCards}
-                  onCheckedChange={setSimpleCards}
-                />
-                <FieldLabel htmlFor={`${id}-simple`}>Simple</FieldLabel>
-              </Field>
+              {cardTypeOrder.map((type) => (
+                <Field key={type} orientation="horizontal">
+                  <Checkbox
+                    id={`${id}-${type}`}
+                    checked={checkedCardTypes.has(type)}
+                    onCheckedChange={(checked) => setCardType(type, checked)}
+                  />
+                  <FieldLabel htmlFor={`${id}-${type}`}>
+                    {cardTypes[type].label}
+                  </FieldLabel>
+                </Field>
+              ))}
             </FieldSet>
             <Field>
               <FieldLabel htmlFor={`${id}-level`}>Language Level</FieldLabel>
