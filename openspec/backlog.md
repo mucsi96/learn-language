@@ -52,7 +52,7 @@ All four card types can be imported, studied and edited, and sources can be main
 - [x] **F12 `card-study` (extend)** - Studying vocabulary cards: the front shows the Hungarian meaning and example, the back the German word with gender, forms and example.
   - Scope: front: Hungarian translation, word type label in Hungarian, the chosen example's Hungarian sentence and its favourite image; back: German word coloured by gender, gender, forms and the German example.
   - Notes: Depends on: F10, F06.
-- [~] **F13 `card-study` (extend)** - Studying sentence cards: the front shows the Hungarian sentence, the back the German sentence.
+- [x] **F13 `card-study` (extend)** - Studying sentence cards: the front shows the Hungarian sentence, the back the German sentence.
   - Scope: sentence card faces, images when present, grading.
   - Notes: Depends on: F10, F06.
 - [ ] **F14 `card-study` (extend)** - Studying grammar cards: the front shows the sentence with gaps, the back fills them in.
