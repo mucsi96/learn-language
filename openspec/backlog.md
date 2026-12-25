@@ -46,7 +46,7 @@ All four card types can be imported, studied and edited, and sources can be main
 - [x] **F10 `json-card-import` (extend)** - Vocabulary, sentence and grammar imports: the learner can create JSON sources for any card type and import those cards.
   - Scope: card types Vocabulary, Sentence and Grammar in the source dialog; the import dialog picks one of the source's card types and shows that type's structure and validation (vocabulary: word, optional hu/en/ch and German example; sentence: German sentence, optional hu/en/ch; grammar: German sentence, optional hu, grammar topic and hint).
   - Notes: Depends on: F03.
-- [~] **F11 `json-card-import` (extend)** - Re-importing updates cards: importing an id that exists updates that card's content and keeps its learning history.
+- [x] **F11 `json-card-import` (extend)** - Re-importing updates cards: importing an id that exists updates that card's content and keeps its learning history.
   - Scope: matching ids in the same source and card type are updated, keeping scheduling and grading history; an id belonging to another source is left untouched and reported; an id used by another card type is rejected; a card of a type the source does not allow is rejected.
   - Notes: Depends on: F10.
 - [ ] **F12 `card-study` (extend)** - Studying vocabulary cards: the front shows the Hungarian meaning and example, the back the German word with gender, forms and example.
