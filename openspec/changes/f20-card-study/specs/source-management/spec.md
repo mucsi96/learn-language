@@ -3,10 +3,9 @@
 ### Requirement: Session limits in the source dialog
 
 The "Add Source" and "Edit Source" dialogs SHALL offer, under "Study Settings" and before "AI
-Interaction Language", two number fields: "Card Limit", the most cards a day's study session of
-the source holds, and then "New Card Limit", the most new cards such a session holds (see the
-`card-study` capability). When adding a source both SHALL be preset to 50; when editing a source
-they SHALL show the source's current limits, and 50 for a limit the source does not have. The
+Interaction Language", the number fields "Card Limit" and then "New Card Limit": the most cards,
+and the most new cards, a day's study session of the source holds (see `card-study`). Adding a
+source SHALL preset both to 50; editing SHALL show the source's limits, 50 for one it lacks. The
 source remembers both limits.
 
 #### Scenario: Edit dialog shows card limit and new card limit fields with defaults
