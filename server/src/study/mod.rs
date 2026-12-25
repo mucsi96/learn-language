@@ -12,6 +12,7 @@ use crate::db::DbConn;
 use crate::error::AppError;
 use crate::extract;
 
+mod due_counts;
 mod schedule;
 mod store;
 
@@ -19,11 +20,49 @@ pub fn routes() -> Router<AppState> {
     // The source identifier travels in the query or the body: an empty one is
     // allowed, and a path segment could not carry it. A session's is a UUID.
     Router::new()
+        .route("/study/due-counts", get(due_counts))
         .route("/study/sessions", post(start_session))
         .route("/study/sessions/today", get(today_session))
         .route("/study/sessions/{session_id}/next-card", get(next_card))
         .route("/study/sessions/{session_id}/grades", post(grade))
         .route("/study/sessions/{session_id}/skips", post(skip))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DueCountsQuery {
+    /// The end of the learner's day: only cards due before it are counted.
+    day_end: DateTime<Utc>,
+}
+
+/// A source with how many of its cards are due today, by learning state.
+#[derive(Serialize)]
+struct SourceDueCounts {
+    id: String,
+    name: String,
+    due: due_counts::DueCounts,
+}
+
+/// Every source, in ascending order of identifier, with its cards ready to
+/// study and due before the end of the learner's day counted by state.
+async fn due_counts(
+    _: ReadDecks,
+    DbConn(mut conn): DbConn,
+    extract::Query(DueCountsQuery { day_end }): extract::Query<DueCountsQuery>,
+) -> Result<Json<Vec<SourceDueCounts>>, AppError> {
+    let sources = store::due_counts(&mut conn, day_end.naive_utc())
+        .await
+        .map_err(AppError::internal)?;
+    Ok(Json(
+        sources
+            .into_iter()
+            .map(|source| SourceDueCounts {
+                id: source.id,
+                name: source.name.unwrap_or_default(),
+                due: source.due,
+            })
+            .collect(),
+    ))
 }
 
 /// A study session of one source and one learner day.

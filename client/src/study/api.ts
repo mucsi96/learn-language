@@ -24,6 +24,38 @@ export function learnerDay(now: Date): { dayStart: Date; dayEnd: Date } {
   }
 }
 
+/** Where a card is in its learning. */
+export type LearningState = "new" | "learning" | "review" | "relearning"
+
+/** How many cards are due in each learning state. */
+export type DueCounts = Record<LearningState, number>
+
+/** A source with how many of its cards are due today. */
+export type SourceDueCounts = { id: string; name: string; due: DueCounts }
+
+const dueCountsKey = ["study", "due-counts"]
+
+/**
+ * Every source, in ascending order of identifier, with its cards due by the
+ * end of the learner's day counted by learning state. Asked afresh on every
+ * mount, so the counts follow the gradings made since.
+ */
+export function useDueCounts() {
+  return useQuery({
+    queryKey: dueCountsKey,
+    queryFn: () => {
+      const { dayStart, dayEnd } = learnerDay(new Date())
+      const query = new URLSearchParams({
+        dayStart: dayStart.toISOString(),
+        dayEnd: dayEnd.toISOString(),
+      })
+      return fetchApi<SourceDueCounts[]>(`/api/study/due-counts?${query}`)
+    },
+    staleTime: 0,
+    refetchOnMount: "always",
+  })
+}
+
 /** The source's study session of the learner's day, or `null` if none was started. */
 export function useTodaySession(sourceId: string) {
   return useQuery({
@@ -89,8 +121,8 @@ export type Grade = "INCORRECT" | "CORRECT"
 /**
  * Grades a studied card, which moves it to the back of the session. Once
  * saved, the next card is fetched afresh, so it starts hidden behind the
- * loading placeholder, and the Cards page's lists show the card's new
- * schedule.
+ * loading placeholder, and the Cards page's lists and the home page's due
+ * counts show the card's new schedule.
  */
 export function useGradeCard(sourceId: string, sessionId: string) {
   const queryClient = useQueryClient()
@@ -115,6 +147,7 @@ export function useGradeCard(sourceId: string, sessionId: string) {
           queryKey: nextCardKey(sourceId, sessionId),
         }),
         queryClient.invalidateQueries({ queryKey: ["cards", sourceId] }),
+        queryClient.invalidateQueries({ queryKey: dueCountsKey }),
       ]),
   })
 }

@@ -8,6 +8,7 @@ import {
   EmptyHeader,
   EmptyTitle,
 } from "@/components/ui/empty"
+import { HomePage } from "@/home/HomePage"
 import { usePathname } from "@/lib/location"
 import { pageTitle } from "@/lib/title"
 import { ProfileMenu } from "@/profile/ProfileMenu"
@@ -73,21 +74,6 @@ function sourceIdIn(pathname: string, page: string): string | null {
   } catch {
     return null
   }
-}
-
-function HomePage() {
-  return (
-    <section className="flex flex-col gap-2">
-      <title>{pageTitle()}</title>
-      <h1 className="font-heading text-2xl font-semibold text-strong-foreground">
-        Learn Language
-      </h1>
-      <p className="text-muted-foreground">
-        Learn German with spaced-repetition flashcards created from learning
-        sources such as PDF textbooks.
-      </p>
-    </section>
-  )
 }
 
 function NotFound() {

@@ -15,7 +15,7 @@ test("header links to the home page", async ({ page }) => {
 
   await homeLink.click();
   await expect(page).toHaveURL("/");
-  await expect(page.getByRole("heading", { level: 1, name: "Learn Language", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Welcome to Learn Language", exact: true })).toBeVisible();
 });
 
 test("home page title", async ({ page }) => {
@@ -181,7 +181,7 @@ async function recordRequests(page: Page) {
 }
 
 function homeHeading(page: Page) {
-  return page.getByRole("heading", { level: 1, name: "Learn Language", exact: true });
+  return page.getByRole("heading", { level: 1, name: "Welcome to Learn Language", exact: true });
 }
 
 /** Every entry of the page's local and session storage. */
