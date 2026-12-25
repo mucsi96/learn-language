@@ -97,8 +97,7 @@ with its German sentence unchanged, and dropped when the German sentence was cha
 While the "German sentence" field is empty, "Update" SHALL save the sentence card exactly as it was
 the last time that field was filled (as opened, when it has not been filled since): the saved card
 keeps its German sentence, and changes made to any field while it is empty SHALL NOT be saved.
-"Card updated successfully" is still shown, except when "Update" was already clicked successfully
-and nothing was changed since while the card could be saved (see "Saving with Update").
+"Card updated successfully" is still shown (but see "Update again after a save").
 
 #### Scenario: Emptying the German sentence keeps the last version that had one
 
@@ -177,9 +176,8 @@ spaces, SHALL be removed from the card, so the flashcard no longer shows it.
 While the "Front text" or the "Back text" field is empty, "Update" SHALL save the simple card exactly
 as it was the last time both fields were filled (as opened, when they have not both been filled
 since): the saved card keeps its front and back, and changes made to any field while one of them is
-empty SHALL NOT be saved. "Card updated successfully" is still shown, except when "Update" was already
-clicked successfully and nothing was changed since while the card could be saved (see "Saving with
-Update").
+empty SHALL NOT be saved. "Card updated successfully" is still shown (but see "Update again after
+a save").
 
 #### Scenario: Emptying the back keeps the last version that had both
 
@@ -187,6 +185,21 @@ Update").
 - **WHEN** the learner empties the field "Back text", changes the field "Topic" to "Workloads" and clicks "Update"
 - **THEN** the message "Card updated successfully" is shown
 - **AND** ckad-pod still has the back "The smallest deployable unit." and the topic "Pods"
+
+### Requirement: Update again after a save
+
+The first "Update" after opening the page SHALL save the card as shown, even when nothing was
+changed. After a successful save, clicking "Update" again SHALL save nothing and show no message
+until a field is changed while the card can be saved (its required fields filled).
+
+#### Scenario: Update again without a change saves nothing
+
+- **GIVEN** a signed-in learner on the Edit Card page of the simple card ckad-pod with the back "The smallest deployable unit.", who changed the field "Back text" to "The smallest unit you can deploy." and clicked "Update", which showed "Card updated successfully"
+- **WHEN** the learner clicks "Update" again without changing any field
+- **THEN** no "Card updated successfully" message is shown for this click
+- **WHEN** the learner changes the field "Back text" to "The smallest deployable unit." and clicks "Update"
+- **THEN** the message "Card updated successfully" is shown
+- **AND** ckad-pod has the back "The smallest deployable unit."
 
 ## MODIFIED Requirements
 
@@ -197,10 +210,6 @@ card's content as shown (a vocabulary card's word, translations, word type, gend
 and chosen example; sentence and simple cards as their own requirements say) and then shows "Card
 updated successfully". Saving SHALL keep the card's source, pictures, readiness, learning state,
 repetitions, due date and learning history. Leaving without "Update" discards the changes.
-The first "Update" after opening the page SHALL save the card as shown even when nothing was
-changed. After a successful save, clicking "Update" again SHALL save nothing and show no message
-until a field is changed again while the card can be saved (its required fields filled, as the
-"keeps" requirements of each card type say).
 
 #### Scenario: Card edits stored locally until save
 
@@ -238,12 +247,3 @@ until a field is changed again while the card can be saved (its required fields 
 - **GIVEN** a signed-in learner who changed the Hungarian translation of the ready vocabulary card lernen-tanulni, due now, from "tanulni" to "megtanulni" and clicked "Update"
 - **WHEN** the learner studies the source "Goethe A1"
 - **THEN** the flashcard of lernen-tanulni shows "megtanulni"
-
-#### Scenario: Update again without a change saves nothing
-
-- **GIVEN** a signed-in learner on the Edit Card page of the simple card ckad-pod with the back "The smallest deployable unit.", who changed the field "Back text" to "The smallest unit you can deploy." and clicked "Update", which showed "Card updated successfully"
-- **WHEN** the learner clicks "Update" again without changing any field
-- **THEN** no "Card updated successfully" message is shown for this click
-- **WHEN** the learner changes the field "Back text" to "The smallest deployable unit." and clicks "Update"
-- **THEN** the message "Card updated successfully" is shown
-- **AND** ckad-pod has the back "The smallest deployable unit."
