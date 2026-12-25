@@ -100,6 +100,50 @@ export function useCard(sourceId: string, cardId: string) {
   })
 }
 
+/**
+ * Saves the vocabulary card as shown: its word, translations, word type,
+ * gender, forms and examples with the chosen one. Its pictures, readiness and
+ * learning progress stay. A failure is reported by the app's notification and
+ * changes nothing.
+ */
+export function useUpdateCard(sourceId: string, cardId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (card: EditableVocabularyCard) =>
+      fetchApi<void>(
+        `/api/card?${new URLSearchParams({ sourceId, id: cardId })}`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            type: card.type,
+            word: card.word,
+            wordType: card.wordType,
+            gender: card.gender,
+            forms: card.forms,
+            translation: card.translation,
+            examples: card.examples.map(({ de, translation, isSelected }) => ({
+              de,
+              translation,
+              isSelected,
+            })),
+          }),
+        }
+      ),
+    onSuccess: () => {
+      toast.success("Card updated successfully", notice)
+      return Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: ["card", sourceId, cardId],
+        }),
+        queryClient.invalidateQueries({ queryKey: ["cards", sourceId] }),
+        // The flashcard shows the saved content.
+        queryClient.invalidateQueries({ queryKey: ["study"] }),
+      ])
+    },
+  })
+}
+
 /** How an import went: how many cards were saved and how many were not. */
 export type ImportResult = { imported: number; failed: number }
 

@@ -117,6 +117,36 @@ pub async fn find(
         .optional()
 }
 
+/// Like `find`, but locks the card until the caller's transaction ends, so
+/// its content can be changed without losing a concurrent change.
+pub async fn find_for_update(
+    conn: &mut AsyncPgConnection,
+    source_id: &str,
+    id: &str,
+) -> diesel::QueryResult<Option<(String, serde_json::Value)>> {
+    cards::table
+        .filter(cards::id.eq(id))
+        .filter(cards::source_id.eq(source_id))
+        .select((cards::type_, cards::data))
+        .for_update()
+        .first(conn)
+        .await
+        .optional()
+}
+
+/// Replaces the content of the card `id`, touching nothing else of it.
+pub async fn replace_data(
+    conn: &mut AsyncPgConnection,
+    id: &str,
+    data: serde_json::Value,
+) -> diesel::QueryResult<()> {
+    diesel::update(cards::table.find(id))
+        .set(cards::data.eq(data))
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
 /// Makes the simple draft `id` ready to study, touching nothing else of it.
 /// Returns whether there was such a draft.
 pub async fn make_ready(conn: &mut AsyncPgConnection, id: &str) -> diesel::QueryResult<bool> {

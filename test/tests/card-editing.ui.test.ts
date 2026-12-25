@@ -1,8 +1,8 @@
 import type { Page } from "@playwright/test";
-import { pictureColor } from "../app.ts";
-import { createCard, createExampleImage, createSource } from "../db.ts";
+import { pictureColor, tableData } from "../app.ts";
+import { createCard, createExampleImage, createReviewLog, createSource, getCard, getReviewLogs } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
-import { redPicture, yellowPicture } from "../pictures.ts";
+import { bluePicture, redPicture, yellowPicture } from "../pictures.ts";
 
 const goetheA1 = { id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" };
 
@@ -194,4 +194,238 @@ test("an example without pictures shows none", async ({ page }) => {
 
   await expect(exampleField(page, 2, "Example in German")).toHaveValue("Wann fährt der Zug ab?");
   await expect(pictures(page)).toHaveCount(0);
+});
+
+const bluePictureId = "5c6d7e8f-9a0b-4c1d-8e2f-3a4b5c6d7e8f";
+const radio = (page: Page, number: number) => page.getByRole("radio", { name: `Example ${number}`, exact: true });
+const updated = (page: Page) => notifications(page).getByText("Card updated successfully", { exact: true });
+
+/** A vocabulary card's content as stored. */
+type StoredVocabulary = {
+  word: string;
+  forms: string[];
+  translation: { hu?: string; en?: string; ch?: string };
+  examples: { de: string; translation: { hu?: string }; isSelected?: boolean; images?: { id: string }[] }[];
+};
+
+/** The vocabulary card's content as stored. */
+async function storedData(id: string): Promise<StoredVocabulary> {
+  return (await getCard(id))?.data as StoredVocabulary;
+}
+
+/**
+ * Adds Goethe A1 holding lernen-tanulni from page 5, a verb with three forms
+ * and the chosen example "Ich lerne Deutsch.", by default ready, new and due now.
+ */
+async function createLernen(card: Partial<Parameters<typeof createCard>[0]> = {}): Promise<void> {
+  await createSource(goetheA1);
+  await createExampleImage({ id: yellowPictureId, png: yellowPicture.png });
+  await createVocabularyCard({
+    id: "lernen-tanulni",
+    sourcePageNumber: 5,
+    word: "lernen",
+    wordType: "VERB",
+    forms: ["lernt", "lernte", "gelernt"],
+    hungarian: "tanulni",
+    english: "to learn",
+    swissGerman: "lärne",
+    examples: [{ german: "Ich lerne Deutsch.", chosen: true, pictureIds: [yellowPictureId] }],
+    ...card,
+  });
+}
+
+test("chooses another example and changes translations", async ({ page }) => {
+  await createSource(goetheA1);
+  await createExampleImage({ id: bluePictureId, png: bluePicture.png });
+  await createExampleImage({ id: yellowPictureId, png: yellowPicture.png });
+  await createVocabularyCard({
+    id: "abfahren-elindulni",
+    word: "abfahren",
+    wordType: "VERB",
+    forms: ["fährt ab", "fuhr ab", "abgefahren"],
+    hungarian: "elindulni, elhagyni",
+    english: "to leave",
+    swissGerman: "abfahra, verlah",
+    examples: [
+      { german: "Wir fahren um zwölf Uhr ab.", chosen: true, pictureIds: [bluePictureId] },
+      { german: "Wann fährt der Zug ab?", pictureIds: [yellowPictureId] },
+    ],
+  });
+  await openCard(page, "goethe-a1", "abfahren-elindulni");
+  await expect(pictures(page)).toHaveCount(2);
+  await expect(radio(page, 1)).toBeChecked();
+
+  await field(page, "Hungarian translation").fill("elindulni, elutazni");
+  await field(page, "English translation").fill("to depart");
+  await radio(page, 2).check();
+  await updateButton(page).click();
+
+  await expect(radio(page, 2)).toBeChecked();
+  await expect(updated(page)).toBeVisible();
+  const data = await storedData("abfahren-elindulni");
+  expect(data.translation).toEqual({ hu: "elindulni, elutazni", en: "to depart", ch: "abfahra, verlah" });
+  expect(data.examples.map((example) => [example.de, example.isSelected])).toEqual([
+    ["Wir fahren um zwölf Uhr ab.", false],
+    ["Wann fährt der Zug ab?", true],
+  ]);
+  expect(data.word).toBe("abfahren");
+  expect(data.forms[0]).toBe("fährt ab");
+  expect(data.examples[0].images).toEqual([{ id: bluePictureId }]);
+  expect(data.examples[1].images).toEqual([{ id: yellowPictureId }]);
+});
+
+test("changes an example sentence and its translation", async ({ page }) => {
+  await createSource(goetheA1);
+  await createVocabularyCard({
+    id: "abfahren-elindulni",
+    word: "abfahren",
+    wordType: "VERB",
+    examples: [{ german: "Wir fahren um zwölf Uhr ab.", hungarian: "Tizenkét órakor indulunk.", chosen: true }],
+  });
+  await openCard(page, "goethe-a1", "abfahren-elindulni");
+
+  await exampleField(page, 1, "Example in German").fill("Wir fahren um eins ab.");
+  await exampleField(page, 1, "Example in Hungarian").fill("Egykor indulunk.");
+  await updateButton(page).click();
+
+  await expect(updated(page)).toBeVisible();
+  const [example] = (await storedData("abfahren-elindulni")).examples;
+  expect(example.de).toBe("Wir fahren um eins ab.");
+  expect(example.translation.hu).toBe("Egykor indulunk.");
+});
+
+test("chooses an example for a card without one", async ({ page }) => {
+  await createSource(goetheA1);
+  await createVocabularyCard({
+    id: "lernen-tanulni",
+    word: "lernen",
+    wordType: "VERB",
+    hungarian: "tanulni",
+    examples: [{ german: "Ich lerne Deutsch." }, { german: "Wir lernen zusammen." }],
+  });
+  await openCard(page, "goethe-a1", "lernen-tanulni");
+  await expect(exampleField(page, 2, "Example in German")).toHaveValue("Wir lernen zusammen.");
+
+  await expect(radio(page, 1)).not.toBeChecked();
+  await expect(radio(page, 2)).not.toBeChecked();
+
+  await radio(page, 2).check();
+  await updateButton(page).click();
+
+  await expect(updated(page)).toBeVisible();
+  const { examples } = await storedData("lernen-tanulni");
+  expect(examples.filter((example) => example.isSelected).map((example) => example.de)).toEqual([
+    "Wir lernen zusammen.",
+  ]);
+});
+
+test("changes are saved only on Update", async ({ page }) => {
+  await createLernen();
+  await openCard(page, "goethe-a1", "lernen-tanulni");
+
+  await field(page, "Hungarian translation").fill("megtanulni");
+
+  await expect(field(page, "Hungarian translation")).toHaveValue("megtanulni");
+  expect((await storedData("lernen-tanulni")).translation.hu).toBe("tanulni");
+
+  await updateButton(page).click();
+
+  await expect(updated(page)).toBeVisible();
+  expect((await storedData("lernen-tanulni")).translation.hu).toBe("megtanulni");
+});
+
+test("leaving without Update discards the changes", async ({ page }) => {
+  await createLernen();
+  await page.goto("/sources/goethe-a1/cards");
+  const row = page.getByRole("table", { name: "Cards", exact: true }).getByRole("row").filter({ hasText: "lernen-tanulni" });
+  await row.getByRole("cell", { name: "READY", exact: true }).click();
+  await field(page, "Hungarian translation").fill("megtanulni");
+
+  await page.goBack();
+  await row.getByRole("cell", { name: "READY", exact: true }).click();
+
+  await expect(field(page, "Hungarian translation")).toHaveValue("tanulni");
+  expect((await storedData("lernen-tanulni")).translation.hu).toBe("tanulni");
+});
+
+test("saving keeps the learning progress", async ({ page }) => {
+  const due = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
+  const lastReview = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000);
+  await createLernen({ state: "REVIEW", reps: 5, due, lastReview, stability: 12, difficulty: 4 });
+  await createReviewLog({
+    cardId: "lernen-tanulni",
+    rating: 3,
+    review: lastReview,
+    state: "REVIEW",
+    due,
+    stability: 12,
+    difficulty: 4,
+    elapsedDays: 5,
+    scheduledDays: 13,
+  });
+  const before = await getCard("lernen-tanulni");
+  await openCard(page, "goethe-a1", "lernen-tanulni");
+
+  await field(page, "English translation").fill("to study");
+  await updateButton(page).click();
+
+  await expect(updated(page)).toBeVisible();
+  const after = await getCard("lernen-tanulni");
+  expect((after?.data as StoredVocabulary).translation.en).toBe("to study");
+  expect(after).toEqual({ ...before, data: after?.data });
+  expect(after?.readiness).toBe("READY");
+  expect(after?.state).toBe("REVIEW");
+  expect(after?.reps).toBe(5);
+  expect(after?.due).toEqual(before?.due);
+  expect(await getReviewLogs("lernen-tanulni")).toHaveLength(1);
+  await page.goto("/sources/goethe-a1/cards");
+  await expect
+    .poll(() => tableData(page.getByRole("table", { name: "Cards", exact: true })))
+    .toEqual([{ ID: "lernen-tanulni", Readiness: "READY", State: "REVIEW", Reps: "5" }]);
+});
+
+test("the studied flashcard shows the saved translation", async ({ page }) => {
+  await createLernen();
+  await openCard(page, "goethe-a1", "lernen-tanulni");
+  await field(page, "Hungarian translation").fill("megtanulni");
+  await updateButton(page).click();
+  await expect(updated(page)).toBeVisible();
+
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session", exact: true }).click();
+
+  await expect(
+    page.getByRole("region", { name: "Flashcard", exact: true }).getByRole("heading", { name: "megtanulni", exact: true }),
+  ).toBeVisible();
+});
+
+test("a failed save keeps the changes on the page", async ({ page }) => {
+  await createLernen();
+  await page.route("**/api/card?*", async (route) => {
+    if (route.request().method() !== "PUT") return route.fallback();
+    await route.fulfill({ status: 503, json: { error: "Service unavailable" } });
+  });
+  await openCard(page, "goethe-a1", "lernen-tanulni");
+  await field(page, "Hungarian translation").fill("megtanulni");
+
+  await updateButton(page).click();
+
+  await expect(notifications(page).getByRole("listitem")).toHaveText(/^An error occurred\.\s*Service unavailable$/);
+  await expect(updated(page)).toHaveCount(0);
+  await expect(field(page, "Hungarian translation")).toHaveValue("megtanulni");
+  expect((await storedData("lernen-tanulni")).translation.hu).toBe("tanulni");
+});
+
+test("emptying the German word saves the last version that had one", async ({ page }) => {
+  await createLernen();
+  await openCard(page, "goethe-a1", "lernen-tanulni");
+
+  await field(page, "German translation").fill("");
+  await field(page, "Hungarian translation").fill("megtanulni");
+  await updateButton(page).click();
+
+  await expect(updated(page)).toBeVisible();
+  const data = await storedData("lernen-tanulni");
+  expect(data.word).toBe("lernen");
+  expect(data.translation.hu).toBe("tanulni");
 });

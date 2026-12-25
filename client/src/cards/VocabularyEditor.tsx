@@ -1,4 +1,4 @@
-import { useId } from "react"
+import { useId, useReducer } from "react"
 import { ExamplePictures } from "@/components/example-pictures"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -13,11 +13,19 @@ import {
 } from "@/components/ui/select"
 import type { Gender, WordType } from "@/study/api"
 import { genderNames, wordTypeNames } from "@/study/vocabulary"
-import type {
-  EditableExample,
-  EditableVocabularyCard,
-  Translations,
+import {
+  useUpdateCard,
+  type EditableExample,
+  type EditableVocabularyCard,
+  type Translations,
 } from "./api"
+import { CardHeader } from "./CardHeader"
+import {
+  startEditing,
+  vocabularyEditReducer,
+  type TranslationLanguage,
+  type VocabularyEditAction,
+} from "./vocabulary-edit"
 
 const wordTypeItems = Object.entries(wordTypeNames).map(([value, label]) => ({
   value: value as WordType,
@@ -30,54 +38,85 @@ const genderItems = Object.entries(genderNames).map(([value, label]) => ({
 }))
 
 /**
- * A vocabulary card's fields: its German word and translations, word type and,
- * for a noun, gender, its forms, and its examples with the one it shows while
- * studying and their pictures.
+ * A vocabulary card's heading row and fields: its German word and
+ * translations, word type and, for a noun, gender, its forms, and its examples
+ * with the one it shows while studying and their pictures. The changes stay
+ * here until "Update" saves them; `kind` is the heading, from the saved card.
  */
-export function VocabularyEditor({ card }: { card: EditableVocabularyCard }) {
-  const chosen = card.examples.findIndex((example) => example.isSelected)
+export function VocabularyEditor({
+  card,
+  kind,
+}: {
+  card: EditableVocabularyCard
+  kind: string
+}) {
+  const [{ draft, saveable }, dispatch] = useReducer(
+    vocabularyEditReducer,
+    card,
+    startEditing
+  )
+  const update = useUpdateCard(card.sourceId, card.id)
+  const chosen = draft.examples.findIndex((example) => example.isSelected)
 
   return (
-    <div className="flex flex-col gap-8">
-      <TranslationFields
-        german={card.word}
-        translation={card.translation}
-        nameOf={(language) => `${language} translation`}
+    <>
+      <CardHeader
+        kind={kind}
+        onUpdate={() => update.mutate(saveable)}
+        updating={update.isPending}
       />
-      <div className="flex flex-wrap gap-4">
-        <ChoiceField
-          label="Type"
-          name="Word type"
-          items={wordTypeItems}
-          value={card.wordType ?? null}
+      <div className="flex flex-col gap-8">
+        <TranslationFields
+          german={draft.word}
+          translation={draft.translation}
+          nameOf={(language) => `${language} translation`}
+          onGermanChange={(word) => dispatch({ type: "changeWord", word })}
+          onTranslationChange={(language, text) =>
+            dispatch({ type: "changeTranslation", language, text })
+          }
         />
-        {card.wordType === "NOUN" && (
+        <div className="flex flex-wrap gap-4">
           <ChoiceField
-            label="Gender"
-            name="Gender"
-            items={genderItems}
-            value={card.gender ?? null}
+            label="Type"
+            name="Word type"
+            items={wordTypeItems}
+            value={draft.wordType ?? null}
           />
-        )}
-      </div>
-      <Section title="Forms">
-        {card.forms.map((form, index) => (
-          <Input key={index} aria-label="Form" value={form} readOnly />
-        ))}
-      </Section>
-      <Section title="Examples">
-        <RadioGroup
-          aria-label="Chosen example"
-          value={chosen >= 0 ? String(chosen) : null}
-          disabled
-          className="gap-6"
-        >
-          {card.examples.map((example, index) => (
-            <ExampleFields key={index} example={example} index={index} />
+          {draft.wordType === "NOUN" && (
+            <ChoiceField
+              label="Gender"
+              name="Gender"
+              items={genderItems}
+              value={draft.gender ?? null}
+            />
+          )}
+        </div>
+        <Section title="Forms">
+          {draft.forms.map((form, index) => (
+            <Input key={index} aria-label="Form" value={form} readOnly />
           ))}
-        </RadioGroup>
-      </Section>
-    </div>
+        </Section>
+        <Section title="Examples">
+          <RadioGroup
+            aria-label="Chosen example"
+            value={chosen >= 0 ? String(chosen) : null}
+            onValueChange={(value) =>
+              dispatch({ type: "chooseExample", index: Number(value) })
+            }
+            className="gap-6"
+          >
+            {draft.examples.map((example, index) => (
+              <ExampleFields
+                key={index}
+                example={example}
+                index={index}
+                dispatch={dispatch}
+              />
+            ))}
+          </RadioGroup>
+        </Section>
+      </div>
+    </>
   )
 }
 
@@ -92,25 +131,35 @@ function TranslationFields({
   german,
   translation,
   nameOf,
+  onGermanChange,
+  onTranslationChange,
 }: {
   german: string
   translation: Translations
   nameOf: (language: Language) => string
+  onGermanChange: (text: string) => void
+  onTranslationChange: (language: TranslationLanguage, text: string) => void
 }) {
-  const texts: [Language, string | undefined][] = [
-    ["German", german],
-    ["Hungarian", translation.hu],
-    ["Swiss German", translation.ch],
-    ["English", translation.en],
+  const translations: [Language, TranslationLanguage][] = [
+    ["Hungarian", "hu"],
+    ["Swiss German", "ch"],
+    ["English", "en"],
   ]
   return (
     <div className="grid gap-3 sm:grid-cols-2">
-      {texts.map(([language, text]) => (
+      <TextField
+        label="German"
+        name={nameOf("German")}
+        value={german}
+        onChange={onGermanChange}
+      />
+      {translations.map(([language, code]) => (
         <TextField
           key={language}
           label={language}
           name={nameOf(language)}
-          value={text ?? ""}
+          value={translation[code] ?? ""}
+          onChange={(text) => onTranslationChange(code, text)}
         />
       ))}
     </div>
@@ -121,16 +170,24 @@ function TextField({
   label,
   name,
   value,
+  onChange,
 }: {
   label: string
   name: string
   value: string
+  onChange: (text: string) => void
 }) {
   const id = useId()
   return (
     <Field>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <Input id={id} aria-label={name} value={value} readOnly />
+      <Input
+        id={id}
+        aria-label={name}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className="w-full min-w-0"
+      />
     </Field>
   )
 }
@@ -194,9 +251,11 @@ function Section({
 function ExampleFields({
   example,
   index,
+  dispatch,
 }: {
   example: EditableExample
   index: number
+  dispatch: (action: VocabularyEditAction) => void
 }) {
   const name = `Example ${index + 1}`
   const radioId = useId()
@@ -210,6 +269,12 @@ function ExampleFields({
         german={example.de}
         translation={example.translation}
         nameOf={(language) => `Example in ${language}`}
+        onGermanChange={(de) =>
+          dispatch({ type: "changeExampleSentence", index, de })
+        }
+        onTranslationChange={(language, text) =>
+          dispatch({ type: "changeExampleTranslation", index, language, text })
+        }
       />
       <div className="max-w-md">
         <ExamplePictures pictureIds={example.pictureIds} name={example.de} />

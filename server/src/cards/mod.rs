@@ -4,6 +4,7 @@ use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use diesel::result::{DatabaseErrorKind, Error as DieselError};
+use diesel_async::AsyncConnection;
 use serde::{Deserialize, Serialize};
 
 use crate::AppState;
@@ -23,7 +24,7 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/cards", get(list).post(create))
         .route("/cards/complete", post(complete))
-        .route("/card", get(show))
+        .route("/card", get(show).put(update))
 }
 
 /// The part of speech of a vocabulary card's word, as stored and on the wire.
@@ -77,6 +78,36 @@ async fn show(
     let card =
         edit::CardDetails::new(id, source_id, &card_type, data).map_err(AppError::internal)?;
     Ok(Json(card))
+}
+
+/// Saves a vocabulary card's word, translations, word type, gender, forms and
+/// examples, keeping its pictures, readiness and learning progress. A card the
+/// source does not hold is not found; any other kind of card cannot be changed
+/// this way.
+async fn update(
+    _: CreateDeck,
+    DbConn(mut conn): DbConn,
+    extract::Query(CardQuery { source_id, id }): extract::Query<CardQuery>,
+    extract::Json(edit): extract::Json<edit::VocabularyEdit>,
+) -> Result<StatusCode, AppError> {
+    conn.transaction(async |conn| {
+        let (card_type, data) = store::find_for_update(conn, &source_id, &id)
+            .await?
+            .ok_or(AppError::NotFound)?;
+        if card_type != CardType::Vocabulary.as_str() {
+            return Err(AppError::Invalid("Only a vocabulary card can be changed"));
+        }
+        let data = edit::apply_vocabulary_edit(data, &edit).map_err(|error| match error {
+            edit::EditError::ExampleCount { .. } => {
+                AppError::Invalid("The card's examples cannot be added or removed")
+            }
+            error @ edit::EditError::Unreadable => AppError::internal(error),
+        })?;
+        store::replace_data(conn, &id, data).await?;
+        Ok(())
+    })
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Whether a card is offered for study.
