@@ -43,3 +43,5 @@ whole list of them at once, with the same immediate checking the simple-card imp
   one step, as drafts to complete and check before studying them.
 - A source mixing several card types can be filled type by type from the same page.
 - Studying these new card types comes in later items; until then they wait as drafts.
+- When this change is archived, the Purpose of the `json-card-import` capability is updated to
+  name vocabulary, speech and grammar cards besides simple question and answer cards.

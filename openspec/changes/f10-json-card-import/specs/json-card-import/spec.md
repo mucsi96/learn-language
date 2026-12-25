@@ -81,8 +81,9 @@ import button SHALL be disabled.
 
 ### Requirement: Order of reported card problems
 
-The message SHALL list every problem of every entry, one per line, entries in array order. Within an
-entry, fields in the order the chosen type lists them: first `"<field>" must be a non-empty
+The message SHALL list every problem of every entry, one per line, entries in array order, whatever
+the chosen card type. Each line starts with "Card <position>:", the first entry being position 1.
+Within an entry, fields in the order the chosen type lists them: first `"<field>" must be a non-empty
 string.` for id and each required field; then `"<field>" must be a string.` for each optional
 field present but not text (null included); then `unexpected field "<field>".` in the entry's own
 field order. An entry that is not an object gets only `expected an object.`
@@ -166,6 +167,33 @@ trimming; simple cards keep their Markdown.
 - **WHEN** the learner replaces the text with `[{"id":"json-vocabulary-1","word":"das Haus","hu":"ház","en":"house","ch":"s Huus","example":"Das Haus ist groß."}]` and clicks "Import 1 card"
 - **THEN** the notification "Imported 1 cards as drafts" is shown
 - **AND** the card json-vocabulary-1 is a vocabulary card, a draft in the new learning state, for the German word "das Haus" translated as "ház" in Hungarian, "house" in English and "s Huus" in Swiss German, with one example: the German sentence "Das Haus ist groß." without translations
+
+### Requirement: Simple card fields
+
+A simple entry SHALL be a JSON object with only text fields: `id`, `frontText` (the question, in
+Markdown) and `backText` (the answer, in Markdown) are required and must not be empty or only white
+space; `topic` and `category` are optional, in that order. Any other field is rejected.
+
+#### Scenario: Unknown fields are rejected
+
+- **GIVEN** a signed-in learner with the import dialog open for a JSON source with the card type Simple
+- **WHEN** the learner enters `[{"id":"card-1","frontText":"Q","backText":"A","hint":"H"}]` into "Cards JSON"
+- **THEN** the message "Card 1: unexpected field "hint"." is shown
+- **AND** the import button is disabled
+
+#### Scenario: A required field of only white space is missing
+
+- **GIVEN** a signed-in learner with the import dialog open for a JSON source with the card type Simple
+- **WHEN** the learner enters `[{"id":"card-1","frontText":"   ","backText":"A"}]` into "Cards JSON"
+- **THEN** the message "Card 1: "frontText" must be a non-empty string." is shown
+- **AND** the import button is disabled
+
+#### Scenario: An entry that is not an object is reported
+
+- **GIVEN** a signed-in learner with the import dialog open for a JSON source with the card type Simple
+- **WHEN** the learner enters `[{"id":"card-1","frontText":"Q","backText":"A"},"card-2"]` into "Cards JSON"
+- **THEN** the message "Card 2: expected an object." is shown
+- **AND** the import button is disabled
 
 ## ADDED Requirements
 
