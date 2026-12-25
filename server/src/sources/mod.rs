@@ -121,6 +121,8 @@ pub(crate) enum CardType {
     Vocabulary,
     /// A German sentence with its translations, to practise speaking.
     Speech,
+    /// A German sentence that practises a grammar topic.
+    Grammar,
     /// A question and its answer.
     Simple,
 }
@@ -130,6 +132,7 @@ impl CardType {
         match self {
             Self::Vocabulary => "VOCABULARY",
             Self::Speech => "SPEECH",
+            Self::Grammar => "GRAMMAR",
             Self::Simple => "SIMPLE",
         }
     }

@@ -104,6 +104,19 @@ describe("adding a card", () => {
     expect(await cardIds("saetze")).toEqual([]);
   });
 
+  test("refuses a grammar card with an English translation", async () => {
+    await createSource({ id: "grammatik", name: "Grammatik", languageLevel: "A1", cardTypes: "GRAMMAR" });
+
+    const response = await addCard(
+      { sourceId: "grammatik", type: "GRAMMAR", id: "grammatik-gehen", sentence: "Ich gehe.", en: "I go." },
+      await getAccessToken(),
+    );
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "Bad request" });
+    expect(await cardIds("grammatik")).toEqual([]);
+  });
+
   test("refuses a card whose source identifier is too long", async () => {
     const response = await addCard(simpleCard("s".repeat(256), "long-source-card"), await getAccessToken());
 

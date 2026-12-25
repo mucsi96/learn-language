@@ -1,10 +1,11 @@
 /** The card types a JSON source can hold, as the source stores them. */
-export type CardType = "VOCABULARY" | "SPEECH" | "SIMPLE"
+export type CardType = "VOCABULARY" | "SPEECH" | "GRAMMAR" | "SIMPLE"
 
 /** The card types in the order they are offered. */
 export const cardTypeOrder: readonly CardType[] = [
   "VOCABULARY",
   "SPEECH",
+  "GRAMMAR",
   "SIMPLE",
 ]
 
@@ -51,6 +52,20 @@ export const cardTypes: Record<
         hu: "Hogy vagy?",
         en: "How are you?",
         ch: "Wie gahts dir?",
+      },
+    ],
+  },
+  GRAMMAR: {
+    label: "Grammar",
+    required: ["id", "sentence"],
+    optional: ["hu", "grammarTopic", "hint"],
+    example: [
+      {
+        id: "grammar-1",
+        sentence: "Ich bin gestern nach Hause gegangen.",
+        hu: "Tegnap hazamentem.",
+        grammarTopic: "Perfekt",
+        hint: "Use sein with movement verbs.",
       },
     ],
   },
