@@ -160,6 +160,18 @@ pub struct StoredExample {
     /// Whether it is the example the card shows.
     #[serde(default)]
     pub is_selected: bool,
+    #[serde(default)]
+    pub images: Vec<StoredImage>,
+}
+
+/// A picture of an example as stored: a reference to it in `example_images`.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoredImage {
+    pub id: String,
+    /// Whether the learner marked it as a favourite, the pictures studied.
+    #[serde(default)]
+    pub is_favorite: bool,
 }
 
 /// What a card holds, by its type.

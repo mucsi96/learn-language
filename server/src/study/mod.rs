@@ -233,7 +233,12 @@ impl From<store::DueCard> for StudyCard {
                     .map(|example| StudyExample {
                         german: example.de,
                         hungarian: example.translation.hu,
-                        picture_ids: Vec::new(),
+                        picture_ids: example
+                            .images
+                            .into_iter()
+                            .filter(|image| image.is_favorite)
+                            .map(|image| image.id)
+                            .collect(),
                     }),
             },
         }

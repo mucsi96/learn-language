@@ -97,3 +97,23 @@ export async function themeColor(page: Page, name: string): Promise<string> {
     return color;
   }, name);
 }
+
+/**
+ * The colour at the centre of the picture `img` as the browser decoded it, in
+ * the form computed styles report colours. Waits until the picture is loaded.
+ */
+export async function pictureColor(img: Locator): Promise<string> {
+  await expect
+    .poll(() => img.evaluate((picture: HTMLImageElement) => picture.complete && picture.naturalWidth > 0))
+    .toBe(true);
+  return img.evaluate((picture: HTMLImageElement) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = picture.naturalWidth;
+    canvas.height = picture.naturalHeight;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("No 2D canvas");
+    context.drawImage(picture, 0, 0);
+    const [red, green, blue] = context.getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data;
+    return `rgb(${red}, ${green}, ${blue})`;
+  });
+}

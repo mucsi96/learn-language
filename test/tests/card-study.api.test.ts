@@ -2,7 +2,16 @@
 // token that may read decks, so a refusal can only be seen here.
 import { describe, expect, test } from "vitest";
 import { getAccessTokenWithoutRoles, getReaderAccessToken } from "../auth.ts";
-import { createCard, createSource, createStudySession, getCard, getReviewLogs, getStudySessionCards } from "../db.ts";
+import {
+  createCard,
+  createExampleImage,
+  createSource,
+  createStudySession,
+  getCard,
+  getReviewLogs,
+  getStudySessionCards,
+} from "../db.ts";
+import { greenPicture } from "../pictures.ts";
 import { pod } from "../pod.ts";
 
 const day = 24 * 60 * 60 * 1000;
@@ -88,5 +97,24 @@ describe("skipping cards", () => {
     expect(response.status).toBe(403);
     expect(await response.json()).toEqual({ error: "Forbidden" });
     expect(await getStudySessionCards(sessionId)).toEqual(["ckad-pod"]);
+  });
+});
+
+describe("example pictures", () => {
+  test("refuses a picture without permission to read decks", async () => {
+    const id = "4f1c8e2a-6b3d-4a5e-9c7f-1d2e3f4a5b6c";
+    await createExampleImage({ id, png: greenPicture.png });
+
+    const response = await fetch(`${pod.baseUrl}/api/images/${id}`, {
+      headers: {
+        authorization: `Bearer ${await getAccessTokenWithoutRoles()}`,
+        "sec-fetch-site": "same-origin",
+        "sec-fetch-mode": "no-cors",
+        "sec-fetch-dest": "image",
+      },
+    });
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "Forbidden" });
   });
 });

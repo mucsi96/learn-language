@@ -1,5 +1,6 @@
 import { cn } from "@/lib/utils"
 import type { VocabularyStudyCard } from "./api"
+import { ExamplePictures } from "./ExamplePictures"
 import {
   genderColors,
   genderNames,
@@ -11,7 +12,8 @@ import {
  * A vocabulary card's face: its word type label on both faces, then the
  * Hungarian meaning and the chosen example's Hungarian sentence on the front;
  * once `revealed`, the German word in its gender's colour, its forms and the
- * example's German sentence instead.
+ * example's German sentence instead. The example's favourite pictures follow
+ * on both faces.
  */
 export function VocabularyFaces({
   card,
@@ -60,6 +62,14 @@ export function VocabularyFaces({
         <p className="text-muted-foreground">{card.forms.join(", ")}</p>
       )}
       {sentence && <p>{sentence}</p>}
+      {card.example && (
+        <ExamplePictures
+          pictureIds={card.example.pictureIds}
+          // Without a Hungarian sentence the front names its pictures by the
+          // meaning, so they never give away the German sentence.
+          name={sentence ?? card.hungarian ?? ""}
+        />
+      )}
     </div>
   )
 }
