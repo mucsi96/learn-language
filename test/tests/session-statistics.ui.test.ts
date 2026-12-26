@@ -304,9 +304,7 @@ test("failed statistics leave the celebration in place", async ({ page }) => {
 
   await expect(allCaughtUp(page)).toBeVisible();
   await expect(confetti(page)).toBeVisible();
-  const notification = notifications(page).getByRole("listitem");
-  await expect(notification).toContainText("An error occurred.");
-  await expect(notification).toContainText("Service unavailable");
+  await expect(notifications(page).getByRole("listitem")).toHaveText(/^An error occurred\.\s*Service unavailable$/);
   await expect(allCaughtUp(page)).toBeVisible();
   await expect(statistics(page)).toHaveCount(0);
 });
