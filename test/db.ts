@@ -59,6 +59,23 @@ export async function createSource({
   );
 }
 
+/** Adds a learning partner named `name`. Its identifier. */
+export async function createLearningPartner(name: string): Promise<number> {
+  const { rows } = await pool.query<{ id: number }>(
+    `INSERT INTO learn_language.learning_partners (name) VALUES ($1) RETURNING id`,
+    [name],
+  );
+  return rows[0].id;
+}
+
+/** Every learning partner the product remembers, in the order they were added. */
+export async function learningPartners(): Promise<{ id: number; name: string }[]> {
+  const { rows } = await pool.query<{ id: number; name: string }>(
+    `SELECT id, name FROM learn_language.learning_partners ORDER BY id`,
+  );
+  return rows;
+}
+
 /** What the product remembers about a source. */
 export type StoredSource = {
   id: string;
