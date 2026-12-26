@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { answerUserInfo } from "../auth.ts";
-import { createCard, createLearningPartner, createSource } from "../db.ts";
+import { createCard, createLearningPartner, createSource, getReviewLogs } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 
 // Cards graded today come back before the learner's midnight, so the browser's
@@ -306,4 +306,73 @@ test("a partner given after the session started does not join it", async ({ page
 
   await expect(cardHeading(page, "tanulni")).toBeVisible();
   await expect(turnIndicator(page)).toHaveCount(0);
+});
+
+/** Who answered each grading of the card `cardId`, oldest first: a partner's id, or `null` for the learner. */
+async function answeredBy(cardId: string): Promise<(number | null)[]> {
+  return (await getReviewLogs(cardId)).map((log) => log.learningPartnerId);
+}
+
+test("each grading remembers who answered", async ({ page }) => {
+  const alice = await createLearningPartner("Alice");
+  await createGoetheA1(alice);
+  await createVocabularyCard({ id: "card1", word: "erste", hungarian: "első", due: hoursAgo(2) });
+  await createVocabularyCard({ id: "card2", word: "zweite", hungarian: "második", due: hoursAgo(1) });
+
+  await startStudying(page);
+
+  await expect(cardHeading(page, "első")).toBeVisible();
+  await expect(turnIndicator(page)).toHaveText("Test");
+
+  await grade(page, "első", correctButton);
+
+  await expect(turnIndicator(page)).toHaveText("Alice");
+  await expect(cardHeading(page, "második")).toBeVisible();
+
+  await grade(page, "második", correctButton);
+
+  await expect.poll(() => answeredBy("card2")).toEqual([alice]);
+  expect(await answeredBy("card1")).toEqual([null]);
+});
+
+test("a grading without a partner remembers no partner", async ({ page }) => {
+  await createGoetheA1();
+  await createVocabularyCard({ id: "test-card", word: "lernen", hungarian: "tanulni", wordType: "VERB" });
+
+  await startStudying(page);
+  await grade(page, "tanulni", correctButton);
+
+  await expect.poll(() => answeredBy("test-card")).toEqual([null]);
+});
+
+test("deleting the partner hands their turns and gradings to the learner", async ({ page }) => {
+  const alice = await createLearningPartner("Alice");
+  await createGoetheA1(alice);
+  await createVocabularyCard({ id: "card1", word: "erste", hungarian: "első", due: hoursAgo(3) });
+  await createVocabularyCard({ id: "card2", word: "zweite", hungarian: "második", due: hoursAgo(2) });
+  await startStudying(page);
+  await grade(page, "első", correctButton);
+  await grade(page, "második", correctButton);
+  await expect.poll(() => answeredBy("card2")).toEqual([alice]);
+
+  await page.goto("/settings/learning-partners");
+  await page
+    .getByRole("list", { name: "Learning partners", exact: true })
+    .getByRole("button", { name: "Delete Alice", exact: true })
+    .click();
+  await page.getByRole("dialog", { name: "Confirmation", exact: true }).getByRole("button", { name: "Yes", exact: true }).click();
+
+  await expect.poll(() => answeredBy("card2")).toEqual([null]);
+  expect(await answeredBy("card1")).toEqual([null]);
+
+  await continueStudying(page);
+  await grade(page, "első", correctButton);
+
+  await expect(cardHeading(page, "második")).toBeVisible();
+  await expect(turnIndicator(page)).toHaveText("Test");
+
+  await grade(page, "második", correctButton);
+
+  await expect.poll(async () => (await answeredBy("card2")).length).toBe(2);
+  expect((await answeredBy("card2")).at(-1)).toBeNull();
 });
