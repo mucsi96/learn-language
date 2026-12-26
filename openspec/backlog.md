@@ -82,7 +82,7 @@ All four card types can be imported, studied and edited, and sources can be main
 
 ## Milestone 3 - Studying together and staying focused
 
-- [ ] **F22 `learning-partners` (new)** - Learning partners: the learner can name study partners and assign one to a source.
+- [~] **F22 `learning-partners` (new)** - Learning partners: the learner can name study partners and assign one to a source.
   - Scope: a Settings area with its side navigation; "Learning Partners" page (empty state, add, list, delete with confirmation); a learning partner (or none) on each source.
   - Notes: Depends on: F19.
 - [ ] **F23 `learning-partners` (extend)** - Taking turns: with a partner, the study page shows whose turn it is and remembers who answered.
