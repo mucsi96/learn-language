@@ -1,0 +1,317 @@
+import type { Locator, Page } from "@playwright/test";
+import { themeColor } from "../app.ts";
+import { createCard, createSource, setReadiness } from "../db.ts";
+import { expect, test } from "../fixtures.ts";
+
+// Cards graded today come back before the learner's midnight, so the browser's
+// day must have hours left: UTC, or twelve hours behind it late in the UTC day.
+const timezoneId = new Date().getUTCHours() >= 23 ? "Etc/GMT+12" : "UTC";
+test.use({ timezoneId });
+
+const startButton = (page: Page) => page.getByRole("button", { name: "Start study session", exact: true });
+const continueButton = (page: Page) => page.getByRole("button", { name: "Continue study session", exact: true });
+const flashcard = (page: Page) => page.getByRole("region", { name: "Flashcard", exact: true });
+const incorrectButton = (page: Page) => page.getByRole("button", { name: "Incorrect", exact: true });
+const correctButton = (page: Page) => page.getByRole("button", { name: "Correct", exact: true });
+const dueCards = (page: Page) => page.getByRole("group", { name: "Due cards", exact: true });
+const dots = (page: Page) =>
+  dueCards(page).getByRole("list", { name: "Study queue", exact: true }).getByRole("listitem");
+/** The dots labelled with the learning state `state`. */
+const dotsOf = (page: Page, state: string) =>
+  dueCards(page).getByRole("listitem", { name: `State: ${state}`, exact: true });
+
+const hour = 60 * 60 * 1000;
+const day = 24 * hour;
+const hoursAgo = (hours: number) => new Date(Date.now() - hours * hour);
+const daysAgo = (days: number) => new Date(Date.now() - days * day);
+
+const goetheA1 = { id: "goethe-a1", name: "Goethe A1", languageLevel: "A1" };
+const goetheA2 = { id: "goethe-a2", name: "Goethe A2", languageLevel: "A2" };
+const ckadPrep = { id: "ckad-prep", name: "CKAD Prep", languageLevel: "A1" };
+
+/** A review card's schedule, last graded three days ago. */
+const reviewed = { state: "REVIEW", stability: 10, difficulty: 5, reps: 3, lastReview: daysAgo(3) };
+
+/** Adds a ready simple card with the front `frontText`, new unless told otherwise. */
+async function createSimpleCard(
+  card: { id: string; sourceId: string; frontText: string } & Partial<Parameters<typeof createCard>[0]>,
+): Promise<void> {
+  await createCard({ readiness: "READY", backText: "The answer.", ...card });
+}
+
+/** Adds one ready vocabulary card to `sourceId` for each of `states`, all due yesterday. */
+async function createVocabularyCards(sourceId: string, states: string[]): Promise<void> {
+  const due = daysAgo(1);
+  for (const [index, state] of states.entries()) {
+    await createCard({
+      id: `${sourceId}-${index}`,
+      sourceId,
+      readiness: "READY",
+      type: "VOCABULARY",
+      data: { word: `Wort ${index}`, wordType: "NOUN", translation: { hu: `Szó ${index}` } },
+      state,
+      due,
+    });
+  }
+}
+
+/** Opens the study page of `sourceId` and starts a study session. */
+async function startStudying(page: Page, sourceId: string): Promise<void> {
+  await page.goto(`/sources/${sourceId}/study`);
+  await startButton(page).click();
+}
+
+/** Where `locator` is on the page, with its right and bottom edges. */
+async function edges(locator: Locator) {
+  const { x, y, width, height } = (await locator.boundingBox())!;
+  return { left: x, top: y, right: x + width, bottom: y + height, width };
+}
+
+test("shows one labelled dot per due card in each state", async ({ page }) => {
+  await createSource({ ...goetheA1, cardTypes: "VOCABULARY" });
+  await createVocabularyCards("goethe-a1", [
+    ...["NEW", "NEW", "NEW"],
+    ...["LEARNING", "LEARNING"],
+    "REVIEW",
+    ...["RELEARNING", "RELEARNING", "RELEARNING", "RELEARNING"],
+  ]);
+
+  await startStudying(page, "goethe-a1");
+
+  await expect(dots(page)).toHaveCount(10);
+  await expect(dotsOf(page, "New")).toHaveCount(3);
+  await expect(dotsOf(page, "Learning")).toHaveCount(2);
+  await expect(dotsOf(page, "Review")).toHaveCount(1);
+  await expect(dotsOf(page, "Relearning")).toHaveCount(4);
+  await expect(dueCards(page)).toHaveText("");
+});
+
+for (const { screen, viewport } of [
+  { screen: "desktop", viewport: { width: 1400, height: 900 } },
+  { screen: "phone", viewport: { width: 390, height: 844 } },
+]) {
+  test(`the dots stay in place when the answer is revealed: ${screen}`, async ({ page }) => {
+    await createSource(ckadPrep);
+    await createSimpleCard({
+      id: "ckad-pod",
+      sourceId: "ckad-prep",
+      frontText: "What is a Pod?",
+      due: hoursAgo(2),
+    });
+    await createSimpleCard({
+      id: "ckad-service",
+      sourceId: "ckad-prep",
+      frontText: "What is a Service?",
+      due: hoursAgo(1),
+    });
+    await page.setViewportSize(viewport);
+
+    await startStudying(page, "ckad-prep");
+
+    await expect(flashcard(page)).toHaveText("What is a Pod?");
+    await expect(dots(page)).toHaveCount(2);
+    await expect(incorrectButton(page)).toHaveCount(0);
+    await expect(correctButton(page)).toHaveCount(0);
+    const places = () => Promise.all([0, 1].map((index) => dots(page).nth(index).boundingBox()));
+    const hidden = await places();
+
+    await flashcard(page).click();
+
+    await expect(incorrectButton(page)).toBeVisible();
+    await expect(correctButton(page)).toBeVisible();
+    await expect(dots(page)).toHaveCount(2);
+    expect(await places()).toEqual(hidden);
+  });
+}
+
+test("cards left out of the session or no longer ready have no dot", async ({ page }) => {
+  await createSource({ ...ckadPrep, cardLimit: 3 });
+  for (const [id, frontText, hours] of [
+    ["ckad-pod", "What is a Pod?", 4],
+    ["ckad-service", "What is a Service?", 3],
+    ["ckad-job", "What is a Job?", 2],
+    ["ckad-node", "What is a Node?", 1],
+  ] as const) {
+    await createSimpleCard({ id, sourceId: "ckad-prep", frontText, due: hoursAgo(hours) });
+  }
+
+  await startStudying(page, "ckad-prep");
+
+  await expect(dots(page)).toHaveCount(3);
+
+  await setReadiness("ckad-service", "DRAFT");
+  await page.reload();
+  await continueButton(page).click();
+
+  await expect(dots(page)).toHaveCount(2);
+});
+
+test("each state has its own colour", async ({ page }) => {
+  await createSource(goetheA1);
+  for (const [id, state, days] of [
+    ["lern", "LEARNING", 4],
+    ["wiederholt", "REVIEW", 3],
+    ["vergessen", "RELEARNING", 2],
+    ["neu", "NEW", 1],
+  ] as const) {
+    await createSimpleCard({ id, sourceId: "goethe-a1", frontText: id, state, due: daysAgo(days) });
+  }
+
+  await startStudying(page, "goethe-a1");
+
+  await expect(dots(page)).toHaveCount(4);
+  const expected = [
+    { label: "State: Learning", color: await themeColor(page, "--success") },
+    { label: "State: Review", color: await themeColor(page, "--warn") },
+    { label: "State: Relearning", color: await themeColor(page, "--destructive") },
+    { label: "State: New", color: await themeColor(page, "--primary") },
+  ];
+  // Green, amber, red and blue are four different colours.
+  expect(new Set(expected.map(({ color }) => color)).size).toBe(4);
+  for (const [index, { label, color }] of expected.entries()) {
+    await expect(dots(page).nth(index)).toHaveAccessibleName(label);
+    await expect(dots(page).nth(index)).toHaveCSS("background-color", color);
+  }
+});
+
+test("the dots are in the order of the session", async ({ page }) => {
+  await createSource({ ...goetheA1, cardLimit: 50, newCardLimit: 50 });
+  await createSimpleCard({ id: "neu-uj", sourceId: "goethe-a1", frontText: "új", due: daysAgo(3) });
+  await createSimpleCard({
+    id: "alt-regi",
+    sourceId: "goethe-a1",
+    frontText: "régi",
+    ...reviewed,
+    due: daysAgo(1),
+  });
+  await createSimpleCard({
+    id: "lern-tanul",
+    sourceId: "goethe-a1",
+    frontText: "tanul",
+    state: "LEARNING",
+    due: daysAgo(2),
+  });
+
+  await startStudying(page, "goethe-a1");
+
+  await expect(flashcard(page)).toHaveText("tanul");
+  await expect
+    .poll(() => dots(page).evaluateAll((items) => items.map((item) => item.getAttribute("aria-label"))))
+    .toEqual(["State: Learning", "State: Review", "State: New"]);
+});
+
+test("no dots before the session starts", async ({ page }) => {
+  await createSource({ ...goetheA1, cardTypes: "VOCABULARY" });
+  await createVocabularyCards("goethe-a1", ["NEW", "NEW", "NEW"]);
+
+  await page.goto("/sources/goethe-a1/study");
+
+  await expect(startButton(page)).toBeVisible();
+  await expect(dueCards(page)).toHaveCount(0);
+  await expect(dots(page)).toHaveCount(0);
+});
+
+test("the dots disappear when the last card is completed", async ({ page }) => {
+  await createSource({ ...goetheA1, cardTypes: "VOCABULARY" });
+  await createCard({
+    id: "dot-progress-review",
+    sourceId: "goethe-a1",
+    readiness: "READY",
+    type: "VOCABULARY",
+    data: { word: "lernen", wordType: "VERB", translation: { hu: "tanulni", en: "learn", ch: "lerne" } },
+    ...reviewed,
+  });
+
+  await startStudying(page, "goethe-a1");
+
+  await expect(dots(page)).toHaveCount(1);
+  await expect(dots(page)).toHaveAccessibleName("State: Review");
+
+  await flashcard(page).getByRole("heading", { name: "tanulni", exact: true }).click();
+  await correctButton(page).click();
+
+  await expect(page.getByRole("heading", { name: "All caught up!", exact: true })).toBeVisible();
+  await expect(dueCards(page)).toHaveCount(0);
+  await expect(dots(page)).toHaveCount(0);
+});
+
+test("the dots change with the source", async ({ page }) => {
+  await createSource({ ...goetheA1, cardTypes: "VOCABULARY" });
+  await createSource({ ...goetheA2, cardTypes: "VOCABULARY" });
+  await createVocabularyCards("goethe-a1", ["NEW", "NEW", "NEW", "LEARNING", "LEARNING"]);
+  await createVocabularyCards("goethe-a2", ["NEW", "LEARNING", "LEARNING", "LEARNING", "LEARNING"]);
+
+  await startStudying(page, "goethe-a1");
+
+  await expect(dots(page)).toHaveCount(5);
+  await expect(dotsOf(page, "New")).toHaveCount(3);
+  await expect(dotsOf(page, "Learning")).toHaveCount(2);
+
+  await page.getByRole("button", { name: "Goethe A1", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Goethe A2", exact: true }).click();
+
+  await expect(startButton(page)).toBeVisible();
+  await expect(dueCards(page)).toHaveCount(0);
+  await expect(dots(page)).toHaveCount(0);
+
+  await startButton(page).click();
+
+  await expect(dots(page)).toHaveCount(5);
+  await expect(dotsOf(page, "New")).toHaveCount(1);
+  await expect(dotsOf(page, "Learning")).toHaveCount(4);
+});
+
+test("the dots are beside the buttons on a tablet and a desktop", async ({ page }) => {
+  await createSource({ ...goetheA1, cardTypes: "VOCABULARY" });
+  await createVocabularyCards("goethe-a1", ["NEW", "NEW", "NEW"]);
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await startStudying(page, "goethe-a1");
+  await flashcard(page).click();
+  await expect(incorrectButton(page)).toBeVisible();
+  await expect(dots(page)).toHaveCount(3);
+
+  for (const viewport of [
+    { width: 768, height: 1024 },
+    { width: 1400, height: 900 },
+  ]) {
+    await page.setViewportSize(viewport);
+
+    // The page takes a moment to lay itself out for another size.
+    await expect(async () => {
+      const button = await edges(incorrectButton(page));
+      for (const index of [0, 1, 2]) {
+        const dot = await edges(dots(page).nth(index));
+        expect(dot.top).toBeGreaterThanOrEqual(button.top);
+        expect(dot.bottom).toBeLessThanOrEqual(button.bottom);
+        expect(dot.right).toBeLessThanOrEqual(button.left);
+      }
+      expect((await edges(dueCards(page))).right).toBeLessThanOrEqual(button.left);
+      // The flashcard spans the grading area below it.
+      const gradingArea = await edges(flashcard(page));
+      expect((await edges(dots(page).first())).left).toBeCloseTo(gradingArea.left);
+      expect((await edges(correctButton(page))).right).toBeLessThanOrEqual(gradingArea.right);
+    }).toPass({ timeout: 5000 });
+  }
+});
+
+test("the dots are below the buttons on a phone", async ({ page }) => {
+  await createSource({ ...goetheA1, cardTypes: "VOCABULARY" });
+  await createVocabularyCards("goethe-a1", ["NEW", "NEW", "NEW"]);
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  await startStudying(page, "goethe-a1");
+  await flashcard(page).click();
+
+  await expect(incorrectButton(page)).toBeVisible();
+  await expect(dots(page)).toHaveCount(3);
+  const area = await edges(dueCards(page));
+  expect(area.top).toBeGreaterThanOrEqual((await edges(incorrectButton(page))).bottom);
+  expect(area.top).toBeGreaterThanOrEqual((await edges(correctButton(page))).bottom);
+  for (const index of [0, 1, 2]) {
+    expect((await edges(dots(page).nth(index))).top).toBeGreaterThanOrEqual(area.top);
+  }
+  // The flashcard spans the grading area below it.
+  const gradingArea = await edges(flashcard(page));
+  expect(area.left).toBeCloseTo(gradingArea.left);
+  expect(area.width).toBeCloseTo(gradingArea.width);
+});

@@ -29,6 +29,7 @@ import {
   useTodaySession,
 } from "./api"
 import { Flashcard, flashcardHeight } from "./Flashcard"
+import { StudyQueue } from "./StudyQueue"
 import { TurnIndicator } from "./turn"
 import { useStudyKeys } from "./studyKeys"
 
@@ -119,7 +120,12 @@ function Invitation({
   )
 }
 
-/** The card to study now, or what to show instead. */
+/**
+ * The card to study now with the grading area below it, or what to show
+ * instead. The grading area's buttons and dots share a row from tablets up; on
+ * phones the dots come below. The buttons' row keeps its height while the
+ * answer is hidden, so revealing it doesn't move the dots.
+ */
 function StudySession({
   sourceId,
   sessionId,
@@ -136,7 +142,7 @@ function StudySession({
   // A grading fetches the next card afresh, which shows the placeholder in
   // between, so every card shown, even the same one again, starts a new turn.
   return (
-    <>
+    <div className="grid grid-cols-1 grid-rows-[auto_minmax(--spacing(10),auto)] gap-6 md:grid-cols-2">
       {card.turn && <TurnIndicator turn={card.turn} />}
       <StudyTurn
         key={card.id}
@@ -144,15 +150,19 @@ function StudySession({
         sessionId={sessionId}
         card={card}
       />
-    </>
+      <StudyQueue
+        queue={card.queue}
+        className="row-start-3 self-center md:col-start-1 md:row-start-2"
+      />
+    </div>
   )
 }
 
 /**
- * One showing of a card: it starts hidden, and once revealed it can be
- * graded, skipped, flagged, unflagged or opened for editing. Flagging keeps
- * the turn; a failed grading, skip or flagging leaves it as it was, to try
- * again.
+ * One showing of a card, laid out by the session's grid: it starts hidden, and
+ * once revealed it can be graded, skipped, flagged, unflagged or opened for
+ * editing. Flagging keeps the turn; a failed grading, skip or flagging leaves
+ * it as it was, to try again.
  */
 function StudyTurn({
   sourceId,
@@ -201,7 +211,7 @@ function StudyTurn({
     <>
       <Flashcard card={card} revealed={revealed} onToggle={toggle} />
       {revealed && (
-        <div className="flex gap-3 sm:justify-center">
+        <div className="row-start-2 flex gap-3 sm:justify-center md:col-start-2 md:justify-end">
           <Button
             variant="destructive"
             size="lg"

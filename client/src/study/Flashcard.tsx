@@ -31,7 +31,7 @@ export function Flashcard({
       onClick={onToggle}
       className={cn(
         flashcardHeight,
-        "flex cursor-pointer flex-col gap-4 overflow-y-auto rounded-xl border bg-card p-6 text-card-foreground shadow-sm"
+        "col-span-full flex cursor-pointer flex-col gap-4 overflow-y-auto rounded-xl border bg-card p-6 text-card-foreground shadow-sm"
       )}
     >
       <Faces card={card} revealed={revealed} />

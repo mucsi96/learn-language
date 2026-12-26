@@ -89,8 +89,16 @@ export type StudyCard =
 /** Whose turn a card of a session studied together is. */
 export type Turn = { person: "LEARNER" } | { person: "PARTNER"; name: string }
 
-/** The card to study next, with whose turn it is; `null` when studying alone. */
-export type NextCard = StudyCard & { turn: Turn | null }
+/** A card left in the session, with its learning state. */
+export type QueuedCard = { id: string; state: LearningState }
+
+/** The card to study next, with whose turn it is and the cards left. */
+export type NextCard = StudyCard & {
+  /** `null` when studying alone. */
+  turn: Turn | null
+  /** Every card left in the session in its order, this one first. */
+  queue: QueuedCard[]
+}
 
 /**
  * The learner's day around `now` in the browser's time zone: from its
