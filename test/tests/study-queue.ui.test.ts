@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { themeColor } from "../app.ts";
-import { createCard, createSource, setReadiness } from "../db.ts";
+import { createCard, createLearningPartner, createSource, deleteStudySessions, setReadiness } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 
 // Cards graded today come back before the learner's midnight, so the browser's
@@ -12,6 +12,10 @@ const startButton = (page: Page) => page.getByRole("button", { name: "Start stud
 const continueButton = (page: Page) => page.getByRole("button", { name: "Continue study session", exact: true });
 const flashcard = (page: Page) => page.getByRole("region", { name: "Flashcard", exact: true });
 const incorrectButton = (page: Page) => page.getByRole("button", { name: "Incorrect", exact: true });
+const cardHeading = (page: Page, name: string) => flashcard(page).getByRole("heading", { name, exact: true });
+const loadingCard = (page: Page) => page.getByRole("status", { name: "Loading card", exact: true });
+const turnIndicator = (page: Page) => page.getByRole("status", { name: "Current turn", exact: true });
+const notifications = (page: Page) => page.getByRole("region", { name: /^Notifications/ });
 const correctButton = (page: Page) => page.getByRole("button", { name: "Correct", exact: true });
 const dueCards = (page: Page) => page.getByRole("group", { name: "Due cards", exact: true });
 const dots = (page: Page) =>
@@ -59,6 +63,17 @@ async function createVocabularyCards(sourceId: string, states: string[]): Promis
 async function startStudying(page: Page, sourceId: string): Promise<void> {
   await page.goto(`/sources/${sourceId}/study`);
   await startButton(page).click();
+}
+
+/** Waits until the dots have `labels` in this order, the first dot and no other marked as current. */
+async function expectQueue(page: Page, labels: string[]): Promise<void> {
+  await expect
+    .poll(() =>
+      dots(page).evaluateAll((items) =>
+        items.map((item) => ({ label: item.getAttribute("aria-label"), current: item.getAttribute("aria-current") })),
+      ),
+    )
+    .toEqual(labels.map((label, index) => ({ label, current: index === 0 ? "step" : null })));
 }
 
 /** Where `locator` is on the page, with its right and bottom edges. */
@@ -370,4 +385,211 @@ test("the dots are below the buttons on a phone", async ({ page }) => {
   const gradingArea = await edges(flashcard(page));
   expect(area.left).toBeCloseTo(gradingArea.left);
   expect(area.width).toBeCloseTo(gradingArea.width);
+});
+
+/**
+ * Adds the source "Dot queue" with four ready nouns in review, "Szó 0" to
+ * "Szó 3" in the order they are due, of which a session holds three.
+ */
+async function createDotQueue(learningPartnerId: number | null = null): Promise<void> {
+  await createSource({
+    id: "dot-queue",
+    name: "Dot queue",
+    languageLevel: "A1",
+    cardTypes: "VOCABULARY",
+    cardLimit: 3,
+    learningPartnerId,
+  });
+  for (const index of [0, 1, 2, 3]) {
+    await createCard({
+      id: `dot-queue-${index}`,
+      sourceId: "dot-queue",
+      readiness: "READY",
+      type: "VOCABULARY",
+      data: { word: `Wort ${index}`, wordType: "NOUN", translation: { hu: `Szó ${index}` } },
+      ...reviewed,
+      lastReview: daysAgo(5),
+      due: daysAgo(4 - index),
+    });
+  }
+}
+
+/** Reveals the shown card, whose heading is `front`, with the h key. */
+async function revealWithKey(page: Page, front: string): Promise<void> {
+  await expect(cardHeading(page, front)).toBeVisible();
+  await page.keyboard.press("h");
+  await expect(correctButton(page)).toBeVisible();
+}
+
+/** Skips the revealed card from "Card actions". */
+async function skipCard(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Card actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Skip Card", exact: true }).click();
+}
+
+test("the dots follow a session studied alone", async ({ page }) => {
+  await createDotQueue();
+
+  await startStudying(page, "dot-queue");
+
+  await expect(cardHeading(page, "Szó 0")).toBeVisible();
+  await expectQueue(page, ["State: Review", "State: Review", "State: Review"]);
+
+  await revealWithKey(page, "Szó 0");
+  await incorrectButton(page).click();
+
+  await expect(cardHeading(page, "Szó 1")).toBeVisible();
+  await expectQueue(page, ["State: Review", "State: Review", "State: Relearning"]);
+
+  await revealWithKey(page, "Szó 1");
+  await correctButton(page).click();
+
+  await expect(cardHeading(page, "Szó 2")).toBeVisible();
+  await expectQueue(page, ["State: Review", "State: Relearning"]);
+
+  await revealWithKey(page, "Szó 2");
+  await skipCard(page);
+
+  await expect(cardHeading(page, "Szó 0")).toBeVisible();
+  await expectQueue(page, ["State: Relearning", "State: Review"]);
+
+  await page.reload();
+  await continueButton(page).click();
+
+  await expect(cardHeading(page, "Szó 0")).toBeVisible();
+  await expectQueue(page, ["State: Relearning", "State: Review"]);
+});
+
+/**
+ * Starts the session of dot-queue with `starter` taking the first card. Who
+ * starts is drawn at random, so while it is someone else the session is
+ * removed and started again.
+ */
+async function startDotQueueWith(page: Page, starter: string): Promise<void> {
+  for (let attempt = 0; attempt < 20; attempt++) {
+    await deleteStudySessions("dot-queue");
+    await startStudying(page, "dot-queue");
+    await expect(turnIndicator(page)).toHaveText(/\S/);
+    if ((await turnIndicator(page).innerText()) === starter) return;
+  }
+  throw new Error(`${starter} started none of 20 sessions`);
+}
+
+for (const { starter, other, order } of [
+  { starter: "Test", other: "Dot partner", order: ["Szó 0", "Szó 2", "Szó 1"] },
+  { starter: "Dot partner", other: "Test", order: ["Szó 2", "Szó 0", "Szó 1"] },
+]) {
+  test(`the dots follow a session studied together: ${starter} starting`, async ({ page }) => {
+    await createDotQueue(await createLearningPartner("Dot partner"));
+    const [first, second, third] = order;
+
+    await startDotQueueWith(page, starter);
+
+    await expect(cardHeading(page, first)).toBeVisible();
+    await expectQueue(page, ["State: Review", "State: Review", "State: Review"]);
+
+    await revealWithKey(page, first);
+    await incorrectButton(page).click();
+
+    await expect(cardHeading(page, second)).toBeVisible();
+    await expect(turnIndicator(page)).toHaveText(other);
+    await expectQueue(page, ["State: Review", "State: Review", "State: Relearning"]);
+
+    await revealWithKey(page, second);
+    await correctButton(page).click();
+
+    await expect(cardHeading(page, third)).toBeVisible();
+    await expectQueue(page, ["State: Review", "State: Relearning"]);
+
+    await revealWithKey(page, third);
+    await skipCard(page);
+
+    await expect(cardHeading(page, first)).toBeVisible();
+    await expectQueue(page, ["State: Relearning", "State: Review"]);
+
+    await page.reload();
+    await continueButton(page).click();
+
+    await expect(cardHeading(page, first)).toBeVisible();
+    await expectQueue(page, ["State: Relearning", "State: Review"]);
+  });
+}
+
+test("a failed grading leaves the dots unchanged", async ({ page }) => {
+  await createSource(ckadPrep);
+  await createSimpleCard({ id: "ckad-pod", sourceId: "ckad-prep", frontText: "What is a Pod?", due: hoursAgo(2) });
+  await createSimpleCard({
+    id: "ckad-service",
+    sourceId: "ckad-prep",
+    frontText: "What is a Service?",
+    due: hoursAgo(1),
+  });
+  await page.route("**/api/study/sessions/*/grades", (route) =>
+    route.fulfill({ status: 503, json: { error: "Service unavailable" } }),
+  );
+  await startStudying(page, "ckad-prep");
+  await expect(flashcard(page)).toHaveText("What is a Pod?");
+  await flashcard(page).click();
+
+  await correctButton(page).click();
+
+  await expect(notifications(page).getByRole("listitem")).toContainText("Service unavailable");
+  await expect(correctButton(page)).toBeEnabled();
+  await expectQueue(page, ["State: New", "State: New"]);
+});
+
+test("the dots stay while the next card is fetched", async ({ page }) => {
+  await createSource({ id: "slow-queue", name: "Slow queue", languageLevel: "A1", cardTypes: "VOCABULARY" });
+  for (const [word, hours] of [
+    ["first", 2],
+    ["second", 1],
+  ] as const) {
+    await createCard({
+      id: `slow-${word}`,
+      sourceId: "slow-queue",
+      readiness: "READY",
+      type: "VOCABULARY",
+      data: { word, wordType: "NOUN", translation: { hu: word } },
+      due: hoursAgo(hours),
+    });
+  }
+  await startStudying(page, "slow-queue");
+  await expect(cardHeading(page, "first")).toBeVisible();
+  await expectQueue(page, ["State: New", "State: New"]);
+  let answer = () => {};
+  const answering = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/api/study/sessions/*/next-card?*", async (route) => {
+    await answering;
+    await route.fallback();
+  });
+  await revealWithKey(page, "first");
+  const places = () => Promise.all([0, 1].map((index) => dots(page).nth(index).boundingBox()));
+  const before = await places();
+  // Whether both dots are visible, on every frame from here on.
+  const frames = await dueCards(page)
+    .getByRole("list", { name: "Study queue", exact: true })
+    .evaluateHandle((list) => {
+      const items = [...list.children];
+      const visible: boolean[] = [];
+      const record = () => {
+        visible.push(items.every((item) => item.checkVisibility()));
+        requestAnimationFrame(record);
+      };
+      record();
+      return visible;
+    });
+
+  await incorrectButton(page).click();
+
+  await expect(loadingCard(page)).toBeVisible();
+  await expectQueue(page, ["State: New", "State: New"]);
+  expect(await places()).toEqual(before);
+
+  answer();
+
+  await expect(cardHeading(page, "second")).toBeVisible();
+  await expectQueue(page, ["State: New", "State: Learning"]);
+  const visible = await frames.jsonValue();
+  expect(visible.length).toBeGreaterThan(1);
+  expect(visible).not.toContain(false);
 });
