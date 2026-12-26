@@ -20,6 +20,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { cardTypeOrder, cardTypes, type CardType } from "@/cards/card-import"
+import { useLearningPartners } from "@/learning-partners/api"
 import type { AiLanguage, LanguageLevel, NewSource } from "./api"
 
 const languageLevels: { value: LanguageLevel; label: string }[] = [
@@ -48,7 +49,12 @@ export type SourceFormValues = {
   newCardLimit: string
   aiLanguage: AiLanguage
   typingPractice: boolean
+  /** `null` when no partner is chosen. */
+  learningPartnerId: number | null
 }
+
+/** The "Learning Partner" choice that leaves a source without a partner. */
+const noPartner = "none"
 
 /** The session limit a source is offered with, and shown with when it has none. */
 export const defaultLimit = 50
@@ -63,6 +69,7 @@ export const emptySourceForm: SourceFormValues = {
   newCardLimit: String(defaultLimit),
   aiLanguage: "HUNGARIAN",
   typingPractice: false,
+  learningPartnerId: null,
 }
 
 /**
@@ -95,6 +102,20 @@ export function SourceForm({
   const [typingPractice, setTypingPractice] = useState(initial.typingPractice)
   const [cardLimitText, setCardLimitText] = useState(initial.cardLimit)
   const [newCardLimitText, setNewCardLimitText] = useState(initial.newCardLimit)
+  // The chosen item's value: "none", a partner's id, or `null` while unset.
+  const [learningPartner, setLearningPartner] = useState(
+    initial.learningPartnerId === null
+      ? null
+      : String(initial.learningPartnerId)
+  )
+  const { data: partners = [] } = useLearningPartners()
+  const partnerItems = [
+    { value: noPartner, label: "None" },
+    ...partners.map((partner) => ({
+      value: String(partner.id),
+      label: partner.name,
+    })),
+  ]
   const cardLimit = parseLimit(cardLimitText)
   const newCardLimit = parseLimit(newCardLimitText)
 
@@ -132,6 +153,10 @@ export function SourceForm({
       newCardLimit,
       aiLanguage,
       typingPractice,
+      learningPartnerId:
+        learningPartner === null || learningPartner === noPartner
+          ? null
+          : Number(learningPartner),
     })
   }
 
@@ -243,6 +268,27 @@ export function SourceForm({
               aria-invalid={newCardLimit === "invalid" || undefined}
               onChange={(event) => setNewCardLimitText(event.target.value)}
             />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor={`${id}-learning-partner`}>
+              Learning Partner
+            </FieldLabel>
+            <Select
+              items={partnerItems}
+              value={learningPartner}
+              onValueChange={setLearningPartner}
+            >
+              <SelectTrigger id={`${id}-learning-partner`} className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {partnerItems.map((partner) => (
+                  <SelectItem key={partner.value} value={partner.value}>
+                    {partner.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </Field>
           <Field>
             <FieldLabel htmlFor={`${id}-ai-language`}>

@@ -27,6 +27,8 @@ export type NewSource = {
   newCardLimit: number | null
   aiLanguage: AiLanguage
   typingPractice: boolean
+  /** The partner the learner studies the source with; `null` for none. */
+  learningPartnerId: number | null
 }
 
 const sourcesKey = ["sources"]
@@ -106,6 +108,8 @@ export type SourceDetails = {
   newCardLimit: number | null
   /** Cards ready to study; drafts are not counted. */
   cardCount: number
+  /** `null` when the source has no learning partner. */
+  learningPartnerId: number | null
 }
 
 /**

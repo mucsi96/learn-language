@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { createLearningPartner, learningPartners } from "../db.ts";
+import { cardIds, createCard, createLearningPartner, createSource, getSource, learningPartners } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 
 const description =
@@ -136,6 +136,40 @@ test("answering No keeps the partner", async ({ page }) => {
   await expect(confirmation(page)).toHaveCount(0);
   await expect(partnerList(page).getByText("Alice", { exact: true })).toBeVisible();
   expect(await partnerNames()).toEqual(["Alice"]);
+});
+
+test("deleting a partner leaves their sources without a partner", async ({ page }) => {
+  const alice = await createLearningPartner("Alice");
+  await createSource({
+    id: "goethe-a1",
+    name: "Goethe A1",
+    languageLevel: "A1",
+    cardTypes: "VOCABULARY",
+    learningPartnerId: alice,
+  });
+  await createCard({
+    id: "lernen-tanulni",
+    sourceId: "goethe-a1",
+    readiness: "READY",
+    type: "VOCABULARY",
+    data: { word: "lernen", wordType: "VERB", translation: { hu: "tanulni" }, examples: [] },
+  });
+  await page.goto("/settings/learning-partners");
+
+  await deleteButton(page, "Alice").click();
+  await confirmation(page).getByRole("button", { name: "Yes", exact: true }).click();
+
+  await expect(emptyState(page)).toBeVisible();
+  await expect.poll(async () => (await getSource("goethe-a1"))?.learningPartnerId).toBeNull();
+  expect(await cardIds("goethe-a1")).toEqual(["lernen-tanulni"]);
+
+  await page.goto("/sources");
+  await page.getByRole("button", { name: "Actions for Goethe A1", exact: true }).click();
+  await page.getByRole("menu").getByRole("menuitem", { name: "Edit", exact: true }).click();
+  const editDialog = page.getByRole("dialog", { name: "Edit Source", exact: true });
+  await expect(editDialog.getByRole("textbox", { name: "Name" })).toHaveValue("Goethe A1");
+
+  await expect(editDialog.getByRole("combobox", { name: "Learning Partner", exact: true })).not.toContainText("Alice");
 });
 
 async function partnerNames(): Promise<string[]> {

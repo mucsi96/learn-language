@@ -174,6 +174,7 @@ describe("adding a source", () => {
       newCardLimit: 50,
       newCardIntroduction: "DIRECT",
       aiLanguage: "HUNGARIAN",
+      learningPartnerId: null,
     });
   });
 });

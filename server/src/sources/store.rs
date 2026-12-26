@@ -23,6 +23,7 @@ pub struct Source {
     pub typing_practice: bool,
     pub card_limit: Option<i32>,
     pub new_card_limit: Option<i32>,
+    pub learning_partner_id: Option<i32>,
 }
 
 /// Every source, in no particular order.
@@ -53,6 +54,7 @@ struct SourceRow<'a> {
     new_card_limit: Option<i32>,
     new_card_introduction: &'a str,
     ai_language: &'a str,
+    learning_partner_id: Option<i32>,
 }
 
 /// Saves `source` under its identifier. A source that already has the
@@ -69,6 +71,7 @@ pub async fn save(conn: &mut AsyncPgConnection, source: &NewSource) -> diesel::Q
         new_card_limit: source.new_card_limit,
         new_card_introduction: source.new_card_introduction.as_str(),
         ai_language: source.ai_language.as_str(),
+        learning_partner_id: source.learning_partner_id,
     };
     diesel::insert_into(sources::table)
         .values(&row)
@@ -84,6 +87,7 @@ pub async fn save(conn: &mut AsyncPgConnection, source: &NewSource) -> diesel::Q
             sources::new_card_limit.eq(excluded(sources::new_card_limit)),
             sources::new_card_introduction.eq(excluded(sources::new_card_introduction)),
             sources::ai_language.eq(excluded(sources::ai_language)),
+            sources::learning_partner_id.eq(excluded(sources::learning_partner_id)),
         ))
         .returning(Source::as_returning())
         .get_result(conn)
@@ -104,6 +108,7 @@ struct SourceChangeset<'a> {
 }
 
 /// Writes `changes` to the source `id`, leaving its other columns as they are.
+/// The partner is set apart from the changeset, so that `None` clears it.
 /// Whether there was such a source.
 pub async fn update(
     conn: &mut AsyncPgConnection,
@@ -120,7 +125,10 @@ pub async fn update(
         typing_practice: changes.typing_practice,
     };
     let updated = diesel::update(sources::table.find(id))
-        .set(&changeset)
+        .set((
+            &changeset,
+            sources::learning_partner_id.eq(changes.learning_partner_id),
+        ))
         .execute(conn)
         .await?;
     Ok(updated > 0)

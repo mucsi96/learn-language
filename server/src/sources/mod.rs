@@ -4,6 +4,7 @@
 use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Json, Router};
+use diesel::result::{DatabaseErrorKind, Error as DieselError};
 use diesel_async::AsyncPgConnection;
 use serde::{Deserialize, Serialize};
 
@@ -61,6 +62,8 @@ struct SourceDetails {
     new_card_limit: Option<i32>,
     /// Cards ready to study; drafts are not counted.
     card_count: i64,
+    /// The partner the learner studies the source with; none when alone.
+    learning_partner_id: Option<i32>,
 }
 
 #[derive(Deserialize)]
@@ -86,6 +89,7 @@ async fn show(
         typing_practice: source.typing_practice,
         card_limit: source.card_limit,
         new_card_limit: source.new_card_limit,
+        learning_partner_id: source.learning_partner_id,
         id: source.id,
         card_count,
     }))
@@ -99,7 +103,10 @@ async fn update(
     extract::Query(SourceQuery { id }): extract::Query<SourceQuery>,
     extract::Json(changes): extract::Json<SourceChanges>,
 ) -> Result<StatusCode, AppError> {
-    if store::update(&mut conn, &id, &changes).await? {
+    let updated = store::update(&mut conn, &id, &changes)
+        .await
+        .map_err(partner_error)?;
+    if updated {
         Ok(StatusCode::NO_CONTENT)
     } else {
         Err(AppError::NotFound)
@@ -137,8 +144,21 @@ async fn create(
     DbConn(mut conn): DbConn,
     extract::Json(source): extract::Json<NewSource>,
 ) -> Result<(StatusCode, Json<SourceSummary>), AppError> {
-    let saved = store::save(&mut conn, &source).await?;
+    let saved = store::save(&mut conn, &source)
+        .await
+        .map_err(partner_error)?;
     Ok((StatusCode::CREATED, Json(saved.into())))
+}
+
+/// A learning partner that does not exist (or was just deleted) is the
+/// caller's mistake, not the server's.
+fn partner_error(error: DieselError) -> AppError {
+    match error {
+        DieselError::DatabaseError(DatabaseErrorKind::ForeignKeyViolation, _) => {
+            AppError::Invalid("no such learning partner")
+        }
+        error => error.into(),
+    }
 }
 
 /// Whether the source `source_id` holds cards of `card_type`, or none when
@@ -274,6 +294,8 @@ struct NewSource {
     new_card_limit: Option<i32>,
     new_card_introduction: NewCardIntroduction,
     ai_language: AiLanguage,
+    /// None for studying alone.
+    learning_partner_id: Option<i32>,
 }
 
 /// What the Add Source dialog sends.
@@ -290,6 +312,8 @@ struct NewSourceInput {
     new_card_limit: Option<i32>,
     ai_language: AiLanguage,
     typing_practice: bool,
+    /// None, or missing, for no partner.
+    learning_partner_id: Option<i32>,
 }
 
 impl TryFrom<NewSourceInput> for NewSource {
@@ -308,6 +332,7 @@ impl TryFrom<NewSourceInput> for NewSource {
             new_card_limit: validated_limit(input.new_card_limit)?,
             new_card_introduction: NewCardIntroduction::Direct,
             ai_language: input.ai_language,
+            learning_partner_id: input.learning_partner_id,
         })
     }
 }
@@ -326,6 +351,8 @@ struct SourceChanges {
     new_card_limit: Option<i32>,
     ai_language: AiLanguage,
     typing_practice: bool,
+    /// None leaves the source without a partner.
+    learning_partner_id: Option<i32>,
 }
 
 /// What the Edit Source dialog sends.
@@ -341,6 +368,8 @@ struct SourceChangesInput {
     new_card_limit: Option<i32>,
     ai_language: AiLanguage,
     typing_practice: bool,
+    /// None, or missing, for no partner.
+    learning_partner_id: Option<i32>,
 }
 
 impl TryFrom<SourceChangesInput> for SourceChanges {
@@ -356,6 +385,7 @@ impl TryFrom<SourceChangesInput> for SourceChanges {
             new_card_limit: validated_limit(input.new_card_limit)?,
             ai_language: input.ai_language,
             typing_practice: input.typing_practice,
+            learning_partner_id: input.learning_partner_id,
         })
     }
 }
