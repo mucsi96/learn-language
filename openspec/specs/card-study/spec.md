@@ -487,10 +487,11 @@ new day. Sessions of earlier days are not kept.
 
 ### Requirement: Order of the session
 
-A starting session SHALL order its cards earliest due first. If the source has a new-card limit,
-the cards that are not new SHALL come first and the new cards after them, each group earliest due
-first. A graded or skipped card SHALL move behind all other cards of the session, so a card graded
-Incorrect comes back only after every card that was ahead of it has been shown.
+A starting session SHALL order its cards earliest due first; with a new-card limit, the cards that
+are not new come first and the new cards after them, each group earliest due first. A session
+studied together SHALL instead start in the order of "Each person's hardest cards come first" in
+`learning-partners`. In every session a graded or skipped card SHALL move behind all other cards, so
+a card graded Incorrect comes back only after every card that was ahead of it.
 
 #### Scenario: Most recently reviewed card moves to back of queue
 
