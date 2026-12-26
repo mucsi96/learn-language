@@ -27,13 +27,31 @@ export function SessionStatistics({
   )
 }
 
+/** A time in whole seconds, such as "45s", with minutes from one on: "2m 5s". */
+function formatTime(ms: number): string {
+  const seconds = Math.round(ms / 1000)
+  return seconds < 60
+    ? `${seconds}s`
+    : `${Math.floor(seconds / 60)}m ${seconds % 60}s`
+}
+
 function Figures({
-  figures: { good, struggled, accuracy },
+  figures: { totalTimeMs, averageTimeMs, good, struggled, accuracy },
 }: {
   figures: SessionFigures
 }) {
   return (
     <div className="grid grid-cols-2 gap-3">
+      <Figure
+        name="Total time"
+        label="Total time"
+        value={formatTime(totalTimeMs)}
+      />
+      <Figure
+        name="Average per card"
+        label="Avg per card"
+        value={formatTime(averageTimeMs)}
+      />
       <Figure name="Good reviews" label="Good" value={good} />
       <Figure name="Struggled reviews" label="Struggled" value={struggled} />
       <Figure
