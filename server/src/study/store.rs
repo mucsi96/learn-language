@@ -10,6 +10,7 @@ use serde::Deserialize;
 
 use super::due_counts::DueCounts;
 use super::schedule::{self, CardState, Rating, Schedule};
+use super::session_cards::{self, Limits};
 use crate::cards::store::ready_to_study;
 use crate::cards::{Gender, WordType};
 use crate::schema::learn_language::{
@@ -36,8 +37,10 @@ pub async fn today_session(
 /// The source's study session of the learner's day from `day_start` to
 /// `day_end` (UTC): the one already started that day, or a new one started at
 /// `now` holding the source's cards ready to study that are due before
-/// `day_end`, earliest due first. Sessions of earlier days are deleted. The
-/// source is locked meanwhile, so concurrent starts give one session. `None`
+/// `day_end`, within the source's limits and in the session's order (see
+/// [`session_cards::select`]). Sessions of earlier days are deleted. The
+/// source is locked meanwhile, so concurrent starts give one session, and its
+/// limits are read once, so later changes leave the session as it is. `None`
 /// for an unknown source.
 pub async fn start_session(
     conn: &mut AsyncPgConnection,
@@ -45,18 +48,18 @@ pub async fn start_session(
     day_start: NaiveDateTime,
     day_end: NaiveDateTime,
     now: DateTime<Utc>,
-) -> diesel::QueryResult<Option<String>> {
+) -> Result<Option<String>, StartSessionError> {
     conn.transaction(async |conn| {
-        let source: Option<String> = sources::table
+        let stored_limits: Option<(Option<i32>, Option<i32>)> = sources::table
             .find(source_id)
-            .select(sources::id)
+            .select((sources::card_limit, sources::new_card_limit))
             .for_update()
             .first(conn)
             .await
             .optional()?;
-        if source.is_none() {
+        let Some((card_limit, new_card_limit)) = stored_limits else {
             return Ok(None);
-        }
+        };
         diesel::delete(
             study_sessions::table
                 .filter(study_sessions::source_id.eq(source_id))
@@ -77,18 +80,29 @@ pub async fn start_session(
             ))
             .execute(conn)
             .await?;
-        let card_ids: Vec<String> = cards::table
+        let due_order = cards::table
             .filter(cards::source_id.eq(source_id))
             .filter(ready_to_study())
             .filter(cards::due.lt(day_end))
             .order((cards::due.asc(), cards::id.asc()))
-            .select(cards::id)
-            .load(conn)
-            .await?;
-        let session_cards: Vec<_> = card_ids
+            .select((cards::id, cards::state))
+            .load::<(String, String)>(conn)
+            .await?
+            .into_iter()
+            .map(|(card_id, state)| {
+                let state = CardState::parse(&state).ok_or(StartSessionError::State(state))?;
+                Ok((card_id, state))
+            })
+            .collect::<Result<Vec<_>, StartSessionError>>()?;
+        let limits = Limits {
+            cards: card_limit.map(session_limit),
+            new_cards: new_card_limit.map(session_limit),
+        };
+        let held = session_cards::select(due_order, limits);
+        let session_cards: Vec<_> = held
             .iter()
             .zip(0..)
-            .map(|(card_id, position)| {
+            .map(|((card_id, _), position)| {
                 (
                     study_session_cards::session_id.eq(&id),
                     study_session_cards::card_id.eq(card_id),
@@ -105,6 +119,16 @@ pub async fn start_session(
         Ok(Some(id))
     })
     .await
+}
+
+/// Starting a session failed, or a card's stored state is none the scheduler
+/// knows.
+#[derive(Debug, thiserror::Error)]
+pub enum StartSessionError {
+    #[error(transparent)]
+    Database(#[from] diesel::result::Error),
+    #[error("stored card state is unknown: {0}")]
+    State(String),
 }
 
 /// Whether there is a study session `session_id`.
@@ -518,8 +542,12 @@ pub async fn due_counts(
             } else {
                 DueCounts::before_session(
                     states.remove(&source.id).unwrap_or_default(),
-                    limit(source.card_limit),
-                    limit(source.new_card_limit),
+                    Limits {
+                        cards: Some(session_limit(source.card_limit.unwrap_or(DEFAULT_LIMIT))),
+                        new_cards: Some(session_limit(
+                            source.new_card_limit.unwrap_or(DEFAULT_LIMIT),
+                        )),
+                    },
                 )
             };
             SourceDueCounts {
@@ -553,9 +581,10 @@ struct SourceLimits {
     new_card_limit: Option<i32>,
 }
 
-/// A source's stored limit, 50 when unset; a negative one allows nothing.
-fn limit(stored: Option<i32>) -> usize {
-    usize::try_from(stored.unwrap_or(DEFAULT_LIMIT)).unwrap_or(0)
+/// A source's stored limit as a number of cards; a negative one allows
+/// nothing.
+fn session_limit(stored: i32) -> usize {
+    usize::try_from(stored).unwrap_or(0)
 }
 
 /// Counting failed, or a card's stored state is none the scheduler knows.
