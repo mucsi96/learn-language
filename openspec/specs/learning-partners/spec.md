@@ -184,47 +184,79 @@ without that permission is refused as forbidden and nothing changes.
 ### Requirement: Studying together with the source's partner
 
 A study session that starts while its source has a learning partner (see `source-management`)
-SHALL be studied together with that partner. When such a session starts, each of its cards SHALL be
-given to one of the two people, alternating in the session's order (see `card-study`): the first
-card to the learner, the second to the partner, the third to the learner, and so on. A session that
-starts while its source has no partner is studied by the learner alone, and all its cards are the
-learner's.
+SHALL be studied together with that partner. Its cards SHALL alternate between the two people in the
+session's order (see "Order of the session" in `card-study`), the starter (see "Who starts a session
+studied together") taking the first, so the starter gets the extra card of an odd number. A session
+whose source has no partner is studied by the learner alone, and all its cards are the learner's.
 
 #### Scenario: Turns alternate between the learner and the partner
 
 - **GIVEN** a learner signed in as "Test User", with the learning partner "Alice" and the JSON source "Goethe A1" (identifier goethe-a1, card type Vocabulary) with "Alice" as its learning partner
-- **AND** goethe-a1 holds two ready vocabulary cards in the new state: erste-elso for the noun "erste" translated as "első", due two hours ago, and zweite-masodik for the noun "zweite" translated as "második", due one hour ago, at a time of day at least 10 minutes before the learner's midnight
+- **AND** goethe-a1 holds two ready vocabulary cards in the new state: card1 for the noun "erste" translated as "első", due two hours ago, and card2 for the noun "zweite" translated as "második", due one hour ago, at a time of day at least 10 minutes before the learner's midnight
 - **WHEN** the learner opens the study page of goethe-a1 and presses "Start study session"
 - **THEN** the flashcard shows the heading "első"
-- **AND** the turn indicator shows "Test"
+- **AND** the turn indicator shows the starter, "Test" or "Alice"
 - **WHEN** the learner reloads the page and presses "Continue study session"
 - **THEN** the flashcard shows the heading "első"
-- **AND** the turn indicator shows "Test"
+- **AND** the turn indicator shows the same person as before
 - **WHEN** the learner reveals the card and presses "Correct"
 - **THEN** the flashcard shows the heading "második"
-- **AND** the turn indicator shows "Alice"
+- **AND** the turn indicator shows the other of "Test" and "Alice"
+
+#### Scenario: Four cards are split two and two
+
+- **GIVEN** a learner signed in as "Test User", with the learning partner "Partner" and the JSON source "Goethe A1" (identifier goethe-a1, card type Vocabulary) with "Partner" as its learning partner
+- **AND** goethe-a1 holds four ready vocabulary nouns in the new state, due yesterday: eins-egy ("eins", translated as "egy"), zwei-ketto ("zwei", "kettő"), drei-harom ("drei", "három") and vier-negy ("vier", "négy")
+- **WHEN** the learner opens the study page of goethe-a1 and presses "Start study session"
+- **THEN** today's session of goethe-a1 gives two of its cards to the learner and two to "Partner"
+
+#### Scenario: With an odd number of cards the starter gets the extra card
+
+- **GIVEN** a learner signed in as "Test User", with the learning partner "Partner" and the JSON source "Goethe A1" (identifier goethe-a1, card type Vocabulary) with "Partner" as its learning partner
+- **AND** goethe-a1 holds three ready vocabulary nouns in the new state, due yesterday: eins-egy ("eins", translated as "egy"), zwei-ketto ("zwei", "kettő") and drei-harom ("drei", "három")
+- **WHEN** the learner opens the study page of goethe-a1 and presses "Start study session"
+- **THEN** in the order of today's session, the cards belong to the learner, "Partner", the learner when the learner starts
+- **AND** to "Partner", the learner, "Partner" when "Partner" starts
+- **AND** so the starter has two cards and the other person one
+
+#### Scenario: Six never-graded new cards alternate three and three
+
+- **GIVEN** a learner signed in as "Test User", with the learning partner "Partner" and the JSON source "Goethe A1" (identifier goethe-a1, card type Vocabulary) with "Partner" as its learning partner
+- **AND** goethe-a1 holds six ready vocabulary nouns in the new state that were never graded, due yesterday: wort1-szo1 to wort6-szo6 for "wort1" to "wort6", translated as "szó1" to "szó6"
+- **WHEN** the learner opens the study page of goethe-a1 and presses "Start study session"
+- **THEN** today's session gives three of its cards to the learner and three to "Partner"
+- **AND** in the session's order the cards alternate between the two, the first, third and fifth belonging to the starter and the second, fourth and sixth to the other person
+
+#### Scenario: A source without a partner is studied alone
+
+- **GIVEN** a signed-in learner with the JSON source "Goethe A1" (identifier goethe-a1, card type Vocabulary) without a learning partner
+- **AND** goethe-a1 holds two ready vocabulary nouns in the new state, due yesterday: eins-egy ("eins", translated as "egy") and zwei-ketto ("zwei", "kettő")
+- **WHEN** the learner opens the study page of goethe-a1 and presses "Start study session"
+- **THEN** every card of today's session belongs to the learner
+- **AND** no turn indicator "Current turn" is shown
 
 ### Requirement: A card keeps its person
 
 In a session studied together, a card SHALL keep its person when it is skipped, when the session is
 continued later the same day, when it is graded Incorrect, and when it is graded and was not new when
-the session started. It is always the turn of the person whose card is shown, so the same person can
-have two turns in a row.
+the session started. The only change of person is the one described in "A new card answered
+correctly changes hands". It is always the turn of the person whose card is shown, so the same
+person can have two turns in a row.
 
 #### Scenario: A card keeps its person, so a person can have two turns in a row
 
 - **GIVEN** a learner signed in as "Test User", with the learning partner "Alice" and the JSON source "Goethe A1" (identifier goethe-a1, card type Vocabulary) with "Alice" as its learning partner
 - **AND** goethe-a1 holds three ready vocabulary cards in the new state, translated as "eins-hu" due three hours ago, "zwei-hu" due two hours ago and "drei-hu" due one hour ago, at a time of day at least 10 minutes before the learner's midnight
 - **WHEN** the learner starts a study session of goethe-a1
-- **THEN** the flashcard shows "eins-hu" and the turn indicator shows "Test"
+- **THEN** the flashcard shows "eins-hu" and the turn indicator shows the starter, "Test" or "Alice"
 - **WHEN** the learner reveals the card and presses "Incorrect"
-- **THEN** the flashcard shows "zwei-hu" and the turn indicator shows "Alice"
+- **THEN** the flashcard shows "zwei-hu" and the turn indicator shows the other person
 - **WHEN** the learner reveals the card, opens "Card actions" and chooses "Skip Card"
-- **THEN** the flashcard shows "drei-hu" and the turn indicator shows "Test"
+- **THEN** the flashcard shows "drei-hu" and the turn indicator shows the starter
 - **WHEN** the learner reveals the card and presses "Incorrect"
-- **THEN** the flashcard shows "eins-hu" and the turn indicator shows "Test"
+- **THEN** the flashcard shows "eins-hu" and the turn indicator shows the starter
 - **WHEN** the learner reveals the card and presses "Incorrect"
-- **THEN** the flashcard shows "zwei-hu" and the turn indicator shows "Alice"
+- **THEN** the flashcard shows "zwei-hu" and the turn indicator shows the other person
 
 ### Requirement: Turn indicator on the study page
 
@@ -290,15 +322,15 @@ neither is available, "Me".
 #### Scenario: The partner's turn shows the partner's name
 
 - **GIVEN** a learner signed in as "Test User", with the learning partner "Alice" and the JSON source "Goethe A1" (identifier goethe-a1, card type Vocabulary) with "Alice" as its learning partner, holding two ready vocabulary cards in the new state, translated as "első" due two hours ago and "második" due one hour ago
-- **WHEN** the learner starts a study session of goethe-a1, reveals "első" and presses "Correct"
-- **THEN** the flashcard shows "második"
-- **AND** the turn indicator shows exactly "Alice"
+- **WHEN** the learner starts a study session of goethe-a1, reveals the first card shown and presses "Correct"
+- **THEN** of the two cards shown, one is shown with the turn indicator showing exactly "Alice"
+- **AND** the other with the turn indicator showing exactly "Test"
 
 #### Scenario: The learner's turn shows their first name
 
-- **GIVEN** the learning partner "Alice" and the JSON source "Goethe A1" (identifier goethe-a1, card type Vocabulary) with "Alice" as its learning partner, holding the ready vocabulary card lernen-tanulni translated as "tanulni", in the new state, due now
-- **WHEN** a learner whose sign-in provides the first name "Anna" and the full name "Anna Maria Schmidt" starts a study session of goethe-a1
-- **THEN** the turn indicator shows exactly "Anna"
+- **GIVEN** the learning partner "Alice" and the JSON source "Goethe A1" (identifier goethe-a1, card type Vocabulary) with "Alice" as its learning partner, holding two ready vocabulary cards in the new state, translated as "első" due two hours ago and "második" due one hour ago
+- **WHEN** a learner whose sign-in provides the first name "Anna" and the full name "Anna Maria Schmidt" starts a study session of goethe-a1, reveals the first card shown and presses "Correct"
+- **THEN** of the two cards shown, the one on the learner's turn is shown with the turn indicator showing exactly "Anna"
 - **AND** for a learner whose sign-in provides no first name and the full name "Lena Krause", it shows exactly "Lena"
 - **AND** for a learner whose sign-in provides neither a first name nor a full name, it shows exactly "Me"
 
@@ -313,13 +345,14 @@ turn, no partner. A grading in a session studied alone SHALL be remembered witho
 - **GIVEN** a learner signed in as "Test User", with the learning partner "Alice" and the JSON source "Goethe A1" (identifier goethe-a1, card type Vocabulary) with "Alice" as its learning partner
 - **AND** goethe-a1 holds two ready vocabulary cards in the new state: card1 for the noun "erste" translated as "első", due two hours ago, and card2 for the noun "zweite" translated as "második", due one hour ago, at a time of day at least 10 minutes before the learner's midnight
 - **WHEN** the learner starts a study session of goethe-a1
-- **THEN** the flashcard shows "első" and the turn indicator shows "Test"
+- **THEN** the flashcard shows "első" and the turn indicator shows the starter, "Test" or "Alice"
 - **WHEN** the learner reveals the card and presses "Correct"
-- **THEN** the turn indicator shows "Alice" and the flashcard shows "második"
+- **THEN** the flashcard shows "második" and the turn indicator shows the other person
 - **WHEN** the learner reveals the card and presses "Correct"
-- **THEN** the product remembers exactly two gradings
-- **AND** the first, of card1, without a partner
-- **AND** the second, of card2, with "Alice" as the partner who answered
+- **THEN** both cards are in the learning state
+- **AND** the product remembers exactly two gradings
+- **AND** when the learner started, the first grading, of card1, has no partner and the second has "Alice" as the partner who answered
+- **AND** when "Alice" started, the first grading, of card1, has "Alice" as the partner who answered and the second has no partner
 
 #### Scenario: Review log has null learning partner when source has no partner
 
@@ -330,18 +363,19 @@ turn, no partner. A grading in a session studied alone SHALL be remembered witho
 
 ### Requirement: A session keeps its partner for the day
 
-Whether a session is studied together, with which partner, and whose card each card is SHALL be
-decided when the session starts and kept for the rest of the learner's day. Giving the source
-another partner, removing its partner or giving a partner to a source without one SHALL NOT change
-today's session; the change applies from the source's next session.
+Whether a session is studied together, with which partner, who starts and whose card each card is
+SHALL be decided when the session starts and kept for the rest of the learner's day, except for the
+change of hands of a new card answered correctly (see "A new card answered correctly changes
+hands"). Changing, removing or giving the source's partner SHALL NOT otherwise change today's
+session; the change applies from the source's next session.
 
 #### Scenario: Changing the source's partner does not change today's turns
 
 - **GIVEN** a learner signed in as "Test User", with the learning partners "Alice" and "Bob" and the JSON source "Goethe A1" (identifier goethe-a1, card type Vocabulary) with "Alice" as its learning partner, holding two ready vocabulary cards in the new state, translated as "első" due two hours ago and "második" due one hour ago
-- **AND** the learner has started a study session of goethe-a1 today and sees "első"
+- **AND** the learner has started a study session of goethe-a1 today and sees "első" with the turn indicator showing the starter, "Test" or "Alice"
 - **WHEN** the learner gives goethe-a1 "Bob" as its learning partner, returns to the study page of goethe-a1, presses "Continue study session", reveals "első" and presses "Correct"
 - **THEN** the flashcard shows "második"
-- **AND** the turn indicator shows "Alice"
+- **AND** the turn indicator shows the other of "Test" and "Alice", not "Bob"
 
 #### Scenario: A partner given after the session started does not join it
 
@@ -361,11 +395,156 @@ kept.
 #### Scenario: Deleting the partner hands their turns to the learner
 
 - **GIVEN** a learner signed in as "Test User", with the learning partner "Alice" and the JSON source "Goethe A1" (identifier goethe-a1, card type Vocabulary) with "Alice" as its learning partner, holding two ready vocabulary cards in the new state: card1 translated as "első", due three hours ago, and card2 translated as "második", due two hours ago, at a time of day at least 10 minutes before the learner's midnight
-- **AND** the learner has started a study session of goethe-a1 today and graded "első" Correct and then "második" Correct, the second grading remembered with "Alice" as the partner who answered
+- **AND** the learner has started a study session of goethe-a1 today and graded "első" Correct and then "második" Correct, one of the two gradings remembered with "Alice" as the partner who answered
 - **WHEN** the learner deletes "Alice" on the Learning Partners page, confirming with "Yes"
 - **THEN** the product remembers both gradings, each without a partner
-- **WHEN** the learner returns to the study page of goethe-a1, presses "Continue study session", reveals "első" and presses "Correct"
+- **WHEN** the learner returns to the study page of goethe-a1 and presses "Continue study session"
+- **THEN** the flashcard shows "első" and the turn indicator shows "Test"
+- **WHEN** the learner reveals the card and presses "Correct"
 - **THEN** the flashcard shows "második"
 - **AND** the turn indicator shows "Test"
 - **WHEN** the learner reveals the card and presses "Correct"
 - **THEN** the latest grading, of card2, is remembered without a partner
+
+### Requirement: Card limits when studying together
+
+A session studied together SHALL take its cards with the source's card limit and new-card limit
+exactly as a session studied alone does (see "Card limit of a session" and "New-card limit of a
+session" in `card-study`): never more cards than the card limit, the earliest due ones. The even
+split between the learner and the partner (see "Studying together with the source's partner")
+applies to the cards the session takes.
+
+#### Scenario: The card limit applies when studying together
+
+- **GIVEN** a learner signed in as "Test User", with the learning partner "Partner" and the JSON source "Goethe A1" (identifier goethe-a1, card type Vocabulary, card limit 50, new-card limit 50) with "Partner" as its learning partner
+- **AND** goethe-a1 holds 60 ready vocabulary nouns in the new state, wort1 to wort60 translated as "szó1" to "szó60", where wortN is due 60 − N days ago (wort1 59 days ago, wort60 today)
+- **AND** each of wort1 to wort50 was graded Incorrect by the learner ten days ago, and each of wort51 to wort60 was graded Correct by the learner and by "Partner" two days ago
+- **WHEN** the learner opens the study page of goethe-a1 and presses "Start study session"
+- **THEN** today's session of goethe-a1 holds exactly 50 cards, wort1 to wort50
+- **AND** none of wort51 to wort60 is in the session
+- **AND** 25 of its cards are the learner's and 25 are the partner's
+
+### Requirement: A new card answered correctly changes hands
+
+In a session studied together, the first time a card that was new when the session started is
+graded "Correct", the card SHALL change hands: a card of the partner goes to the learner; a card of
+the learner goes to the source's learning partner at that moment, which can be a partner other than
+the one the session started with. The grading is remembered as answered by the person whose turn
+it was; when the card comes back the same day it is its new person's turn.
+
+#### Scenario: A new card answered Correct goes to the other person
+
+- **GIVEN** a learner signed in as "Test User", with the learning partner "Partner" and the JSON source "Goethe A1" (identifier goethe-a1, card type Vocabulary) with "Partner" as its learning partner
+- **AND** goethe-a1 holds two ready vocabulary nouns in the new state, due yesterday: wort1-szo1 for "wort1" translated as "szó1", and wort2-szo2 for "wort2" translated as "szó2"
+- **WHEN** the learner opens the study page of goethe-a1 and presses "Start study session"
+- **AND** notes the first card shown and the person whose turn it is ("Test" or "Partner")
+- **AND** reveals that card and presses "Correct"
+- **THEN** the next flashcard is shown
+- **AND** today's session gives the first card to the other of "Test" and "Partner"
+
+#### Scenario: A learner's card goes to the source's partner at the time of grading
+
+- **GIVEN** a learner signed in as "Test User", with the learning partners "Alice" and "Bob" and the JSON source "Goethe A1" (identifier goethe-a1, card type Vocabulary) with "Alice" as its learning partner
+- **AND** goethe-a1 holds only the ready vocabulary card lernen-tanulni translated as "tanulni", in the new state, due now, at a time of day at least 10 minutes before the learner's midnight
+- **AND** the learner has started a study session of goethe-a1 today
+- **WHEN** the learner gives goethe-a1 "Bob" as its learning partner, returns to the study page of goethe-a1 and presses "Continue study session"
+- **AND** notes the person whose turn it is ("Test" or "Alice"), reveals the card and presses "Correct"
+- **THEN** the flashcard shows "tanulni" again
+- **AND** the turn indicator shows "Bob" when it showed "Test" before the grading
+- **AND** the turn indicator shows "Test" when it showed "Alice" before the grading
+
+### Requirement: A learner's new card with no partner to go to
+
+When a learner's card would change hands (see "A new card answered correctly changes hands") but
+the source has no learning partner at that moment (it was removed, or the partner was deleted), the
+card SHALL stay the learner's, and its one change SHALL be used up all the same: a later "Correct"
+does not change its hands, even after a partner is given to the source again.
+
+#### Scenario: A learner's new card stays the learner's after the partner is deleted
+
+- **GIVEN** a learner signed in as "Test User", with the learning partner "Alice" and the JSON source "Goethe A1" (identifier goethe-a1, card type Vocabulary) with "Alice" as its learning partner
+- **AND** goethe-a1 holds only the ready vocabulary card lernen-tanulni translated as "tanulni", in the new state, due now, at a time of day at least 10 minutes before the learner's midnight
+- **AND** the learner has started a study session of goethe-a1 today
+- **WHEN** the learner deletes "Alice" on the Learning Partners page, confirming with "Yes"
+- **AND** returns to the study page of goethe-a1, presses "Continue study session", reveals "tanulni" and presses "Correct"
+- **THEN** lernen-tanulni is in the learning state at its second learning step, due 10 minutes later
+- **AND** the flashcard shows "tanulni" again with the turn indicator showing "Test"
+- **WHEN** the learner reveals the card and presses "Incorrect"
+- **THEN** lernen-tanulni is back at its first learning step, due 1 minute later
+- **AND** the flashcard shows "tanulni" again with the turn indicator showing "Test"
+- **WHEN** the learner adds the learning partner "Bob" and gives goethe-a1 "Bob" as its learning partner
+- **AND** returns to the study page of goethe-a1, presses "Continue study session", reveals "tanulni" and presses "Correct"
+- **THEN** lernen-tanulni takes its second learning step again, due 10 minutes later
+- **AND** the flashcard shows "tanulni" again with the turn indicator showing "Test", not "Bob"
+
+### Requirement: Who starts a session studied together
+
+When a session studied together starts, who starts SHALL be drawn at random, the learner and the
+partner being equally likely, anew for every session that starts. Who starts SHALL be kept when the
+session is continued later the same day. A session of a single card gives it to the starter.
+
+#### Scenario: Either person starts and the other gets the second card
+
+- **GIVEN** a learner signed in as "Test User", with the learning partner "Partner" and the JSON source "Goethe A1" (identifier goethe-a1, card type Vocabulary) with "Partner" as its learning partner
+- **AND** goethe-a1 holds two ready vocabulary nouns in the new state, due yesterday: eins-egy ("eins", translated as "egy") and zwei-ketto ("zwei", "kettő")
+- **WHEN** the learner opens the study page of goethe-a1 and presses "Start study session"
+- **THEN** the first card of today's session belongs to the learner or to "Partner"
+- **AND** the second card belongs to the other of the two
+
+#### Scenario: A single card goes to whoever starts
+
+- **GIVEN** a learner signed in as "Test User", with the learning partner "Partner" and the JSON source "Goethe A1" (identifier goethe-a1, card type Vocabulary) with "Partner" as its learning partner
+- **AND** goethe-a1 holds only the ready vocabulary card allein-egyedul for the adjective "allein" translated as "egyedül", in the new state, due yesterday
+- **WHEN** the learner opens the study page of goethe-a1 and presses "Start study session"
+- **THEN** today's session holds exactly one card, belonging to the learner or to "Partner"
+- **AND** the turn indicator "Current turn" shows "Test" when it belongs to the learner and "Partner" when it belongs to "Partner"
+
+### Requirement: A card changes hands at most once
+
+A card SHALL change hands at most once per session: after that, a grading, "Correct" or
+"Incorrect", leaves it with its new person. Grading "Incorrect" or skipping SHALL NOT change hands
+and SHALL NOT use up the change, so a new card first graded "Incorrect" changes hands when it is
+later graded "Correct". A card that was not new when the session started never changes hands.
+
+#### Scenario: A new card answered Incorrect keeps its person
+
+- **GIVEN** a learner signed in as "Test User", with the learning partner "Partner" and the JSON source "Goethe A1" (identifier goethe-a1, card type Vocabulary) with "Partner" as its learning partner
+- **AND** goethe-a1 holds only the ready vocabulary noun wort1-szo1 for "wort1" translated as "szó1", in the new state, due yesterday
+- **WHEN** the learner opens the study page of goethe-a1 and presses "Start study session"
+- **AND** notes the person whose turn it is ("Test" or "Partner")
+- **AND** reveals the card and presses "Incorrect"
+- **THEN** wort1-szo1 has moved behind its place in today's session
+- **AND** today's session still gives wort1-szo1 to the same person
+- **AND** the flashcard shows "szó1" again with the turn indicator showing that same person
+
+#### Scenario: A card that has changed hands keeps its new person
+
+- **GIVEN** a learner signed in as "Test User", with the learning partner "Partner" and the JSON source "Goethe A1" (identifier goethe-a1, card type Vocabulary) with "Partner" as its learning partner
+- **AND** goethe-a1 holds only the ready vocabulary noun wort1-szo1 for "wort1" translated as "szó1", in the new state, due yesterday, at a time of day at least 10 minutes before the learner's midnight
+- **WHEN** the learner opens the study page of goethe-a1 and presses "Start study session"
+- **AND** notes the person whose turn it is ("Test" or "Partner")
+- **AND** reveals the card and presses "Correct"
+- **THEN** today's session gives wort1-szo1 to the other of "Test" and "Partner"
+- **AND** the flashcard shows "szó1" again, now in the learning state, with the turn indicator showing that other person
+- **WHEN** the learner reveals the card and presses "Incorrect"
+- **THEN** wort1-szo1 has moved behind its place in today's session again
+- **AND** today's session still gives wort1-szo1 to that other person
+
+#### Scenario: A new card first answered Incorrect changes hands when answered Correct
+
+- **GIVEN** a learner signed in as "Test User", with the learning partner "Alice" and the JSON source "Goethe A1" (identifier goethe-a1, card type Vocabulary) with "Alice" as its learning partner
+- **AND** goethe-a1 holds only the ready vocabulary card lernen-tanulni translated as "tanulni", in the new state, due now, at a time of day at least 10 minutes before the learner's midnight
+- **WHEN** the learner starts a study session of goethe-a1 and notes the person whose turn it is ("Test" or "Alice")
+- **AND** reveals the card and presses "Incorrect"
+- **THEN** the flashcard shows "tanulni" again with the turn indicator showing that same person
+- **WHEN** the learner reveals the card and presses "Correct"
+- **THEN** the flashcard shows "tanulni" again with the turn indicator showing the other of "Test" and "Alice"
+
+#### Scenario: A card that was not new when the session started keeps its person
+
+- **GIVEN** a learner signed in as "Test User", with the learning partner "Alice" and the JSON source "Goethe A1" (identifier goethe-a1, card type Vocabulary) with "Alice" as its learning partner
+- **AND** goethe-a1 holds only the ready vocabulary card lernen-tanulni translated as "tanulni", in the learning state at its first learning step, with a stability of 0.4, a difficulty of 5 and 1 repetition, last graded five minutes ago and due four minutes ago, at a time of day at least 10 minutes before the learner's midnight
+- **WHEN** the learner starts a study session of goethe-a1 and notes the person whose turn it is ("Test" or "Alice")
+- **AND** reveals the card and presses "Correct"
+- **THEN** lernen-tanulni takes its second learning step, due 10 minutes later, and stays in today's session
+- **AND** the flashcard shows "tanulni" again with the turn indicator showing that same person
