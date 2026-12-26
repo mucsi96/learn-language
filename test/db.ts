@@ -290,6 +290,8 @@ export type ReviewLogRow = {
   learningSteps?: number | null;
   /** The partner who answered; the learner (`null`) by default. */
   learningPartnerId?: number | null;
+  /** How many milliseconds the answer took to reveal; not remembered (`null`) by default. */
+  reviewDuration?: number | null;
 };
 
 /** Records one grading of the card `cardId`. */
@@ -305,14 +307,15 @@ export async function createReviewLog({
   scheduledDays,
   learningSteps = null,
   learningPartnerId = null,
+  reviewDuration = null,
 }: ReviewLogRow): Promise<void> {
   // The columns hold UTC without a time zone.
   await pool.query(
     `INSERT INTO learn_language.review_logs
        (card_id, rating, review, state, due, stability, difficulty, elapsed_days,
-        scheduled_days, learning_steps, learning_partner_id)
+        scheduled_days, learning_steps, learning_partner_id, review_duration)
      VALUES ($1, $2, $3::timestamptz AT TIME ZONE 'UTC', $4, $5::timestamptz AT TIME ZONE 'UTC',
-             $6, $7, $8, $9, $10, $11)`,
+             $6, $7, $8, $9, $10, $11, $12)`,
     [
       cardId,
       rating,
@@ -325,6 +328,7 @@ export async function createReviewLog({
       scheduledDays,
       learningSteps,
       learningPartnerId,
+      reviewDuration,
     ],
   );
 }

@@ -723,15 +723,18 @@ pub async fn session_statistics(
             review_logs::card_id,
             review_logs::learning_partner_id,
             review_logs::rating,
+            review_logs::review_duration,
         ))
-        .load::<(String, Option<i32>, i32)>(conn)
+        .order((review_logs::review, review_logs::id))
+        .load::<(String, Option<i32>, i32, Option<i64>)>(conn)
         .await?
         .into_iter()
-        .map(|(card_id, person, rating)| {
+        .map(|(card_id, person, rating, reveal_duration_ms)| {
             Ok(statistics::Grading {
                 card_id,
                 person,
                 rating: parse_rating(rating).ok_or(StatisticsError::Rating(rating))?,
+                reveal_duration_ms,
             })
         })
         .collect::<Result<Vec<_>, StatisticsError>>()?;

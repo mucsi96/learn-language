@@ -5,7 +5,8 @@ import { expect, test } from "../fixtures.ts";
 
 // Cards graded today come back before the learner's midnight, so the browser's
 // day must have hours left: UTC, or twelve hours behind it late in the UTC day.
-test.use({ timezoneId: new Date().getUTCHours() >= 23 ? "Etc/GMT+12" : "UTC" });
+const hoursBehindUtc = new Date().getUTCHours() >= 23 ? 12 : 0;
+test.use({ timezoneId: hoursBehindUtc === 12 ? "Etc/GMT+12" : "UTC" });
 
 const startButton = (page: Page) => page.getByRole("button", { name: "Start study session", exact: true });
 const continueButton = (page: Page) => page.getByRole("button", { name: "Continue study session", exact: true });
@@ -23,6 +24,12 @@ const figure = (page: Page, name: string) => statistics(page).getByRole("group",
 
 const hour = 60 * 60 * 1000;
 const day = 24 * hour;
+
+/** When the learner's current day started, in the browser's time zone. */
+const learnersMidnight = () => {
+  const behind = hoursBehindUtc * hour;
+  return new Date(Math.floor((Date.now() - behind) / day) * day + behind);
+};
 
 const goetheA1 = { id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" };
 const goetheA2 = { id: "goethe-a2", name: "Goethe A2", languageLevel: "A2", cardTypes: "VOCABULARY" };
@@ -73,6 +80,47 @@ const inReview = () => ({
   lastReview: new Date(Date.now() - 3 * day),
 });
 
+/**
+ * Adds a session of the source `sourceId` that the learner finished today,
+ * alone, with one simple card per grading, each graded once.
+ */
+async function createFinishedSession(
+  session: { id: string; sourceId: string },
+  gradings: { rating: number; reviewDuration: number }[],
+): Promise<void> {
+  const now = new Date();
+  const schedule = { state: "REVIEW", due: new Date(now.getTime() + 5 * day), stability: 10, difficulty: 5 };
+  const cards = gradings.map((grading, index) => ({ cardId: `${session.sourceId}-${index + 1}`, ...grading }));
+  for (const { cardId, rating, reviewDuration } of cards) {
+    await createCard({
+      id: cardId,
+      sourceId: session.sourceId,
+      readiness: "READY",
+      frontText: `Question ${cardId}`,
+      backText: `Answer ${cardId}`,
+      reps: 4,
+      lastReview: now,
+      ...schedule,
+    });
+    await createReviewLog({
+      cardId,
+      rating,
+      reviewDuration,
+      review: now,
+      elapsedDays: 0,
+      scheduledDays: 5,
+      ...schedule,
+    });
+  }
+  await createStudySession({ ...session, createdAt: now, cardIds: cards.map(({ cardId }) => cardId) });
+}
+
+/** Opens the study page of `sourceId` and continues today's study session. */
+async function continueStudying(page: Page, sourceId: string): Promise<void> {
+  await page.goto(`/sources/${sourceId}/study`);
+  await continueButton(page).click();
+}
+
 /** Opens the study page of `sourceId` and starts a study session. */
 async function startStudying(page: Page, sourceId: string): Promise<void> {
   await page.goto(`/sources/${sourceId}/study`);
@@ -91,6 +139,26 @@ async function grade(page: Page, front: string, grade: "Correct" | "Incorrect"):
   await page.getByRole("region", { name: "Flashcard", exact: true }).getByText(front, { exact: true }).click();
   await page.getByRole("button", { name: grade, exact: true }).click();
   await expect(correctButton(page)).toHaveCount(0);
+}
+
+/**
+ * Reveals the shown simple card with the front `front` `seconds` after it was
+ * shown, and grades it. Needs the browser's clock to stand still, so that no
+ * other time passes on it.
+ */
+async function gradeAfter(page: Page, seconds: number, front: string, answer: "Correct" | "Incorrect"): Promise<void> {
+  await expect(
+    page.getByRole("region", { name: "Flashcard", exact: true }).getByText(front, { exact: true }),
+  ).toBeVisible();
+  const shown = await page.evaluate(() => Date.now());
+  await page.clock.setFixedTime(shown + seconds * 1000);
+  await grade(page, front, answer);
+}
+
+/** Checks the time all cards took, and one card on average, as they are written. */
+async function expectTimes(page: Page, { total, average }: { total: string; average: string }): Promise<void> {
+  await expect(figure(page, "Total time").getByText(total, { exact: true })).toBeVisible();
+  await expect(figure(page, "Average per card").getByText(average, { exact: true })).toBeVisible();
 }
 
 /** Checks how many cards went well, with the accuracy in percent and its bar filled to it. */
@@ -307,4 +375,172 @@ test("failed statistics leave the celebration in place", async ({ page }) => {
   await expect(notifications(page).getByRole("listitem")).toHaveText(/^An error occurred\.\s*Service unavailable$/);
   await expect(allCaughtUp(page)).toBeVisible();
   await expect(statistics(page)).toHaveCount(0);
+});
+
+test("session statistics appear after the last card", async ({ page }) => {
+  await createSource(goetheA1);
+  for (const { id, word, gender, translation, hoursAgo } of [
+    {
+      id: "statistik-statisztika",
+      word: "Statistik",
+      gender: "FEMININE",
+      translation: { hu: "statisztika", en: "statistics", ch: "Statistik" },
+      hoursAgo: 2,
+    },
+    {
+      id: "ergebnis-eredmeny",
+      word: "Ergebnis",
+      gender: "NEUTER",
+      translation: { hu: "eredmény", en: "result", ch: "Ergebnis" },
+      hoursAgo: 1,
+    },
+  ]) {
+    await createCard({
+      id,
+      sourceId: "goethe-a1",
+      readiness: "READY",
+      type: "VOCABULARY",
+      data: { word, wordType: "NOUN", gender, translation, examples: [] },
+      ...inReview(),
+      due: new Date(Date.now() - hoursAgo * hour),
+      lastReview: new Date(),
+    });
+  }
+
+  await startStudying(page, "goethe-a1");
+
+  await expect(cardHeading(page, "statisztika")).toBeVisible();
+  await expect(statistics(page)).toHaveCount(0);
+
+  await grade(page, "statisztika", "Correct");
+  await grade(page, "eredmény", "Incorrect");
+  await grade(page, "eredmény", "Correct");
+
+  await expect(allCaughtUp(page)).toBeVisible();
+  await expect(statistics(page)).toBeVisible();
+  await expect(figure(page, "Total time").getByText(/^\d+s$/)).toBeVisible();
+  await expect(figure(page, "Average per card").getByText(/^\d+s$/)).toBeVisible();
+  await expectResults(page, { good: 1, struggled: 1, accuracy: 50 });
+});
+
+test("a session without gradings shows zeros", async ({ page }) => {
+  await createSource(ckadPrep);
+  await createCkadCard({
+    id: "ckad-pod",
+    frontText: "What is a Pod?",
+    due: new Date(Date.now() + 5 * day),
+    ...inReview(),
+  });
+
+  await startStudying(page, "ckad-prep");
+
+  await expect(allCaughtUp(page)).toBeVisible();
+  await expect(confetti(page)).toBeVisible();
+  await expectTimes(page, { total: "0s", average: "0s" });
+  await expectResults(page, { good: 0, struggled: 0, accuracy: 0 });
+});
+
+test("each figure has its label", async ({ page }) => {
+  await createSource(ckadPrep);
+  await createFinishedSession({ id: "1d2c3b4a-5f6e-4a7b-9c8d-0e1f2a3b4c5d", sourceId: "ckad-prep" }, [
+    { rating: 3, reviewDuration: 5000 },
+    { rating: 3, reviewDuration: 5000 },
+    { rating: 3, reviewDuration: 5000 },
+    { rating: 1, reviewDuration: 5000 },
+  ]);
+
+  await continueStudying(page, "ckad-prep");
+
+  await expectTimes(page, { total: "20s", average: "5s" });
+  await expectResults(page, { good: 3, struggled: 1, accuracy: 75 });
+  for (const [name, label] of [
+    ["Total time", "Total time"],
+    ["Average per card", "Avg per card"],
+    ["Good reviews", "Good"],
+    ["Struggled reviews", "Struggled"],
+    ["Accuracy", "Accuracy"],
+  ]) {
+    await expect(figure(page, name).getByText(label, { exact: true })).toBeVisible();
+  }
+});
+
+test("only today's gradings of the session's cards count", async ({ page }) => {
+  await createSource(ckadPrep);
+  await createSource({ ...goetheA1, cardTypes: "SIMPLE" });
+  const yesterday = new Date(learnersMidnight().getTime() - 60_000);
+  const relearning = { state: "RELEARNING", due: new Date(), stability: 10, difficulty: 5, learningSteps: 0 };
+  await createCkadCard({
+    id: "ckad-pod",
+    frontText: "What is a Pod?",
+    reps: 3,
+    lastReview: yesterday,
+    ...relearning,
+  });
+  await createReviewLog({
+    cardId: "ckad-pod",
+    rating: 1,
+    reviewDuration: 20_000,
+    review: yesterday,
+    elapsedDays: 0,
+    scheduledDays: 0,
+    ...relearning,
+  });
+  await createFinishedSession({ id: "2e3d4c5b-6a7f-4b8c-8d9e-1f2a3b4c5d6e", sourceId: "goethe-a1" }, [
+    { rating: 1, reviewDuration: 7000 },
+  ]);
+  await page.clock.setFixedTime(Date.now());
+
+  await startStudying(page, "ckad-prep");
+  await gradeAfter(page, 4, "What is a Pod?", "Correct");
+
+  await expect(allCaughtUp(page)).toBeVisible();
+  await expect(figure(page, "Total time").getByText("4s", { exact: true })).toBeVisible();
+  await expectResults(page, { good: 1, struggled: 0, accuracy: 100 });
+});
+
+test("only the first time a card is answered counts", async ({ page }) => {
+  await createSource(ckadPrep);
+  for (const { id, frontText, hoursAgo } of [
+    { id: "ckad-pod", frontText: "What is a Pod?", hoursAgo: 2 },
+    { id: "ckad-service", frontText: "What is a Service?", hoursAgo: 1 },
+  ]) {
+    await createCkadCard({ id, frontText, due: new Date(Date.now() - hoursAgo * hour), ...inReview() });
+  }
+  await page.clock.setFixedTime(Date.now());
+
+  await startStudying(page, "ckad-prep");
+  await gradeAfter(page, 4, "What is a Pod?", "Correct");
+  await gradeAfter(page, 8, "What is a Service?", "Incorrect");
+  await gradeAfter(page, 30, "What is a Service?", "Correct");
+
+  await expectTimes(page, { total: "12s", average: "6s" });
+});
+
+test("times of a minute or more show minutes and seconds", async ({ page }) => {
+  await createSource(ckadPrep);
+  await createFinishedSession({ id: "3f4e5d6c-7b8a-4c9d-9e0f-2a3b4c5d6e7f", sourceId: "ckad-prep" }, [
+    { rating: 3, reviewDuration: 95_000 },
+    { rating: 3, reviewDuration: 30_000 },
+  ]);
+
+  await continueStudying(page, "ckad-prep");
+
+  await expectTimes(page, { total: "2m 5s", average: "1m 3s" });
+});
+
+test("full minutes and more than an hour are written in minutes", async ({ page }) => {
+  await createSource(ckadPrep);
+  await createSource(goetheA1);
+  await createFinishedSession({ id: "4a5f6e7d-8c9b-4d0e-8f1a-3b4c5d6e7f80", sourceId: "ckad-prep" }, [
+    { rating: 3, reviewDuration: 59_600 },
+  ]);
+  await createFinishedSession({ id: "5b6a7f8e-9d0c-4e1f-9a2b-4c5d6e7f8091", sourceId: "goethe-a1" }, [
+    { rating: 3, reviewDuration: 3_665_000 },
+  ]);
+
+  await continueStudying(page, "ckad-prep");
+  await expect(figure(page, "Total time").getByText("1m 0s", { exact: true })).toBeVisible();
+
+  await continueStudying(page, "goethe-a1");
+  await expect(figure(page, "Total time").getByText("61m 5s", { exact: true })).toBeVisible();
 });

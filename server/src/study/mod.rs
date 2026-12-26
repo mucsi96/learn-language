@@ -431,11 +431,14 @@ struct StatisticsQuery {
     day_start: DateTime<Utc>,
 }
 
-/// How many cards went well, in one block of figures.
+/// How long the cards took and how many went well, in one block of figures.
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct SessionFigures {
     /// Whose results these are; `null` for the whole session.
     who: Option<WireTurn>,
+    total_time_ms: i64,
+    average_time_ms: i64,
     good: usize,
     struggled: usize,
     /// The share of good results, in whole percents.
@@ -458,6 +461,8 @@ async fn session_statistics(
         .map_err(AppError::internal)?;
     Ok(Json(vec![SessionFigures {
         who: None,
+        total_time_ms: figures.total_time_ms,
+        average_time_ms: figures.average_time_ms,
         good: figures.good,
         struggled: figures.struggled,
         accuracy: figures.accuracy,

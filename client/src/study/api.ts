@@ -202,10 +202,13 @@ export function useNextCard(sourceId: string, sessionId: string) {
   })
 }
 
-/** How many of the session's cards went well. */
+/** How long the session's cards took, and how many went well. */
 export type SessionFigures = {
   /** Whose results these are; `null` for the whole session. */
   who: null
+  /** From the first time each card was answered that day. */
+  totalTimeMs: number
+  averageTimeMs: number
   good: number
   struggled: number
   /** The share of good cards, in whole percents. */
