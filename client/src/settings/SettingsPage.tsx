@@ -1,0 +1,54 @@
+import type { ReactNode } from "react"
+import { NavLink } from "@/components/nav-link"
+import { LearningPartnersPage } from "@/learning-partners/LearningPartnersPage"
+
+/** The settings pages, in the order the navigation lists them. */
+export const settingsPages: {
+  path: string
+  label: string
+  render: () => ReactNode
+}[] = [
+  {
+    path: "/settings/learning-partners",
+    label: "Learning Partners",
+    render: () => <LearningPartnersPage />,
+  },
+]
+
+/** Whether `pathname` is the Settings area's own address or one of its pages. */
+export function isSettingsPath(pathname: string): boolean {
+  return (
+    pathname === "/settings" ||
+    settingsPages.some((page) => page.path === pathname)
+  )
+}
+
+/**
+ * The Settings area at `pathname`: its navigation next to the chosen page. The
+ * area's own address shows the first page.
+ */
+export function SettingsPage({ pathname }: { pathname: string }) {
+  const chosen =
+    settingsPages.find((page) => page.path === pathname) ?? settingsPages[0]
+
+  return (
+    <div className="flex flex-col gap-6 md:grid md:grid-cols-[12rem_minmax(0,1fr)] md:gap-8">
+      <nav aria-label="Settings navigation">
+        <ul className="flex flex-wrap gap-1 md:flex-col">
+          {settingsPages.map((page) => (
+            <li key={page.path}>
+              <NavLink
+                href={page.path}
+                current={page === chosen}
+                className="block"
+              >
+                {page.label}
+              </NavLink>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      {chosen.render()}
+    </div>
+  )
+}

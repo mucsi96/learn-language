@@ -13,6 +13,7 @@ import { HomePage } from "@/home/HomePage"
 import { usePathname } from "@/lib/location"
 import { pageTitle } from "@/lib/title"
 import { ProfileMenu } from "@/profile/ProfileMenu"
+import { isSettingsPath, SettingsPage } from "@/settings/SettingsPage"
 import { JsonSourcePage } from "@/sources/JsonSourcePage"
 import { SourcesPage } from "@/sources/SourcesPage"
 import { SourceSwitcher } from "@/study/SourceSwitcher"
@@ -52,6 +53,9 @@ function page(pathname: string, studyPageOf: string | null): ReactNode {
   }
   if (pathname === "/sources") {
     return <SourcesPage />
+  }
+  if (isSettingsPath(pathname)) {
+    return <SettingsPage pathname={pathname} />
   }
   const jsonPageOf = sourceIdIn(pathname, "json")
   if (jsonPageOf !== null) {
