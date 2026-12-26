@@ -100,7 +100,7 @@ All four card types can be imported, studied and edited, and sources can be main
 - [x] **F27 `card-study` (extend)** - Celebration and session statistics.
   - Scope: "All caught up!" with confetti; total time, average per card, Good, Struggled and accuracy; a per-person breakdown with a partner.
   - Notes: Depends on: F23.
-- [ ] **F28 `card-study` (extend)** - Study layout on every screen size: every card type fits the screen with its grading controls.
+- [~] **F28 `card-study` (extend)** - Study layout on every screen size: every card type fits the screen with its grading controls.
   - Scope: header outside the scrolling content; card and buttons inside the safe viewport from phone to desktop and both iPad orientations; long cards scroll inside the card while images keep a minimum size.
   - Notes: Depends on: F14, F12, F13.
 - [ ] **F29 `study-pomodoro` (new)** - Study Pomodoro: starting study starts a 25-minute focus timer shown as a progress bar.
