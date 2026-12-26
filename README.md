@@ -3,6 +3,8 @@
 Learn Language is a personal web app for learning German with spaced-repetition flashcards created
 from learning sources such as PDF textbooks.
 
+![The study dashboard: a tile per source with its new, learning, review and relearning cards due today](docs/screenshots/dashboard.png)
+
 ## How it is built
 
 Learn Language is built from its [OpenSpec](https://github.com/Fission-AI/OpenSpec) specifications
