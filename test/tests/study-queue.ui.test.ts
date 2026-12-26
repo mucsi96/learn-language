@@ -174,6 +174,28 @@ test("each state has its own colour", async ({ page }) => {
   }
 });
 
+test("pointing at a dot names its state", async ({ page }) => {
+  await createSource(goetheA1);
+  await createSimpleCard({
+    id: "lern",
+    sourceId: "goethe-a1",
+    frontText: "tanul",
+    state: "LEARNING",
+    due: daysAgo(2),
+  });
+  await createSimpleCard({ id: "neu", sourceId: "goethe-a1", frontText: "új", due: daysAgo(1) });
+  await startStudying(page, "goethe-a1");
+  await expect(flashcard(page)).toHaveText("tanul");
+  await expect(dots(page)).toHaveCount(2);
+
+  // The browser draws a title outside the page, so the test reads the title itself.
+  await dots(page).first().hover();
+  await expect(dots(page).first()).toHaveAttribute("title", "Learning — Current card");
+
+  await dots(page).last().hover();
+  await expect(dots(page).last()).toHaveAttribute("title", "New");
+});
+
 test("the dots are in the order of the session", async ({ page }) => {
   await createSource({ ...goetheA1, cardLimit: 50, newCardLimit: 50 });
   await createSimpleCard({ id: "neu-uj", sourceId: "goethe-a1", frontText: "új", due: daysAgo(3) });
@@ -198,6 +220,40 @@ test("the dots are in the order of the session", async ({ page }) => {
   await expect
     .poll(() => dots(page).evaluateAll((items) => items.map((item) => item.getAttribute("aria-label"))))
     .toEqual(["State: Learning", "State: Review", "State: New"]);
+});
+
+test("only the current card's dot is larger and marked", async ({ page }) => {
+  await createSource({ ...goetheA1, cardTypes: "VOCABULARY" });
+  for (const [index, days] of [2, 1].entries()) {
+    await createCard({
+      id: `szo-${index}`,
+      sourceId: "goethe-a1",
+      readiness: "READY",
+      type: "VOCABULARY",
+      data: { word: `Wort ${index}`, wordType: "NOUN", translation: { hu: `Szó ${index}` } },
+      ...reviewed,
+      due: daysAgo(days),
+    });
+  }
+
+  await startStudying(page, "goethe-a1");
+
+  await expect(flashcard(page).getByRole("heading", { name: "Szó 0", exact: true })).toBeVisible();
+  await expect(dots(page)).toHaveCount(2);
+  const current = dots(page).first();
+  const other = dots(page).last();
+  await expect(current).toHaveAttribute("aria-current", "step");
+  await expect(current).toHaveCSS("outline-style", "solid");
+  await expect(current).toHaveCSS("outline-width", "2px");
+  await expect(current).toHaveCSS("outline-offset", "-2px");
+  await expect(current).toHaveCSS("outline-color", await themeColor(page, "--strong-foreground"));
+  await expect(other).not.toHaveAttribute("aria-current");
+  await expect(other).toHaveCSS("outline-style", "none");
+  const [currentSize, otherSize] = [(await current.boundingBox())!, (await other.boundingBox())!];
+  expect(currentSize.width).toBeCloseTo(otherSize.width * 1.5);
+  expect(currentSize.height).toBeCloseTo(otherSize.height * 1.5);
+  await expect(flashcard(page).getByLabel(/^State:/)).toHaveCount(0);
+  await expect(flashcard(page).getByText(/^State:/)).toHaveCount(0);
 });
 
 test("no dots before the session starts", async ({ page }) => {
