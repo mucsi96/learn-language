@@ -1,4 +1,4 @@
-import { useRef, useState } from "react"
+import { type ReactNode, useRef, useState } from "react"
 import { MoreVerticalIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { Button } from "@/components/ui/button"
@@ -11,7 +11,6 @@ import {
 import { cardPagePath } from "@/cards/api"
 import { navigate } from "@/lib/location"
 import { pageTitle } from "@/lib/title"
-import { cn } from "@/lib/utils"
 import { AllCaughtUp } from "./AllCaughtUp"
 import {
   type Grade,
@@ -24,7 +23,7 @@ import {
   useStartSession,
   useTodaySession,
 } from "./api"
-import { Flashcard, flashcardHeight } from "./Flashcard"
+import { Flashcard } from "./Flashcard"
 import { StudyQueue } from "./StudyQueue"
 import { TurnIndicator } from "./turn"
 import { useStudyKeys } from "./studyKeys"
@@ -52,7 +51,9 @@ export function StudyPage({ sourceId }: { sourceId: string }) {
       return (
         <>
           <h1 className="sr-only">Study</h1>
-          <LoadingCard />
+          <StudyLayout>
+            <LoadingCard />
+          </StudyLayout>
         </>
       )
     }
@@ -84,10 +85,32 @@ export function StudyPage({ sourceId }: { sourceId: string }) {
   }
 
   return (
-    <section className="p-6">
+    <>
       <title>{pageTitle("Study")}</title>
-      <div className="mx-auto flex max-w-2xl flex-col gap-6">{content()}</div>
-    </section>
+      {content()}
+    </>
+  )
+}
+
+/**
+ * The card with the grading controls below it, filling the page. From tablets
+ * up the dots and the buttons share a row; on phones the dots come below the
+ * buttons. The controls' rows have fixed heights, so the card has the same size
+ * and everything keeps its place while the answer is hidden, the next card is
+ * fetched or the queue shrinks.
+ */
+function StudyLayout({ children }: { children: ReactNode }) {
+  return (
+    <div className="mx-auto grid h-full w-full max-w-300 grid-cols-1 grid-rows-[minmax(0,1fr)_--spacing(11)_--spacing(9)] gap-x-2 gap-y-4 p-4 md:grid-cols-[calc(55%+--spacing(2))_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)_--spacing(12)]">
+      {children}
+    </div>
+  )
+}
+
+/** The centred column of what the page shows when no card is studied. */
+function StudyColumn({ children }: { children: ReactNode }) {
+  return (
+    <div className="mx-auto flex max-w-2xl flex-col gap-6 p-6">{children}</div>
   )
 }
 
@@ -104,24 +127,24 @@ function Invitation({
   onAction: () => void
 }) {
   return (
-    <div className="flex flex-col items-center gap-4 py-12 text-center">
-      <h1 className="font-heading text-2xl font-semibold text-strong-foreground">
-        {title}
-      </h1>
-      <p className="text-muted-foreground">{text}</p>
-      <Button size="lg" onClick={onAction}>
-        {action}
-      </Button>
-    </div>
+    <StudyColumn>
+      <div className="flex flex-col items-center gap-4 py-12 text-center">
+        <h1 className="font-heading text-2xl font-semibold text-strong-foreground">
+          {title}
+        </h1>
+        <p className="text-muted-foreground">{text}</p>
+        <Button size="lg" onClick={onAction}>
+          {action}
+        </Button>
+      </div>
+    </StudyColumn>
   )
 }
 
 /**
- * The card to study now with the grading area below it, or what to show
- * instead. The grading area's buttons and dots share a row from tablets up; on
- * phones the dots come below. The buttons' row keeps its height while the
- * answer is hidden, so revealing it doesn't move the dots. While the next card
- * is fetched, the placeholder takes only the card's place.
+ * The card to study now with the grading controls below it, or what to show
+ * instead. While the next card is fetched, the placeholder takes only the
+ * card's place.
  */
 function StudySession({
   sourceId,
@@ -136,13 +159,17 @@ function StudySession({
   if (card && card.queue !== queue) setQueue(card.queue)
 
   if (card === null)
-    return <AllCaughtUp sourceId={sourceId} sessionId={sessionId} />
+    return (
+      <StudyColumn>
+        <AllCaughtUp sourceId={sourceId} sessionId={sessionId} />
+      </StudyColumn>
+    )
   // A grading fetches the next card afresh, which shows the placeholder in
   // between, so every card shown, even the same one again, starts a new turn.
   // A failure is reported as a notification; there is no card to show.
   return (
-    <div className="grid grid-cols-1 grid-rows-[auto_minmax(--spacing(10),auto)] gap-6 md:grid-cols-2">
-      {isPending && <LoadingCard className="col-span-full" />}
+    <StudyLayout>
+      {isPending && <LoadingCard />}
       {card?.turn && <TurnIndicator turn={card.turn} />}
       {card && (
         <StudyTurn
@@ -155,15 +182,15 @@ function StudySession({
       {queue && (
         <StudyQueue
           queue={queue}
-          className="row-start-3 self-center md:col-start-1 md:row-start-2"
+          className="row-start-3 md:col-start-1 md:row-start-2 md:max-h-full md:self-center"
         />
       )}
-    </div>
+    </StudyLayout>
   )
 }
 
 /**
- * One showing of a card, laid out by the session's grid: it starts hidden, and
+ * One showing of a card, laid out by `StudyLayout`: it starts hidden, and
  * once revealed it can be graded, skipped, flagged, unflagged or opened for
  * editing. Flagging keeps the turn; a failed grading, skip or flagging leaves
  * it as it was, to try again.
@@ -219,7 +246,7 @@ function StudyTurn({
           <Button
             variant="destructive"
             size="lg"
-            className="flex-1 sm:flex-none"
+            className="h-11 flex-1 sm:flex-none md:h-12"
             disabled={busy}
             onClick={() => grade("INCORRECT")}
           >
@@ -227,7 +254,7 @@ function StudyTurn({
           </Button>
           <Button
             size="lg"
-            className="flex-1 sm:flex-none"
+            className="h-11 flex-1 sm:flex-none md:h-12"
             disabled={busy}
             onClick={() => grade("CORRECT")}
           >
@@ -241,6 +268,7 @@ function StudyTurn({
                   variant="outline"
                   size="icon-lg"
                   aria-label="Card actions"
+                  className="size-11 md:size-12"
                 />
               }
             >
@@ -274,12 +302,12 @@ function StudyTurn({
   )
 }
 
-function LoadingCard({ className }: { className?: string }) {
+function LoadingCard() {
   return (
-    <div role="status" aria-label="Loading card" className={className}>
-      <div
-        className={cn(flashcardHeight, "animate-pulse rounded-xl bg-muted")}
-      />
-    </div>
+    <div
+      role="status"
+      aria-label="Loading card"
+      className="col-span-full animate-pulse rounded-xl bg-muted"
+    />
   )
 }

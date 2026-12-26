@@ -7,7 +7,8 @@ import { learningStates } from "./learningStates"
 /**
  * The cards left in the session, one dot per card in the session's order, each
  * in the colour of its card's learning state. The first is the card being shown.
- * More rows than fit scroll inside the area, so a long queue takes no more room.
+ * More rows than fit scroll inside the area, whose height `className` bounds, so
+ * a long queue takes no more room.
  * When the queue changes, each dot moves to its new place and the dots of cards
  * that left fade away; with reduced motion the list changes at once.
  */
@@ -16,7 +17,7 @@ export function StudyQueue({
   className,
 }: {
   queue: QueuedCard[]
-  className?: string
+  className: string
 }) {
   const reducedMotion = useReducedMotion() ?? false
   const dots = queue.map(({ id, state }, index) => (
@@ -33,7 +34,7 @@ export function StudyQueue({
       layoutScroll
       role="group"
       aria-label="Due cards"
-      className={cn("max-h-15 overflow-x-hidden overflow-y-auto", className)}
+      className={cn("overflow-x-hidden overflow-y-auto", className)}
     >
       <ul
         aria-label="Study queue"
