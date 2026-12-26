@@ -94,7 +94,7 @@ All four card types can be imported, studied and edited, and sources can be main
 - [x] **F25 `learning-partners` (extend)** - Harder cards for whoever needs them: each card goes to the person who finds it harder.
   - Scope: difficulty of a card for a person from the grade of their first grading on their latest review day and the days since; cards never graded count as hard; the limits still take the earliest due cards, however hard; each person's hardest cards come first; equal split wins over preference.
   - Notes: Depends on: F24.
-- [ ] **F26 `card-study` (extend)** - Study queue dots: the grading area shows the remaining queue as coloured dots.
+- [~] **F26 `card-study` (extend)** - Study queue dots: the grading area shows the remaining queue as coloured dots.
   - Scope: one dot per queued card coloured by state (New blue, Learning green, Review amber, Relearning red) with an accessible state label; current card's dot larger and marked; dots follow grading, skipping, resuming, partner turns and source changes; bounded scrollable area for large queues; layout beside the buttons from 768px, below them on smaller screens; animations off for reduced motion.
   - Notes: Depends on: F23.
 - [ ] **F27 `card-study` (extend)** - Celebration and session statistics.
