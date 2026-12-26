@@ -22,15 +22,13 @@ learner's.
 - **WHEN** the learner reveals the card and presses "Correct"
 - **THEN** the flashcard shows the heading "második"
 - **AND** the turn indicator shows "Alice"
-- **WHEN** the learner reveals the card and presses "Correct"
-- **THEN** the flashcard shows the heading "első" again
-- **AND** the turn indicator shows "Test"
 
 ### Requirement: A card keeps its person
 
-In a session studied together, a card SHALL keep its person for the whole session: grading it,
-skipping it or continuing the session later the same day does not change whose card it is. It is
-always the turn of the person whose card is shown, so the same person can have two turns in a row.
+In a session studied together, a card SHALL keep its person when it is skipped, when the session is
+continued later the same day, when it is graded Incorrect, and when it is graded and was not new when
+the session started. It is always the turn of the person whose card is shown, so the same person can
+have two turns in a row.
 
 #### Scenario: A card keeps its person, so a person can have two turns in a row
 
