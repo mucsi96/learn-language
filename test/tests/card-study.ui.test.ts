@@ -2656,6 +2656,8 @@ test("a long grammar topic is cut short on one line", async ({ page }) => {
     hungarian: "Mentem.",
   });
 
+  // Narrow enough that the topic does not fit on one line.
+  await page.setViewportSize({ width: 390, height: 844 });
   await startStudying(page, "grammar-a1");
 
   await expect(grammarTopic(page)).toHaveText(longTopic);
