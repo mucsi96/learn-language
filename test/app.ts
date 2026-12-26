@@ -90,6 +90,18 @@ export async function expectNoSidewaysScrolling(page: Page): Promise<void> {
     .toBeLessThanOrEqual(0);
 }
 
+/** Checks that the page is exactly as wide and as high as the screen, and has not scrolled. */
+export async function expectPageFillsScreen(page: Page): Promise<void> {
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const { scrollWidth, scrollHeight } = document.documentElement;
+        return { width: scrollWidth, height: scrollHeight, scrolledX: window.scrollX, scrolledY: window.scrollY };
+      }),
+    )
+    .toEqual({ ...page.viewportSize(), scrolledX: 0, scrolledY: 0 });
+}
+
 /** Where `locator` is on the page, with its right and bottom edges. */
 export async function edges(locator: Locator) {
   const { x, y, width, height } = (await locator.boundingBox())!;

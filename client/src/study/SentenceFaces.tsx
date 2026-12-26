@@ -16,7 +16,7 @@ export function SentenceFaces({
   const sentence = revealed ? card.example?.german : card.example?.hungarian
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3 p-6">
       {card.example && (
         <ExamplePictures
           pictureIds={card.example.pictureIds}

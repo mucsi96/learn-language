@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
-import { edges, keepScreenAreas } from "../app.ts";
+import { edges, expectNoSidewaysScrolling, expectPageFillsScreen, keepScreenAreas } from "../app.ts";
 import { createGrammarCard, createSentenceCard, createVocabularyCard } from "../cards.ts";
-import { createCard, createLearningPartner, createSource } from "../db.ts";
+import { createCard, createLearningPartner, createSource, getReviewLogs } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { createFinishedSession } from "../study.ts";
 
@@ -166,8 +166,11 @@ test("the card and the dots stay in place when revealing and hiding", async ({ p
   }
 });
 
-/** For each card type, how to add its card to the source layout, and the card's front and back. */
-const layoutCards = [
+/** The only card of the source Study layout: its type, how to add it, and a text on its front. */
+type LayoutCard = { cardTypes: string; create: () => Promise<void>; front: string };
+
+/** For each card type, a card of the source Study layout, with a text on its back. */
+const layoutCards: (LayoutCard & { type: string; back: string })[] = [
   {
     type: "vocabulary",
     cardTypes: "VOCABULARY",
@@ -218,7 +221,7 @@ const layoutCards = [
 ];
 
 /** Starts studying the source Study layout, whose only card is `card`. */
-async function studyLayoutCard(page: Page, card: (typeof layoutCards)[number]): Promise<void> {
+async function studyLayoutCard(page: Page, card: LayoutCard): Promise<void> {
   await createSource({ id: "layout", name: "Study layout", languageLevel: "A1", cardTypes: card.cardTypes });
   await card.create();
   await page.goto("/sources/layout/study");
@@ -351,4 +354,266 @@ test("the grading buttons are large enough to tap", async ({ page }) => {
     expect((await edges(flashcard(page))).right).toBeCloseTo(768 - 16);
     expectSameSize(await edges(incorrectButton(page)), await edges(correctButton(page)), 48);
   }).toPass({ timeout: 5000 });
+});
+
+/** A ready simple card of the source Study layout, new and due now, whose front shows `front`. */
+function simpleLayoutCard({
+  front,
+  ...card
+}: {
+  id: string;
+  front: string;
+  frontText: string;
+  backText: string;
+  topic?: string;
+  category?: string;
+}): LayoutCard {
+  return {
+    cardTypes: "SIMPLE",
+    create: () => createCard({ sourceId: "layout", readiness: "READY", ...card }),
+    front,
+  };
+}
+
+/** Scrolls down by `distance` pixels with the pointer over the flashcard. */
+async function scrollCard(page: Page, distance = 10_000): Promise<void> {
+  await flashcard(page).hover();
+  await page.mouse.wheel(0, distance);
+}
+
+/** Where the controls that never move are: the profile menu's button and "Correct". */
+const fixedControls = async (page: Page) => ({
+  profileMenu: await profileMenu(page).boundingBox(),
+  correct: await correctButton(page).boundingBox(),
+});
+
+/** Presses "Correct" and checks that the card `cardId` was graded so, and that its answer is hidden. */
+async function gradeCorrect(page: Page, cardId: string): Promise<void> {
+  await correctButton(page).click();
+  await expect(correctButton(page)).toHaveCount(0);
+  expect(await getReviewLogs(cardId)).toEqual([expect.objectContaining({ rating: 3 })]);
+}
+
+/** The paragraphs "`text` 1" to "`text` 40", with `end` after each number. */
+const paragraphs = (text: string, end = "") =>
+  Array.from({ length: 40 }, (_, index) => `${text} ${index + 1}${end}`).join("\n\n");
+
+const busyboxCommand = "kubectl run busybox --image=busybox --rm -it --restart=Never -- wget -O- 192.0.2.10:80";
+
+for (const { width, height } of [
+  { width: 1440, height: 900 },
+  { width: 1024, height: 768 },
+  { width: 768, height: 1024 },
+  { width: 767, height: 1024 },
+  { width: 390, height: 844 },
+]) {
+  test(`a simple card fits the screen: ${width} by ${height}`, async ({ page }) => {
+    const card = simpleLayoutCard({
+      id: "strategy-card",
+      category: "Core Concepts - 13%",
+      front: "Run a temporary interactive busybox pod",
+      frontText:
+        "Run a **temporary** interactive busybox pod (deleted automatically when it exits) that runs `wget -O- 192.0.2.10:80`",
+      backText: [
+        `\`\`\`bash\n${busyboxCommand}\n\`\`\``,
+        "`--rm` deletes the pod right after it exits; `-it` shows the output interactively; `--restart=Never` sets `restartPolicy: Never` so the pod actually terminates when the command finishes (needed for `--rm` to kick in). Ideal for one-off connectivity checks and throwaway commands, e.g. `-- /bin/sh -c 'echo hello world'`.",
+        "[kubectl run reference](https://kubernetes.io/docs/reference/generated/kubectl/kubectl-commands#run)",
+      ].join("\n\n"),
+    });
+    await page.setViewportSize({ width, height });
+    await keepScreenAreas(page, { top: 24, bottom: 20 });
+    await studyLayoutCard(page, card);
+    const front = flashcard(page).getByText(card.front);
+    await expect(front).toBeInViewport({ ratio: 1 });
+    await expect(flashcard(page)).toBeInViewport({ ratio: 1 });
+    await expect(dots(page)).toHaveAccessibleName("State: New");
+    await expect(dots(page)).toBeInViewport({ ratio: 1 });
+
+    await front.click();
+
+    for (const control of [incorrectButton(page), correctButton(page), cardActions(page)]) {
+      await expect(control).toBeInViewport({ ratio: 1 });
+      expect((await edges(control)).bottom).toBeLessThanOrEqual(height - 20);
+    }
+    const before = await fixedControls(page);
+    await scrollCard(page);
+    await expect(flashcard(page).getByRole("link", { name: "kubectl run reference", exact: true })).toBeInViewport({
+      ratio: 1,
+    });
+    await expectPageFillsScreen(page);
+    expect(await fixedControls(page)).toEqual(before);
+
+    await gradeCorrect(page, "strategy-card");
+  });
+}
+
+test("a long simple card scrolls inside itself on a phone", async ({ page }) => {
+  const card = simpleLayoutCard({
+    id: "long-card",
+    front: "Run a temporary interactive busybox pod",
+    frontText: "Run a **temporary** interactive busybox pod",
+    backText: `${"Das ist ein ausführliches Beispiel. ".repeat(40)}\n\nEnde.`,
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await studyLayoutCard(page, card);
+  await flashcard(page).getByText(card.front, { exact: true }).click();
+  await expect(correctButton(page)).toBeInViewport({ ratio: 1 });
+  const end = flashcard(page).getByText("Ende.", { exact: true });
+  await expect(end).toBeVisible();
+  await expect(end).not.toBeInViewport();
+  const before = await fixedControls(page);
+
+  await scrollCard(page);
+
+  await expect(end).toBeInViewport({ ratio: 1 });
+  await expectPageFillsScreen(page);
+  expect(await fixedControls(page)).toEqual(before);
+
+  await gradeCorrect(page, "long-card");
+});
+
+const ckadScroll = { id: "ckad-scroll", name: "CKAD Scroll", languageLevel: "A1" };
+
+test("a long front can be read before revealing", async ({ page }) => {
+  await createSource(ckadScroll);
+  await createCard({
+    id: "multi-container-pods",
+    sourceId: "ckad-scroll",
+    readiness: "READY",
+    topic: "Multi-container pods",
+    category: "Workloads",
+    frontText: `${paragraphs("Front line", " with descriptive explanatory text.")}\n\nEND_OF_FRONT_MARKER`,
+    backText: "The answer.",
+  });
+  await page.setViewportSize({ width: 1000, height: 600 });
+  await page.goto("/sources/ckad-scroll/study");
+  await startButton(page).click();
+  await expect(
+    flashcard(page).getByText("Front line 1 with descriptive explanatory text.", { exact: true }),
+  ).toBeInViewport({ ratio: 1 });
+  const end = flashcard(page).getByText("END_OF_FRONT_MARKER", { exact: true });
+  await expect(end).not.toBeInViewport();
+
+  await scrollCard(page);
+
+  await expect(end).toBeInViewport({ ratio: 1 });
+  await expect(correctButton(page)).toHaveCount(0);
+});
+
+test("the next card starts at its top", async ({ page }) => {
+  const hour = 60 * 60 * 1000;
+  await createSource(ckadScroll);
+  for (const { id, line, back, hoursAgo } of [
+    { id: "ckad-pod", line: "Pod line", back: "The pod's answer.", hoursAgo: 2 },
+    { id: "ckad-job", line: "Job line", back: "The job's answer.", hoursAgo: 1 },
+  ]) {
+    await createCard({
+      id,
+      sourceId: "ckad-scroll",
+      readiness: "READY",
+      frontText: paragraphs(line),
+      backText: back,
+      state: "REVIEW",
+      reps: 3,
+      stability: 10,
+      difficulty: 5,
+      lastReview: new Date(Date.now() - 240 * hour),
+      due: new Date(Date.now() - hoursAgo * hour),
+    });
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/sources/ckad-scroll/study");
+  await startButton(page).click();
+  await flashcard(page).getByText("Pod line 1", { exact: true }).click();
+  await expect(correctButton(page)).toBeVisible();
+  await scrollCard(page);
+  await expect(flashcard(page).getByText("The pod's answer.", { exact: true })).toBeInViewport({ ratio: 1 });
+
+  await correctButton(page).click();
+
+  await expect(flashcard(page).getByText("Job line 1", { exact: true })).toBeInViewport({ ratio: 1 });
+});
+
+/** Checks that nothing on the flashcard makes it scroll sideways. */
+async function expectCardFitsSideways(page: Page): Promise<void> {
+  await expect.poll(() => flashcard(page).evaluate((card) => card.scrollWidth - card.clientWidth)).toBe(0);
+}
+
+test("a long line of code scrolls inside its block", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await studyLayoutCard(
+    page,
+    simpleLayoutCard({
+      id: "code-card",
+      front: "Run busybox",
+      frontText: "Run busybox",
+      backText: `\`\`\`bash\n${busyboxCommand}\n\`\`\``,
+    }),
+  );
+  await flashcard(page).click();
+  const code = flashcard(page).getByRole("code");
+  await expect(code).toHaveText(busyboxCommand);
+
+  await expectPageFillsScreen(page);
+  await expectNoSidewaysScrolling(page);
+  await expectCardFitsSideways(page);
+  // The line ends with "192.0.2.10:80", so that is in view once the line's end is.
+  const { right } = await edges(flashcard(page));
+  expect((await edges(code)).right).toBeGreaterThan(right);
+
+  await code.hover();
+  await page.mouse.wheel(10_000, 0);
+
+  await expect.poll(async () => (await edges(code)).right).toBeLessThan(right);
+  await expectCardFitsSideways(page);
+});
+
+test("long words wrap inside the card on a phone", async ({ page }) => {
+  const longWord = "Rindfleischetikettierungsüberwachungsaufgabenübertragungsgesetz";
+  await page.setViewportSize({ width: 390, height: 844 });
+  await createSource({ id: "speech-a1", name: "Speech A1", languageLevel: "A1", cardTypes: "SPEECH" });
+  await createSentenceCard({ id: "gesetz", german: `Das ${longWord} gilt.`, hungarian: "A törvény érvényes." });
+  await page.goto("/sources/speech-a1/study");
+  await startButton(page).click();
+  await flashcard(page).click();
+  await expect(flashcard(page)).toHaveText(`Das ${longWord} gilt.`);
+  await expectCardFitsSideways(page);
+
+  await studyLayoutCard(
+    page,
+    simpleLayoutCard({
+      id: "gesetz-simple",
+      category: longWord,
+      topic: longWord,
+      front: longWord,
+      frontText: longWord,
+      backText: "Ein Gesetz.",
+    }),
+  );
+  await expect(flashcard(page).getByRole("definition")).toHaveText([longWord, longWord]);
+  await expectCardFitsSideways(page);
+});
+
+test("a simple card's text starts at the top left", async ({ page }) => {
+  await createSource({ id: "ckad-prep", name: "CKAD Prep", languageLevel: "A1" });
+  await createCard({
+    id: "ckad-pod",
+    sourceId: "ckad-prep",
+    readiness: "READY",
+    frontText: "What is a Pod?",
+    backText: "The smallest deployable unit.",
+  });
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto("/sources/ckad-prep/study");
+  await startButton(page).click();
+
+  const text = flashcard(page).getByText("What is a Pod?", { exact: true });
+  await expect(text).toBeVisible();
+  await expect(text).toHaveCSS("text-align", "start");
+  const card = await edges(flashcard(page));
+  const { left, top, right } = await edges(text);
+  // The text has the whole card less the same padding on each side.
+  expect(left - card.left).toBeCloseTo(24);
+  expect(top - card.top).toBeCloseTo(24);
+  expect(card.right - right).toBeCloseTo(24);
 });

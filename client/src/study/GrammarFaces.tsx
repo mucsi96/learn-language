@@ -34,7 +34,7 @@ export function GrammarFaces({
   ].filter((label) => label.value)
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3 p-6">
       {labels.length > 0 && (
         <dl className="flex flex-col gap-2">
           {labels.map(({ term, value, className }, index) => (
