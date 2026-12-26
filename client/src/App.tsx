@@ -15,30 +15,38 @@ import { pageTitle } from "@/lib/title"
 import { ProfileMenu } from "@/profile/ProfileMenu"
 import { JsonSourcePage } from "@/sources/JsonSourcePage"
 import { SourcesPage } from "@/sources/SourcesPage"
+import { SourceSwitcher } from "@/study/SourceSwitcher"
 import { StudyPage } from "@/study/StudyPage"
 import { useUsageTelemetry } from "@/usage/telemetry"
 
 export function App() {
   const pathname = usePathname()
+  const studyPageOf = sourceIdIn(pathname, "study")
   useUsageTelemetry()
 
   return (
     <div className="flex min-h-svh flex-col">
       <header className="flex items-center justify-between gap-4 border-b px-4 py-4 sm:px-6">
-        <AppLink
-          href="/"
-          className="rounded-lg font-heading text-lg font-semibold text-strong-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-        >
-          Learn language
-        </AppLink>
+        <div className="flex min-w-0 items-center gap-3">
+          <AppLink
+            href="/"
+            className="shrink-0 rounded-lg font-heading text-lg font-semibold text-strong-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            Learn language
+          </AppLink>
+          {studyPageOf !== null && <SourceSwitcher sourceId={studyPageOf} />}
+        </div>
         <ProfileMenu />
       </header>
-      <main className="mx-auto w-full max-w-7xl p-6">{page(pathname)}</main>
+      <main className="mx-auto w-full max-w-7xl p-6">
+        {page(pathname, studyPageOf)}
+      </main>
     </div>
   )
 }
 
-function page(pathname: string): ReactNode {
+/** The page at `pathname`; `studyPageOf` is the source whose study page it is, if any. */
+function page(pathname: string, studyPageOf: string | null): ReactNode {
   if (pathname === "/") {
     return <HomePage />
   }
@@ -64,7 +72,6 @@ function page(pathname: string): ReactNode {
       />
     )
   }
-  const studyPageOf = sourceIdIn(pathname, "study")
   if (studyPageOf !== null) {
     return <StudyPage key={studyPageOf} sourceId={studyPageOf} />
   }
