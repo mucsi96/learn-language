@@ -6,7 +6,7 @@
 
 ## 2. Delete learning partners
 
-- [ ] 2.1 Add `DELETE /api/learning-partners/{id}` (`CreateDeck`, 204, or 404 when there is none), `useDeleteLearningPartner` (invalidating the partners and the sources on settle), a ghost icon button "Delete <name>" ending each list entry, and `DeleteLearningPartnerDialog` ("Confirmation", `Delete learning partner "<name>"?`, "No" closes, "Yes" deletes and closes). In `learning-partners.ui.test.ts` add "lists partners in the order they were added", "deletes a learning partner after confirmation" and "answering No keeps the partner"; in `learning-partners.api.test.ts` "refuses to delete a partner without permission to create decks". Scenarios: Partners are listed in the order they were added; Can delete a learning partner; Answering No keeps the partner; Deleting a partner requires permission to create decks.
+- [x] 2.1 Add `DELETE /api/learning-partners/{id}` (`CreateDeck`, 204, or 404 when there is none), `useDeleteLearningPartner` (invalidating the partners and the sources on settle), a ghost icon button "Delete <name>" ending each list entry, and `DeleteLearningPartnerDialog` ("Confirmation", `Delete learning partner "<name>"?`, "No" closes, "Yes" deletes and closes). In `learning-partners.ui.test.ts` add "lists partners in the order they were added", "deletes a learning partner after confirmation" and "answering No keeps the partner"; in `learning-partners.api.test.ts` "refuses to delete a partner without permission to create decks". Scenarios: Partners are listed in the order they were added; Can delete a learning partner; Answering No keeps the partner; Deleting a partner requires permission to create decks.
 
 ## 3. A source's learning partner
 

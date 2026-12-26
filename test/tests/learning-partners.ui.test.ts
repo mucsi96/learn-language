@@ -95,6 +95,49 @@ test("Add is enabled only with a name", async ({ page }) => {
   await expect(addButton(page)).toBeEnabled();
 });
 
+test("lists partners in the order they were added", async ({ page }) => {
+  await createLearningPartner("Bob");
+  await createLearningPartner("Alice");
+
+  await page.goto("/settings/learning-partners");
+
+  await expect(partnerList(page).getByRole("listitem")).toHaveText(["Bob", "Alice"]);
+  await expect(deleteButton(page, "Bob")).toBeVisible();
+  await expect(deleteButton(page, "Alice")).toBeVisible();
+  await expect(emptyState(page)).toHaveCount(0);
+});
+
+test("deletes a learning partner after confirmation", async ({ page }) => {
+  await createLearningPartner("Alice");
+
+  await page.goto("/settings/learning-partners");
+  await expect(partnerList(page).getByText("Alice", { exact: true })).toBeVisible();
+
+  await deleteButton(page, "Alice").click();
+
+  const dialog = confirmation(page);
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText('Delete learning partner "Alice"?', { exact: true })).toBeVisible();
+
+  await dialog.getByRole("button", { name: "Yes", exact: true }).click();
+
+  await expect(emptyState(page)).toBeVisible();
+  await expect(page.getByText("Alice", { exact: true })).toHaveCount(0);
+  await expect.poll(() => learningPartners()).toEqual([]);
+});
+
+test("answering No keeps the partner", async ({ page }) => {
+  await createLearningPartner("Alice");
+  await page.goto("/settings/learning-partners");
+
+  await deleteButton(page, "Alice").click();
+  await confirmation(page).getByRole("button", { name: "No", exact: true }).click();
+
+  await expect(confirmation(page)).toHaveCount(0);
+  await expect(partnerList(page).getByText("Alice", { exact: true })).toBeVisible();
+  expect(await partnerNames()).toEqual(["Alice"]);
+});
+
 async function partnerNames(): Promise<string[]> {
   return (await learningPartners()).map((partner) => partner.name);
 }
@@ -121,4 +164,12 @@ function nameField(page: Page) {
 
 function addButton(page: Page) {
   return page.getByRole("button", { name: "Add", exact: true });
+}
+
+function deleteButton(page: Page, name: string) {
+  return partnerList(page).getByRole("button", { name: `Delete ${name}`, exact: true });
+}
+
+function confirmation(page: Page) {
+  return page.getByRole("dialog", { name: "Confirmation", exact: true });
 }

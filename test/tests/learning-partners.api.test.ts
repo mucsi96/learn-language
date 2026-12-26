@@ -45,6 +45,21 @@ describe("adding a learning partner", () => {
   });
 });
 
+describe("deleting a learning partner", () => {
+  test("refuses to delete a partner without permission to create decks", async () => {
+    const id = await createLearningPartner("Alice");
+
+    const response = await fetch(`${partnersUrl}/${id}`, {
+      method: "DELETE",
+      headers: fromApp(await getReaderAccessToken()),
+    });
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "Forbidden" });
+    expect(await learningPartners()).toEqual([{ id, name: "Alice" }]);
+  });
+});
+
 describe("listing learning partners", () => {
   test("refuses to list partners without permission to read decks", async () => {
     await createLearningPartner("Alice");
