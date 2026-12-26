@@ -50,3 +50,92 @@ export async function createSentenceCard({
     ...card,
   });
 }
+
+/** An example of a vocabulary card: its German sentence and Hungarian translation, and its pictures. */
+export type VocabularyExample = { german: string; hungarian?: string; chosen?: boolean; pictures?: ExamplePicture[] };
+
+/** A word type as stored. */
+type WordType = "VERB" | "ADJECTIVE" | "NOUN";
+
+/** A grammatical gender as stored. */
+type Gender = "MASCULINE" | "FEMININE" | "NEUTER";
+
+/**
+ * Adds a vocabulary card to `sourceId` (Goethe A1 by default), by default ready,
+ * new and due now, with its content in the stored shape.
+ */
+export async function createVocabularyCard({
+  sourceId = "goethe-a1",
+  word,
+  hungarian,
+  english,
+  swissGerman,
+  wordType,
+  gender,
+  forms,
+  examples = [],
+  ...card
+}: {
+  id: string;
+  sourceId?: string;
+  word: string;
+  hungarian: string;
+  english?: string;
+  swissGerman?: string;
+  wordType?: WordType;
+  gender?: Gender;
+  forms?: string[];
+  examples?: VocabularyExample[];
+} & Partial<Omit<Parameters<typeof createCard>[0], "data" | "type">>): Promise<void> {
+  await createCard({
+    sourceId,
+    readiness: "READY",
+    type: "VOCABULARY",
+    data: {
+      word,
+      wordType,
+      gender,
+      forms,
+      translation: { hu: hungarian, en: english, ch: swissGerman },
+      examples: examples.map(({ german, hungarian, chosen, pictures }) => ({
+        de: german,
+        translation: hungarian === undefined ? {} : { hu: hungarian },
+        isSelected: chosen,
+        images: pictures?.map(({ id, favourite }) => ({ id, isFavorite: favourite })),
+      })),
+    },
+    ...card,
+  });
+}
+
+/**
+ * Adds a grammar card to Grammar A1, by default ready, new and due now, with
+ * its sentence in the stored shape, chosen unless `chosen` is false.
+ */
+export async function createGrammarCard({
+  german,
+  hungarian,
+  chosen = true,
+  grammarTopic,
+  hint,
+  ...card
+}: {
+  id: string;
+  german: string;
+  hungarian?: string;
+  chosen?: boolean;
+  grammarTopic?: string;
+  hint?: string;
+} & Partial<Omit<Parameters<typeof createCard>[0], "data" | "type">>): Promise<void> {
+  await createCard({
+    sourceId: "grammar-a1",
+    readiness: "READY",
+    type: "GRAMMAR",
+    data: {
+      examples: [{ de: german, translation: { hu: hungarian }, isSelected: chosen }],
+      grammarTopic,
+      hint,
+    },
+    ...card,
+  });
+}
