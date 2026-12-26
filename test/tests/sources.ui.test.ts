@@ -30,6 +30,10 @@ const levelSelect = (page: Page) => dialog(page).getByRole("combobox", { name: "
 const aiLanguageSelect = (page: Page) => dialog(page).getByRole("combobox", { name: "AI Interaction Language" });
 const typingCheckbox = (page: Page) =>
   dialog(page).getByRole("checkbox", { name: "Practice typing the answer" });
+const cardLimitInput = (page: Page) => dialog(page).getByRole("spinbutton", { name: "Card Limit", exact: true });
+const newCardLimitInput = (page: Page) =>
+  dialog(page).getByRole("spinbutton", { name: "New Card Limit", exact: true });
+const studySettings = (page: Page) => dialog(page).getByRole("group", { name: "Study Settings", exact: true });
 const createButton = (page: Page) => dialog(page).getByRole("button", { name: "Create" });
 const cancelButton = (page: Page) => dialog(page).getByRole("button", { name: "Cancel" });
 const editDialog = (page: Page) => page.getByRole("dialog", { name: "Edit Source" });
@@ -42,6 +46,10 @@ const editAiLanguageSelect = (page: Page) =>
   editDialog(page).getByRole("combobox", { name: "AI Interaction Language" });
 const editTypingCheckbox = (page: Page) =>
   editDialog(page).getByRole("checkbox", { name: "Practice typing the answer" });
+const editCardLimitInput = (page: Page) =>
+  editDialog(page).getByRole("spinbutton", { name: "Card Limit", exact: true });
+const editNewCardLimitInput = (page: Page) =>
+  editDialog(page).getByRole("spinbutton", { name: "New Card Limit", exact: true });
 const updateButton = (page: Page) => editDialog(page).getByRole("button", { name: "Update" });
 const editCancelButton = (page: Page) => editDialog(page).getByRole("button", { name: "Cancel" });
 const confirmation = (page: Page) => page.getByRole("dialog", { name: "Confirmation" });
@@ -740,6 +748,169 @@ test("the Edit Source dialog fits a phone screen", async ({ page }) => {
   await expect(editCancelButton(page)).toBeInViewport();
   await expect(updateButton(page)).toBeInViewport();
   await expect(editNameInput(page)).not.toBeInViewport();
+});
+
+test("the Edit Source dialog shows the card limit and the new-card limit", async ({ page }) => {
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardLimit: 50, newCardLimit: 50 });
+  await openSourcesPage(page);
+
+  await openEdit(page, "Goethe A1");
+
+  await expect(editDialog(page)).toBeVisible();
+  await expect(editCardLimitInput(page)).toHaveValue("50");
+  await expect(editNewCardLimitInput(page)).toHaveValue("50");
+});
+
+test("the Edit Source dialog shows 50 for a limit the source lacks", async ({ page }) => {
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardLimit: 20, newCardLimit: null });
+  await openSourcesPage(page);
+
+  await openEdit(page, "Goethe A1");
+
+  await expect(editCardLimitInput(page)).toHaveValue("20");
+  await expect(editNewCardLimitInput(page)).toHaveValue("50");
+});
+
+test("edits the card limit and the new-card limit", async ({ page }) => {
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardLimit: 50, newCardLimit: 50 });
+  await openSourcesPage(page);
+
+  await openEdit(page, "Goethe A1");
+  await editCardLimitInput(page).fill("30");
+  await editNewCardLimitInput(page).fill("10");
+  await updateButton(page).click();
+
+  await expect(editDialog(page)).toHaveCount(0);
+  await expect.poll(() => getSource("goethe-a1")).toMatchObject({ id: "goethe-a1", cardLimit: 30, newCardLimit: 10 });
+
+  await openEdit(page, "Goethe A1");
+
+  await expect(editCardLimitInput(page)).toHaveValue("30");
+  await expect(editNewCardLimitInput(page)).toHaveValue("10");
+});
+
+test("creates a source with its own limits", async ({ page }) => {
+  await openSourcesPage(page);
+  await addSourceButton(page).click();
+
+  await expect(cardLimitInput(page)).toHaveValue("50");
+  await expect(newCardLimitInput(page)).toHaveValue("50");
+  // Under "Study Settings", in this order.
+  const studyFields = studySettings(page).getByRole("spinbutton").or(studySettings(page).getByRole("combobox"));
+  await expect(studyFields).toHaveCount(3);
+  await expect(studyFields.nth(0)).toHaveAccessibleName("Card Limit");
+  await expect(studyFields.nth(1)).toHaveAccessibleName("New Card Limit");
+  await expect(studyFields.nth(2)).toHaveAccessibleName("AI Interaction Language");
+
+  await nameInput(page).fill("CKAD Prep");
+  await jsonRadio(page).check();
+  await simpleCheckbox(page).check();
+  await chooseLevel(page, "A1 - Beginner");
+  await cardLimitInput(page).fill("20");
+  await newCardLimitInput(page).fill("5");
+  await createButton(page).click();
+
+  await expect(dialog(page)).toHaveCount(0);
+  await expect.poll(() => getSource("ckad-prep")).toMatchObject({ id: "ckad-prep", cardLimit: 20, newCardLimit: 5 });
+});
+
+test("Update is disabled while a limit is below 1", async ({ page }) => {
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardLimit: 50, newCardLimit: 50 });
+  await openSourcesPage(page);
+  await openEdit(page, "Goethe A1");
+
+  await expect(updateButton(page)).toBeEnabled();
+
+  await editCardLimitInput(page).fill("0");
+
+  await expect(updateButton(page)).toBeDisabled();
+
+  await editCardLimitInput(page).fill("1");
+  await editNewCardLimitInput(page).fill("0");
+
+  await expect(updateButton(page)).toBeDisabled();
+
+  await editNewCardLimitInput(page).fill("1");
+
+  await expect(updateButton(page)).toBeEnabled();
+});
+
+test("Create is disabled while a limit is below 1", async ({ page }) => {
+  await openSourcesPage(page);
+  await fillInSource(page, { name: "CKAD Prep", level: "A1 - Beginner" });
+
+  await expect(createButton(page)).toBeEnabled();
+
+  await newCardLimitInput(page).fill("0");
+
+  await expect(createButton(page)).toBeDisabled();
+
+  await newCardLimitInput(page).fill("5");
+
+  await expect(createButton(page)).toBeEnabled();
+});
+
+test("a limit that is not a whole number disables Create", async ({ page }) => {
+  await openSourcesPage(page);
+  await fillInSource(page, { name: "CKAD Prep", level: "A1 - Beginner" });
+
+  await cardLimitInput(page).fill("2.5");
+
+  await expect(createButton(page)).toBeDisabled();
+
+  await cardLimitInput(page).fill("2");
+
+  await expect(createButton(page)).toBeEnabled();
+});
+
+test("saving other changes keeps the limits", async ({ page }) => {
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardLimit: 30, newCardLimit: 10 });
+  await openSourcesPage(page);
+
+  await openEdit(page, "Goethe A1");
+  await editNameInput(page).fill("Goethe A1 Updated");
+  await updateButton(page).click();
+
+  await expect(editDialog(page)).toHaveCount(0);
+  await expect
+    .poll(() => tableData(sourcesTable(page)))
+    .toEqual([{ Name: "Goethe A1 Updated", Level: "A1", Actions: "" }]);
+  expect(await getSource("goethe-a1")).toMatchObject({
+    id: "goethe-a1",
+    name: "Goethe A1 Updated",
+    cardLimit: 30,
+    newCardLimit: 10,
+  });
+});
+
+test("creating with an empty limit leaves the source without it", async ({ page }) => {
+  await openSourcesPage(page);
+  await fillInSource(page, { name: "CKAD Prep", level: "A1 - Beginner" });
+
+  await cardLimitInput(page).clear();
+
+  await expect(createButton(page)).toBeEnabled();
+
+  await createButton(page).click();
+
+  await expect(dialog(page)).toHaveCount(0);
+  await expect.poll(() => getSource("ckad-prep")).toMatchObject({ cardLimit: null, newCardLimit: 50 });
+});
+
+test("updating with an empty limit keeps the stored one", async ({ page }) => {
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardLimit: 30, newCardLimit: 10 });
+  await openSourcesPage(page);
+
+  await openEdit(page, "Goethe A1");
+  await editNewCardLimitInput(page).clear();
+  await editCardLimitInput(page).fill("40");
+
+  await expect(updateButton(page)).toBeEnabled();
+
+  await updateButton(page).click();
+
+  await expect(editDialog(page)).toHaveCount(0);
+  await expect.poll(() => getSource("goethe-a1")).toMatchObject({ cardLimit: 40, newCardLimit: 10 });
 });
 
 /** Adds the vocabulary card `id` for the noun `word`, ready to study, to the source `sourceId`. */

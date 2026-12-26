@@ -42,16 +42,25 @@ export type SourceFormValues = {
   cardTypes: readonly CardType[]
   languageLevel: LanguageLevel | null
   sourceType: "JSON" | null
+  /** The text of the "Card Limit" field. */
+  cardLimit: string
+  /** The text of the "New Card Limit" field. */
+  newCardLimit: string
   aiLanguage: AiLanguage
   typingPractice: boolean
 }
 
-/** A new source's form: empty, talking Hungarian. */
+/** The session limit a source is offered with, and shown with when it has none. */
+export const defaultLimit = 50
+
+/** A new source's form: empty, with the default limits, talking Hungarian. */
 export const emptySourceForm: SourceFormValues = {
   name: "",
   cardTypes: [],
   languageLevel: null,
   sourceType: null,
+  cardLimit: String(defaultLimit),
+  newCardLimit: String(defaultLimit),
   aiLanguage: "HUNGARIAN",
   typingPractice: false,
 }
@@ -84,12 +93,18 @@ export function SourceForm({
   const [sourceType, setSourceType] = useState(initial.sourceType)
   const [aiLanguage, setAiLanguage] = useState(initial.aiLanguage)
   const [typingPractice, setTypingPractice] = useState(initial.typingPractice)
+  const [cardLimitText, setCardLimitText] = useState(initial.cardLimit)
+  const [newCardLimitText, setNewCardLimitText] = useState(initial.newCardLimit)
+  const cardLimit = parseLimit(cardLimitText)
+  const newCardLimit = parseLimit(newCardLimitText)
 
   const complete =
     name !== "" &&
     sourceType !== null &&
     checkedCardTypes.size > 0 &&
-    languageLevel !== null
+    languageLevel !== null &&
+    cardLimit !== "invalid" &&
+    newCardLimit !== "invalid"
 
   function setCardType(type: CardType, checked: boolean) {
     setCheckedCardTypes((types) => {
@@ -113,6 +128,8 @@ export function SourceForm({
       sourceType,
       cardTypes: cardTypeOrder.filter((type) => checkedCardTypes.has(type)),
       languageLevel,
+      cardLimit,
+      newCardLimit,
       aiLanguage,
       typingPractice,
     })
@@ -200,6 +217,34 @@ export function SourceForm({
         <FieldSet>
           <FieldLegend>Study Settings</FieldLegend>
           <Field>
+            <FieldLabel htmlFor={`${id}-card-limit`}>Card Limit</FieldLabel>
+            <Input
+              id={`${id}-card-limit`}
+              type="number"
+              min={1}
+              step={1}
+              inputMode="numeric"
+              value={cardLimitText}
+              aria-invalid={cardLimit === "invalid" || undefined}
+              onChange={(event) => setCardLimitText(event.target.value)}
+            />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor={`${id}-new-card-limit`}>
+              New Card Limit
+            </FieldLabel>
+            <Input
+              id={`${id}-new-card-limit`}
+              type="number"
+              min={1}
+              step={1}
+              inputMode="numeric"
+              value={newCardLimitText}
+              aria-invalid={newCardLimit === "invalid" || undefined}
+              onChange={(event) => setNewCardLimitText(event.target.value)}
+            />
+          </Field>
+          <Field>
             <FieldLabel htmlFor={`${id}-ai-language`}>
               AI Interaction Language
             </FieldLabel>
@@ -246,4 +291,16 @@ export function SourceForm({
       </DialogFooter>
     </form>
   )
+}
+
+/**
+ * A session limit field's text as the limit it sets: `null` when empty, the
+ * number when it is a whole number of at least 1, and `"invalid"` otherwise.
+ */
+function parseLimit(text: string): number | null | "invalid" {
+  if (text.trim() === "") {
+    return null
+  }
+  const limit = Number(text)
+  return Number.isInteger(limit) && limit >= 1 ? limit : "invalid"
 }

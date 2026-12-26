@@ -7,6 +7,7 @@ import {
   createStudySession,
   getCard,
   getReviewLogs,
+  getSource,
   getStudySessionCards,
   setReadiness,
   type StoredCard,
@@ -963,6 +964,39 @@ test("a source without limits studies every due card in due order", async ({ pag
 
   await expect(flashcard(page)).toHaveText("karte-01");
   expect(await todaySessionCards("goethe-a1")).toEqual(ids);
+});
+
+test("changing the limits does not change today's started session", async ({ page }) => {
+  await createSource({ ...goetheA1, cardLimit: 50, newCardLimit: 50 });
+  await createGoetheCard({ id: "eins-egy", frontText: "egy", backText: "eins", due: localTime(-1, 8) });
+  await createGoetheCard({ id: "zwei-ketto", frontText: "kettő", backText: "zwei", due: localTime(-1, 9) });
+  await createGoetheCard({ id: "drei-harom", frontText: "három", backText: "drei", due: localTime(-1, 10) });
+  await startStudying(page, "goethe-a1");
+  await expect(flashcard(page)).toContainText("egy");
+
+  await page.goto("/sources");
+  await page
+    .getByRole("table", { name: "Sources", exact: true })
+    .getByRole("button", { name: "Actions for Goethe A1", exact: true })
+    .click();
+  await page.getByRole("menu").getByRole("menuitem", { name: "Edit", exact: true }).click();
+  const editDialog = page.getByRole("dialog", { name: "Edit Source", exact: true });
+  await editDialog.getByRole("spinbutton", { name: "Card Limit", exact: true }).fill("1");
+  await editDialog.getByRole("button", { name: "Update", exact: true }).click();
+  await expect(editDialog).toHaveCount(0);
+  await expect.poll(async () => (await getSource("goethe-a1"))?.cardLimit).toBe(1);
+  await page.goto("/");
+
+  await expect(count(page, "Goethe A1", "New")).toHaveText("3");
+
+  await page.goto("/sources/goethe-a1/study");
+  await continueButton(page).click();
+
+  await expect(flashcard(page)).toContainText("egy");
+  await grade(page, "egy", correctButton);
+  await expect(flashcard(page)).toContainText("kettő");
+  await grade(page, "kettő", correctButton);
+  await expect(flashcard(page)).toContainText("három");
 });
 
 test("continuing resumes the session where it was left", async ({ page }) => {

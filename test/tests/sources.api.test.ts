@@ -22,7 +22,16 @@ function listSources(headers: Record<string, string> = {}): Promise<Response> {
 
 /** What the Add Source dialog sends for a JSON source with simple cards. */
 function newSource(name: string): Record<string, unknown> {
-  return { name, sourceType: "JSON", cardTypes: ["SIMPLE"], languageLevel: "A1", aiLanguage: "HUNGARIAN", typingPractice: false };
+  return {
+    name,
+    sourceType: "JSON",
+    cardTypes: ["SIMPLE"],
+    languageLevel: "A1",
+    cardLimit: 50,
+    newCardLimit: 50,
+    aiLanguage: "HUNGARIAN",
+    typingPractice: false,
+  };
 }
 
 /** Asks to create a source with the given headers, by default as the app does, from its own site. */
@@ -100,6 +109,24 @@ describe("adding a source", () => {
     expect(await sourceIds()).toEqual([]);
   });
 
+  test("refuses a source with a limit below 1", async () => {
+    for (const limit of [{ cardLimit: 0 }, { newCardLimit: 0 }, { cardLimit: -5 }]) {
+      const response = await createSourceFromApp({ ...newSource("CKAD Prep"), ...limit }, await getAccessToken());
+
+      expect(response.status, JSON.stringify(limit)).toBe(400);
+      expect(await response.json()).toEqual({ error: "Bad request" });
+      expect(await getSource("ckad-prep")).toBeUndefined();
+    }
+
+    const atLeastOne = await createSourceFromApp(
+      { ...newSource("CKAD Prep"), cardLimit: 1, newCardLimit: 1 },
+      await getAccessToken(),
+    );
+
+    expect(atLeastOne.status).toBe(201);
+    expect(await getSource("ckad-prep")).toMatchObject({ cardLimit: 1, newCardLimit: 1 });
+  });
+
   test("refuses to create a source without permission to create decks", async () => {
     const response = await createSourceFromApp(newSource("Forbidden Source"), await getReaderAccessToken());
 
@@ -153,7 +180,15 @@ describe("adding a source", () => {
 
 /** What the Edit Source dialog sends for a source with vocabulary cards. */
 function sourceChanges(name: string): Record<string, unknown> {
-  return { name, cardTypes: ["VOCABULARY"], languageLevel: "A1", aiLanguage: "HUNGARIAN", typingPractice: false };
+  return {
+    name,
+    cardTypes: ["VOCABULARY"],
+    languageLevel: "A1",
+    cardLimit: 50,
+    newCardLimit: 50,
+    aiLanguage: "HUNGARIAN",
+    typingPractice: false,
+  };
 }
 
 /** Asks to change the source `id` as the app does, from its own site, signed in with `token`. */
@@ -222,6 +257,29 @@ describe("changing a source", () => {
 
     expect(unknownSource.status).toBe(400);
     expect(await unknownSource.json()).toEqual({ error: "Bad request" });
+  });
+
+  test("refuses to change a limit to below 1", async () => {
+    await createSource({
+      id: "goethe-a1",
+      name: "Goethe A1",
+      languageLevel: "A1",
+      cardTypes: "VOCABULARY",
+      cardLimit: 30,
+      newCardLimit: 10,
+    });
+
+    for (const limit of [{ cardLimit: 0 }, { newCardLimit: 0 }, { newCardLimit: -1 }]) {
+      const response = await changeSourceFromApp(
+        "goethe-a1",
+        { ...sourceChanges("Goethe A1 Updated"), ...limit },
+        await getAccessToken(),
+      );
+
+      expect(response.status, JSON.stringify(limit)).toBe(400);
+      expect(await response.json()).toEqual({ error: "Bad request" });
+      expect(await getSource("goethe-a1")).toMatchObject({ name: "Goethe A1", cardLimit: 30, newCardLimit: 10 });
+    }
   });
 
   test("refuses to change a source that does not exist", async () => {
