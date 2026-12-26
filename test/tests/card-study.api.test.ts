@@ -100,6 +100,27 @@ describe("skipping cards", () => {
   });
 });
 
+describe("session statistics", () => {
+  test("refuses session statistics without permission to read decks", async () => {
+    await createCkadPrepWithPod();
+    const sessionId = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
+    await createStudySession({ id: sessionId, sourceId: "ckad-prep", createdAt: new Date(), cardIds: ["ckad-pod"] });
+
+    const query = new URLSearchParams({ dayStart: new Date(Date.now() - day / 2).toISOString() });
+    const response = await fetch(`${pod.baseUrl}/api/study/sessions/${sessionId}/statistics?${query}`, {
+      headers: {
+        authorization: `Bearer ${await getAccessTokenWithoutRoles()}`,
+        "sec-fetch-site": "same-origin",
+        "sec-fetch-mode": "cors",
+        "sec-fetch-dest": "empty",
+      },
+    });
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "Forbidden" });
+  });
+});
+
 describe("example pictures", () => {
   test("refuses a picture without permission to read decks", async () => {
     const id = "4f1c8e2a-6b3d-4a5e-9c7f-1d2e3f4a5b6c";

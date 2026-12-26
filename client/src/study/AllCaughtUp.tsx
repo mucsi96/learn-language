@@ -5,9 +5,19 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty"
 import { Confetti } from "./Confetti"
+import { SessionStatistics } from "./SessionStatistics"
 
-/** What the study page shows, and celebrates, when the session has no card left. */
-export function AllCaughtUp() {
+/**
+ * What the study page shows, and celebrates, when the session has no card
+ * left, with how the session went.
+ */
+export function AllCaughtUp({
+  sourceId,
+  sessionId,
+}: {
+  sourceId: string
+  sessionId: string
+}) {
   return (
     <>
       <Confetti />
@@ -22,6 +32,7 @@ export function AllCaughtUp() {
           </EmptyDescription>
         </EmptyHeader>
       </Empty>
+      <SessionStatistics sourceId={sourceId} sessionId={sessionId} />
     </>
   )
 }

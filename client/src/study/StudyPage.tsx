@@ -135,7 +135,8 @@ function StudySession({
   const [queue, setQueue] = useState<QueuedCard[]>()
   if (card && card.queue !== queue) setQueue(card.queue)
 
-  if (card === null) return <AllCaughtUp />
+  if (card === null)
+    return <AllCaughtUp sourceId={sourceId} sessionId={sessionId} />
   // A grading fetches the next card afresh, which shows the placeholder in
   // between, so every card shown, even the same one again, starts a new turn.
   // A failure is reported as a notification; there is no card to show.

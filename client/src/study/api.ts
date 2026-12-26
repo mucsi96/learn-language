@@ -202,6 +202,37 @@ export function useNextCard(sourceId: string, sessionId: string) {
   })
 }
 
+/** How many of the session's cards went well. */
+export type SessionFigures = {
+  /** Whose results these are; `null` for the whole session. */
+  who: null
+  good: number
+  struggled: number
+  /** The share of good cards, in whole percents. */
+  accuracy: number
+}
+
+/**
+ * How the session went on the learner's day, one entry per block of figures.
+ * Asked afresh on every mount, never shown from an earlier visit, and left as
+ * it is while on screen.
+ */
+export function useSessionStatistics(sourceId: string, sessionId: string) {
+  return useQuery({
+    queryKey: [...sessionKey(sourceId), sessionId, "statistics"],
+    queryFn: () => {
+      const query = new URLSearchParams({
+        dayStart: learnerDay(new Date()).dayStart.toISOString(),
+      })
+      return fetchApi<SessionFigures[]>(
+        `/api/study/sessions/${encodeURIComponent(sessionId)}/statistics?${query}`
+      )
+    },
+    gcTime: 0,
+    staleTime: Infinity,
+  })
+}
+
 /** How the learner remembered a card: they did not know it, or they did. */
 export type Grade = "INCORRECT" | "CORRECT"
 
