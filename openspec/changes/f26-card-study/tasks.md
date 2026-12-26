@@ -15,4 +15,4 @@ coverage". Each checkbox is done when its tests and the existing suites pass.
 
 ## 3. Movement
 
-- [ ] 3.1 Add the `motion` package to `client/` and animate `StudyQueue.tsx`: dots glide to their new places, change colour and size gradually, and fade when their card leaves the session; with reduced motion the list changes at once. The tests of groups 1 and 2 stay green. Scenarios: A graded card's dot glides to the end; Reduced motion changes the dots at once.
+- [x] 3.1 Add the `motion` package to `client/` and animate `StudyQueue.tsx`: dots glide to their new places, change colour and size gradually, and fade when their card leaves the session; with reduced motion the list changes at once. The tests of groups 1 and 2 stay green. Scenarios: A graded card's dot glides to the end; Reduced motion changes the dots at once.

@@ -2,7 +2,8 @@ import type { LearningState } from "./api"
 
 /**
  * The learning states in the order a learner meets them, each with its name,
- * its fill and the text colour that reads on it. The text colours are
+ * its fill colour and the class of the text colour that reads on it. The fill
+ * is a value because the study queue animates it. The text colours are
  * important so a focused menu item, which recolours its content, keeps them.
  */
 export const learningStates: {
@@ -14,25 +15,25 @@ export const learningStates: {
   {
     state: "new",
     label: "New",
-    fill: "bg-primary",
+    fill: "var(--primary)",
     text: "text-primary-foreground!",
   },
   {
     state: "learning",
     label: "Learning",
-    fill: "bg-success",
+    fill: "var(--success)",
     text: "text-success-foreground!",
   },
   {
     state: "review",
     label: "Review",
-    fill: "bg-warn",
+    fill: "var(--warn)",
     text: "text-warn-foreground!",
   },
   {
     state: "relearning",
     label: "Relearning",
-    fill: "bg-destructive",
+    fill: "var(--destructive)",
     text: "text-destructive-foreground!",
   },
 ]

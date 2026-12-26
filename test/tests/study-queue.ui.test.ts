@@ -633,3 +633,147 @@ test("the dots stay while the next card is fetched", async ({ page }) => {
   expect(visible.length).toBeGreaterThan(1);
   expect(visible).not.toContain(false);
 });
+
+/** How a dot looks on one frame. */
+type DotFrame = { label: string | null; left: number; width: number; color: string; opacity: number };
+
+/**
+ * Records how each dot shown now looks on every frame from here on, in the
+ * order they have now. A dot is followed wherever it goes in the list.
+ */
+async function recordDots(page: Page) {
+  return dueCards(page)
+    .getByRole("list", { name: "Study queue", exact: true })
+    .evaluateHandle((list) => {
+      const items = [...list.children];
+      const frames: DotFrame[][] = [];
+      const record = () => {
+        frames.push(
+          items.map((item) => {
+            const { left, width } = item.getBoundingClientRect();
+            const { backgroundColor, opacity } = getComputedStyle(item);
+            return {
+              label: item.getAttribute("aria-label"),
+              left,
+              width,
+              color: backgroundColor,
+              opacity: Number(opacity),
+            };
+          }),
+        );
+        requestAnimationFrame(record);
+      };
+      record();
+      return frames;
+    });
+}
+
+/** The recorded frames, once the dots have changed and then stood still for twenty frames. */
+async function settledFrames(recording: Awaited<ReturnType<typeof recordDots>>): Promise<DotFrame[][]> {
+  await expect
+    .poll(() =>
+      recording.evaluate((frames) => {
+        const looks = frames.map((frame) => JSON.stringify(frame));
+        const last = looks.at(-1);
+        return last !== looks[0] && looks.slice(-20).every((look) => look === last);
+      }),
+    )
+    .toBe(true);
+  return recording.jsonValue();
+}
+
+/** Whether `values` takes at least one value strictly between its first and its last. */
+function passesBetween(values: number[]): boolean {
+  const [from, to] = [values[0], values.at(-1)!];
+  return values.some((value) => value > Math.min(from, to) + 0.1 && value < Math.max(from, to) - 0.1);
+}
+
+/** Starts a session of dot-queue and reveals its first card; waits for the three dots. */
+async function revealFirstOfDotQueue(page: Page): Promise<void> {
+  await createDotQueue();
+  await startStudying(page, "dot-queue");
+  await revealWithKey(page, "Szó 0");
+  await expectQueue(page, ["State: Review", "State: Review", "State: Review"]);
+}
+
+test.describe("with motion", () => {
+  test.use({ contextOptions: { reducedMotion: "no-preference" } });
+
+  test("a graded card's dot glides to the end", async ({ page }) => {
+    await revealFirstOfDotQueue(page);
+    const amber = await themeColor(page, "--warn");
+    const red = await themeColor(page, "--destructive");
+    const recording = await recordDots(page);
+
+    await incorrectButton(page).click();
+
+    await expect(cardHeading(page, "Szó 1")).toBeVisible();
+    await expectQueue(page, ["State: Review", "State: Review", "State: Relearning"]);
+    const frames = await settledFrames(recording);
+    const [graded, second, third] = [0, 1, 2].map((index) => frames.map((frame) => frame[index]));
+    const lefts = (dot: DotFrame[]) => dot.map(({ left }) => left);
+    const widths = (dot: DotFrame[]) => dot.map(({ width }) => width);
+
+    // The graded dot goes from the first place to the last, the others one place forward.
+    expect(second.at(-1)!.left).toBeCloseTo(graded[0].left);
+    expect(third.at(-1)!.left).toBeLessThan(third[0].left);
+    expect(third.at(-1)!.left).toBeGreaterThan(second.at(-1)!.left);
+    expect(graded.at(-1)!.left).toBeGreaterThan(third.at(-1)!.left);
+    for (const dot of [graded, second, third]) {
+      expect(passesBetween(lefts(dot))).toBe(true);
+    }
+
+    expect(graded[0].color).toBe(amber);
+    expect(graded.at(-1)!.color).toBe(red);
+    expect(graded.some(({ color }) => color !== amber && color !== red)).toBe(true);
+
+    // The graded dot shrinks while the new current one grows.
+    expect(graded.at(-1)!.width).toBeLessThan(graded[0].width);
+    expect(second.at(-1)!.width).toBeGreaterThan(second[0].width);
+    expect(passesBetween(widths(graded))).toBe(true);
+    expect(passesBetween(widths(second))).toBe(true);
+  });
+
+  test("the dot of a card that leaves the session fades away", async ({ page }) => {
+    await revealFirstOfDotQueue(page);
+    const recording = await recordDots(page);
+
+    await correctButton(page).click();
+
+    await expect(cardHeading(page, "Szó 1")).toBeVisible();
+    await expectQueue(page, ["State: Review", "State: Review"]);
+    const opacities = (await settledFrames(recording)).map(([graded]) => graded.opacity);
+    expect(opacities[0]).toBe(1);
+    expect(opacities.some((opacity) => opacity > 0 && opacity < 1)).toBe(true);
+  });
+});
+
+test.describe("with reduced motion", () => {
+  test.use({ contextOptions: { reducedMotion: "reduce" } });
+
+  test("reduced motion changes the dots at once", async ({ page }) => {
+    await revealFirstOfDotQueue(page);
+    const recording = await recordDots(page);
+
+    await incorrectButton(page).click();
+
+    await expect(cardHeading(page, "Szó 1")).toBeVisible();
+    await expectQueue(page, ["State: Review", "State: Review", "State: Relearning"]);
+    const frames = await settledFrames(recording);
+    // Every frame shows the dots either as they were or as they end up.
+    const looks = new Set(frames.map((frame) => JSON.stringify(frame)));
+    expect(looks).toEqual(new Set([JSON.stringify(frames[0]), JSON.stringify(frames.at(-1))]));
+  });
+
+  test("the dot of a card that leaves the session is gone at once", async ({ page }) => {
+    await revealFirstOfDotQueue(page);
+    const recording = await recordDots(page);
+
+    await correctButton(page).click();
+
+    await expect(cardHeading(page, "Szó 1")).toBeVisible();
+    await expectQueue(page, ["State: Review", "State: Review"]);
+    const looks = new Set((await settledFrames(recording)).map((frame) => JSON.stringify(frame)));
+    expect(looks.size).toBe(2);
+  });
+});
