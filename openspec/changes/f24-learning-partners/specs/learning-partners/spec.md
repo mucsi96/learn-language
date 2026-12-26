@@ -61,10 +61,15 @@ does not change its hands, even after a partner is given to the source again.
 - **AND** the learner has started a study session of goethe-a1 today
 - **WHEN** the learner deletes "Alice" on the Learning Partners page, confirming with "Yes"
 - **AND** returns to the study page of goethe-a1, presses "Continue study session", reveals "tanulni" and presses "Correct"
-- **THEN** the flashcard shows "tanulni" again with the turn indicator showing "Test"
+- **THEN** lernen-tanulni is in the learning state at its second learning step, due 10 minutes later
+- **AND** the flashcard shows "tanulni" again with the turn indicator showing "Test"
+- **WHEN** the learner reveals the card and presses "Incorrect"
+- **THEN** lernen-tanulni is back at its first learning step, due 1 minute later
+- **AND** the flashcard shows "tanulni" again with the turn indicator showing "Test"
 - **WHEN** the learner adds the learning partner "Bob" and gives goethe-a1 "Bob" as its learning partner
 - **AND** returns to the study page of goethe-a1, presses "Continue study session", reveals "tanulni" and presses "Correct"
-- **THEN** the flashcard shows "tanulni" again with the turn indicator showing "Test"
+- **THEN** lernen-tanulni takes its second learning step again, due 10 minutes later
+- **AND** the flashcard shows "tanulni" again with the turn indicator showing "Test", not "Bob"
 
 ### Requirement: Who starts a session studied together
 
@@ -132,10 +137,11 @@ later graded "Correct". A card that was not new when the session started never c
 #### Scenario: A card that was not new when the session started keeps its person
 
 - **GIVEN** a learner signed in as "Test User", with the learning partner "Alice" and the JSON source "Goethe A1" (identifier goethe-a1, card type Vocabulary) with "Alice" as its learning partner
-- **AND** goethe-a1 holds only the ready vocabulary card lernen-tanulni translated as "tanulni", in the learning state, due now, at a time of day at least 10 minutes before the learner's midnight
+- **AND** goethe-a1 holds only the ready vocabulary card lernen-tanulni translated as "tanulni", in the learning state at its first learning step, with a stability of 0.4, a difficulty of 5 and 1 repetition, last graded five minutes ago and due four minutes ago, at a time of day at least 10 minutes before the learner's midnight
 - **WHEN** the learner starts a study session of goethe-a1 and notes the person whose turn it is ("Test" or "Alice")
 - **AND** reveals the card and presses "Correct"
-- **THEN** the flashcard shows "tanulni" again with the turn indicator showing that same person
+- **THEN** lernen-tanulni takes its second learning step, due 10 minutes later, and stays in today's session
+- **AND** the flashcard shows "tanulni" again with the turn indicator showing that same person
 
 ## MODIFIED Requirements
 
