@@ -73,7 +73,7 @@ All four card types can be imported, studied and edited, and sources can be main
 - [x] **F19 `source-management` (extend)** - Edit and delete sources.
   - Scope: source actions menu (Pages, Cards, Edit, Delete); edit name, card types (at least one), AI interaction language (Hungarian or English) and typing practice, source type fixed after creation; delete a source with all its cards after confirmation.
   - Notes: Depends on: F02.
-- [~] **F20 `card-study` (extend)** - Card limits per session: each source limits how many cards and how many new cards a day's session holds.
+- [x] **F20 `card-study` (extend)** - Card limits per session: each source limits how many cards and how many new cards a day's session holds.
   - Scope: "Card Limit" and "New Card Limit" in the source dialog, both 50 by default; a session takes the earliest due cards up to the card limit and at most the new-card limit of new cards.
   - Notes: Depends on: F19, F07.
 - [ ] **F21 `card-study` (extend)** - Switch sources while studying.
