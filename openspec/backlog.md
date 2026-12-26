@@ -91,7 +91,7 @@ All four card types can be imported, studied and edited, and sources can be main
 - [x] **F24 `learning-partners` (extend)** - Fair card assignment: a session with a partner splits the cards evenly.
   - Scope: a random learner starts; cards are split evenly with the extra card going to the starter; turns alternate; the session respects the card limit; a new card answered correctly goes to the other person once, an incorrect answer or a learning card does not swap.
   - Notes: Depends on: F23, F20.
-- [~] **F25 `learning-partners` (extend)** - Harder cards for whoever needs them: each card goes to the person who finds it harder.
+- [x] **F25 `learning-partners` (extend)** - Harder cards for whoever needs them: each card goes to the person who finds it harder.
   - Scope: difficulty of a card for a person from the grade of their first grading on their latest review day and the days since; cards never graded count as hard; the limits still take the earliest due cards, however hard; each person's hardest cards come first; equal split wins over preference.
   - Notes: Depends on: F24.
 - [ ] **F26 `card-study` (extend)** - Study queue dots: the grading area shows the remaining queue as coloured dots.
