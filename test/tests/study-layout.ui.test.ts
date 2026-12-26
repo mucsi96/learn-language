@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { edges, expectNoSidewaysScrolling, expectPageFillsScreen, keepScreenAreas } from "../app.ts";
 import { createGrammarCard, createSentenceCard, createVocabularyCard } from "../cards.ts";
 import { createCard, createLearningPartner, createSource, getReviewLogs } from "../db.ts";
@@ -375,6 +375,15 @@ function simpleLayoutCard({
   };
 }
 
+/** A ready grammar card of the source Study layout, new and due now, whose front shows `hungarian`. */
+function grammarLayoutCard(card: Parameters<typeof createGrammarCard>[0] & { hungarian: string }): LayoutCard {
+  return {
+    cardTypes: "GRAMMAR",
+    create: () => createGrammarCard({ sourceId: "layout", ...card }),
+    front: card.hungarian,
+  };
+}
+
 /** Scrolls down by `distance` pixels with the pointer over the flashcard. */
 async function scrollCard(page: Page, distance = 10_000): Promise<void> {
   await flashcard(page).hover();
@@ -398,16 +407,82 @@ async function gradeCorrect(page: Page, cardId: string): Promise<void> {
 const paragraphs = (text: string, end = "") =>
   Array.from({ length: 40 }, (_, index) => `${text} ${index + 1}${end}`).join("\n\n");
 
+const longText = Array(40).fill("Das ist ein ausführliches Beispiel.").join(" ");
+
 const busyboxCommand = "kubectl run busybox --image=busybox --rm -it --restart=Never -- wget -O- 192.0.2.10:80";
 
-for (const { width, height } of [
+/** Every screen size a card has to fit. */
+const everyScreen = [
   { width: 1440, height: 900 },
   { width: 1024, height: 768 },
   { width: 768, height: 1024 },
   { width: 767, height: 1024 },
   { width: 390, height: 844 },
-]) {
-  test(`a simple card fits the screen: ${width} by ${height}`, async ({ page }) => {
+];
+
+/**
+ * Studies `card`, stored as strategy-card, on a `screen` whose top and bottom
+ * the device partly keeps for itself, and checks that the card, its controls
+ * and its `answer` can be seen and used without scrolling the page.
+ */
+async function expectCardFitsScreen(
+  page: Page,
+  screen: { width: number; height: number },
+  card: LayoutCard,
+  answer: Locator,
+): Promise<void> {
+  await page.setViewportSize(screen);
+  await keepScreenAreas(page, { top: 24, bottom: 20 });
+  await studyLayoutCard(page, card);
+  const front = flashcard(page).getByText(card.front);
+  await expect(front).toBeInViewport({ ratio: 1 });
+  await expect(flashcard(page)).toBeInViewport({ ratio: 1 });
+  await expect(dots(page)).toHaveAccessibleName("State: New");
+  await expect(dots(page)).toBeInViewport({ ratio: 1 });
+
+  await front.click();
+
+  for (const control of [incorrectButton(page), correctButton(page), cardActions(page)]) {
+    await expect(control).toBeInViewport({ ratio: 1 });
+    expect((await edges(control)).bottom).toBeLessThanOrEqual(screen.height - 20);
+  }
+  const before = await fixedControls(page);
+  await scrollCard(page);
+  await expect(answer).toBeInViewport({ ratio: 1 });
+  await expectPageFillsScreen(page);
+  expect(await fixedControls(page)).toEqual(before);
+
+  await gradeCorrect(page, "strategy-card");
+}
+
+/**
+ * Studies `card`, stored as long-card, on a phone, and checks that its long back
+ * scrolls inside the card until the last line of `ending` is visible, while all
+ * else stays.
+ */
+async function expectLongCardScrolls(page: Page, card: LayoutCard, ending: Locator): Promise<void> {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await studyLayoutCard(page, card);
+  await flashcard(page).getByText(card.front, { exact: true }).click();
+  await expect(correctButton(page)).toBeInViewport({ ratio: 1 });
+  // How far the last line is above the card's bottom edge; negative while it is below.
+  const roomBelowEnding = async () => (await edges(flashcard(page))).bottom - (await edges(ending)).bottom;
+  await expect(ending).toBeVisible();
+  expect(await roomBelowEnding()).toBeLessThan(0);
+  const before = await fixedControls(page);
+
+  await scrollCard(page);
+
+  await expect.poll(roomBelowEnding).toBeGreaterThanOrEqual(0);
+  await expect(ending).toBeInViewport();
+  await expectPageFillsScreen(page);
+  expect(await fixedControls(page)).toEqual(before);
+
+  await gradeCorrect(page, "long-card");
+}
+
+for (const screen of everyScreen) {
+  test(`a simple card fits the screen: ${screen.width} by ${screen.height}`, async ({ page }) => {
     const card = simpleLayoutCard({
       id: "strategy-card",
       category: "Core Concepts - 13%",
@@ -420,30 +495,23 @@ for (const { width, height } of [
         "[kubectl run reference](https://kubernetes.io/docs/reference/generated/kubectl/kubectl-commands#run)",
       ].join("\n\n"),
     });
-    await page.setViewportSize({ width, height });
-    await keepScreenAreas(page, { top: 24, bottom: 20 });
-    await studyLayoutCard(page, card);
-    const front = flashcard(page).getByText(card.front);
-    await expect(front).toBeInViewport({ ratio: 1 });
-    await expect(flashcard(page)).toBeInViewport({ ratio: 1 });
-    await expect(dots(page)).toHaveAccessibleName("State: New");
-    await expect(dots(page)).toBeInViewport({ ratio: 1 });
 
-    await front.click();
+    await expectCardFitsScreen(
+      page,
+      screen,
+      card,
+      flashcard(page).getByRole("link", { name: "kubectl run reference", exact: true }),
+    );
+  });
 
-    for (const control of [incorrectButton(page), correctButton(page), cardActions(page)]) {
-      await expect(control).toBeInViewport({ ratio: 1 });
-      expect((await edges(control)).bottom).toBeLessThanOrEqual(height - 20);
-    }
-    const before = await fixedControls(page);
-    await scrollCard(page);
-    await expect(flashcard(page).getByRole("link", { name: "kubectl run reference", exact: true })).toBeInViewport({
-      ratio: 1,
+  test(`a grammar card fits the screen: ${screen.width} by ${screen.height}`, async ({ page }) => {
+    const card = grammarLayoutCard({
+      id: "strategy-card",
+      german: "Er [würde] am liebsten nach Italien reisen.",
+      hungarian: "Legszívesebben Olaszországba utazna.",
     });
-    await expectPageFillsScreen(page);
-    expect(await fixedControls(page)).toEqual(before);
 
-    await gradeCorrect(page, "strategy-card");
+    await expectCardFitsScreen(page, screen, card, flashcard(page).getByText("würde", { exact: true }));
   });
 }
 
@@ -452,24 +520,20 @@ test("a long simple card scrolls inside itself on a phone", async ({ page }) => 
     id: "long-card",
     front: "Run a temporary interactive busybox pod",
     frontText: "Run a **temporary** interactive busybox pod",
-    backText: `${"Das ist ein ausführliches Beispiel. ".repeat(40)}\n\nEnde.`,
+    backText: `${longText}\n\nEnde.`,
   });
-  await page.setViewportSize({ width: 390, height: 844 });
-  await studyLayoutCard(page, card);
-  await flashcard(page).getByText(card.front, { exact: true }).click();
-  await expect(correctButton(page)).toBeInViewport({ ratio: 1 });
-  const end = flashcard(page).getByText("Ende.", { exact: true });
-  await expect(end).toBeVisible();
-  await expect(end).not.toBeInViewport();
-  const before = await fixedControls(page);
 
-  await scrollCard(page);
+  await expectLongCardScrolls(page, card, flashcard(page).getByText("Ende.", { exact: true }));
+});
 
-  await expect(end).toBeInViewport({ ratio: 1 });
-  await expectPageFillsScreen(page);
-  expect(await fixedControls(page)).toEqual(before);
+test("a long grammar card scrolls inside itself on a phone", async ({ page }) => {
+  const card = grammarLayoutCard({
+    id: "long-card",
+    german: `${longText} Ende.`,
+    hungarian: "Legszívesebben Olaszországba utazna.",
+  });
 
-  await gradeCorrect(page, "long-card");
+  await expectLongCardScrolls(page, card, flashcard(page).getByText(/ Ende\.$/));
 });
 
 const ckadScroll = { id: "ckad-scroll", name: "CKAD Scroll", languageLevel: "A1" };
@@ -616,4 +680,72 @@ test("a simple card's text starts at the top left", async ({ page }) => {
   expect(left - card.left).toBeCloseTo(24);
   expect(top - card.top).toBeCloseTo(24);
   expect(card.right - right).toBeCloseTo(24);
+});
+
+test("a grammar card's sentence is in the middle of the card", async ({ page }) => {
+  await createSource({ id: "grammar-a1", name: "Grammar A1", languageLevel: "A1", cardTypes: "GRAMMAR" });
+  await createGrammarCard({ id: "buch-lesen", german: "Ich [lese] ein Buch.", hungarian: "Könyvet olvasok." });
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto("/sources/grammar-a1/study");
+  await startButton(page).click();
+
+  const translation = flashcard(page).getByText("Könyvet olvasok.", { exact: true });
+  const sentence = flashcard(page).getByRole("paragraph");
+  await expect(translation).toBeVisible();
+  const card = await edges(flashcard(page));
+
+  const expectInMiddle = async () => {
+    for (const text of [translation, sentence]) {
+      await expect(text).toHaveCSS("text-align", "center");
+      const { left, right } = await edges(text);
+      expect((left + right) / 2).toBeCloseTo((card.left + card.right) / 2, tenth);
+    }
+    const { top } = await edges(translation);
+    const { bottom } = await edges(sentence);
+    expect((top + bottom) / 2).toBeCloseTo(middle(card), tenth);
+  };
+  await expectInMiddle();
+
+  await flashcard(page).click();
+  await expect(sentence).toHaveText("Ich lese ein Buch.");
+  await expectInMiddle();
+});
+
+test("a grammar card's topic stays at the top of the card", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await studyLayoutCard(
+    page,
+    grammarLayoutCard({
+      id: "topic-card",
+      grammarTopic: "Präsens",
+      hint: "lesen",
+      german: "Ich [lese] ein Buch.",
+      hungarian: "Könyvet olvasok.",
+    }),
+  );
+
+  const card = await edges(flashcard(page));
+  const topic = await edges(flashcard(page).getByText("Präsens", { exact: true }));
+  const hint = await edges(flashcard(page).getByText("lesen", { exact: true }));
+  const sentence = await edges(flashcard(page).getByRole("paragraph"));
+  expect(topic.top - card.top).toBeCloseTo(24);
+  // The other texts are in the middle of what is left 12 pixels below the topic.
+  const roomAbove = hint.top - (topic.bottom + 12);
+  expect(roomAbove).toBeGreaterThan(100);
+  expect(roomAbove).toBeCloseTo(card.bottom - 24 - sentence.bottom, tenth);
+});
+
+test("a grammar card's long gap is no wider than the card on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await studyLayoutCard(
+    page,
+    grammarLayoutCard({
+      id: "gap-card",
+      german: "Er sagt, [dass er am liebsten sofort nach Italien reisen würde].",
+      hungarian: "Azt mondja, hogy legszívesebben azonnal Olaszországba utazna.",
+    }),
+  );
+
+  await expect(flashcard(page).getByRole("img", { name: "Gap", exact: true })).toBeVisible();
+  await expectCardFitsSideways(page);
 });
