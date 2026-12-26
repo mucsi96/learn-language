@@ -1,7 +1,7 @@
 use diesel::dsl::exists;
 use diesel::upsert::excluded;
 use diesel::{
-    ExpressionMethods, Insertable, OptionalExtension, QueryDsl, Queryable, Selectable,
+    AsChangeset, ExpressionMethods, Insertable, OptionalExtension, QueryDsl, Queryable, Selectable,
     SelectableHelper,
 };
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
@@ -21,6 +21,8 @@ pub struct Source {
     pub source_type: Option<String>,
     pub ai_language: String,
     pub typing_practice: bool,
+    pub card_limit: Option<i32>,
+    pub new_card_limit: Option<i32>,
 }
 
 /// Every source, in no particular order.
@@ -47,8 +49,8 @@ struct SourceRow<'a> {
     card_types: String,
     language_level: &'a str,
     typing_practice: bool,
-    card_limit: i32,
-    new_card_limit: i32,
+    card_limit: Option<i32>,
+    new_card_limit: Option<i32>,
     new_card_introduction: &'a str,
     ai_language: &'a str,
 }
@@ -88,6 +90,19 @@ pub async fn save(conn: &mut AsyncPgConnection, source: &NewSource) -> diesel::Q
         .await
 }
 
+/// The columns an update writes; a limit that is `None` is left as stored.
+#[derive(AsChangeset)]
+#[diesel(table_name = sources)]
+struct SourceChangeset<'a> {
+    name: &'a str,
+    card_types: String,
+    language_level: &'a str,
+    card_limit: Option<i32>,
+    new_card_limit: Option<i32>,
+    ai_language: &'a str,
+    typing_practice: bool,
+}
+
 /// Writes `changes` to the source `id`, leaving its other columns as they are.
 /// Whether there was such a source.
 pub async fn update(
@@ -95,14 +110,17 @@ pub async fn update(
     id: &str,
     changes: &SourceChanges,
 ) -> diesel::QueryResult<bool> {
+    let changeset = SourceChangeset {
+        name: &changes.name,
+        card_types: stored_card_types(&changes.card_types),
+        language_level: changes.language_level.as_str(),
+        card_limit: changes.card_limit,
+        new_card_limit: changes.new_card_limit,
+        ai_language: changes.ai_language.as_str(),
+        typing_practice: changes.typing_practice,
+    };
     let updated = diesel::update(sources::table.find(id))
-        .set((
-            sources::name.eq(&changes.name),
-            sources::card_types.eq(stored_card_types(&changes.card_types)),
-            sources::language_level.eq(changes.language_level.as_str()),
-            sources::ai_language.eq(changes.ai_language.as_str()),
-            sources::typing_practice.eq(changes.typing_practice),
-        ))
+        .set(&changeset)
         .execute(conn)
         .await?;
     Ok(updated > 0)

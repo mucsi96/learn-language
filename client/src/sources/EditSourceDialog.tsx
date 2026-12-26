@@ -7,7 +7,7 @@ import {
 import { Spinner } from "@/components/ui/spinner"
 import { cardTypeOrder } from "@/cards/card-import"
 import { useSource, type SourceChanges, type SourceDetails } from "./api"
-import { SourceForm, type SourceFormValues } from "./SourceForm"
+import { defaultLimit, SourceForm, type SourceFormValues } from "./SourceForm"
 
 /**
  * Changes the settings of the source `sourceId` (none: closed). "Update"
@@ -81,6 +81,8 @@ function EditSourceForm({
           name: source.name,
           cardTypes: source.cardTypes,
           languageLevel: source.languageLevel,
+          cardLimit: source.cardLimit,
+          newCardLimit: source.newCardLimit,
           aiLanguage: source.aiLanguage,
           typingPractice: source.typingPractice,
         })
@@ -95,6 +97,8 @@ function formValues(source: SourceDetails): SourceFormValues {
     cardTypes: cardTypeOrder.filter((type) => source.cardTypes.includes(type)),
     languageLevel: source.languageLevel,
     sourceType: source.sourceType,
+    cardLimit: String(source.cardLimit ?? defaultLimit),
+    newCardLimit: String(source.newCardLimit ?? defaultLimit),
     aiLanguage: source.aiLanguage,
     typingPractice: source.typingPractice,
   }

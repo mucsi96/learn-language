@@ -55,6 +55,10 @@ struct SourceDetails {
     source_type: String,
     ai_language: String,
     typing_practice: bool,
+    /// Most cards in a day's study session; none when unlimited.
+    card_limit: Option<i32>,
+    /// Most new cards in a day's study session; none when unlimited.
+    new_card_limit: Option<i32>,
     /// Cards ready to study; drafts are not counted.
     card_count: i64,
 }
@@ -80,6 +84,8 @@ async fn show(
         source_type: source.source_type.unwrap_or_default(),
         ai_language: source.ai_language,
         typing_practice: source.typing_practice,
+        card_limit: source.card_limit,
+        new_card_limit: source.new_card_limit,
         id: source.id,
         card_count,
     }))
@@ -262,10 +268,10 @@ struct NewSource {
     card_types: Vec<CardType>,
     language_level: LanguageLevel,
     typing_practice: bool,
-    /// Most cards in a day's study session.
-    card_limit: i32,
-    /// Most new cards in a study session.
-    new_card_limit: i32,
+    /// Most cards in a day's study session; none when unlimited.
+    card_limit: Option<i32>,
+    /// Most new cards in a day's study session; none when unlimited.
+    new_card_limit: Option<i32>,
     new_card_introduction: NewCardIntroduction,
     ai_language: AiLanguage,
 }
@@ -278,6 +284,10 @@ struct NewSourceInput {
     source_type: SourceType,
     card_types: Vec<CardType>,
     language_level: LanguageLevel,
+    /// None for no limit.
+    card_limit: Option<i32>,
+    /// None for no limit.
+    new_card_limit: Option<i32>,
     ai_language: AiLanguage,
     typing_practice: bool,
 }
@@ -294,8 +304,8 @@ impl TryFrom<NewSourceInput> for NewSource {
             card_types,
             language_level: input.language_level,
             typing_practice: input.typing_practice,
-            card_limit: 50,
-            new_card_limit: 50,
+            card_limit: validated_limit(input.card_limit)?,
+            new_card_limit: validated_limit(input.new_card_limit)?,
             new_card_introduction: NewCardIntroduction::Direct,
             ai_language: input.ai_language,
         })
@@ -310,6 +320,10 @@ struct SourceChanges {
     name: String,
     card_types: Vec<CardType>,
     language_level: LanguageLevel,
+    /// None keeps the stored limit.
+    card_limit: Option<i32>,
+    /// None keeps the stored limit.
+    new_card_limit: Option<i32>,
     ai_language: AiLanguage,
     typing_practice: bool,
 }
@@ -321,6 +335,10 @@ struct SourceChangesInput {
     name: String,
     card_types: Vec<CardType>,
     language_level: LanguageLevel,
+    /// None keeps the stored limit.
+    card_limit: Option<i32>,
+    /// None keeps the stored limit.
+    new_card_limit: Option<i32>,
     ai_language: AiLanguage,
     typing_practice: bool,
 }
@@ -334,9 +352,19 @@ impl TryFrom<SourceChangesInput> for SourceChanges {
             name,
             card_types,
             language_level: input.language_level,
+            card_limit: validated_limit(input.card_limit)?,
+            new_card_limit: validated_limit(input.new_card_limit)?,
             ai_language: input.ai_language,
             typing_practice: input.typing_practice,
         })
+    }
+}
+
+/// Checks a session limit: a session must be able to hold at least one card.
+fn validated_limit(limit: Option<i32>) -> Result<Option<i32>, &'static str> {
+    match limit {
+        Some(limit) if limit < 1 => Err("a session limit must be at least 1"),
+        limit => Ok(limit),
     }
 }
 

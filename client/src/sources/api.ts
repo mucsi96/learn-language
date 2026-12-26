@@ -21,6 +21,10 @@ export type NewSource = {
   /** In the order the card types are offered. */
   cardTypes: CardType[]
   languageLevel: LanguageLevel
+  /** Most cards in a day's study session; `null` for no limit. */
+  cardLimit: number | null
+  /** Most new cards in a day's study session; `null` for no limit. */
+  newCardLimit: number | null
   aiLanguage: AiLanguage
   typingPractice: boolean
 }
@@ -52,7 +56,10 @@ export function useCreateSource() {
   })
 }
 
-/** The settings of a source the learner may change; its identifier and type stay. */
+/**
+ * The settings of a source the learner may change; its identifier and type
+ * stay, and a limit that is `null` keeps its stored value.
+ */
 export type SourceChanges = Omit<NewSource, "sourceType">
 
 /** Saves a source's changed settings and refreshes the list and the source. */
@@ -93,6 +100,10 @@ export type SourceDetails = {
   sourceType: NewSource["sourceType"]
   aiLanguage: AiLanguage
   typingPractice: boolean
+  /** `null` when the source has no such limit. */
+  cardLimit: number | null
+  /** `null` when the source has no such limit. */
+  newCardLimit: number | null
   /** Cards ready to study; drafts are not counted. */
   cardCount: number
 }
