@@ -1,8 +1,16 @@
 import type { Locator, Page } from "@playwright/test";
-import { edges, expectNoSidewaysScrolling, expectPageFillsScreen, keepScreenAreas } from "../app.ts";
-import { createGrammarCard, createSentenceCard, createVocabularyCard } from "../cards.ts";
+import { edges, expectNoSidewaysScrolling, expectPageFillsScreen, keepScreenAreas, pictureColor } from "../app.ts";
+import {
+  createGrammarCard,
+  createPictures,
+  createSentenceCard,
+  createVocabularyCard,
+  greenPictureId,
+  yellowPictureId,
+} from "../cards.ts";
 import { createCard, createLearningPartner, createSource, getReviewLogs } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
+import { yellowPicture } from "../pictures.ts";
 import { createFinishedSession } from "../study.ts";
 
 // A session is continued on the learner's day it was started, so the browser
@@ -12,6 +20,8 @@ test.use({ timezoneId: "UTC" });
 const continueButton = (page: Page) => page.getByRole("button", { name: "Continue study session", exact: true });
 const startButton = (page: Page) => page.getByRole("button", { name: "Start study session", exact: true });
 const flashcard = (page: Page) => page.getByRole("region", { name: "Flashcard", exact: true });
+/** The pictures on the flashcard; a grammar card's gaps are images too. */
+const pictures = (page: Page) => flashcard(page).getByRole("img");
 const incorrectButton = (page: Page) => page.getByRole("button", { name: "Incorrect", exact: true });
 const correctButton = (page: Page) => page.getByRole("button", { name: "Correct", exact: true });
 const cardActions = (page: Page) => page.getByRole("button", { name: "Card actions", exact: true });
@@ -166,8 +176,8 @@ test("the card and the dots stay in place when revealing and hiding", async ({ p
   }
 });
 
-/** The only card of the source Study layout: its type, how to add it, and a text on its front. */
-type LayoutCard = { cardTypes: string; create: () => Promise<void>; front: string };
+/** The only card of the source Study layout: its type, how to add it, a text on its front, and whether it has a picture. */
+type LayoutCard = { cardTypes: string; create: () => Promise<void>; front: string; pictured?: boolean };
 
 /** For each card type, a card of the source Study layout, with a text on its back. */
 const layoutCards: (LayoutCard & { type: string; back: string })[] = [
@@ -384,6 +394,31 @@ function grammarLayoutCard(card: Parameters<typeof createGrammarCard>[0] & { hun
   };
 }
 
+/**
+ * A ready sentence card of the source Study layout, new and due now, whose
+ * front shows `hungarian`, by default with a favourite yellow picture.
+ */
+function sentenceLayoutCard({
+  pictures = [{ id: yellowPictureId, favourite: true }],
+  ...card
+}: Parameters<typeof createSentenceCard>[0] & { hungarian: string }): LayoutCard {
+  return {
+    cardTypes: "SPEECH",
+    create: async () => {
+      await createPictures();
+      await createSentenceCard({ sourceId: "layout", pictures, ...card });
+    },
+    front: card.hungarian,
+    pictured: true,
+  };
+}
+
+const tableSentence = {
+  id: "strategy-card",
+  german: "Die Tabelle deckte das Thema nicht ab.",
+  hungarian: "A táblázat nem fedte le a témát.",
+};
+
 /** Scrolls down by `distance` pixels with the pointer over the flashcard. */
 async function scrollCard(page: Page, distance = 10_000): Promise<void> {
   await flashcard(page).hover();
@@ -437,6 +472,7 @@ async function expectCardFitsScreen(
   const front = flashcard(page).getByText(card.front);
   await expect(front).toBeInViewport({ ratio: 1 });
   await expect(flashcard(page)).toBeInViewport({ ratio: 1 });
+  if (card.pictured) await expect(pictures(page)).toBeInViewport({ ratio: 1 });
   await expect(dots(page)).toHaveAccessibleName("State: New");
   await expect(dots(page)).toBeInViewport({ ratio: 1 });
 
@@ -465,6 +501,7 @@ async function expectLongCardScrolls(page: Page, card: LayoutCard, ending: Locat
   await studyLayoutCard(page, card);
   await flashcard(page).getByText(card.front, { exact: true }).click();
   await expect(correctButton(page)).toBeInViewport({ ratio: 1 });
+  if (card.pictured) expect(height(await edges(pictures(page)))).toBeGreaterThan(100);
   // How far the last line is above the card's bottom edge; negative while it is below.
   const roomBelowEnding = async () => (await edges(flashcard(page))).bottom - (await edges(ending)).bottom;
   await expect(ending).toBeVisible();
@@ -513,6 +550,15 @@ for (const screen of everyScreen) {
 
     await expectCardFitsScreen(page, screen, card, flashcard(page).getByText("würde", { exact: true }));
   });
+
+  test(`a sentence card fits the screen: ${screen.width} by ${screen.height}`, async ({ page }) => {
+    await expectCardFitsScreen(
+      page,
+      screen,
+      sentenceLayoutCard(tableSentence),
+      flashcard(page).getByText(tableSentence.german, { exact: true }),
+    );
+  });
 }
 
 test("a long simple card scrolls inside itself on a phone", async ({ page }) => {
@@ -534,6 +580,16 @@ test("a long grammar card scrolls inside itself on a phone", async ({ page }) =>
   });
 
   await expectLongCardScrolls(page, card, flashcard(page).getByText(/ Ende\.$/));
+});
+
+const longSentence = {
+  id: "long-card",
+  german: `${longText} Ende.`,
+  hungarian: "A táblázat nem fedte le a témát.",
+};
+
+test("a long sentence card scrolls inside itself on a phone", async ({ page }) => {
+  await expectLongCardScrolls(page, sentenceLayoutCard(longSentence), flashcard(page).getByText(/ Ende\.$/));
 });
 
 const ckadScroll = { id: "ckad-scroll", name: "CKAD Scroll", languageLevel: "A1" };
@@ -748,4 +804,221 @@ test("a grammar card's long gap is no wider than the card on a phone", async ({ 
 
   await expect(flashcard(page).getByRole("img", { name: "Gap", exact: true })).toBeVisible();
   await expectCardFitsSideways(page);
+});
+
+/** The share of the flashcard's width that pictures take on wide screens. */
+const pictureShare = 0.55;
+
+/** Checks that nothing on the flashcard, nor the flashcard itself, has more content than it shows without scrolling. */
+async function expectNothingToScroll(page: Page): Promise<void> {
+  await expect
+    .poll(() =>
+      flashcard(page).evaluate(
+        (card) =>
+          [card, ...card.querySelectorAll("*")].filter((element) => {
+            const { overflowX, overflowY } = getComputedStyle(element);
+            const scrolls = (overflow: string) => overflow === "auto" || overflow === "scroll";
+            return (
+              (scrolls(overflowX) && element.scrollWidth > element.clientWidth) ||
+              (scrolls(overflowY) && element.scrollHeight > element.clientHeight)
+            );
+          }).length,
+      ),
+    )
+    .toBe(0);
+}
+
+/** Checks that the flashcard's only picture fills the left part of the card up to its edges, undistorted. */
+async function expectPictureFillsLeftPart(page: Page): Promise<void> {
+  const card = await edges(flashcard(page));
+  const picture = await edges(pictures(page));
+  expect(picture.left).toBeCloseTo(card.left, tenth);
+  expect(picture.top).toBeCloseTo(card.top, tenth);
+  expect(height(picture)).toBeCloseTo(height(card), tenth);
+  expect(picture.width).toBeCloseTo(pictureShare * card.width, tenth);
+  await expect(pictures(page)).toHaveCSS("object-fit", "cover");
+}
+
+/**
+ * Checks that `text` starts near the top of the area to the right of the
+ * pictures, and is centred in it from left to right.
+ */
+async function expectNearTopOfTextArea(page: Page, text: Locator): Promise<void> {
+  await expect(text).toBeVisible();
+  await expect(text).toHaveCSS("text-align", "center");
+  const card = await edges(flashcard(page));
+  const { left, top, right } = await edges(text);
+  const areaLeft = card.left + pictureShare * card.width;
+  expect(left).toBeGreaterThanOrEqual(areaLeft);
+  expect((left + right) / 2).toBeCloseTo((areaLeft + card.right) / 2, tenth);
+  expect(top - card.top).toBeGreaterThanOrEqual(40);
+  expect(top - card.top).toBeLessThanOrEqual(80);
+}
+
+test("the picture fills the left part of a sentence card", async ({ page }) => {
+  await studyLayoutCard(page, sentenceLayoutCard(tableSentence));
+  await flashcard(page).click();
+  await expect(flashcard(page)).toHaveText(tableSentence.german);
+  expect(await pictureColor(pictures(page))).toBe(yellowPicture.color);
+
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 1024, height: 768 },
+    { width: 768, height: 1024 },
+  ]) {
+    await page.setViewportSize(viewport);
+    // The page takes a moment to lay itself out for another size.
+    await expect(async () => {
+      const { left, right } = await edges(flashcard(page));
+      expect(left + right).toBeCloseTo(viewport.width);
+      await expectPictureFillsLeftPart(page);
+    }).toPass({ timeout: 5000 });
+    await expectNothingToScroll(page);
+  }
+});
+
+test("a long text scrolls beside its picture", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await studyLayoutCard(page, sentenceLayoutCard(longSentence));
+  await flashcard(page).click();
+  const sentence = flashcard(page).getByText(/ Ende\.$/);
+  await expect(sentence).toBeVisible();
+  const card = await edges(flashcard(page));
+  const picture = await edges(pictures(page));
+  expect((await edges(sentence)).bottom).toBeGreaterThan(card.bottom);
+
+  await page.mouse.move(card.right - 100, middle(card));
+  await page.mouse.wheel(0, 10_000);
+
+  // "Ende." is on the sentence's last line.
+  await expect.poll(async () => (await edges(sentence)).bottom).toBeLessThanOrEqual(card.bottom);
+  await expect(sentence).toBeInViewport();
+  expect(await edges(pictures(page))).toEqual(picture);
+  await expectPictureFillsLeftPart(page);
+});
+
+test("the sentence starts near the top on a wide screen", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await createSource({ id: "speech-a1", name: "Speech A1", languageLevel: "A1", cardTypes: "SPEECH" });
+  await createPictures();
+  await createSentenceCard({
+    id: "buch-lesen",
+    german: "Ich lese ein Buch.",
+    hungarian: "Könyvet olvasok.",
+    pictures: [{ id: yellowPictureId, favourite: true }],
+  });
+  await page.goto("/sources/speech-a1/study");
+  await startButton(page).click();
+
+  await expectNearTopOfTextArea(page, flashcard(page).getByText("Könyvet olvasok.", { exact: true }));
+
+  await flashcard(page).click();
+
+  await expectNearTopOfTextArea(page, flashcard(page).getByText("Ich lese ein Buch.", { exact: true }));
+});
+
+/** Checks that `text` is the last thing on the flashcard, right above its bottom padding. */
+async function expectAtBottomOfCard(page: Page, text: Locator): Promise<void> {
+  const card = await edges(flashcard(page));
+  const { top, bottom } = await edges(text);
+  expect(card.bottom - bottom).toBeCloseTo(24, tenth);
+  expect(top).toBeGreaterThan(middle(card));
+}
+
+test("a short text leaves the rest of the card to the picture on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await studyLayoutCard(page, sentenceLayoutCard(tableSentence));
+
+  const sentence = flashcard(page).getByText(tableSentence.hungarian, { exact: true });
+  const card = await edges(flashcard(page));
+  const picture = await edges(pictures(page));
+  expect(picture.top).toBeCloseTo(card.top, tenth);
+  expect(picture.left).toBeCloseTo(card.left, tenth);
+  expect(picture.width).toBeCloseTo(card.width, tenth);
+  // Only the text's own padding is between the picture and the sentence.
+  expect((await edges(sentence)).top - picture.bottom).toBeCloseTo(24, tenth);
+  await expect(pictures(page)).toHaveCSS("object-fit", "cover");
+  await expectAtBottomOfCard(page, sentence);
+  await expectNothingToScroll(page);
+});
+
+test("a sentence without a picture keeps its place", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await createSource({ id: "speech-a1", name: "Speech A1", languageLevel: "A1", cardTypes: "SPEECH" });
+  await createSentenceCard({ id: "guten-abend", german: "Guten Abend!", hungarian: "Jó estét!" });
+  await page.goto("/sources/speech-a1/study");
+  await startButton(page).click();
+
+  const sentence = flashcard(page).getByText("Jó estét!", { exact: true });
+  await expectNearTopOfTextArea(page, sentence);
+  // The sentence is all there is on the card, so the rest of it is empty.
+  await expect(flashcard(page)).toHaveText("Jó estét!");
+  await expect(pictures(page)).toHaveCount(0);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  await expect(() => expectAtBottomOfCard(page, sentence)).toPass({ timeout: 5000 });
+  await expect(flashcard(page)).toHaveText("Jó estét!");
+  await expect(pictures(page)).toHaveCount(0);
+});
+
+test("a sentence keeps its place while its picture is loading", async ({ page }) => {
+  let answer = () => {};
+  const answering = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/api/images/*", async (route) => {
+    await answering;
+    await route.fallback();
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await studyLayoutCard(page, sentenceLayoutCard(tableSentence));
+  const sentence = flashcard(page).getByText(tableSentence.hungarian, { exact: true });
+  const whileLoading = await edges(sentence);
+  await expectAtBottomOfCard(page, sentence);
+
+  answer();
+
+  expect(await pictureColor(pictures(page))).toBe(yellowPicture.color);
+  expect(await edges(sentence)).toEqual(whileLoading);
+});
+
+test("several pictures share the picture's place equally", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await studyLayoutCard(
+    page,
+    sentenceLayoutCard({
+      ...tableSentence,
+      pictures: [
+        { id: yellowPictureId, favourite: true },
+        { id: greenPictureId, favourite: true },
+      ],
+    }),
+  );
+  await expect(pictures(page)).toHaveCount(2);
+  const places = async () => ({
+    card: await edges(flashcard(page)),
+    first: await edges(pictures(page).first()),
+    second: await edges(pictures(page).last()),
+  });
+
+  // One below the other beside the text.
+  const wide = await places();
+  for (const picture of [wide.first, wide.second]) {
+    expect(picture.left).toBeCloseTo(wide.card.left, tenth);
+    expect(picture.width).toBeCloseTo(pictureShare * wide.card.width, tenth);
+    expect(height(picture)).toBeCloseTo(height(wide.card) / 2, tenth);
+  }
+  expect(wide.second.top).toBeCloseTo(wide.first.bottom, tenth);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  // Side by side above the text.
+  await expect(async () => {
+    const { card, first, second } = await places();
+    for (const picture of [first, second]) {
+      expect(picture.top).toBeCloseTo(card.top, tenth);
+      expect(picture.width).toBeCloseTo(card.width / 2, tenth);
+    }
+    expect(second.left).toBeCloseTo(first.right, tenth);
+    expect(height(second)).toBeCloseTo(height(first), tenth);
+  }).toPass({ timeout: 5000 });
 });
