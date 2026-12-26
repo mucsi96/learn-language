@@ -1,20 +1,14 @@
 import { Markdown } from "@/components/markdown"
 import { Separator } from "@/components/ui/separator"
-import { cn } from "@/lib/utils"
 import type { SimpleStudyCard, StudyCard } from "./api"
 import { GrammarFaces } from "./GrammarFaces"
 import { SentenceFaces } from "./SentenceFaces"
 import { VocabularyFaces } from "./VocabularyFaces"
 
 /**
- * The flashcard's height, the same for every card so the card keeps its size
- * from one card to the next; longer content scrolls inside it.
- */
-export const flashcardHeight = "h-[28rem]"
-
-/**
  * The card being studied, its faces by its type: the question side, and once
- * `revealed` the answer side. Clicking it asks to reveal or hide the answer.
+ * `revealed` the answer side. Clicking it asks to reveal or hide the answer. It
+ * fills the place it is given, whatever it shows; longer content scrolls inside.
  */
 export function Flashcard({
   card,
@@ -29,10 +23,7 @@ export function Flashcard({
     <section
       aria-label="Flashcard"
       onClick={onToggle}
-      className={cn(
-        flashcardHeight,
-        "relative col-span-full flex cursor-pointer flex-col gap-4 overflow-y-auto rounded-xl border bg-card p-6 text-card-foreground shadow-sm"
-      )}
+      className="relative col-span-full flex min-h-0 cursor-pointer flex-col gap-4 overflow-y-auto rounded-xl bg-card p-6 text-card-foreground ring-1 ring-border"
     >
       <Faces card={card} revealed={revealed} />
     </section>

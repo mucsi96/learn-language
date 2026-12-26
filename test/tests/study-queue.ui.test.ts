@@ -1,5 +1,5 @@
-import type { Locator, Page } from "@playwright/test";
-import { themeColor } from "../app.ts";
+import type { Page } from "@playwright/test";
+import { edges, themeColor } from "../app.ts";
 import { createCard, createLearningPartner, createSource, setReadiness } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { startSessionWith } from "../study.ts";
@@ -75,12 +75,6 @@ async function expectQueue(page: Page, labels: string[]): Promise<void> {
       ),
     )
     .toEqual(labels.map((label, index) => ({ label, current: index === 0 ? "step" : null })));
-}
-
-/** Where `locator` is on the page, with its right and bottom edges. */
-async function edges(locator: Locator) {
-  const { x, y, width, height } = (await locator.boundingBox())!;
-  return { left: x, top: y, right: x + width, bottom: y + height, width };
 }
 
 test("shows one labelled dot per due card in each state", async ({ page }) => {

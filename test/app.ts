@@ -90,6 +90,27 @@ export async function expectNoSidewaysScrolling(page: Page): Promise<void> {
     .toBeLessThanOrEqual(0);
 }
 
+/** Where `locator` is on the page, with its right and bottom edges. */
+export async function edges(locator: Locator) {
+  const { x, y, width, height } = (await locator.boundingBox())!;
+  return { left: x, top: y, right: x + width, bottom: y + height, width };
+}
+
+/**
+ * Makes the device keep `areas` of the screen for itself, in pixels from each
+ * edge, as for a status bar, a camera cutout or a home bar. It lasts for the
+ * test, whatever page or screen size follows.
+ */
+export async function keepScreenAreas(
+  page: Page,
+  areas: { top?: number; right?: number; bottom?: number; left?: number },
+): Promise<void> {
+  const devTools = await page.context().newCDPSession(page);
+  await devTools.send("Emulation.setSafeAreaInsetsOverride", {
+    insets: { top: 0, right: 0, bottom: 0, left: 0, ...areas },
+  });
+}
+
 /**
  * The colour the theme variable `name` (such as `--primary`) resolves to in
  * the page, in the form computed styles report colours.

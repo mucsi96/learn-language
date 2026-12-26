@@ -1,8 +1,8 @@
 import type { Locator, Page } from "@playwright/test";
 import { pictureColor, pressRemoteKey, themeColor, timeZoneWhereItIs } from "../app.ts";
+import { createPictures, createSentenceCard, type ExamplePicture, greenPictureId, yellowPictureId } from "../cards.ts";
 import {
   createCard,
-  createExampleImage,
   createSource,
   createStudySession,
   getCard,
@@ -1576,9 +1576,6 @@ test("study keys do nothing on the All caught up page", async ({ page }) => {
   await expect(gradingButtons(page)).toHaveCount(0);
 });
 
-/** A picture of an example: the stored picture's identifier, and whether the learner marked it as a favourite. */
-type ExamplePicture = { id: string; favourite: boolean };
-
 /** An example of a vocabulary card: its German sentence and Hungarian translation, and its pictures. */
 type VocabularyExample = { german: string; hungarian?: string; chosen?: boolean; pictures?: ExamplePicture[] };
 
@@ -1877,15 +1874,6 @@ test("a chosen example without a Hungarian sentence shows no front sentence", as
   await expect(flashcard(page).getByText("Ich gehe nach Hause.", { exact: true })).toBeVisible();
 });
 
-const greenPictureId = "4f1c8e2a-6b3d-4a5e-9c7f-1d2e3f4a5b6c";
-const yellowPictureId = "8a9b0c1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d";
-
-/** Stores the green and the yellow picture. */
-async function createPictures(): Promise<void> {
-  await createExampleImage({ id: greenPictureId, png: greenPicture.png });
-  await createExampleImage({ id: yellowPictureId, png: yellowPicture.png });
-}
-
 /**
  * Adds Goethe A1 (vocabulary cards) holding abfahren-elindulni from page 9,
  * a neuter verb whose chosen second example has a favourite green picture and
@@ -2026,43 +2014,6 @@ test("shows every favourite picture of the chosen example", async ({ page }) => 
 });
 
 const speechA1 = { id: "speech-a1", name: "Speech A1", languageLevel: "A1", cardTypes: "SPEECH" };
-
-/**
- * Adds a sentence card to Speech A1, by default ready, new and due now, with
- * its sentence in the stored shape, chosen unless `chosen` is false.
- */
-async function createSentenceCard({
-  german,
-  hungarian,
-  english,
-  chosen = true,
-  pictures,
-  ...card
-}: {
-  id: string;
-  german: string;
-  hungarian?: string;
-  english?: string;
-  chosen?: boolean;
-  pictures?: ExamplePicture[];
-} & Partial<Omit<Parameters<typeof createCard>[0], "data" | "type">>): Promise<void> {
-  await createCard({
-    sourceId: "speech-a1",
-    readiness: "READY",
-    type: "SPEECH",
-    data: {
-      examples: [
-        {
-          de: german,
-          translation: { hu: hungarian, en: english },
-          isSelected: chosen,
-          images: pictures?.map(({ id, favourite }) => ({ id, isFavorite: favourite })),
-        },
-      ],
-    },
-    ...card,
-  });
-}
 
 test("a sentence card without pictures shows only its sentence", async ({ page }) => {
   await createSource(speechA1);
