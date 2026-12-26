@@ -16,6 +16,7 @@ use crate::extract;
 mod due_counts;
 mod schedule;
 mod session_cards;
+mod statistics;
 mod store;
 
 pub fn routes() -> Router<AppState> {
@@ -28,6 +29,10 @@ pub fn routes() -> Router<AppState> {
         .route("/study/sessions/{session_id}/next-card", get(next_card))
         .route("/study/sessions/{session_id}/grades", post(grade))
         .route("/study/sessions/{session_id}/skips", post(skip))
+        .route(
+            "/study/sessions/{session_id}/statistics",
+            get(session_statistics),
+        )
 }
 
 #[derive(Deserialize)]
@@ -417,4 +422,44 @@ async fn skip(
         return Err(AppError::NotFound);
     }
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StatisticsQuery {
+    /// The start of the learner's day: only gradings since then count.
+    day_start: DateTime<Utc>,
+}
+
+/// How many cards went well, in one block of figures.
+#[derive(Serialize)]
+struct SessionFigures {
+    /// Whose results these are; `null` for the whole session.
+    who: Option<WireTurn>,
+    good: usize,
+    struggled: usize,
+    /// The share of good results, in whole percents.
+    accuracy: usize,
+}
+
+/// How the session went on the learner's day: one entry per block of figures,
+/// in the order they are shown.
+async fn session_statistics(
+    _: ReadDecks,
+    DbConn(mut conn): DbConn,
+    extract::Path(session_id): extract::Path<String>,
+    extract::Query(StatisticsQuery { day_start }): extract::Query<StatisticsQuery>,
+) -> Result<Json<Vec<SessionFigures>>, AppError> {
+    if !store::session_exists(&mut conn, &session_id).await? {
+        return Err(AppError::NotFound);
+    }
+    let figures = store::session_statistics(&mut conn, &session_id, day_start.naive_utc())
+        .await
+        .map_err(AppError::internal)?;
+    Ok(Json(vec![SessionFigures {
+        who: None,
+        good: figures.good,
+        struggled: figures.struggled,
+        accuracy: figures.accuracy,
+    }]))
 }

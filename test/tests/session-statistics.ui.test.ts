@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { themeColor } from "../app.ts";
-import { createCard, createSource } from "../db.ts";
+import { createCard, createReviewLog, createSource, createStudySession } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 
 // Cards graded today come back before the learner's midnight, so the browser's
@@ -8,6 +8,7 @@ import { expect, test } from "../fixtures.ts";
 test.use({ timezoneId: new Date().getUTCHours() >= 23 ? "Etc/GMT+12" : "UTC" });
 
 const startButton = (page: Page) => page.getByRole("button", { name: "Start study session", exact: true });
+const continueButton = (page: Page) => page.getByRole("button", { name: "Continue study session", exact: true });
 const correctButton = (page: Page) => page.getByRole("button", { name: "Correct", exact: true });
 const cardHeading = (page: Page, name: string) =>
   page.getByRole("region", { name: "Flashcard", exact: true }).getByRole("heading", { name, exact: true });
@@ -15,7 +16,13 @@ const allCaughtUp = (page: Page) => page.getByText("All caught up!", { exact: tr
 /** The confetti, which assistive technology doesn't find. */
 const confetti = (page: Page) => page.getByRole("img", { name: "Confetti", exact: true, includeHidden: true });
 
-const day = 24 * 60 * 60 * 1000;
+const notifications = (page: Page) => page.getByRole("region", { name: /^Notifications/ });
+const statistics = (page: Page) => page.getByRole("region", { name: "Session statistics", exact: true });
+/** The figure `name` of the session statistics, such as "Good reviews". */
+const figure = (page: Page, name: string) => statistics(page).getByRole("group", { name, exact: true });
+
+const hour = 60 * 60 * 1000;
+const day = 24 * hour;
 
 const goetheA1 = { id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" };
 const goetheA2 = { id: "goethe-a2", name: "Goethe A2", languageLevel: "A2", cardTypes: "VOCABULARY" };
@@ -48,6 +55,24 @@ async function createLearnedFeiern(): Promise<void> {
   });
 }
 
+const ckadPrep = { id: "ckad-prep", name: "CKAD Prep", languageLevel: "A1" };
+
+/** Adds a ready simple card with the front `frontText` to CKAD Prep, by default new and due now. */
+async function createCkadCard(
+  card: { id: string; frontText: string } & Partial<Parameters<typeof createCard>[0]>,
+): Promise<void> {
+  await createCard({ sourceId: "ckad-prep", readiness: "READY", backText: "See the Kubernetes docs.", ...card });
+}
+
+/** The schedule of a card in review, last graded 3 days ago. */
+const inReview = () => ({
+  state: "REVIEW",
+  stability: 10,
+  difficulty: 5,
+  reps: 3,
+  lastReview: new Date(Date.now() - 3 * day),
+});
+
 /** Opens the study page of `sourceId` and starts a study session. */
 async function startStudying(page: Page, sourceId: string): Promise<void> {
   await page.goto(`/sources/${sourceId}/study`);
@@ -59,6 +84,29 @@ async function gradeCorrect(page: Page, front: string): Promise<void> {
   await cardHeading(page, front).click();
   await correctButton(page).click();
   await expect(correctButton(page)).toHaveCount(0);
+}
+
+/** Reveals the shown simple card with the front `front` and grades it. */
+async function grade(page: Page, front: string, grade: "Correct" | "Incorrect"): Promise<void> {
+  await page.getByRole("region", { name: "Flashcard", exact: true }).getByText(front, { exact: true }).click();
+  await page.getByRole("button", { name: grade, exact: true }).click();
+  await expect(correctButton(page)).toHaveCount(0);
+}
+
+/** Checks how many cards went well, with the accuracy in percent and its bar filled to it. */
+async function expectResults(
+  page: Page,
+  { good, struggled, accuracy }: { good: number; struggled: number; accuracy: number },
+): Promise<void> {
+  await expect(figure(page, "Good reviews").getByText(String(good), { exact: true })).toBeVisible();
+  await expect(figure(page, "Struggled reviews").getByText(String(struggled), { exact: true })).toBeVisible();
+  await expect(figure(page, "Accuracy").getByText(`${accuracy}%`, { exact: true })).toBeVisible();
+  const bar = figure(page, "Accuracy").getByRole("meter", { name: "Accuracy", exact: true });
+  await expect(bar).toHaveAttribute("aria-valuenow", String(accuracy));
+  const filled = await bar.evaluate(
+    (meter) => meter.firstElementChild!.getBoundingClientRect().width / meter.getBoundingClientRect().width,
+  );
+  expect(filled * 100).toBeCloseTo(accuracy, 0);
 }
 
 /** Where each piece of the confetti is in the viewport, as its centre. */
@@ -155,4 +203,108 @@ test("with reduced motion the confetti stands still", async ({ page }) => {
   expect([...quarters].sort()).toEqual(["left bottom", "left top", "right bottom", "right top"]);
 
   await expect(confetti(page)).toHaveCount(0, { timeout: 10_000 });
+});
+
+test("the statistics are shown again when returning the same day", async ({ page }) => {
+  await createSource(goetheA1);
+  const now = new Date();
+  for (const { id, word, hungarian, rating } of [
+    { id: "statistik-statisztika", word: "Statistik", hungarian: "statisztika", rating: 3 },
+    { id: "ergebnis-eredmeny", word: "Ergebnis", hungarian: "eredmény", rating: 1 },
+  ]) {
+    const schedule = { state: "REVIEW", due: new Date(now.getTime() + 5 * day), stability: 10, difficulty: 5 };
+    await createCard({
+      id,
+      sourceId: "goethe-a1",
+      readiness: "READY",
+      type: "VOCABULARY",
+      data: { word, wordType: "NOUN", translation: { hu: hungarian }, examples: [] },
+      reps: 4,
+      lastReview: now,
+      ...schedule,
+    });
+    await createReviewLog({ cardId: id, rating, review: now, elapsedDays: 0, scheduledDays: 5, ...schedule });
+  }
+  await createStudySession({
+    id: "7c1e5a90-2b3d-4c6f-8e1a-5d4c3b2a1f0e",
+    sourceId: "goethe-a1",
+    createdAt: now,
+    cardIds: ["statistik-statisztika", "ergebnis-eredmeny"],
+  });
+  await page.goto("/sources/goethe-a1/study");
+  await continueButton(page).click();
+  await expectResults(page, { good: 1, struggled: 1, accuracy: 50 });
+
+  await page.reload();
+
+  await expect(page.getByRole("heading", { name: "Welcome back!", exact: true })).toBeVisible();
+  await expect(statistics(page)).toHaveCount(0);
+
+  await continueButton(page).click();
+
+  await expect(allCaughtUp(page)).toBeVisible();
+  await expect(confetti(page)).toBeVisible();
+  await expectResults(page, { good: 1, struggled: 1, accuracy: 50 });
+});
+
+test("a card graded several times counts once", async ({ page }) => {
+  await createSource(ckadPrep);
+  await createCkadCard({ id: "ckad-pod", frontText: "What is a Pod?" });
+
+  await startStudying(page, "ckad-prep");
+  await grade(page, "What is a Pod?", "Correct");
+  await grade(page, "What is a Pod?", "Correct");
+
+  await expect(allCaughtUp(page)).toBeVisible();
+  await expectResults(page, { good: 1, struggled: 0, accuracy: 100 });
+});
+
+test("one wrong answer makes a card struggled", async ({ page }) => {
+  await createSource(ckadPrep);
+  await createCkadCard({ id: "ckad-pod", frontText: "What is a Pod?" });
+
+  await startStudying(page, "ckad-prep");
+  await grade(page, "What is a Pod?", "Correct");
+  await grade(page, "What is a Pod?", "Incorrect");
+  await grade(page, "What is a Pod?", "Correct");
+  await grade(page, "What is a Pod?", "Correct");
+
+  await expect(allCaughtUp(page)).toBeVisible();
+  await expectResults(page, { good: 0, struggled: 1, accuracy: 0 });
+});
+
+test("the accuracy is rounded to a whole percent", async ({ page }) => {
+  await createSource(ckadPrep);
+  for (const { id, frontText, hoursAgo } of [
+    { id: "ckad-pod", frontText: "What is a Pod?", hoursAgo: 3 },
+    { id: "ckad-service", frontText: "What is a Service?", hoursAgo: 2 },
+    { id: "ckad-job", frontText: "What is a Job?", hoursAgo: 1 },
+  ]) {
+    await createCkadCard({ id, frontText, due: new Date(Date.now() - hoursAgo * hour), ...inReview() });
+  }
+
+  await startStudying(page, "ckad-prep");
+  await grade(page, "What is a Pod?", "Correct");
+  await grade(page, "What is a Service?", "Correct");
+  await grade(page, "What is a Job?", "Incorrect");
+  await grade(page, "What is a Job?", "Correct");
+
+  await expectResults(page, { good: 2, struggled: 1, accuracy: 67 });
+});
+
+test("failed statistics leave the celebration in place", async ({ page }) => {
+  await createSource(ckadPrep);
+  await createCkadCard({ id: "ckad-pod", frontText: "What is a Pod?", ...inReview() });
+  await page.route("**/api/study/sessions/*/statistics?*", (route) =>
+    route.fulfill({ status: 503, json: { error: "Service unavailable" } }),
+  );
+
+  await startStudying(page, "ckad-prep");
+  await grade(page, "What is a Pod?", "Correct");
+
+  await expect(allCaughtUp(page)).toBeVisible();
+  await expect(confetti(page)).toBeVisible();
+  await expect(notifications(page).getByRole("listitem")).toHaveText(/^An error occurred\.\s*Service unavailable$/);
+  await expect(allCaughtUp(page)).toBeVisible();
+  await expect(statistics(page)).toHaveCount(0);
 });

@@ -11,6 +11,7 @@ use serde::Deserialize;
 use super::due_counts::DueCounts;
 use super::schedule::{self, CardState, Rating, Schedule};
 use super::session_cards::{self, Grading, Hardness, Limits, StudyMode};
+use super::statistics::{self, Figures};
 use crate::cards::store::ready_to_study;
 use crate::cards::{Gender, WordType};
 use crate::schema::learn_language::{
@@ -702,6 +703,49 @@ pub enum GradeError {
     Database(#[from] diesel::result::Error),
     #[error("stored card state is unknown: {0}")]
     State(String),
+}
+
+/// How the cards of the session `session_id` went, from every grading of them
+/// at or after `day_start` (UTC), the start of the learner's day, whoever
+/// answered.
+pub async fn session_statistics(
+    conn: &mut AsyncPgConnection,
+    session_id: &str,
+    day_start: NaiveDateTime,
+) -> Result<Figures, StatisticsError> {
+    let session_cards = study_session_cards::table
+        .filter(study_session_cards::session_id.eq(session_id))
+        .select(study_session_cards::card_id);
+    let gradings = review_logs::table
+        .filter(review_logs::review.ge(day_start))
+        .filter(review_logs::card_id.eq_any(session_cards))
+        .select((
+            review_logs::card_id,
+            review_logs::learning_partner_id,
+            review_logs::rating,
+        ))
+        .load::<(String, Option<i32>, i32)>(conn)
+        .await?
+        .into_iter()
+        .map(|(card_id, person, rating)| {
+            Ok(statistics::Grading {
+                card_id,
+                person,
+                rating: parse_rating(rating).ok_or(StatisticsError::Rating(rating))?,
+            })
+        })
+        .collect::<Result<Vec<_>, StatisticsError>>()?;
+    Ok(Figures::of_session(gradings))
+}
+
+/// Reading the gradings failed, or a stored rating is none a review log can
+/// have.
+#[derive(Debug, thiserror::Error)]
+pub enum StatisticsError {
+    #[error(transparent)]
+    Database(#[from] diesel::result::Error),
+    #[error("stored rating is unknown: {0}")]
+    Rating(i32),
 }
 
 /// A source with how many of its cards are due by the end of the learner's day.
