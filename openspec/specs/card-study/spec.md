@@ -44,11 +44,11 @@ button.
 
 ### Requirement: Starting a study session
 
-Pressing "Start study session" SHALL start the source's study session of the learner's day. It
-takes in the source's cards ready to study that are due before the end of the learner's day in their
-time zone, including later today; drafts, cards waiting in review and cards due tomorrow or later
-are left out. It shows one card at a time, answer hidden, in the session's order, or the empty state
-(see "All caught up") when no card is due.
+Pressing "Start study session" SHALL start the source's study session of the learner's day. Within
+the source's limits (see "Card limit of a session"), it takes in the source's cards ready to study
+that are due before the end of the learner's day in their time zone, including later today; drafts,
+cards waiting in review and cards due tomorrow or later are left out. It shows one card at a time,
+answer hidden, in the session's order, or "All caught up" when no card is due.
 
 #### Scenario: The earliest due card is shown first
 
@@ -487,10 +487,10 @@ new day. Sessions of earlier days are not kept.
 
 ### Requirement: Order of the session
 
-When a session starts, its cards SHALL be ordered by due moment, the card due earliest first. Every
-card that is graded (Correct or Incorrect) or skipped SHALL move behind all the other cards of the
-session, so the most recently graded or skipped card is the last in the order. A card graded
-Incorrect therefore comes back only after every other card that was ahead of it has been shown.
+A starting session SHALL order its cards earliest due first. If the source has a new-card limit,
+the cards that are not new SHALL come first and the new cards after them, each group earliest due
+first. A graded or skipped card SHALL move behind all other cards of the session, so a card graded
+Incorrect comes back only after every card that was ahead of it has been shown.
 
 #### Scenario: Most recently reviewed card moves to back of queue
 
@@ -513,6 +513,16 @@ Incorrect therefore comes back only after every other card that was ahead of it 
 - **THEN** the flashcard shows "várni"
 - **WHEN** the learner reveals it and presses "Correct"
 - **THEN** the flashcard shows "visszajönni"
+
+#### Scenario: Cards that are not new come before new cards
+
+- **GIVEN** a signed-in learner with the JSON source "Goethe A1" (identifier goethe-a1, card type Simple, card limit 50, new-card limit 50) holding three ready simple cards: neu-uj with the front "új", in the new state, due three days ago; alt-regi with the front "régi", in the review state with 3 repetitions, due yesterday; and lern-tanul with the front "tanul", in the learning state, due two days ago
+- **WHEN** the learner opens the study page of goethe-a1 and presses "Start study session"
+- **THEN** the flashcard shows "tanul"
+- **WHEN** the learner reveals it and presses "Correct"
+- **THEN** the flashcard shows "régi"
+- **WHEN** the learner reveals it and presses "Correct"
+- **THEN** the flashcard shows "új"
 
 ### Requirement: The card shown next
 
@@ -1259,3 +1269,65 @@ graded, scheduled, recorded and skipped in the same way.
 - **THEN** the flashcard shows "Németül tanulunk." with its gap hidden
 - **AND** the product remembers exactly one grading of lesen-buch, with the grade Incorrect
 
+### Requirement: Card limit of a session
+
+A source added through the "Add Source" dialog SHALL have a card limit, a number of at least 1
+(50 unless the learner changed it, see the `source-management` capability). When a day's session of the source starts, it SHALL
+take the cards that qualify (see "Starting a study session") earliest due first, up to the card
+limit; the later due cards are left out of that day's session.
+
+#### Scenario: Study session respects source card limit
+
+- **GIVEN** a signed-in learner with the JSON source "Limited Source" (identifier limited-source, card type Vocabulary, card limit 3, new-card limit 50) holding five ready vocabulary cards in the new state: wort1 translated as "szó1", due yesterday; wort2 translated as "szó2", due 2 days ago; wort3 translated as "szó3", due 3 days ago; wort4 translated as "szó4", due 4 days ago; and wort5 translated as "szó5", due 5 days ago
+- **WHEN** the learner opens the study page of limited-source and presses "Start study session"
+- **THEN** a flashcard showing "szó5" is shown
+- **AND** today's session of limited-source holds exactly three cards: wort5, wort4 and wort3
+- **AND** the "Limited Source" tile on the home page shows a count of 3 labelled "New"
+
+### Requirement: New-card limit of a session
+
+A source added through the "Add Source" dialog SHALL have a new-card limit, a number of at least
+1 (50 unless the learner changed it). Of the cards a starting session takes within the card limit, it SHALL keep every card
+that is not new and at most the new-card limit of cards in the new state, the earliest due ones.
+New cards left out are not replaced by other cards, so a session can hold fewer cards than the card
+limit while more cards are due.
+
+#### Scenario: Study session respects source new card limit
+
+- **GIVEN** a signed-in learner with the JSON source "New Limited Source" (identifier new-limited-source, card type Vocabulary, card limit 50, new-card limit 2) holding five ready vocabulary cards: in the new state, neuwort1 translated as "újszó1", due yesterday, neuwort2 translated as "újszó2", due 2 days ago, and neuwort3 translated as "újszó3", due 3 days ago; and in the review state with 3 repetitions, altwort1 translated as "régiszó1", due yesterday, and altwort2 translated as "régiszó2", due 2 days ago
+- **WHEN** the learner opens the study page of new-limited-source and presses "Start study session"
+- **THEN** a flashcard showing "régiszó2" is shown
+- **AND** today's session of new-limited-source holds exactly four cards: altwort1, altwort2, neuwort3 and neuwort2
+- **AND** neuwort1 is not in the session
+- **AND** the "New Limited Source" tile on the home page shows a count of 2 labelled "New" and a count of 2 labelled "Review"
+
+#### Scenario: The card limit is applied before the new-card limit
+
+- **GIVEN** a signed-in learner with the JSON source "Goethe A1" (identifier goethe-a1, card type Simple, card limit 3, new-card limit 1) holding four ready simple cards: erst-elso with the front "első" and zweit-masodik with the front "második", both in the new state and due 3 and 2 days ago; and dritt-harmadik with the front "harmadik" and viert-negyedik with the front "negyedik", both in the review state with 3 repetitions and due yesterday at 08:00 and yesterday at 09:00, at a time of day at least 10 minutes before the learner's midnight
+- **WHEN** the learner opens the study page of goethe-a1 and presses "Start study session"
+- **THEN** the flashcard shows "harmadik"
+- **WHEN** the learner reveals it and presses "Correct"
+- **THEN** the flashcard shows "első"
+- **WHEN** the learner reveals it and presses "Correct"
+- **THEN** the flashcard shows "első" again
+- **AND** "második" and "negyedik" have not been shown at any time during the session
+
+### Requirement: Limits apply when a session starts
+
+The card limit and the new-card limit SHALL be applied when a day's session starts. Changing them
+later SHALL NOT change a session already started that day; a session of a later day follows the
+limits as they are then.
+
+#### Scenario: Changing the limits does not change a session already started
+
+- **GIVEN** a signed-in learner with the JSON source "Goethe A1" (identifier goethe-a1, card type Simple, card limit 50, new-card limit 50) holding three ready simple cards in the new state: eins-egy with the front "egy", due yesterday at 08:00; zwei-ketto with the front "kettő", due yesterday at 09:00; and drei-harom with the front "három", due yesterday at 10:00
+- **AND** the learner has started a study session of goethe-a1 today
+- **WHEN** the learner opens "Edit" for "Goethe A1" on the Sources page, enters 1 as "Card Limit" and clicks "Update"
+- **AND** opens the home page
+- **THEN** the "Goethe A1" tile shows a count of 3 labelled "New"
+- **WHEN** the learner opens the study page of goethe-a1 and presses "Continue study session"
+- **THEN** the flashcard shows "egy"
+- **WHEN** the learner reveals it and presses "Correct"
+- **THEN** the flashcard shows "kettő"
+- **WHEN** the learner reveals it and presses "Correct"
+- **THEN** the flashcard shows "három"
