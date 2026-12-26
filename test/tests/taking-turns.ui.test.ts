@@ -87,6 +87,13 @@ async function turnOf(page: Page, partner: string, learner = "Test"): Promise<st
 const other = (person: string, partner: string) => (person === partner ? "Test" : partner);
 
 /**
+ * Two equally hard cards in the order they are studied: the learner takes the
+ * card due `earlier`, `partner` the one due `later`, and `starter` goes first.
+ */
+const asTaken = <T>(starter: string, partner: string, earlier: T, later: T): [T, T] =>
+  starter === partner ? [later, earlier] : [earlier, later];
+
+/**
  * Starts the session of goethe-a1 with `starter` taking the first card. Who
  * starts is drawn at random, so while it is someone else the session is
  * removed and started again.
@@ -163,18 +170,19 @@ test("turns alternate between the learner and the partner, also after a reload",
 
   await startStudying(page);
 
-  await expect(cardHeading(page, "első")).toBeVisible();
   const starter = await turnOf(page, "Alice");
+  const [first, second] = asTaken(starter, "Alice", "első", "második");
+  await expect(cardHeading(page, first)).toBeVisible();
 
   await page.reload();
   await continueButton(page).click();
 
-  await expect(cardHeading(page, "első")).toBeVisible();
+  await expect(cardHeading(page, first)).toBeVisible();
   await expect(turnIndicator(page)).toHaveText(starter);
 
-  await grade(page, "első", correctButton);
+  await grade(page, first, correctButton);
 
-  await expect(cardHeading(page, "második")).toBeVisible();
+  await expect(cardHeading(page, second)).toBeVisible();
   await expect(turnIndicator(page)).toHaveText(other(starter, "Alice"));
 });
 
@@ -241,6 +249,33 @@ for (const starter of ["Test", "Partner"]) {
     await startStudyingWith(page, starter);
 
     expect(await people()).toEqual(starter === "Partner" ? [partner, null, partner] : [null, partner, null]);
+  });
+
+  test(`cards equally hard for both are shared out by due time: ${starter} starting`, async ({ page }) => {
+    const partner = await createLearningPartner("Partner");
+    await createGoetheA1(partner);
+    for (const [index, noun] of numberNouns.entries()) {
+      await createVocabularyCard({ ...noun, due: new Date(Date.now() - (4 - index) * day) });
+    }
+
+    await startStudyingWith(page, starter);
+
+    const cards = (await todaySession("goethe-a1")).map(({ cardId, learningPartnerId }) => [cardId, learningPartnerId]);
+    expect(cards).toEqual(
+      starter === "Partner"
+        ? [
+            ["vier-negy", partner],
+            ["eins-egy", null],
+            ["drei-harom", partner],
+            ["zwei-ketto", null],
+          ]
+        : [
+            ["eins-egy", null],
+            ["vier-negy", partner],
+            ["zwei-ketto", null],
+            ["drei-harom", partner],
+          ],
+    );
   });
 }
 
@@ -316,7 +351,7 @@ test("the card limit applies when studying together", async ({ page }) => {
   await startStudying(page);
   await turnOf(page, "Partner");
 
-  expect(await todaySessionCards("goethe-a1")).toEqual(ids.slice(0, 50));
+  expect((await todaySessionCards("goethe-a1")).sort()).toEqual(ids.slice(0, 50).sort());
   const cards = await people();
   expect(countOf(cards, null)).toBe(25);
   expect(countOf(cards, partner)).toBe(25);
@@ -331,29 +366,30 @@ test("a card keeps its person when skipped or graded Incorrect", async ({ page }
 
   await startStudying(page);
 
-  await expect(cardHeading(page, "eins-hu")).toBeVisible();
   const starter = await turnOf(page, "Alice");
+  const [first, second] = asTaken(starter, "Alice", "eins-hu", "drei-hu");
+  await expect(cardHeading(page, first)).toBeVisible();
 
-  await grade(page, "eins-hu", incorrectButton);
+  await grade(page, first, incorrectButton);
 
-  await expect(cardHeading(page, "zwei-hu")).toBeVisible();
+  await expect(cardHeading(page, second)).toBeVisible();
   await expect(turnIndicator(page)).toHaveText(other(starter, "Alice"));
 
-  await revealCard(page, "zwei-hu");
+  await revealCard(page, second);
   await page.getByRole("button", { name: "Card actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Skip Card", exact: true }).click();
 
-  await expect(cardHeading(page, "drei-hu")).toBeVisible();
-  await expect(turnIndicator(page)).toHaveText(starter);
-
-  await grade(page, "drei-hu", incorrectButton);
-
-  await expect(cardHeading(page, "eins-hu")).toBeVisible();
-  await expect(turnIndicator(page)).toHaveText(starter);
-
-  await grade(page, "eins-hu", incorrectButton);
-
   await expect(cardHeading(page, "zwei-hu")).toBeVisible();
+  await expect(turnIndicator(page)).toHaveText(starter);
+
+  await grade(page, "zwei-hu", incorrectButton);
+
+  await expect(cardHeading(page, first)).toBeVisible();
+  await expect(turnIndicator(page)).toHaveText(starter);
+
+  await grade(page, first, incorrectButton);
+
+  await expect(cardHeading(page, second)).toBeVisible();
   await expect(turnIndicator(page)).toHaveText(other(starter, "Alice"));
 });
 
@@ -444,13 +480,13 @@ test("the partner's turn shows the partner's name", async ({ page }) => {
   await createVocabularyCard({ id: "zweite-masodik", word: "zweite", hungarian: "második", due: hoursAgo(1) });
 
   await startStudying(page);
-  await expect(cardHeading(page, "első")).toBeVisible();
-  const first = await turnOf(page, "Alice");
-  await grade(page, "első", correctButton);
-  await expect(cardHeading(page, "második")).toBeVisible();
-  const second = await turnOf(page, "Alice");
+  const starter = await turnOf(page, "Alice");
+  const [first, second] = asTaken(starter, "Alice", "első", "második");
+  await grade(page, first, correctButton);
+  await expect(cardHeading(page, second)).toBeVisible();
+  const next = await turnOf(page, "Alice");
 
-  expect([first, second].sort()).toEqual(["Alice", "Test"]);
+  expect([starter, next].sort()).toEqual(["Alice", "Test"]);
 });
 
 test("the learner's turn shows their first name, else the first word of their name, else Me", async ({
@@ -474,13 +510,13 @@ test("the learner's turn shows their first name, else the first word of their na
     await answerUserInfo(context, userInfo);
 
     await startStudying(page);
-    await expect(cardHeading(page, "első")).toBeVisible();
-    const first = await turnOf(page, "Alice", firstName);
-    await grade(page, "első", correctButton);
-    await expect(cardHeading(page, "második")).toBeVisible();
-    const second = await turnOf(page, "Alice", firstName);
+    const starter = await turnOf(page, "Alice", firstName);
+    const [first, second] = asTaken(starter, "Alice", "első", "második");
+    await grade(page, first, correctButton);
+    await expect(cardHeading(page, second)).toBeVisible();
+    const next = await turnOf(page, "Alice", firstName);
 
-    expect([first, second].sort()).toEqual(["Alice", firstName].sort());
+    expect([starter, next].sort()).toEqual(["Alice", firstName].sort());
   }
 });
 
@@ -491,14 +527,15 @@ test("changing the source's partner does not change today's turns", async ({ pag
   await createVocabularyCard({ id: "erste-elso", word: "erste", hungarian: "első", due: hoursAgo(2) });
   await createVocabularyCard({ id: "zweite-masodik", word: "zweite", hungarian: "második", due: hoursAgo(1) });
   await startStudying(page);
-  await expect(cardHeading(page, "első")).toBeVisible();
   const starter = await turnOf(page, "Alice");
+  const [first, second] = asTaken(starter, "Alice", "első", "második");
+  await expect(cardHeading(page, first)).toBeVisible();
 
   await givePartner(page, "Bob");
   await continueStudying(page);
-  await grade(page, "első", correctButton);
+  await grade(page, first, correctButton);
 
-  await expect(cardHeading(page, "második")).toBeVisible();
+  await expect(cardHeading(page, second)).toBeVisible();
   await expect(turnIndicator(page)).toHaveText(other(starter, "Alice"));
 });
 
@@ -527,22 +564,27 @@ for (const starter of ["Test", "Alice"]) {
     await createGoetheA1(alice);
     await createVocabularyCard({ id: "card1", word: "erste", hungarian: "első", due: hoursAgo(2) });
     await createVocabularyCard({ id: "card2", word: "zweite", hungarian: "második", due: hoursAgo(1) });
+    const [first, second] = asTaken(starter, "Alice", "első", "második");
 
     await startStudyingWith(page, starter);
 
-    await expect(cardHeading(page, "első")).toBeVisible();
+    await expect(cardHeading(page, first)).toBeVisible();
     await expect(turnIndicator(page)).toHaveText(starter);
 
-    await grade(page, "első", correctButton);
+    await grade(page, first, correctButton);
 
     await expect(turnIndicator(page)).toHaveText(other(starter, "Alice"));
-    await expect(cardHeading(page, "második")).toBeVisible();
+    await expect(cardHeading(page, second)).toBeVisible();
+    // The first grading is the starter's, of the starter's card.
+    expect([await answeredBy("card1"), await answeredBy("card2")]).toEqual(
+      starter === "Alice" ? [[], [alice]] : [[null], []],
+    );
 
-    await grade(page, "második", correctButton);
+    await grade(page, second, correctButton);
 
-    const [first, second] = starter === "Alice" ? [alice, null] : [null, alice];
-    await expect.poll(() => answeredBy("card2")).toEqual([second]);
-    expect(await answeredBy("card1")).toEqual([first]);
+    await expect
+      .poll(async () => [await answeredBy("card1"), await answeredBy("card2")])
+      .toEqual([[null], [alice]]);
     expect((await getCard("card1"))?.state).toBe("LEARNING");
     expect((await getCard("card2"))?.state).toBe("LEARNING");
   });
@@ -564,12 +606,13 @@ test("deleting the partner hands their turns and gradings to the learner", async
   await createVocabularyCard({ id: "card1", word: "erste", hungarian: "első", due: hoursAgo(3) });
   await createVocabularyCard({ id: "card2", word: "zweite", hungarian: "második", due: hoursAgo(2) });
   await startStudying(page);
-  await expect(cardHeading(page, "első")).toBeVisible();
-  const [first, second] = (await turnOf(page, "Alice")) === "Alice" ? [alice, null] : [null, alice];
-  await grade(page, "első", correctButton);
-  await grade(page, "második", correctButton);
-  await expect.poll(() => answeredBy("card2")).toEqual([second]);
-  expect(await answeredBy("card1")).toEqual([first]);
+  const starter = await turnOf(page, "Alice");
+  const [first, second] = asTaken(starter, "Alice", "első", "második");
+  await grade(page, first, correctButton);
+  await grade(page, second, correctButton);
+  await expect
+    .poll(async () => [await answeredBy("card1"), await answeredBy("card2")])
+    .toEqual([[null], [alice]]);
 
   await deletePartner(page, "Alice");
 
@@ -579,18 +622,18 @@ test("deleting the partner hands their turns and gradings to the learner", async
 
   await continueStudying(page);
 
-  await expect(cardHeading(page, "első")).toBeVisible();
+  await expect(cardHeading(page, first)).toBeVisible();
   await expect(turnIndicator(page)).toHaveText("Test");
 
-  await grade(page, "első", correctButton);
+  await grade(page, first, correctButton);
 
-  await expect(cardHeading(page, "második")).toBeVisible();
+  await expect(cardHeading(page, second)).toBeVisible();
   await expect(turnIndicator(page)).toHaveText("Test");
 
-  await grade(page, "második", correctButton);
+  await grade(page, second, correctButton);
 
-  await expect.poll(async () => (await answeredBy("card2")).length).toBe(2);
-  expect((await answeredBy("card2")).at(-1)).toBeNull();
+  const [, secondId] = asTaken(starter, "Alice", "card1", "card2");
+  await expect.poll(() => answeredBy(secondId)).toEqual([null, null]);
 });
 
 /** The noun wort`n`, translated as "szó`n`", as a new card of goethe-a1 due at `due`. */
@@ -621,14 +664,15 @@ for (const starter of ["Test", "Partner"]) {
     await createWort(1, yesterday);
     await createWort(2, yesterday);
 
+    const [first, second] = asTaken(starter, "Partner", 1, 2);
     await startStudyingWith(page, starter);
-    await grade(page, "szó1", correctButton);
+    await grade(page, `szó${first}`, correctButton);
 
-    await expect(cardHeading(page, "szó2")).toBeVisible();
+    await expect(cardHeading(page, `szó${second}`)).toBeVisible();
     const otherPerson = starter === "Partner" ? null : partner;
     expect(await todaySession("goethe-a1")).toEqual([
-      { cardId: "wort2-szo2", position: 1, learningPartnerId: otherPerson },
-      { cardId: "wort1-szo1", position: 2, learningPartnerId: otherPerson },
+      { cardId: `wort${second}-szo${second}`, position: 1, learningPartnerId: otherPerson },
+      { cardId: `wort${first}-szo${first}`, position: 2, learningPartnerId: otherPerson },
     ]);
   });
 

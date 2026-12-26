@@ -37,12 +37,11 @@ pub async fn today_session(
 /// The source's study session of the learner's day from `day_start` to
 /// `day_end` (UTC): the one already started that day, or a new one started at
 /// `now` holding the source's cards ready to study that are due before
-/// `day_end`, within the source's limits and in the session's order (see
-/// [`session_cards::select`]). A source with a learning partner gives a
-/// session studied together, its cards taking turns between the learner and
-/// the partner (see [`session_cards::take_turns`]), either of them equally
-/// likely to take the first, and each of its new cards has a change of hands
-/// ahead (see [`grade`]). Sessions of earlier days are deleted. The source
+/// `day_end`, within the source's limits (see [`session_cards::select`]). A
+/// source with a learning partner gives a session studied together: the
+/// learner and the partner take its cards in turns, from opposite ends (see
+/// [`session_cards::take_turns`]), either of them equally likely to start, and
+/// each of its new cards has a change of hands ahead (see [`grade`]). Sessions of earlier days are deleted. The source
 /// is locked meanwhile, so concurrent starts give one session, and its limits
 /// and partner are read once, so later changes leave the session as it is.
 /// `None` for an unknown source.

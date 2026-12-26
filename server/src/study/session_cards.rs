@@ -1,6 +1,8 @@
 //! Which of a source's due cards a day's session holds, in what order, and
 //! whose card each is.
 
+use std::collections::VecDeque;
+
 use super::schedule::CardState;
 
 /// How many cards, and how many new cards, a day's session holds; `None`
@@ -11,8 +13,8 @@ pub struct Limits {
     pub new_cards: Option<usize>,
 }
 
-/// The cards a day's session holds, in its order, from the cards that qualify
-/// in due order: the first `limits.cards`, and of those every card that is not
+/// The cards a day's session holds, in the order they have when the learner
+/// studies alone, from the cards that qualify in due order: the first `limits.cards`, and of those every card that is not
 /// new and the first `limits.new_cards` new ones. With a new-card limit, the
 /// cards that are not new come first and the new ones after them, each group
 /// still earliest due first.
@@ -63,14 +65,26 @@ impl StudyMode {
     }
 }
 
-/// Each held card, in the session's order, with its person: the first of
-/// `people` takes the first, third, ... card and the second one the second,
-/// fourth, ...; `None` is the learner.
+/// Each of `cards` with its person, in the session's order: the two `people`
+/// take turns, the first of them starting, until no card is left. The learner
+/// (`None`) takes the first remaining card and a partner the last, so a
+/// learner alone on both turns keeps the cards' order.
 pub fn take_turns<T>(
-    held: impl IntoIterator<Item = T>,
+    cards: impl IntoIterator<Item = T>,
     people: [Option<i32>; 2],
 ) -> Vec<(T, Option<i32>)> {
-    held.into_iter().zip(people.into_iter().cycle()).collect()
+    let mut remaining: VecDeque<T> = cards.into_iter().collect();
+    people
+        .into_iter()
+        .cycle()
+        .map_while(|person| {
+            let card = match person {
+                None => remaining.pop_front(),
+                Some(_) => remaining.pop_back(),
+            };
+            card.map(|card| (card, person))
+        })
+        .collect()
 }
 
 /// Whose card a card of `person` becomes when it changes hands, while the
