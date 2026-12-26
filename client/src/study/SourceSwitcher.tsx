@@ -1,5 +1,6 @@
 import { ArrowDown01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { useId } from "react"
 import { AppLink } from "@/components/nav-link"
 import { Button } from "@/components/ui/button"
 import {
@@ -9,11 +10,13 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { studyPagePath } from "@/sources/api"
-import { useDueCounts } from "./api"
+import { DueCountBadges } from "./DueCountBadges"
+import { useDueCounts, type SourceDueCounts } from "./api"
 
 /**
  * A button named after the source `sourceId`, whose menu opens the study page
- * of any of the learner's sources, in the order the sources are listed.
+ * of any of the learner's sources, in the order the sources are listed, each
+ * with its due counts.
  */
 export function SourceSwitcher({ sourceId }: { sourceId: string }) {
   const { data: sources, isPending } = useDueCounts()
@@ -43,14 +46,24 @@ export function SourceSwitcher({ sourceId }: { sourceId: string }) {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-auto">
         {sources?.map((source) => (
-          <DropdownMenuItem
-            key={source.id}
-            render={<AppLink href={studyPagePath(source.id)} />}
-          >
-            {source.name}
-          </DropdownMenuItem>
+          <SourceEntry key={source.id} source={source} />
         ))}
       </DropdownMenuContent>
     </DropdownMenu>
+  )
+}
+
+/** A menu entry named after `source`, with its due counts after the name. */
+function SourceEntry({ source }: { source: SourceDueCounts }) {
+  const nameId = useId()
+  return (
+    <DropdownMenuItem
+      render={<AppLink href={studyPagePath(source.id)} />}
+      aria-labelledby={nameId}
+      className="justify-between gap-4"
+    >
+      <span id={nameId}>{source.name}</span>
+      <DueCountBadges due={source.due} />
+    </DropdownMenuItem>
   )
 }

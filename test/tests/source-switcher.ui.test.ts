@@ -12,6 +12,9 @@ const switcher = (page: Page, name: string) =>
   page.getByRole("banner").getByRole("button", { name, exact: true });
 /** The switcher's menu entry named `name`. */
 const entry = (page: Page, name: string) => page.getByRole("menuitem", { name, exact: true });
+/** The count labelled with the learning state `state` in the menu entry named `source`. */
+const entryCount = (page: Page, source: string, state: string) =>
+  entry(page, source).getByRole("listitem", { name: state, exact: true });
 const placeholder = (page: Page) => page.getByRole("banner").getByRole("status", { name: "Loading sources", exact: true });
 const startButton = (page: Page) => page.getByRole("button", { name: "Start study session", exact: true });
 const continueButton = (page: Page) => page.getByRole("button", { name: "Continue study session", exact: true });
@@ -22,7 +25,10 @@ const cardHeading = (page: Page, name: string) => flashcard(page).getByRole("hea
 const correctButton = (page: Page) => page.getByRole("button", { name: "Correct", exact: true });
 const allCaughtUp = (page: Page) => page.getByText("All caught up!", { exact: true });
 
-const day = 24 * 60 * 60 * 1000;
+const hour = 60 * 60 * 1000;
+const day = 24 * hour;
+const yesterday = () => new Date(Date.now() - day);
+const tomorrow = () => new Date(Date.now() + day);
 
 const goetheA1 = { id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" };
 const goetheA2 = { id: "goethe-a2", name: "Goethe A2", languageLevel: "A2", cardTypes: "VOCABULARY" };
@@ -177,6 +183,86 @@ test("Escape closes the menu without leaving the page", async ({ page }) => {
   await expect(entry(page, "Goethe A2")).toHaveCount(0);
   await expect(page).toHaveURL("/sources/goethe-a1/study");
   await expect(readyToStudy(page)).toBeVisible();
+});
+
+/** Adds `total` ready vocabulary cards of `sourceId` in `state`, due yesterday, named `prefix`-1, `prefix`-2... */
+async function createDueCards(sourceId: string, prefix: string, total: number, state: string): Promise<void> {
+  for (let index = 1; index <= total; index++) {
+    await createVocabularyCard({
+      id: `${prefix}-${index}`,
+      sourceId,
+      word: `${prefix}-${index}`,
+      hungarian: `${prefix}-${index}`,
+      state,
+      due: yesterday(),
+    });
+  }
+}
+
+test("the menu shows each source's due counts", async ({ page }) => {
+  await createSource(goetheA1);
+  await createSource(goetheA2);
+  await createDueCards("goethe-a1", "a1-new", 2, "NEW");
+  await createDueCards("goethe-a1", "a1-learning", 3, "LEARNING");
+  await createDueCards("goethe-a2", "a2-new", 5, "NEW");
+  await createDueCards("goethe-a2", "a2-learning", 1, "LEARNING");
+
+  await page.goto("/sources/goethe-a1/study");
+  await startButton(page).click();
+  await expect(flashcard(page)).toBeVisible();
+  await switcher(page, "Goethe A1").click();
+
+  await expect(entryCount(page, "Goethe A1", "New")).toHaveText("2");
+  await expect(entryCount(page, "Goethe A1", "Learning")).toHaveText("3");
+  await expect(entry(page, "Goethe A1").getByRole("listitem")).toHaveCount(2);
+  await expect(entryCount(page, "Goethe A2", "New")).toHaveText("5");
+  await expect(entryCount(page, "Goethe A2", "Learning")).toHaveText("1");
+  await expect(entry(page, "Goethe A2").getByRole("listitem")).toHaveCount(2);
+});
+
+test("only counted cards appear in the menu", async ({ page }) => {
+  await createSource(goetheA1);
+  await createSource(goetheA2);
+  const card = { sourceId: "goethe-a2", word: "warten", hungarian: "várni" };
+  await createVocabularyCard({ ...card, id: "review-due", state: "REVIEW", due: yesterday() });
+  await createVocabularyCard({ ...card, id: "new-tomorrow", state: "NEW", due: tomorrow() });
+  await createVocabularyCard({ ...card, id: "new-draft", readiness: "DRAFT", state: "NEW", due: yesterday() });
+  await createVocabularyCard({ ...card, id: "new-waiting", readiness: "IN_REVIEW", state: "NEW", due: yesterday() });
+
+  await page.goto("/sources/goethe-a1/study");
+  await switcher(page, "Goethe A1").click();
+
+  await expect(entryCount(page, "Goethe A2", "Review")).toHaveText("1");
+  await expect(entryCount(page, "Goethe A2", "New")).toHaveCount(0);
+  await expect(entry(page, "Goethe A2").getByRole("listitem")).toHaveCount(1);
+});
+
+test("the menu counts follow grading", async ({ page }) => {
+  await createSource(goetheA1);
+  await createVocabularyCard({
+    id: "bleiben-maradni",
+    sourceId: "goethe-a1",
+    word: "bleiben",
+    hungarian: "maradni",
+    due: new Date(Date.now() - 2 * hour),
+  });
+  await createVocabularyCard({
+    id: "warten-varni",
+    sourceId: "goethe-a1",
+    word: "warten",
+    hungarian: "várni",
+    due: new Date(Date.now() - hour),
+  });
+
+  await page.goto("/sources/goethe-a1/study");
+  await startButton(page).click();
+  await gradeCorrect(page, "maradni");
+  await expect(cardHeading(page, "várni")).toBeVisible();
+  await switcher(page, "Goethe A1").click();
+
+  await expect(entryCount(page, "Goethe A1", "New")).toHaveText("1");
+  await expect(entryCount(page, "Goethe A1", "Learning")).toHaveText("1");
+  await expect(entry(page, "Goethe A1").getByRole("listitem")).toHaveCount(2);
 });
 
 test("choosing another source opens its study page", async ({ page }) => {
