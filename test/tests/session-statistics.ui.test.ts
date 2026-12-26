@@ -1,7 +1,15 @@
 import type { Locator, Page } from "@playwright/test";
-import { themeColor } from "../app.ts";
-import { createCard, createReviewLog, createSource, createStudySession } from "../db.ts";
+import { expectNoSidewaysScrolling, themeColor } from "../app.ts";
+import { answerUserInfo } from "../auth.ts";
+import {
+  createCard,
+  createLearningPartner,
+  createReviewLog,
+  createSource,
+  createStudySession,
+} from "../db.ts";
 import { expect, test } from "../fixtures.ts";
+import { startSessionWith } from "../study.ts";
 
 // Cards graded today come back before the learner's midnight, so the browser's
 // day must have hours left: UTC, or twelve hours behind it late in the UTC day.
@@ -19,8 +27,13 @@ const confetti = (page: Page) => page.getByRole("img", { name: "Confetti", exact
 
 const notifications = (page: Page) => page.getByRole("region", { name: /^Notifications/ });
 const statistics = (page: Page) => page.getByRole("region", { name: "Session statistics", exact: true });
-/** The figure `name` of the session statistics, such as "Good reviews". */
-const figure = (page: Page, name: string) => statistics(page).getByRole("group", { name, exact: true });
+/** The figures of `person` in the session statistics. */
+const personStatistics = (page: Page, person: string) =>
+  statistics(page).getByRole("group", { name: `${person} statistics`, exact: true });
+/** The figure `name` of the session statistics, such as "Good reviews", or only that of `person`. */
+const figure = (page: Page, name: string, person?: string) =>
+  (person === undefined ? statistics(page) : personStatistics(page, person)).getByRole("group", { name, exact: true });
+const turnIndicator = (page: Page) => page.getByRole("status", { name: "Current turn", exact: true });
 
 const hour = 60 * 60 * 1000;
 const day = 24 * hour;
@@ -81,17 +94,18 @@ const inReview = () => ({
 });
 
 /**
- * Adds a session of the source `sourceId` that the learner finished today,
- * alone, with one simple card per grading, each graded once.
+ * Adds a session of the source `sourceId` finished today, by default studied
+ * alone, with one simple card per grading, each graded once, by default by the
+ * learner.
  */
 async function createFinishedSession(
-  session: { id: string; sourceId: string },
-  gradings: { rating: number; reviewDuration: number }[],
+  session: { id: string; sourceId: string; studyMode?: string },
+  gradings: { rating: number; reviewDuration: number; learningPartnerId?: number }[],
 ): Promise<void> {
   const now = new Date();
   const schedule = { state: "REVIEW", due: new Date(now.getTime() + 5 * day), stability: 10, difficulty: 5 };
   const cards = gradings.map((grading, index) => ({ cardId: `${session.sourceId}-${index + 1}`, ...grading }));
-  for (const { cardId, rating, reviewDuration } of cards) {
+  for (const { cardId, rating, reviewDuration, learningPartnerId } of cards) {
     await createCard({
       id: cardId,
       sourceId: session.sourceId,
@@ -106,6 +120,7 @@ async function createFinishedSession(
       cardId,
       rating,
       reviewDuration,
+      learningPartnerId,
       review: now,
       elapsedDays: 0,
       scheduledDays: 5,
@@ -161,20 +176,28 @@ async function expectTimes(page: Page, { total, average }: { total: string; aver
   await expect(figure(page, "Average per card").getByText(average, { exact: true })).toBeVisible();
 }
 
-/** Checks how many cards went well, with the accuracy in percent and its bar filled to it. */
+/** Checks how many cards went well, in all or for `person`, with the accuracy in percent and its bar filled to it. */
 async function expectResults(
   page: Page,
   { good, struggled, accuracy }: { good: number; struggled: number; accuracy: number },
+  person?: string,
 ): Promise<void> {
-  await expect(figure(page, "Good reviews").getByText(String(good), { exact: true })).toBeVisible();
-  await expect(figure(page, "Struggled reviews").getByText(String(struggled), { exact: true })).toBeVisible();
-  await expect(figure(page, "Accuracy").getByText(`${accuracy}%`, { exact: true })).toBeVisible();
-  const bar = figure(page, "Accuracy").getByRole("meter", { name: "Accuracy", exact: true });
+  await expect(figure(page, "Good reviews", person).getByText(String(good), { exact: true })).toBeVisible();
+  await expect(figure(page, "Struggled reviews", person).getByText(String(struggled), { exact: true })).toBeVisible();
+  await expect(figure(page, "Accuracy", person).getByText(`${accuracy}%`, { exact: true })).toBeVisible();
+  const bar = figure(page, "Accuracy", person).getByRole("meter", { name: "Accuracy", exact: true });
   await expect(bar).toHaveAttribute("aria-valuenow", String(accuracy));
   const filled = await bar.evaluate(
     (meter) => meter.firstElementChild!.getBoundingClientRect().width / meter.getBoundingClientRect().width,
   );
   expect(filled * 100).toBeCloseTo(accuracy, 0);
+}
+
+/** Checks that the statistics are those of `people` in this order, and none of the whole session. */
+async function expectStatisticsOf(page: Page, people: string[]): Promise<void> {
+  await expect(statistics(page).getByRole("heading")).toHaveText(people);
+  for (const person of people) await expect(personStatistics(page, person)).toBeVisible();
+  await expect(figure(page, "Total time")).toHaveCount(people.length);
 }
 
 /** Where each piece of the confetti is in the viewport, as its centre. */
@@ -543,4 +566,205 @@ test("full minutes and more than an hour are written in minutes", async ({ page 
 
   await continueStudying(page, "goethe-a1");
   await expect(figure(page, "Total time").getByText("61m 5s", { exact: true })).toBeVisible();
+});
+
+/** Adds the learning partner "Alice" and Goethe A1 with "Alice" as its partner. Her identifier. */
+async function createGoetheA1WithAlice(): Promise<number> {
+  const alice = await createLearningPartner("Alice");
+  await createSource({ ...goetheA1, learningPartnerId: alice });
+  return alice;
+}
+
+/** Adds the ready vocabulary card lernen-tanulni to Goethe A1, by default new and due now. */
+async function createLernen(card: Partial<Parameters<typeof createCard>[0]> = {}): Promise<void> {
+  await createCard({
+    id: "lernen-tanulni",
+    sourceId: "goethe-a1",
+    readiness: "READY",
+    type: "VOCABULARY",
+    data: { word: "lernen", wordType: "VERB", translation: { hu: "tanulni" }, examples: [] },
+    ...card,
+  });
+}
+
+/**
+ * Adds a session of Goethe A1 finished today together with `partner`: the
+ * learner graded one card Correct, the partner another one Incorrect.
+ */
+async function createSessionFinishedWith(partner: number): Promise<void> {
+  await createFinishedSession(
+    { id: "6c7b8a9f-0e1d-4f2a-8b3c-5d6e7f8091a2", sourceId: "goethe-a1", studyMode: "WITH_PARTNER" },
+    [
+      { rating: 3, reviewDuration: 4000 },
+      { rating: 1, reviewDuration: 7000, learningPartnerId: partner },
+    ],
+  );
+}
+
+for (const [starter, other] of [
+  ["Test", "Alice"],
+  ["Alice", "Test"],
+]) {
+  test(`each person has their own statistics: ${starter} starting`, async ({ page }) => {
+    await createGoetheA1WithAlice();
+    for (const { id, word, translation, hoursAgo } of [
+      {
+        id: "partner-partner",
+        word: "Partner",
+        translation: { hu: "partner", en: "partner", ch: "Partner" },
+        hoursAgo: 2,
+      },
+      { id: "freund-barat", word: "Freund", translation: { hu: "barát", en: "friend", ch: "Fründ" }, hoursAgo: 1 },
+    ]) {
+      await createCard({
+        id,
+        sourceId: "goethe-a1",
+        readiness: "READY",
+        type: "VOCABULARY",
+        data: { word, wordType: "NOUN", gender: "MASCULINE", translation, examples: [] },
+        ...inReview(),
+        due: new Date(Date.now() - hoursAgo * hour),
+        lastReview: new Date(),
+      });
+    }
+    const testsTurn = { person: "Test", front: "partner", answer: "Correct" } as const;
+    const alicesTurn = { person: "Alice", front: "barát", answer: "Incorrect" } as const;
+
+    await startSessionWith(page, "goethe-a1", starter);
+    for (const { person, front, answer } of [
+      ...(starter === "Test" ? [testsTurn, alicesTurn] : [alicesTurn, testsTurn]),
+      { ...alicesTurn, answer: "Correct" } as const,
+    ]) {
+      await expect(cardHeading(page, front)).toBeVisible();
+      await expect(turnIndicator(page)).toHaveText(person);
+      await grade(page, front, answer);
+    }
+
+    await expect(allCaughtUp(page)).toBeVisible();
+    await expectStatisticsOf(page, ["Test", "Alice"]);
+    for (const person of ["Test", "Alice"]) {
+      await expect(figure(page, "Total time", person).getByText(/^\d+s$/)).toBeVisible();
+      await expect(figure(page, "Average per card", person).getByText(/^\d+s$/)).toBeVisible();
+    }
+    await expectResults(page, { good: 1, struggled: 0, accuracy: 100 }, "Test");
+    await expectResults(page, { good: 0, struggled: 1, accuracy: 0 }, "Alice");
+  });
+
+  test(`a card that changed hands counts for both: ${starter} starting`, async ({ page }) => {
+    await createGoetheA1WithAlice();
+    await createLernen();
+    await page.clock.setFixedTime(Date.now());
+
+    await startSessionWith(page, "goethe-a1", starter);
+    await gradeAfter(page, 4, "tanulni", "Correct");
+    await expect(turnIndicator(page)).toHaveText(other);
+    await gradeAfter(page, 2, "tanulni", "Correct");
+
+    await expect(allCaughtUp(page)).toBeVisible();
+    await expectStatisticsOf(page, ["Test", "Alice"]);
+    await expect(figure(page, "Total time", starter).getByText("4s", { exact: true })).toBeVisible();
+    await expectResults(page, { good: 1, struggled: 0, accuracy: 100 }, starter);
+    await expect(figure(page, "Total time", other).getByText("2s", { exact: true })).toBeVisible();
+    await expectResults(page, { good: 1, struggled: 0, accuracy: 100 }, other);
+  });
+
+  test(`a person who graded nothing has no figures: ${starter} starting`, async ({ page }) => {
+    await createGoetheA1WithAlice();
+    await createLernen({ ...inReview(), lastReview: new Date(Date.now() - 10 * day) });
+
+    await startSessionWith(page, "goethe-a1", starter);
+    await grade(page, "tanulni", "Correct");
+
+    await expect(allCaughtUp(page)).toBeVisible();
+    await expectStatisticsOf(page, [starter]);
+    await expect(personStatistics(page, other)).toHaveCount(0);
+  });
+}
+
+test("a session studied together without gradings shows the whole session", async ({ page }) => {
+  await createGoetheA1WithAlice();
+  await createLernen({ ...inReview(), due: new Date(Date.now() + 5 * day) });
+
+  await startStudying(page, "goethe-a1");
+
+  await expectTimes(page, { total: "0s", average: "0s" });
+  await expectResults(page, { good: 0, struggled: 0, accuracy: 0 });
+  await expect(personStatistics(page, "Test")).toHaveCount(0);
+  await expect(personStatistics(page, "Alice")).toHaveCount(0);
+});
+
+test("a deleted partner's results count for the learner", async ({ page }) => {
+  await createSessionFinishedWith(await createGoetheA1WithAlice());
+  await continueStudying(page, "goethe-a1");
+  await expectStatisticsOf(page, ["Test", "Alice"]);
+  await expectResults(page, { good: 1, struggled: 0, accuracy: 100 }, "Test");
+  await expectResults(page, { good: 0, struggled: 1, accuracy: 0 }, "Alice");
+
+  await page.goto("/settings/learning-partners");
+  const deleteButton = page.getByRole("button", { name: "Delete Alice", exact: true });
+  await deleteButton.click();
+  await page
+    .getByRole("dialog", { name: "Confirmation", exact: true })
+    .getByRole("button", { name: "Yes", exact: true })
+    .click();
+  await expect(deleteButton).toHaveCount(0);
+  await continueStudying(page, "goethe-a1");
+
+  await expectStatisticsOf(page, ["Test"]);
+  await expect(personStatistics(page, "Alice")).toHaveCount(0);
+  await expectResults(page, { good: 1, struggled: 1, accuracy: 50 }, "Test");
+});
+
+test("each person's figures carry their name", async ({ page, context }) => {
+  await answerUserInfo(context, { additionalClaims: { given_name: "Anna", name: "Anna Maria Schmidt" } });
+  await createSessionFinishedWith(await createGoetheA1WithAlice());
+
+  await continueStudying(page, "goethe-a1");
+
+  for (const person of ["Anna", "Alice"]) {
+    await expect(personStatistics(page, person).getByRole("heading", { name: person, exact: true })).toBeVisible();
+  }
+});
+
+test("two people's statistics are side by side on a desktop and stacked on a phone", async ({ page }) => {
+  await createSessionFinishedWith(await createGoetheA1WithAlice());
+  const places = async () => {
+    await expectStatisticsOf(page, ["Test", "Alice"]);
+    const [learner, partner] = await Promise.all(
+      ["Test", "Alice"].map((person) => personStatistics(page, person).boundingBox()),
+    );
+    return { learner: learner!, partner: partner! };
+  };
+
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await continueStudying(page, "goethe-a1");
+
+  const desktop = await places();
+  expect(desktop.partner.y).toBe(desktop.learner.y);
+  expect(desktop.partner.x).toBeGreaterThanOrEqual(desktop.learner.x + desktop.learner.width);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await continueStudying(page, "goethe-a1");
+
+  const phone = await places();
+  expect(phone.partner.y).toBeGreaterThanOrEqual(phone.learner.y + phone.learner.height);
+  await expectNoSidewaysScrolling(page);
+});
+
+test("a long partner name wraps instead of widening the page", async ({ page }) => {
+  const name = "Donaudampfschifffahrtsgesellschaftskapitänin".repeat(2);
+  const partner = await createLearningPartner(name);
+  await createSource({ ...goetheA1, learningPartnerId: partner });
+  await createSessionFinishedWith(partner);
+
+  for (const viewport of [
+    { width: 640, height: 900 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await continueStudying(page, "goethe-a1");
+
+    await expectStatisticsOf(page, ["Test", name]);
+    await expectNoSidewaysScrolling(page);
+  }
 });

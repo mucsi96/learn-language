@@ -1,9 +1,12 @@
 import type { ReactNode } from "react"
 import { cn } from "@/lib/utils"
-import { type SessionFigures, useSessionStatistics } from "./api"
+import { type SessionFigures, type Turn, useSessionStatistics } from "./api"
+import { usePersonName } from "./turn"
 
 /**
- * How the day's session went. Nothing while the statistics load, nor when that
+ * How the day's session went, for each person who graded a card when it was
+ * studied together. Two people's figures are side by side from tablets up, and
+ * one below the other on phones. Nothing while the statistics load, nor when that
  * fails, which is reported as a notification.
  */
 export function SessionStatistics({
@@ -18,12 +21,47 @@ export function SessionStatistics({
   return (
     <section
       aria-label="Session statistics"
-      className="mx-auto w-full max-w-sm"
+      className={cn(
+        "mx-auto grid w-full max-w-sm grid-cols-1 gap-8",
+        statistics.length > 1 && "sm:max-w-none sm:grid-cols-2"
+      )}
     >
-      {statistics.map((figures, index) => (
-        <Figures key={index} figures={figures} />
-      ))}
+      {statistics.map((figures, index) =>
+        figures.who === null ? (
+          <Figures key={index} figures={figures} />
+        ) : (
+          <PersonStatistics
+            key={index}
+            person={figures.who}
+            figures={figures}
+          />
+        )
+      )}
     </section>
+  )
+}
+
+/** One person's figures under their name. Nothing until the name is known. */
+function PersonStatistics({
+  person,
+  figures,
+}: {
+  person: Turn
+  figures: SessionFigures
+}) {
+  const name = usePersonName(person)
+  if (name === undefined) return null
+  return (
+    <div
+      role="group"
+      aria-label={`${name} statistics`}
+      className="flex min-w-0 flex-col justify-between gap-3"
+    >
+      <h3 className="text-center text-base font-medium wrap-anywhere text-strong-foreground">
+        {name}
+      </h3>
+      <Figures figures={figures} />
+    </div>
   )
 }
 

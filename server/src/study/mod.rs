@@ -255,7 +255,8 @@ impl From<store::QueuedCard> for QueuedCard {
     }
 }
 
-/// Whose turn a card of a session studied together is.
+/// A person of a session studied together: whose turn a card is, or whose
+/// results its figures are.
 #[derive(Serialize)]
 #[serde(tag = "person", rename_all = "UPPERCASE")]
 enum WireTurn {
@@ -445,26 +446,33 @@ struct SessionFigures {
     accuracy: usize,
 }
 
+impl From<store::SessionFigures> for SessionFigures {
+    fn from(store::SessionFigures { who, figures }: store::SessionFigures) -> Self {
+        Self {
+            who: who.map(WireTurn::from),
+            total_time_ms: figures.total_time_ms,
+            average_time_ms: figures.average_time_ms,
+            good: figures.good,
+            struggled: figures.struggled,
+            accuracy: figures.accuracy,
+        }
+    }
+}
+
 /// How the session went on the learner's day: one entry per block of figures,
-/// in the order they are shown.
+/// in the order they are shown, for each person who graded a card in a session
+/// studied together, else for the whole session.
 async fn session_statistics(
     _: ReadDecks,
     DbConn(mut conn): DbConn,
     extract::Path(session_id): extract::Path<String>,
     extract::Query(StatisticsQuery { day_start }): extract::Query<StatisticsQuery>,
 ) -> Result<Json<Vec<SessionFigures>>, AppError> {
-    if !store::session_exists(&mut conn, &session_id).await? {
-        return Err(AppError::NotFound);
-    }
-    let figures = store::session_statistics(&mut conn, &session_id, day_start.naive_utc())
+    let statistics = store::session_statistics(&mut conn, &session_id, day_start.naive_utc())
         .await
-        .map_err(AppError::internal)?;
-    Ok(Json(vec![SessionFigures {
-        who: None,
-        total_time_ms: figures.total_time_ms,
-        average_time_ms: figures.average_time_ms,
-        good: figures.good,
-        struggled: figures.struggled,
-        accuracy: figures.accuracy,
-    }]))
+        .map_err(AppError::internal)?
+        .ok_or(AppError::NotFound)?;
+    Ok(Json(
+        statistics.into_iter().map(SessionFigures::from).collect(),
+    ))
 }
