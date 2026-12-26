@@ -5,6 +5,7 @@ import { learningStates } from "./learningStates"
 /**
  * The cards left in the session, one dot per card in the session's order, each
  * in the colour of its card's learning state. The first is the card being shown.
+ * More rows than fit scroll inside the area, so a long queue takes no more room.
  */
 export function StudyQueue({
   queue,
@@ -14,7 +15,11 @@ export function StudyQueue({
   className?: string
 }) {
   return (
-    <div role="group" aria-label="Due cards" className={className}>
+    <div
+      role="group"
+      aria-label="Due cards"
+      className={cn("max-h-15 overflow-x-hidden overflow-y-auto", className)}
+    >
       <ul
         aria-label="Study queue"
         className="flex flex-wrap items-center gap-1.5"

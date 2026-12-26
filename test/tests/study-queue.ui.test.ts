@@ -387,6 +387,46 @@ test("the dots are below the buttons on a phone", async ({ page }) => {
   expect(area.width).toBeCloseTo(gradingArea.width);
 });
 
+/** Checks that the area of the dots is at most 60 px high and has nothing to scroll to sideways. */
+async function expectBoundedArea(page: Page): Promise<void> {
+  expect((await dueCards(page).boundingBox())!.height).toBeLessThanOrEqual(60);
+  expect(await dueCards(page).evaluate((area) => area.scrollWidth - area.clientWidth)).toBe(0);
+}
+
+test("fifty dots stay within a bounded area", async ({ page }) => {
+  await createSource({ ...goetheA1, cardTypes: "VOCABULARY", cardLimit: 50, newCardLimit: 50 });
+  await createVocabularyCards("goethe-a1", Array(100).fill("NEW"));
+  await page.setViewportSize({ width: 768, height: 1024 });
+
+  await startStudying(page, "goethe-a1");
+
+  await expect(dots(page)).toHaveCount(50);
+  await expect(dotsOf(page, "New")).toHaveCount(50);
+  await expectBoundedArea(page);
+  const area = (await dueCards(page).boundingBox())!;
+  expect(area.width).toBeGreaterThan(200);
+  expect(area.height).toBeGreaterThan(8);
+  await expect(page.getByRole("button", { name: "Goethe A1", exact: true })).toBeInViewport({ ratio: 1 });
+});
+
+test("more dots than fit are reached by scrolling", async ({ page }) => {
+  await createSource({ ...goetheA1, cardTypes: "VOCABULARY", cardLimit: 100, newCardLimit: 100 });
+  await createVocabularyCards("goethe-a1", Array(100).fill("NEW"));
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  await startStudying(page, "goethe-a1");
+
+  await expect(dots(page)).toHaveCount(100);
+  await expectBoundedArea(page);
+  await expect(dots(page).last()).not.toBeInViewport();
+
+  await dueCards(page).hover();
+  await page.mouse.wheel(0, 1000);
+
+  await expect(dots(page).last()).toBeInViewport({ ratio: 1 });
+  await expectBoundedArea(page);
+});
+
 /**
  * Adds the source "Dot queue" with four ready nouns in review, "Szó 0" to
  * "Szó 3" in the order they are due, of which a session holds three.
