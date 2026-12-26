@@ -29,16 +29,23 @@ export function TurnSlot() {
 }
 
 /**
- * Whose turn it is, shown in the header's turn slot: the partner's name, or
- * the learner's first name. Nothing while there is no slot.
+ * The name shown for a person of a session studied together: the partner's
+ * name, or the learner's first name, "Me" without a profile. `undefined` while
+ * the profile loads.
+ */
+export function usePersonName(person: Turn): string | undefined {
+  const { data: learner, isError } = useUserInfo(firstName)
+  if (person.person === "PARTNER") return person.name
+  return learner ?? (isError ? "Me" : undefined)
+}
+
+/**
+ * Whose turn it is, shown in the header's turn slot by name. Nothing while there is no slot.
  */
 export function TurnIndicator({ turn }: { turn: Turn }) {
   const { slot } = use(TurnSlotContext)
-  const { data: learner, isError } = useUserInfo(firstName)
+  const name = usePersonName(turn)
   if (slot === null) return null
-  // Without a profile the learner is "Me"; while it loads, no name yet.
-  const name =
-    turn.person === "PARTNER" ? turn.name : (learner ?? (isError ? "Me" : ""))
   return createPortal(
     <p
       role="status"

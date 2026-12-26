@@ -324,7 +324,8 @@ pub enum CardContent {
     Grammar(GrammarData),
 }
 
-/// Whose turn a card of a session studied together is.
+/// A person of a session studied together: whose turn a card is, or whose
+/// results its figures are.
 pub enum Turn {
     Learner,
     /// The learning partner's, by name.
@@ -705,31 +706,59 @@ pub enum GradeError {
     State(String),
 }
 
+/// Figures of a session's results, and whose they are: no one's (`None`) for
+/// the whole session.
+pub struct SessionFigures {
+    pub who: Option<Turn>,
+    pub figures: Figures,
+}
+
 /// How the cards of the session `session_id` went, from every grading of them
-/// at or after `day_start` (UTC), the start of the learner's day, whoever
-/// answered.
+/// at or after `day_start` (UTC), the start of the learner's day: for each
+/// person who graded one in a session studied together, the learner first, else
+/// for the whole session. The gradings of a deleted partner are the learner's.
+/// `None` for an unknown session.
 pub async fn session_statistics(
     conn: &mut AsyncPgConnection,
     session_id: &str,
     day_start: NaiveDateTime,
-) -> Result<Figures, StatisticsError> {
+) -> Result<Option<Vec<SessionFigures>>, StatisticsError> {
+    let mode: Option<String> = study_sessions::table
+        .find(session_id)
+        .select(study_sessions::study_mode)
+        .first(conn)
+        .await
+        .optional()?;
+    let Some(mode) = mode else {
+        return Ok(None);
+    };
+    let mode = StudyMode::parse(&mode).ok_or(StatisticsError::Mode(mode))?;
+
+    type Row = (String, Option<i32>, Option<String>, i32, Option<i64>);
     let session_cards = study_session_cards::table
         .filter(study_session_cards::session_id.eq(session_id))
         .select(study_session_cards::card_id);
-    let gradings = review_logs::table
+    let rows: Vec<Row> = review_logs::table
+        .left_join(learning_partners::table)
         .filter(review_logs::review.ge(day_start))
         .filter(review_logs::card_id.eq_any(session_cards))
         .select((
             review_logs::card_id,
             review_logs::learning_partner_id,
+            learning_partners::name.nullable(),
             review_logs::rating,
             review_logs::review_duration,
         ))
         .order((review_logs::review, review_logs::id))
-        .load::<(String, Option<i32>, i32, Option<i64>)>(conn)
-        .await?
+        .load(conn)
+        .await?;
+    let mut partner_names: HashMap<i32, String> = rows
+        .iter()
+        .filter_map(|(_, person, name, ..)| person.zip(name.clone()))
+        .collect();
+    let gradings = rows
         .into_iter()
-        .map(|(card_id, person, rating, reveal_duration_ms)| {
+        .map(|(card_id, person, _, rating, reveal_duration_ms)| {
             Ok(statistics::Grading {
                 card_id,
                 person,
@@ -738,15 +767,31 @@ pub async fn session_statistics(
             })
         })
         .collect::<Result<Vec<_>, StatisticsError>>()?;
-    Ok(Figures::of_session(gradings))
+
+    if mode == StudyMode::Solo || gradings.is_empty() {
+        return Ok(Some(vec![SessionFigures {
+            who: None,
+            figures: Figures::of_session(gradings),
+        }]));
+    }
+    let per_person = Figures::per_person(gradings).map(|(person, figures)| {
+        let partner = person.and_then(|id| partner_names.remove(&id));
+        SessionFigures {
+            who: Some(partner.map_or(Turn::Learner, Turn::Partner)),
+            figures,
+        }
+    });
+    Ok(Some(per_person.collect()))
 }
 
-/// Reading the gradings failed, or a stored rating is none a review log can
-/// have.
+/// Reading the gradings failed, the session's stored study mode is unknown, or
+/// a stored rating is none a review log can have.
 #[derive(Debug, thiserror::Error)]
 pub enum StatisticsError {
     #[error(transparent)]
     Database(#[from] diesel::result::Error),
+    #[error("stored study mode is unknown: {0}")]
+    Mode(String),
     #[error("stored rating is unknown: {0}")]
     Rating(i32),
 }

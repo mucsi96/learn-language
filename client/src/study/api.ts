@@ -86,7 +86,10 @@ export type GrammarStudyCard = {
 export type StudyCard =
   SimpleStudyCard | VocabularyStudyCard | SpeechStudyCard | GrammarStudyCard
 
-/** Whose turn a card of a session studied together is. */
+/**
+ * A person of a session studied together: whose turn a card is, or whose
+ * results its figures are.
+ */
 export type Turn = { person: "LEARNER" } | { person: "PARTNER"; name: string }
 
 /** A card left in the session, with its learning state. */
@@ -205,7 +208,7 @@ export function useNextCard(sourceId: string, sessionId: string) {
 /** How long the session's cards took, and how many went well. */
 export type SessionFigures = {
   /** Whose results these are; `null` for the whole session. */
-  who: null
+  who: Turn | null
   /** From the first time each card was answered that day. */
   totalTimeMs: number
   averageTimeMs: number

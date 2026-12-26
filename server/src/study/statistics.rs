@@ -32,24 +32,50 @@ struct CardResult {
     struggled: bool,
 }
 
+/// The results of `gradings`, earliest first, by person and card.
+fn card_results(
+    gradings: impl IntoIterator<Item = Grading>,
+) -> BTreeMap<(Option<i32>, String), CardResult> {
+    let mut results = BTreeMap::new();
+    for grading in gradings {
+        let below_good = matches!(grading.rating, Rating::Again | Rating::Hard);
+        results
+            .entry((grading.person, grading.card_id))
+            .and_modify(|result: &mut CardResult| result.struggled |= below_good)
+            .or_insert(CardResult {
+                time_ms: grading.reveal_duration_ms.unwrap_or(0),
+                struggled: below_good,
+            });
+    }
+    results
+}
+
 impl Figures {
     /// The figures of all `gradings`, earliest first, together, whoever gave them.
     pub fn of_session(gradings: impl IntoIterator<Item = Grading>) -> Self {
-        let mut card_results: BTreeMap<(Option<i32>, String), CardResult> = BTreeMap::new();
-        for grading in gradings {
-            let below_good = matches!(grading.rating, Rating::Again | Rating::Hard);
-            card_results
-                .entry((grading.person, grading.card_id))
-                .and_modify(|result| result.struggled |= below_good)
-                .or_insert(CardResult {
-                    time_ms: grading.reveal_duration_ms.unwrap_or(0),
-                    struggled: below_good,
-                });
+        Self::of_results(card_results(gradings).into_values().collect())
+    }
+
+    /// The figures of each person who gave one of `gradings`, earliest first:
+    /// the learner's, then the partners' in the order they were added.
+    pub fn per_person(
+        gradings: impl IntoIterator<Item = Grading>,
+    ) -> impl Iterator<Item = (Option<i32>, Self)> {
+        // `None`, the learner, sorts before every partner.
+        let mut results_by_person: BTreeMap<Option<i32>, Vec<CardResult>> = BTreeMap::new();
+        for ((person, _), result) in card_results(gradings) {
+            results_by_person.entry(person).or_default().push(result);
         }
+        results_by_person
+            .into_iter()
+            .map(|(person, results)| (person, Self::of_results(results)))
+    }
+
+    fn of_results(card_results: Vec<CardResult>) -> Self {
         let results = card_results.len();
-        let struggled = card_results.values().filter(|it| it.struggled).count();
+        let struggled = card_results.iter().filter(|it| it.struggled).count();
         let good = results - struggled;
-        let total_time_ms: i64 = card_results.values().map(|it| it.time_ms).sum();
+        let total_time_ms: i64 = card_results.iter().map(|it| it.time_ms).sum();
         Self {
             total_time_ms,
             average_time_ms: total_time_ms.checked_div(results as i64).unwrap_or(0),
@@ -176,5 +202,49 @@ mod tests {
                 "{name}"
             );
         }
+    }
+
+    #[test]
+    fn gives_each_person_their_own_figures_the_learner_first() {
+        let gradings = [
+            ("a", Some(7), Good, 1000),
+            ("b", Some(2), Again, 2000),
+            ("a", None, Good, 3000),
+            ("b", Some(2), Good, 9000),
+            ("c", Some(2), Easy, 4000),
+        ]
+        .map(|(card_id, person, rating, reveal_duration_ms)| Grading {
+            card_id: card_id.to_owned(),
+            person,
+            rating,
+            reveal_duration_ms: Some(reveal_duration_ms),
+        });
+        let one_good = |time_ms| Figures {
+            total_time_ms: time_ms,
+            average_time_ms: time_ms,
+            good: 1,
+            struggled: 0,
+            accuracy: 100,
+        };
+        let one_of_two_good = Figures {
+            total_time_ms: 6000,
+            average_time_ms: 3000,
+            good: 1,
+            struggled: 1,
+            accuracy: 50,
+        };
+        assert_eq!(
+            Figures::per_person(gradings).collect::<Vec<_>>(),
+            [
+                (None, one_good(3000)),
+                (Some(2), one_of_two_good),
+                (Some(7), one_good(1000)),
+            ]
+        );
+    }
+
+    #[test]
+    fn gives_no_figures_per_person_without_gradings() {
+        assert_eq!(Figures::per_person([]).count(), 0);
     }
 }

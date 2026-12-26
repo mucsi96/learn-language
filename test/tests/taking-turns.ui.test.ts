@@ -5,7 +5,6 @@ import {
   createLearningPartner,
   createReviewLog,
   createSource,
-  deleteStudySessions,
   getCard,
   getReviewLogs,
   resetState,
@@ -13,6 +12,7 @@ import {
   todaySessionCards,
 } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
+import { startSessionWith } from "../study.ts";
 
 // Cards graded today come back before the learner's midnight, so the browser's
 // day must have hours left: UTC, or twelve hours behind it late in the UTC day.
@@ -126,20 +126,8 @@ const other = (person: string, partner: string) => (person === partner ? "Test" 
 const asTaken = <T>(starter: string, partner: string, earlier: T, later: T): [T, T] =>
   starter === partner ? [later, earlier] : [earlier, later];
 
-/**
- * Starts the session of goethe-a1 with `starter` taking the first card. Who
- * starts is drawn at random, so while it is someone else the session is
- * removed and started again.
- */
-async function startStudyingWith(page: Page, starter: string): Promise<void> {
-  for (let attempt = 0; attempt < 20; attempt++) {
-    await deleteStudySessions("goethe-a1");
-    await startStudying(page);
-    await expect(turnIndicator(page)).toHaveText(/\S/);
-    if ((await turnIndicator(page).innerText()) === starter) return;
-  }
-  throw new Error(`${starter} started none of 20 sessions`);
-}
+/** Opens the study page of goethe-a1 and starts its session with `starter` taking the first card. */
+const startStudyingWith = (page: Page, starter: string) => startSessionWith(page, "goethe-a1", starter);
 
 /** Opens the study page of goethe-a1 and continues today's session. */
 async function continueStudying(page: Page): Promise<void> {

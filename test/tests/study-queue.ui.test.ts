@@ -1,7 +1,8 @@
 import type { Locator, Page } from "@playwright/test";
 import { themeColor } from "../app.ts";
-import { createCard, createLearningPartner, createSource, deleteStudySessions, setReadiness } from "../db.ts";
+import { createCard, createLearningPartner, createSource, setReadiness } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
+import { startSessionWith } from "../study.ts";
 
 // Cards graded today come back before the learner's midnight, so the browser's
 // day must have hours left: UTC, or twelve hours behind it late in the UTC day.
@@ -500,21 +501,6 @@ test("the dots follow a session studied alone", async ({ page }) => {
   await expectQueue(page, ["State: Relearning", "State: Review"]);
 });
 
-/**
- * Starts the session of dot-queue with `starter` taking the first card. Who
- * starts is drawn at random, so while it is someone else the session is
- * removed and started again.
- */
-async function startDotQueueWith(page: Page, starter: string): Promise<void> {
-  for (let attempt = 0; attempt < 20; attempt++) {
-    await deleteStudySessions("dot-queue");
-    await startStudying(page, "dot-queue");
-    await expect(turnIndicator(page)).toHaveText(/\S/);
-    if ((await turnIndicator(page).innerText()) === starter) return;
-  }
-  throw new Error(`${starter} started none of 20 sessions`);
-}
-
 for (const { starter, other, order } of [
   { starter: "Test", other: "Dot partner", order: ["Szó 0", "Szó 2", "Szó 1"] },
   { starter: "Dot partner", other: "Test", order: ["Szó 2", "Szó 0", "Szó 1"] },
@@ -523,7 +509,7 @@ for (const { starter, other, order } of [
     await createDotQueue(await createLearningPartner("Dot partner"));
     const [first, second, third] = order;
 
-    await startDotQueueWith(page, starter);
+    await startSessionWith(page, "dot-queue", starter);
 
     await expect(cardHeading(page, first)).toBeVisible();
     await expectQueue(page, ["State: Review", "State: Review", "State: Review"]);

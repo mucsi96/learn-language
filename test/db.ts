@@ -376,15 +376,28 @@ export async function setReadiness(cardId: string, readiness: string): Promise<v
 }
 
 /** A study session as the tests arrange it, holding `cardIds` in that order. */
-export type StudySessionRow = { id: string; sourceId: string; createdAt: Date; cardIds: string[] };
+export type StudySessionRow = {
+  id: string;
+  sourceId: string;
+  createdAt: Date;
+  cardIds: string[];
+  /** `SOLO`, or `WITH_PARTNER` for a session studied together; `SOLO` by default. */
+  studyMode?: string;
+};
 
 /** Adds a study session of the source, started at `createdAt`, with its cards in the given order. */
-export async function createStudySession({ id, sourceId, createdAt, cardIds }: StudySessionRow): Promise<void> {
+export async function createStudySession({
+  id,
+  sourceId,
+  createdAt,
+  cardIds,
+  studyMode = "SOLO",
+}: StudySessionRow): Promise<void> {
   // The column holds UTC without a time zone.
   await pool.query(
-    `INSERT INTO learn_language.study_sessions (id, source_id, created_at)
-     VALUES ($1, $2, $3::timestamptz AT TIME ZONE 'UTC')`,
-    [id, sourceId, createdAt],
+    `INSERT INTO learn_language.study_sessions (id, source_id, created_at, study_mode)
+     VALUES ($1, $2, $3::timestamptz AT TIME ZONE 'UTC', $4)`,
+    [id, sourceId, createdAt, studyMode],
   );
   await pool.query(
     `INSERT INTO learn_language.study_session_cards (session_id, card_id, position)
