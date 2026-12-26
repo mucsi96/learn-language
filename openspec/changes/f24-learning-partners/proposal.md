@@ -17,8 +17,10 @@ person has just learned is handed to the other person so that both of them learn
 - The card limit and the new-card limit of the source apply to a session studied together exactly
   as to a session studied alone; the even split applies to the cards the session takes.
 - The first time a card that was new when the session started is answered "Correct", it goes to the
-  other person for its next turn. This happens at most once per card and session: an "Incorrect"
-  answer, a skip, or a further "Correct" answer leaves the card with its person.
+  other person for its next turn: a partner's card goes to the learner, a learner's card goes to
+  the source's learning partner at that moment (it stays the learner's when the source has no
+  partner then). This happens at most once per card and session: an "Incorrect" answer, a skip, or
+  a further "Correct" answer leaves the card with its person.
 - The scenarios of studying together no longer assume that the learner starts.
 
 ## Capabilities

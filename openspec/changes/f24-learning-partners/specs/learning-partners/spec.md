@@ -21,11 +21,13 @@ applies to the cards the session takes.
 ### Requirement: A new card answered correctly changes hands
 
 In a session studied together, the first time a card that was new when the session started is
-graded "Correct", the card SHALL go to the other person of the session: a card of the learner goes to
-the session's partner, a card of the partner goes to the learner. The grading is remembered as
-answered by the person whose turn it was; when the card comes back the same day it is the other
-person's turn. When the session's partner has been deleted, a card of the learner stays the
-learner's.
+graded "Correct", the card SHALL change hands: a card of the partner goes to the learner; a card of
+the learner goes to the source's learning partner at that moment, which can be a partner other than
+the one the session started with. When the source has no learning partner at that moment (it was
+removed, or the partner was deleted), a card of the learner stays the learner's, and its one change
+is used up all the same: a later "Correct" does not change its hands, even after a partner is given
+to the source again. The grading is remembered as answered by the person whose turn it was; when
+the card comes back the same day it is its new person's turn.
 
 #### Scenario: A new card answered Correct goes to the other person
 
@@ -37,15 +39,16 @@ learner's.
 - **THEN** the next flashcard is shown
 - **AND** today's session gives the first card to the other of "Test" and "Partner"
 
-#### Scenario: A card changes hands only to the session's partner
+#### Scenario: A learner's card goes to the source's partner at the time of grading
 
 - **GIVEN** a learner signed in as "Test User", with the learning partners "Alice" and "Bob" and the JSON source "Goethe A1" (identifier goethe-a1, card type Vocabulary) with "Alice" as its learning partner
 - **AND** goethe-a1 holds only the ready vocabulary card lernen-tanulni translated as "tanulni", in the new state, due now, at a time of day at least 10 minutes before the learner's midnight
 - **AND** the learner has started a study session of goethe-a1 today
 - **WHEN** the learner gives goethe-a1 "Bob" as its learning partner, returns to the study page of goethe-a1 and presses "Continue study session"
 - **AND** notes the person whose turn it is ("Test" or "Alice"), reveals the card and presses "Correct"
-- **THEN** the flashcard shows "tanulni" again with the turn indicator showing the other of "Test" and "Alice"
-- **AND** the turn indicator never shows "Bob"
+- **THEN** the flashcard shows "tanulni" again
+- **AND** the turn indicator shows "Bob" when it showed "Test" before the grading
+- **AND** the turn indicator shows "Test" when it showed "Alice" before the grading
 
 #### Scenario: A learner's new card stays the learner's after the partner is deleted
 
@@ -53,6 +56,9 @@ learner's.
 - **AND** goethe-a1 holds only the ready vocabulary card lernen-tanulni translated as "tanulni", in the new state, due now, at a time of day at least 10 minutes before the learner's midnight
 - **AND** the learner has started a study session of goethe-a1 today
 - **WHEN** the learner deletes "Alice" on the Learning Partners page, confirming with "Yes"
+- **AND** returns to the study page of goethe-a1, presses "Continue study session", reveals "tanulni" and presses "Correct"
+- **THEN** the flashcard shows "tanulni" again with the turn indicator showing "Test"
+- **WHEN** the learner adds the learning partner "Bob" and gives goethe-a1 "Bob" as its learning partner
 - **AND** returns to the study page of goethe-a1, presses "Continue study session", reveals "tanulni" and presses "Correct"
 - **THEN** the flashcard shows "tanulni" again with the turn indicator showing "Test"
 
@@ -118,6 +124,14 @@ later graded "Correct". A card that was not new when the session started never c
 - **THEN** the flashcard shows "tanulni" again with the turn indicator showing that same person
 - **WHEN** the learner reveals the card and presses "Correct"
 - **THEN** the flashcard shows "tanulni" again with the turn indicator showing the other of "Test" and "Alice"
+
+#### Scenario: A card that was not new when the session started keeps its person
+
+- **GIVEN** a learner signed in as "Test User", with the learning partner "Alice" and the JSON source "Goethe A1" (identifier goethe-a1, card type Vocabulary) with "Alice" as its learning partner
+- **AND** goethe-a1 holds only the ready vocabulary card lernen-tanulni translated as "tanulni", in the learning state, due now, at a time of day at least 10 minutes before the learner's midnight
+- **WHEN** the learner starts a study session of goethe-a1 and notes the person whose turn it is ("Test" or "Alice")
+- **AND** reveals the card and presses "Correct"
+- **THEN** the flashcard shows "tanulni" again with the turn indicator showing that same person
 
 ## MODIFIED Requirements
 
@@ -251,7 +265,8 @@ turn, no partner. A grading in a session studied alone SHALL be remembered witho
 
 Whether a session is studied together, with which partner, who starts and whose card each card is
 SHALL be decided when the session starts and kept for the rest of the learner's day; a card changes
-person only as described in "A new card answered correctly changes hands". Giving the source another
+person only as described in "A new card answered correctly changes hands" (where a learner's card
+goes to the source's partner at the moment of grading). Otherwise, giving the source another
 partner, removing its partner or giving a partner to a source without one SHALL NOT change today's
 session; the change applies from the source's next session.
 
@@ -261,8 +276,7 @@ session; the change applies from the source's next session.
 - **AND** the learner has started a study session of goethe-a1 today and sees "első" with the turn indicator showing the starter, "Test" or "Alice"
 - **WHEN** the learner gives goethe-a1 "Bob" as its learning partner, returns to the study page of goethe-a1, presses "Continue study session", reveals "első" and presses "Correct"
 - **THEN** the flashcard shows "második"
-- **AND** the turn indicator shows the other of "Test" and "Alice"
-- **AND** the turn indicator never shows "Bob"
+- **AND** the turn indicator shows the other of "Test" and "Alice", not "Bob"
 
 #### Scenario: A partner given after the session started does not join it
 
