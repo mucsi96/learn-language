@@ -88,7 +88,7 @@ All four card types can be imported, studied and edited, and sources can be main
 - [x] **F23 `learning-partners` (extend)** - Taking turns: with a partner, the study page shows whose turn it is and remembers who answered.
   - Scope: turn indicator beside the source switcher (partner's name or the learner's first name), visible after reveal too; turns alternate; each grading remembers the partner who answered, or none.
   - Notes: Depends on: F22, F21.
-- [ ] **F24 `learning-partners` (extend)** - Fair card assignment: a session with a partner splits the cards evenly.
+- [~] **F24 `learning-partners` (extend)** - Fair card assignment: a session with a partner splits the cards evenly.
   - Scope: a random learner starts; cards are split evenly with the extra card going to the starter; turns alternate; the session respects the card limit; a new card answered correctly goes to the other person once, an incorrect answer or a learning card does not swap.
   - Notes: Depends on: F23, F20.
 - [ ] **F25 `learning-partners` (extend)** - Harder cards for whoever needs them: each card goes to the person who finds it harder.
