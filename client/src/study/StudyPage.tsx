@@ -20,6 +20,7 @@ import { pageTitle } from "@/lib/title"
 import { cn } from "@/lib/utils"
 import {
   type Grade,
+  type QueuedCard,
   type StudyCard,
   useFlagCard,
   useGradeCard,
@@ -124,7 +125,8 @@ function Invitation({
  * The card to study now with the grading area below it, or what to show
  * instead. The grading area's buttons and dots share a row from tablets up; on
  * phones the dots come below. The buttons' row keeps its height while the
- * answer is hidden, so revealing it doesn't move the dots.
+ * answer is hidden, so revealing it doesn't move the dots. While the next card
+ * is fetched, the placeholder takes only the card's place.
  */
 function StudySession({
   sourceId,
@@ -134,26 +136,32 @@ function StudySession({
   sessionId: string
 }) {
   const { data: card, isPending } = useNextCard(sourceId, sessionId)
+  // The last known queue, so the dots stay while the next card is fetched.
+  const [queue, setQueue] = useState<QueuedCard[]>()
+  if (card && card.queue !== queue) setQueue(card.queue)
 
-  if (isPending) return <LoadingCard />
-  // A failure is reported as a notification; there is no card to show.
-  if (card === undefined) return null
   if (card === null) return <AllCaughtUp />
   // A grading fetches the next card afresh, which shows the placeholder in
   // between, so every card shown, even the same one again, starts a new turn.
+  // A failure is reported as a notification; there is no card to show.
   return (
     <div className="grid grid-cols-1 grid-rows-[auto_minmax(--spacing(10),auto)] gap-6 md:grid-cols-2">
-      {card.turn && <TurnIndicator turn={card.turn} />}
-      <StudyTurn
-        key={card.id}
-        sourceId={sourceId}
-        sessionId={sessionId}
-        card={card}
-      />
-      <StudyQueue
-        queue={card.queue}
-        className="row-start-3 self-center md:col-start-1 md:row-start-2"
-      />
+      {isPending && <LoadingCard className="col-span-full" />}
+      {card?.turn && <TurnIndicator turn={card.turn} />}
+      {card && (
+        <StudyTurn
+          key={card.id}
+          sourceId={sourceId}
+          sessionId={sessionId}
+          card={card}
+        />
+      )}
+      {queue && (
+        <StudyQueue
+          queue={queue}
+          className="row-start-3 self-center md:col-start-1 md:row-start-2"
+        />
+      )}
     </div>
   )
 }
@@ -270,9 +278,9 @@ function StudyTurn({
   )
 }
 
-function LoadingCard() {
+function LoadingCard({ className }: { className?: string }) {
   return (
-    <div role="status" aria-label="Loading card">
+    <div role="status" aria-label="Loading card" className={className}>
       <div
         className={cn(flashcardHeight, "animate-pulse rounded-xl bg-muted")}
       />
