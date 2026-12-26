@@ -226,14 +226,50 @@ fn chosen_example(examples: Vec<store::StoredExample>) -> Option<StudyExample> {
         })
 }
 
-impl From<store::DueCard> for StudyCard {
+/// The card to study next, with whose turn it is.
+#[derive(Serialize)]
+struct NextCard {
+    #[serde(flatten)]
+    card: StudyCard,
+    /// `null` in a session studied alone.
+    turn: Option<WireTurn>,
+}
+
+/// Whose turn a card of a session studied together is.
+#[derive(Serialize)]
+#[serde(tag = "person", rename_all = "UPPERCASE")]
+enum WireTurn {
+    Learner,
+    Partner { name: String },
+}
+
+impl From<store::Turn> for WireTurn {
+    fn from(turn: store::Turn) -> Self {
+        match turn {
+            store::Turn::Learner => Self::Learner,
+            store::Turn::Partner(name) => Self::Partner { name },
+        }
+    }
+}
+
+impl From<store::DueCard> for NextCard {
     fn from(
         store::DueCard {
             id,
             flagged,
             content,
+            turn,
         }: store::DueCard,
     ) -> Self {
+        Self {
+            card: StudyCard::new(id, flagged, content),
+            turn: turn.map(WireTurn::from),
+        }
+    }
+}
+
+impl StudyCard {
+    fn new(id: String, flagged: bool, content: store::CardContent) -> Self {
         match content {
             store::CardContent::Simple(texts) => Self::Simple {
                 id,
@@ -270,20 +306,21 @@ impl From<store::DueCard> for StudyCard {
 }
 
 /// The card to study next: the first in the session's order that is ready and
-/// due before the end of the learner's day, or `null` when none is left.
+/// due before the end of the learner's day, with whose turn it is, or `null`
+/// when none is left.
 async fn next_card(
     _: ReadDecks,
     DbConn(mut conn): DbConn,
     extract::Path(session_id): extract::Path<String>,
     extract::Query(NextCardQuery { due_before }): extract::Query<NextCardQuery>,
-) -> Result<Json<Option<StudyCard>>, AppError> {
+) -> Result<Json<Option<NextCard>>, AppError> {
     if !store::session_exists(&mut conn, &session_id).await? {
         return Err(AppError::NotFound);
     }
     let card = store::next_card(&mut conn, &session_id, due_before.naive_utc())
         .await
         .map_err(AppError::internal)?;
-    Ok(Json(card.map(StudyCard::from)))
+    Ok(Json(card.map(NextCard::from)))
 }
 
 /// How the learner says they remembered a card.

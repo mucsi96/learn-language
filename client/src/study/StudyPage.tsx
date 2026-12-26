@@ -29,6 +29,7 @@ import {
   useTodaySession,
 } from "./api"
 import { Flashcard, flashcardHeight } from "./Flashcard"
+import { TurnIndicator } from "./turn"
 import { useStudyKeys } from "./studyKeys"
 
 /**
@@ -135,12 +136,15 @@ function StudySession({
   // A grading fetches the next card afresh, which shows the placeholder in
   // between, so every card shown, even the same one again, starts a new turn.
   return (
-    <StudyTurn
-      key={card.id}
-      sourceId={sourceId}
-      sessionId={sessionId}
-      card={card}
-    />
+    <>
+      {card.turn && <TurnIndicator turn={card.turn} />}
+      <StudyTurn
+        key={card.id}
+        sourceId={sourceId}
+        sessionId={sessionId}
+        card={card}
+      />
+    </>
   )
 }
 

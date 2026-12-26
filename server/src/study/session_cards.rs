@@ -37,6 +37,43 @@ pub fn select<T>(
     not_new.into_iter().chain(new).collect()
 }
 
+/// Who studies a session: the learner alone, or the learner taking turns with
+/// the source's learning partner.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StudyMode {
+    Solo,
+    WithPartner,
+}
+
+impl StudyMode {
+    /// The mode as the database stores it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Solo => "SOLO",
+            Self::WithPartner => "WITH_PARTNER",
+        }
+    }
+
+    /// The mode a stored value names, if any.
+    pub fn parse(stored: &str) -> Option<Self> {
+        [Self::Solo, Self::WithPartner]
+            .into_iter()
+            .find(|mode| mode.as_str() == stored)
+    }
+}
+
+/// Each held card, in the session's order, with its person: the learner
+/// (`None`) takes the first, third, ... card and `partner` the second, fourth,
+/// ...; without a partner every card is the learner's.
+pub fn take_turns<T>(
+    held: impl IntoIterator<Item = T>,
+    partner: Option<i32>,
+) -> Vec<(T, Option<i32>)> {
+    held.into_iter()
+        .zip([None, partner].into_iter().cycle())
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

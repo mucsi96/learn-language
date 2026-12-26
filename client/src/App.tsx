@@ -18,6 +18,7 @@ import { JsonSourcePage } from "@/sources/JsonSourcePage"
 import { SourcesPage } from "@/sources/SourcesPage"
 import { SourceSwitcher } from "@/study/SourceSwitcher"
 import { StudyPage } from "@/study/StudyPage"
+import { TurnSlotProvider } from "@/study/turn"
 import { useUsageTelemetry } from "@/usage/telemetry"
 
 export function App() {
@@ -26,23 +27,28 @@ export function App() {
   useUsageTelemetry()
 
   return (
-    <div className="flex min-h-svh flex-col">
-      <header className="flex items-center justify-between gap-4 border-b px-4 py-4 sm:px-6">
-        <div className="flex min-w-0 items-center gap-3">
-          <AppLink
-            href="/"
-            className="shrink-0 rounded-lg font-heading text-lg font-semibold text-strong-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+    <TurnSlotProvider>
+      <div className="flex min-h-svh flex-col">
+        <header className="flex items-center justify-between gap-2 border-b px-4 py-4 sm:gap-4 sm:px-6">
+          <nav
+            aria-label="Main"
+            className="flex min-w-0 items-center gap-2 sm:gap-3"
           >
-            Learn language
-          </AppLink>
-          {studyPageOf !== null && <SourceSwitcher sourceId={studyPageOf} />}
-        </div>
-        <ProfileMenu />
-      </header>
-      <main className="mx-auto w-full max-w-7xl p-6">
-        {page(pathname, studyPageOf)}
-      </main>
-    </div>
+            <AppLink
+              href="/"
+              className="shrink-0 rounded-lg font-heading text-lg font-semibold text-strong-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+              Learn language
+            </AppLink>
+            {studyPageOf !== null && <SourceSwitcher sourceId={studyPageOf} />}
+          </nav>
+          <ProfileMenu />
+        </header>
+        <main className="mx-auto w-full max-w-7xl p-6">
+          {page(pathname, studyPageOf)}
+        </main>
+      </div>
+    </TurnSlotProvider>
   )
 }
 

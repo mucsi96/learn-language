@@ -86,6 +86,12 @@ export type GrammarStudyCard = {
 export type StudyCard =
   SimpleStudyCard | VocabularyStudyCard | SpeechStudyCard | GrammarStudyCard
 
+/** Whose turn a card of a session studied together is. */
+export type Turn = { person: "LEARNER" } | { person: "PARTNER"; name: string }
+
+/** The card to study next, with whose turn it is; `null` when studying alone. */
+export type NextCard = StudyCard & { turn: Turn | null }
+
 /**
  * The learner's day around `now` in the browser's time zone: from its
  * midnight to the next one.
@@ -178,7 +184,7 @@ export function useNextCard(sourceId: string, sessionId: string) {
       const query = new URLSearchParams({
         dueBefore: learnerDay(new Date()).dayEnd.toISOString(),
       })
-      return fetchApi<StudyCard | null>(
+      return fetchApi<NextCard | null>(
         `/api/study/sessions/${encodeURIComponent(sessionId)}/next-card?${query}`
       )
     },
@@ -264,7 +270,7 @@ export function useFlagCard(sourceId: string, sessionId: string) {
       })
     },
     onSuccess: (_, { id, flagged }) => {
-      queryClient.setQueryData<StudyCard | null>(
+      queryClient.setQueryData<NextCard | null>(
         nextCardKey(sourceId, sessionId),
         (card) => (card?.id === id ? { ...card, flagged } : card)
       )

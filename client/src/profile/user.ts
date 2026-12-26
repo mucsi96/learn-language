@@ -2,7 +2,19 @@
 export type UserInfo = {
   email?: string | null
   preferredUsername?: string | null
-  additionalClaims?: { name?: string | null }
+  /** `given_name` is the learner's first name, `name` their full name. */
+  additionalClaims?: { given_name?: string | null; name?: string | null }
+}
+
+/**
+ * The first name from the sign-in when it is not blank, else the first word
+ * of the full name when that is not blank, else "Me".
+ */
+export function firstName(user: UserInfo): string {
+  const given = user.additionalClaims?.given_name?.trim()
+  if (given) return given
+  const [first] = (user.additionalClaims?.name ?? "").trim().split(/\s+/)
+  return first || "Me"
 }
 
 /**

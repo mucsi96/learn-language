@@ -110,7 +110,8 @@ export async function signIn(context: BrowserContext): Promise<void> {
 export type UserInfo = {
   email?: string;
   preferredUsername?: string;
-  additionalClaims?: { name?: string };
+  /** `given_name` is the learner's first name, `name` their full name. */
+  additionalClaims?: { given_name?: string; name?: string };
 };
 
 /**

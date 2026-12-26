@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query"
 import { UserIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
@@ -11,20 +10,11 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { AppLink } from "@/components/nav-link"
-import { fetchApi } from "@/lib/api"
-import { displayedName, initials, type UserInfo } from "./user"
-
-function useDisplayedName() {
-  return useQuery({
-    queryKey: ["profile"],
-    queryFn: () => fetchApi<UserInfo>("/oauth2/userinfo"),
-    select: displayedName,
-    staleTime: Infinity,
-  })
-}
+import { useUserInfo } from "./api"
+import { displayedName, initials } from "./user"
 
 export function ProfileMenu() {
-  const { data: name } = useDisplayedName()
+  const { data: name } = useUserInfo(displayedName)
 
   return (
     <DropdownMenu>
