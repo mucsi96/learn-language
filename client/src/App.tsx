@@ -12,6 +12,7 @@ import {
 import { HomePage } from "@/home/HomePage"
 import { usePathname } from "@/lib/location"
 import { pageTitle } from "@/lib/title"
+import { cn } from "@/lib/utils"
 import { ProfileMenu } from "@/profile/ProfileMenu"
 import { isSettingsPath, SettingsPage } from "@/settings/SettingsPage"
 import { JsonSourcePage } from "@/sources/JsonSourcePage"
@@ -21,6 +22,11 @@ import { StudyPage } from "@/study/StudyPage"
 import { TurnSlotProvider } from "@/study/turn"
 import { useUsageTelemetry } from "@/usage/telemetry"
 
+/**
+ * The header above the current page, clear of the areas the device keeps for
+ * itself. A study page fills the screen and scrolls below the header; any other
+ * page scrolls as a whole.
+ */
 export function App() {
   const pathname = usePathname()
   const studyPageOf = sourceIdIn(pathname, "study")
@@ -28,7 +34,12 @@ export function App() {
 
   return (
     <TurnSlotProvider>
-      <div className="flex min-h-svh flex-col">
+      <div
+        className={cn(
+          "flex flex-col pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]",
+          studyPageOf === null ? "min-h-svh" : "h-dvh"
+        )}
+      >
         <header className="flex items-center justify-between gap-2 border-b px-4 py-4 sm:gap-4 sm:px-6">
           <nav
             aria-label="Main"
@@ -44,7 +55,15 @@ export function App() {
           </nav>
           <ProfileMenu />
         </header>
-        <main className="mx-auto w-full max-w-7xl p-6">
+        <main
+          className={
+            studyPageOf === null
+              ? "mx-auto w-full max-w-7xl p-6"
+              : // Positioned, so visually hidden texts scroll with it instead of
+                // making the page higher.
+                "relative min-h-0 flex-1 overflow-y-auto"
+          }
+        >
           {page(pathname, studyPageOf)}
         </main>
       </div>
