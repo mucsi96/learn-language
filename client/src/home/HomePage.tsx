@@ -4,40 +4,8 @@ import { AppLink } from "@/components/nav-link"
 import { Spinner } from "@/components/ui/spinner"
 import { pageTitle } from "@/lib/title"
 import { studyPagePath } from "@/sources/api"
-import {
-  useDueCounts,
-  type DueCounts,
-  type LearningState,
-  type SourceDueCounts,
-} from "@/study/api"
-
-/** The learning states in the order a learner meets them, with their badges. */
-const learningStates: {
-  state: LearningState
-  label: string
-  className: string
-}[] = [
-  {
-    state: "new",
-    label: "New",
-    className: "bg-primary text-primary-foreground",
-  },
-  {
-    state: "learning",
-    label: "Learning",
-    className: "bg-success text-success-foreground",
-  },
-  {
-    state: "review",
-    label: "Review",
-    className: "bg-warn text-warn-foreground",
-  },
-  {
-    state: "relearning",
-    label: "Relearning",
-    className: "bg-destructive text-destructive-foreground",
-  },
-]
+import { DueCountBadges, hasDueCards } from "@/study/DueCountBadges"
+import { useDueCounts, type SourceDueCounts } from "@/study/api"
 
 /** The learner's sources with what is due today in each. */
 export function HomePage() {
@@ -99,8 +67,7 @@ function SourceTile({ source }: { source: SourceDueCounts }) {
       <DueCountBadges due={source.due} />
     </>
   )
-  const hasDueCards = learningStates.some(({ state }) => source.due[state] > 0)
-  if (!hasDueCards) {
+  if (!hasDueCards(source.due)) {
     return (
       <div
         role="link"
@@ -123,30 +90,5 @@ function SourceTile({ source }: { source: SourceDueCounts }) {
     >
       {content}
     </AppLink>
-  )
-}
-
-/** One badge per learning state with cards due, in the order of the states. */
-function DueCountBadges({ due }: { due: DueCounts }) {
-  const shown = learningStates.filter(({ state }) => due[state] > 0)
-  if (!shown.length) {
-    return null
-  }
-  return (
-    <ul aria-label="Due cards" className="flex flex-wrap gap-2">
-      {shown.map(({ state, label, className }) => (
-        <li
-          key={state}
-          aria-label={label}
-          title={label}
-          className={cn(
-            "inline-flex h-8 min-w-8 items-center justify-center rounded-lg px-2 text-sm font-medium tabular-nums",
-            className
-          )}
-        >
-          {due[state]}
-        </li>
-      ))}
-    </ul>
   )
 }
