@@ -37,6 +37,8 @@ export type SourceRow = {
   aiLanguage?: string;
   /** Off by default. */
   typingPractice?: boolean;
+  /** None by default. */
+  learningPartnerId?: number | null;
 };
 
 /** Adds a JSON source, by default with simple cards and the study settings of a new source. */
@@ -49,13 +51,14 @@ export async function createSource({
   newCardLimit = 50,
   aiLanguage = "HUNGARIAN",
   typingPractice = false,
+  learningPartnerId = null,
 }: SourceRow): Promise<void> {
   await pool.query(
     `INSERT INTO learn_language.sources
        (id, name, source_type, card_types, language_level, typing_practice,
-        card_limit, new_card_limit, new_card_introduction, ai_language)
-     VALUES ($1, $2, 'JSON', $3, $4, $7, $5, $6, 'DIRECT', $8)`,
-    [id, name, cardTypes, languageLevel, cardLimit, newCardLimit, typingPractice, aiLanguage],
+        card_limit, new_card_limit, new_card_introduction, ai_language, learning_partner_id)
+     VALUES ($1, $2, 'JSON', $3, $4, $7, $5, $6, 'DIRECT', $8, $9)`,
+    [id, name, cardTypes, languageLevel, cardLimit, newCardLimit, typingPractice, aiLanguage, learningPartnerId],
   );
 }
 
@@ -88,6 +91,7 @@ export type StoredSource = {
   newCardLimit: number | null;
   newCardIntroduction: string;
   aiLanguage: string;
+  learningPartnerId: number | null;
 };
 
 /** The source with the identifier `id`, or `undefined` when there is none. */
@@ -96,7 +100,8 @@ export async function getSource(id: string): Promise<StoredSource | undefined> {
     `SELECT id, name, source_type AS "sourceType", card_types AS "cardTypes",
             language_level AS "languageLevel", typing_practice AS "typingPractice",
             card_limit AS "cardLimit", new_card_limit AS "newCardLimit",
-            new_card_introduction AS "newCardIntroduction", ai_language AS "aiLanguage"
+            new_card_introduction AS "newCardIntroduction", ai_language AS "aiLanguage",
+            learning_partner_id AS "learningPartnerId"
      FROM learn_language.sources WHERE id = $1`,
     [id],
   );
