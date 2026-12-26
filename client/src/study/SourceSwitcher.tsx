@@ -12,6 +12,7 @@ import {
 import { studyPagePath } from "@/sources/api"
 import { DueCountBadges } from "./DueCountBadges"
 import { useDueCounts, type SourceDueCounts } from "./api"
+import { TurnSlot } from "./turn"
 
 /**
  * A button named after the source `sourceId`, whose menu opens the study page
@@ -31,25 +32,28 @@ export function SourceSwitcher({ sourceId }: { sourceId: string }) {
   // A failure is reported as a notification; the menu then has no entries.
   const current = sources?.find(({ id }) => id === sourceId)
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            variant="outline"
-            size="sm"
-            className="min-w-0 shrink sm:max-w-xs"
-          />
-        }
-      >
-        <span className="truncate">{current?.name ?? "Select source"}</span>
-        <HugeiconsIcon icon={ArrowDown01Icon} strokeWidth={2} aria-hidden />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-auto">
-        {sources?.map((source) => (
-          <SourceEntry key={source.id} source={source} />
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <>
+      <TurnSlot />
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              variant="outline"
+              size="sm"
+              className="min-w-0 shrink sm:max-w-xs"
+            />
+          }
+        >
+          <span className="truncate">{current?.name ?? "Select source"}</span>
+          <HugeiconsIcon icon={ArrowDown01Icon} strokeWidth={2} aria-hidden />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="w-auto">
+          {sources?.map((source) => (
+            <SourceEntry key={source.id} source={source} />
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </>
   )
 }
 

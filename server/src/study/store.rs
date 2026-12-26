@@ -2,19 +2,19 @@ use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, NaiveDateTime, Utc};
 use diesel::{
-    ExpressionMethods, Insertable, OptionalExtension, QueryDsl, Queryable, Selectable,
-    SelectableHelper,
+    ExpressionMethods, Insertable, NullableExpressionMethods, OptionalExtension, QueryDsl,
+    Queryable, Selectable, SelectableHelper,
 };
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 use serde::Deserialize;
 
 use super::due_counts::DueCounts;
 use super::schedule::{self, CardState, Rating, Schedule};
-use super::session_cards::{self, Limits};
+use super::session_cards::{self, Limits, StudyMode};
 use crate::cards::store::ready_to_study;
 use crate::cards::{Gender, WordType};
 use crate::schema::learn_language::{
-    cards, review_logs, sources, study_session_cards, study_sessions,
+    cards, learning_partners, review_logs, sources, study_session_cards, study_sessions,
 };
 use crate::sources::CardType;
 
@@ -38,10 +38,12 @@ pub async fn today_session(
 /// `day_end` (UTC): the one already started that day, or a new one started at
 /// `now` holding the source's cards ready to study that are due before
 /// `day_end`, within the source's limits and in the session's order (see
-/// [`session_cards::select`]). Sessions of earlier days are deleted. The
-/// source is locked meanwhile, so concurrent starts give one session, and its
-/// limits are read once, so later changes leave the session as it is. `None`
-/// for an unknown source.
+/// [`session_cards::select`]). A source with a learning partner gives a
+/// session studied together, its cards taking turns between the learner and
+/// the partner (see [`session_cards::take_turns`]). Sessions of earlier days
+/// are deleted. The source is locked meanwhile, so concurrent starts give one
+/// session, and its limits and partner are read once, so later changes leave
+/// the session as it is. `None` for an unknown source.
 pub async fn start_session(
     conn: &mut AsyncPgConnection,
     source_id: &str,
@@ -50,14 +52,18 @@ pub async fn start_session(
     now: DateTime<Utc>,
 ) -> Result<Option<String>, StartSessionError> {
     conn.transaction(async |conn| {
-        let stored_limits: Option<(Option<i32>, Option<i32>)> = sources::table
+        let stored_source: Option<(Option<i32>, Option<i32>, Option<i32>)> = sources::table
             .find(source_id)
-            .select((sources::card_limit, sources::new_card_limit))
+            .select((
+                sources::card_limit,
+                sources::new_card_limit,
+                sources::learning_partner_id,
+            ))
             .for_update()
             .first(conn)
             .await
             .optional()?;
-        let Some((card_limit, new_card_limit)) = stored_limits else {
+        let Some((card_limit, new_card_limit, partner)) = stored_source else {
             return Ok(None);
         };
         diesel::delete(
@@ -72,11 +78,17 @@ pub async fn start_session(
         }
 
         let id = uuid::Uuid::new_v4().to_string();
+        let mode = if partner.is_some() {
+            StudyMode::WithPartner
+        } else {
+            StudyMode::Solo
+        };
         diesel::insert_into(study_sessions::table)
             .values((
                 study_sessions::id.eq(&id),
                 study_sessions::source_id.eq(source_id),
                 study_sessions::created_at.eq(now.naive_utc()),
+                study_sessions::study_mode.eq(mode.as_str()),
             ))
             .execute(conn)
             .await?;
@@ -98,15 +110,18 @@ pub async fn start_session(
             cards: card_limit.map(session_limit),
             new_cards: new_card_limit.map(session_limit),
         };
-        let held = session_cards::select(due_order, limits);
-        let session_cards: Vec<_> = held
-            .iter()
+        let held = session_cards::select(due_order, limits)
+            .into_iter()
+            .map(|(card_id, _)| card_id);
+        let session_cards: Vec<_> = session_cards::take_turns(held, partner)
+            .into_iter()
             .zip(0..)
-            .map(|((card_id, _), position)| {
+            .map(|((card_id, person), position)| {
                 (
                     study_session_cards::session_id.eq(&id),
                     study_session_cards::card_id.eq(card_id),
                     study_session_cards::position.eq(position),
+                    study_session_cards::learning_partner_id.eq(person),
                 )
             })
             .collect();
@@ -225,32 +240,63 @@ pub enum CardContent {
     Grammar(GrammarData),
 }
 
-/// A card to study: its identifier, whether it is flagged, and its content.
+/// Whose turn a card of a session studied together is.
+pub enum Turn {
+    Learner,
+    /// The learning partner's, by name.
+    Partner(String),
+}
+
+/// A card to study: its identifier, whether it is flagged, its content, and
+/// whose turn it is; no one's (`None`) in a session studied alone.
 pub struct DueCard {
     pub id: String,
     pub flagged: bool,
     pub content: CardContent,
+    pub turn: Option<Turn>,
 }
 
 /// The first card in the session's order that is still ready to study and due
 /// strictly before `due_before` (UTC); the others are passed over. `None` when
-/// no such card is left, also for an unknown session.
+/// no such card is left, also for an unknown session. A card whose partner
+/// was deleted is the learner's.
 pub async fn next_card(
     conn: &mut AsyncPgConnection,
     session_id: &str,
     due_before: NaiveDateTime,
 ) -> Result<Option<DueCard>, NextCardError> {
-    let card: Option<(String, bool, String, serde_json::Value)> = study_session_cards::table
+    type Row = (
+        String,
+        bool,
+        String,
+        serde_json::Value,
+        String,
+        Option<String>,
+    );
+    let card: Option<Row> = study_session_cards::table
         .inner_join(cards::table)
+        .inner_join(study_sessions::table)
+        .left_join(learning_partners::table)
         .filter(study_session_cards::session_id.eq(session_id))
         .filter(ready_to_study())
         .filter(cards::due.lt(due_before))
         .order(study_session_cards::position.asc())
-        .select((cards::id, cards::flagged, cards::type_, cards::data))
+        .select((
+            cards::id,
+            cards::flagged,
+            cards::type_,
+            cards::data,
+            study_sessions::study_mode,
+            learning_partners::name.nullable(),
+        ))
         .first(conn)
         .await
         .optional()?;
-    card.map(|(id, flagged, card_type, data)| {
+    card.map(|(id, flagged, card_type, data, mode, partner)| {
+        let turn = match StudyMode::parse(&mode).ok_or(NextCardError::Mode(mode))? {
+            StudyMode::Solo => None,
+            StudyMode::WithPartner => Some(partner.map_or(Turn::Learner, Turn::Partner)),
+        };
         let content = match card_type.as_str() {
             t if t == CardType::Simple.as_str() => {
                 CardContent::Simple(serde_json::from_value(data)?)
@@ -270,13 +316,15 @@ pub async fn next_card(
             id,
             flagged,
             content,
+            turn,
         })
     })
     .transpose()
 }
 
 /// Reading the next card failed, its stored content does not match its type,
-/// or its stored type is none a card can have.
+/// its stored type is none a card can have, or its session's stored study
+/// mode is unknown.
 #[derive(Debug, thiserror::Error)]
 pub enum NextCardError {
     #[error(transparent)]
@@ -285,6 +333,8 @@ pub enum NextCardError {
     Content(#[from] serde_json::Error),
     #[error("cards of type {0} cannot be studied")]
     UnsupportedType(String),
+    #[error("stored study mode is unknown: {0}")]
+    Mode(String),
 }
 
 /// A card's schedule as stored, UTC moments without a time zone.
