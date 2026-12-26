@@ -5,10 +5,7 @@
 The study page of a source SHALL show in the header, next to the elements every page's header has,
 a button whose name and text is the name of the source being studied. It SHALL be shown whatever
 the page shows below it: before a session is started or continued, while a card is shown and when
-everything is caught up. While the learner's sources or their due counts are still being found out,
-a placeholder of similar size SHALL be shown in its place and no button. When the address names no
-source of the learner, the button SHALL read "Select source". On a phone-sized screen the switcher
-SHALL stay in the header and remain fully visible.
+everything is caught up.
 
 #### Scenario: The switcher names the studied source before the session starts
 
@@ -27,6 +24,12 @@ SHALL stay in the header and remain fully visible.
 - **WHEN** the learner reveals the card and presses "Correct" until "All caught up!" is shown
 - **THEN** the header still shows a button named "Goethe A1"
 
+### Requirement: Source switcher while loading or for an unknown source
+
+While the learner's sources or their due counts are still being found out, the study page SHALL
+show a placeholder of similar size in the switcher's place and no switcher button. When the
+address names no source of the learner, the button SHALL read "Select source".
+
 #### Scenario: A placeholder stands in while the sources are found out
 
 - **GIVEN** a signed-in learner with the JSON source "Goethe A1" (identifier goethe-a1, card type Vocabulary) and the product answering slowly
@@ -40,6 +43,11 @@ SHALL stay in the header and remain fully visible.
 - **WHEN** the learner opens the study page of goethe-z9 by its address
 - **THEN** the header shows a button named "Select source"
 
+### Requirement: Source switcher on a phone
+
+On a phone-sized screen the source switcher SHALL stay in the header, fully visible, alongside the
+"Learn language" link and the "Profile menu" button.
+
 #### Scenario: The switcher fits a phone-sized screen
 
 - **GIVEN** a signed-in learner with the JSON source "Goethe A1" (identifier goethe-a1, card type Vocabulary)
@@ -51,14 +59,28 @@ SHALL stay in the header and remain fully visible.
 
 Pressing the source switcher SHALL open a menu with one entry per source of the learner, including
 the source being studied, named after the source and in ascending order of the sources' identifiers
-(the order of the Sources page and the home page). Next to each source's name, the entry SHALL show
-that source's due counts exactly as its home page tile shows them (see the study-dashboard
-requirements "Due counts per learning state", "Which cards are counted", "Counts before the day's
-session starts" and "Counts once the day's session has started"): for each learning state with at
-least one counted card, the number of counted cards as a coloured count labelled with the state's
-name, "New" in blue, "Learning" in green, "Review" in amber and "Relearning" in red, in that order,
-and no count for a state, or a source, with nothing counted. The menu SHALL close when the learner
-presses Escape or clicks outside it, without changing the page.
+(the order of the Sources page and the home page). The menu SHALL close when the learner presses
+Escape or clicks outside it, without changing the page.
+
+#### Scenario: Every source is listed in identifier order
+
+- **GIVEN** a signed-in learner with the JSON sources "Zahlen und Farben" (identifier zahlen-und-farben), "Alltag Deutsch" (identifier alltag-deutsch) and "Beruf" (identifier beruf), all card type Vocabulary, added in that order, none holding any card
+- **WHEN** the learner opens the study page of beruf and presses the button "Beruf"
+- **THEN** the menu shows, from top to bottom, the entries "Alltag Deutsch", "Beruf", "Zahlen und Farben"
+- **AND** none of the entries shows a count
+
+#### Scenario: Escape closes the menu without leaving the page
+
+- **GIVEN** a signed-in learner with the JSON sources "Goethe A1" (identifier goethe-a1) and "Goethe A2" (identifier goethe-a2), both card type Vocabulary
+- **WHEN** the learner opens the study page of goethe-a1, presses the button "Goethe A1" and then presses Escape
+- **THEN** no menu entry "Goethe A2" is shown
+- **AND** the page is still the study page of goethe-a1 with the heading "Ready to study?"
+
+### Requirement: Due counts in the switcher
+
+Next to each source's name, the switcher's menu entry SHALL show that source's due counts exactly as
+its home page tile shows them (same counted cards, colours, state labels and order). A state or
+source with nothing counted shows no count. The counts SHALL follow the learner's grading.
 
 #### Scenario: Source selector dropdown shows stats
 
@@ -69,13 +91,6 @@ presses Escape or clicks outside it, without changing the page.
 - **AND** the learner presses the button "Goethe A1"
 - **THEN** the menu entry "Goethe A1" shows a count of 2 labelled "New" and a count of 3 labelled "Learning"
 - **AND** the menu entry "Goethe A2" shows a count of 5 labelled "New" and a count of 1 labelled "Learning"
-
-#### Scenario: Every source is listed in identifier order
-
-- **GIVEN** a signed-in learner with the JSON sources "Zahlen und Farben" (identifier zahlen-und-farben), "Alltag Deutsch" (identifier alltag-deutsch) and "Beruf" (identifier beruf), all card type Vocabulary, added in that order, none holding any card
-- **WHEN** the learner opens the study page of beruf and presses the button "Beruf"
-- **THEN** the menu shows, from top to bottom, the entries "Alltag Deutsch", "Beruf", "Zahlen und Farben"
-- **AND** none of the entries shows a count
 
 #### Scenario: Only counted cards appear in the menu
 
@@ -92,22 +107,13 @@ presses Escape or clicks outside it, without changing the page.
 - **AND** the flashcard shows the heading "várni" and the learner presses the button "Goethe A1"
 - **THEN** the menu entry "Goethe A1" shows a count of 1 labelled "New" and a count of 1 labelled "Learning"
 
-#### Scenario: Escape closes the menu without leaving the page
-
-- **GIVEN** a signed-in learner with the JSON sources "Goethe A1" (identifier goethe-a1) and "Goethe A2" (identifier goethe-a2), both card type Vocabulary
-- **WHEN** the learner opens the study page of goethe-a1, presses the button "Goethe A1" and then presses Escape
-- **THEN** no menu entry "Goethe A2" is shown
-- **AND** the page is still the study page of goethe-a1 with the heading "Ready to study?"
-
 ### Requirement: Switching to another source
 
 Choosing a source in the switcher's menu SHALL open that source's study page at its own address,
-exactly as opening that address directly would: the button then names the chosen source, the
-page offers "Start study session" or, when the chosen source already has a study session of the
-learner's current day, "Continue study session" (see "Welcome back"), and no card of the previous
-source is shown. Leaving a source this way SHALL NOT end, change or grade anything in that source's
-session; returning to it later the same day continues where the learner left off. Choosing the
-source being studied keeps the learner on its study page.
+exactly as opening that address directly would: the button then names the chosen source, the page
+offers "Start study session", or "Continue study session" when that source already has a study
+session of the learner's current day (see "Welcome back"), and no card of the previous source is
+shown. Choosing the source being studied keeps the learner on its study page.
 
 #### Scenario: Source selector routing works
 
@@ -129,6 +135,11 @@ source being studied keeps the learner on its study page.
 - **THEN** the heading "Ready to study?" and the button "Start study session" are shown
 - **AND** no flashcard is shown
 - **AND** the header shows a button named "Goethe A2" and no button named "Goethe A1"
+
+### Requirement: Leaving a session by switching
+
+Switching away from a source SHALL NOT end, change or grade anything in that source's session;
+returning to it later the same day continues where the learner left off.
 
 #### Scenario: Switching back continues the left session
 
