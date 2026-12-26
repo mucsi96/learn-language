@@ -242,11 +242,11 @@ function StudyTurn({
     <>
       <Flashcard card={card} revealed={revealed} onToggle={toggle} />
       {revealed && (
-        <div className="row-start-2 flex gap-3 sm:justify-center md:col-start-2 md:justify-end">
+        <div className="row-start-2 flex gap-3 md:col-start-2">
           <Button
             variant="destructive"
             size="lg"
-            className="h-11 flex-1 sm:flex-none md:h-12"
+            className="h-11 min-w-0 flex-1 md:h-12"
             disabled={busy}
             onClick={() => grade("INCORRECT")}
           >
@@ -254,7 +254,7 @@ function StudyTurn({
           </Button>
           <Button
             size="lg"
-            className="h-11 flex-1 sm:flex-none md:h-12"
+            className="h-11 min-w-0 flex-1 md:h-12"
             disabled={busy}
             onClick={() => grade("CORRECT")}
           >
