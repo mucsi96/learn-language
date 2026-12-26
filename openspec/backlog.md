@@ -85,7 +85,7 @@ All four card types can be imported, studied and edited, and sources can be main
 - [x] **F22 `learning-partners` (new)** - Learning partners: the learner can name study partners and assign one to a source.
   - Scope: a Settings area with its side navigation; "Learning Partners" page (empty state, add, list, delete with confirmation); a learning partner (or none) on each source.
   - Notes: Depends on: F19.
-- [ ] **F23 `learning-partners` (extend)** - Taking turns: with a partner, the study page shows whose turn it is and remembers who answered.
+- [~] **F23 `learning-partners` (extend)** - Taking turns: with a partner, the study page shows whose turn it is and remembers who answered.
   - Scope: turn indicator beside the source switcher (partner's name or the learner's first name), visible after reveal too; turns alternate; each grading remembers the partner who answered, or none.
   - Notes: Depends on: F22, F21.
 - [ ] **F24 `learning-partners` (extend)** - Fair card assignment: a session with a partner splits the cards evenly.
