@@ -25,7 +25,7 @@ export function VocabularyFaces({
   const sentence = revealed ? card.example?.german : card.example?.hungarian
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3 p-6">
       {card.wordType && (
         <dl>
           <dt className="sr-only">Word type</dt>

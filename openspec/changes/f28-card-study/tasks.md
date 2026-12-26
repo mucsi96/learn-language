@@ -12,7 +12,7 @@ suites pass.
 
 ## 2. Cards without pictures
 
-- [ ] 2.1 Lay out simple cards over the whole card. Client: the flashcard's padding moves into the faces, long words wrap, and simple cards start at the top left. Tests: `expectPageFillsScreen`. Scenarios: A simple card fits every screen; A long simple card scrolls on a phone; A long front can be read before revealing; The next card starts at its top; A long line of code stays inside the card; Grammar and simple cards use the whole card (the simple card).
+- [x] 2.1 Lay out simple cards over the whole card. Client: the flashcard's padding moves into the faces, long words wrap, and simple cards start at the top left. Tests: `expectPageFillsScreen`. Scenarios: A simple card fits every screen; A long simple card scrolls on a phone; A long front can be read before revealing; The next card starts at its top; A long line of code stays inside the card; Grammar and simple cards use the whole card (the simple card).
 - [ ] 2.2 Put a grammar card's sentence in the middle of the card. Client: `GrammarFaces` with the topic at the top and the rest centred, gaps no wider than the card. Scenarios: A grammar card fits every screen; A long grammar card scrolls on a phone; Grammar and simple cards use the whole card (the grammar card).
 
 ## 3. Cards with pictures
