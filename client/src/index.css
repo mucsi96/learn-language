@@ -60,6 +60,27 @@
   --color-word-type-other: var(--word-type-other);
 }
 
+/*
+ * The confetti of the study page. Each piece falls from above the page to below
+ * it at its own pace, and the layer then fades out, 4.9 s after the start.
+ */
+@theme {
+  --animate-confetti-fall: confetti-fall 3s linear both;
+  --animate-confetti-fade: confetti-fade 400ms ease-out 4.5s both;
+
+  @keyframes confetti-fall {
+    to {
+      translate: var(--confetti-drift) calc(100vh + 3rem);
+      rotate: var(--confetti-spin);
+    }
+  }
+  @keyframes confetti-fade {
+    to {
+      opacity: 0;
+    }
+  }
+}
+
 /* Card text rendered from Markdown, with highlight.js tokens in theme colours. */
 @layer components {
   .markdown {

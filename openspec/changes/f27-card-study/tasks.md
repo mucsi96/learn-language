@@ -5,7 +5,7 @@ coverage". Each checkbox is done when its tests and the existing suites pass.
 
 ## 1. Celebrate with confetti
 
-- [ ] 1.1 Let confetti fall when all is caught up. Client: `AllCaughtUp` in its own file, `Confetti.tsx` and its keyframes in `index.css` (fixed layer without clicks, hidden from assistive technology, theme colours, gone after 5 s, standing still with reduced motion). Also covers the test "with reduced motion the confetti stands still". Scenarios: Confetti celebration appears when all cards are caught up; The page can be used while the confetti falls.
+- [x] 1.1 Let confetti fall when all is caught up. Client: `AllCaughtUp` in its own file, `Confetti.tsx` and its keyframes in `index.css` (fixed layer without clicks, hidden from assistive technology, theme colours, gone after 5 s, standing still with reduced motion). Also covers the test "with reduced motion the confetti stands still". Scenarios: Confetti celebration appears when all cards are caught up; The page can be used while the confetti falls.
 
 ## 2. Statistics of the session
 

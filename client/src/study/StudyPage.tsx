@@ -8,16 +8,11 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyTitle,
-} from "@/components/ui/empty"
 import { cardPagePath } from "@/cards/api"
 import { navigate } from "@/lib/location"
 import { pageTitle } from "@/lib/title"
 import { cn } from "@/lib/utils"
+import { AllCaughtUp } from "./AllCaughtUp"
 import {
   type Grade,
   type QueuedCard,
@@ -285,21 +280,5 @@ function LoadingCard({ className }: { className?: string }) {
         className={cn(flashcardHeight, "animate-pulse rounded-xl bg-muted")}
       />
     </div>
-  )
-}
-
-function AllCaughtUp() {
-  return (
-    <Empty>
-      <EmptyHeader>
-        <EmptyTitle>All caught up!</EmptyTitle>
-        <EmptyDescription>
-          No cards are due for review right now.
-        </EmptyDescription>
-        <EmptyDescription>
-          Great job keeping up with your studies! 🎉
-        </EmptyDescription>
-      </EmptyHeader>
-    </Empty>
   )
 }
