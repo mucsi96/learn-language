@@ -1,9 +1,12 @@
 //! Which of a source's due cards a day's session holds, in what order, and
 //! whose card each is.
 
+use std::cmp::Reverse;
 use std::collections::VecDeque;
 
-use super::schedule::CardState;
+use chrono::{DateTime, TimeDelta, Utc};
+
+use super::schedule::{CardState, Rating};
 
 /// How many cards, and how many new cards, a day's session holds; `None`
 /// sets no limit.
@@ -63,6 +66,48 @@ impl StudyMode {
             .into_iter()
             .find(|mode| mode.as_str() == stored)
     }
+}
+
+/// How a person graded a card, and when.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Grading {
+    pub rating: Rating,
+    pub at: DateTime<Utc>,
+}
+
+/// How hard a card is at `now` for a person whose grading that counts is
+/// `grading`: the time since then, at least a day, multiplied by the grade's
+/// weight. A card the person never graded is as hard as 120 days.
+pub fn hardness(grading: Option<Grading>, now: DateTime<Utc>) -> TimeDelta {
+    let Some(Grading { rating, at }) = grading else {
+        return TimeDelta::days(120);
+    };
+    let weight = match rating {
+        Rating::Again => 3,
+        Rating::Hard => 2,
+        Rating::Good => 1,
+        Rating::Easy => 0,
+    };
+    (now - at).max(TimeDelta::days(1)) * weight
+}
+
+/// How hard a card is for each of the two people of a session studied
+/// together.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Hardness {
+    pub learner: TimeDelta,
+    pub partner: TimeDelta,
+}
+
+/// The cards of a session studied together, from the hardest for the learner
+/// compared with the partner to the hardest for the partner. Of equal
+/// differences the card with the greater of its two values comes first; cards
+/// that tie in both keep their order.
+pub fn rank<T>(mut cards: Vec<(T, Hardness)>) -> Vec<T> {
+    cards.sort_by_key(|(_, Hardness { learner, partner })| {
+        Reverse((*learner - *partner, *learner.max(partner)))
+    });
+    cards.into_iter().map(|(card, _)| card).collect()
 }
 
 /// Each of `cards` with its person, in the session's order: the two `people`
@@ -209,6 +254,87 @@ mod tests {
                 .map(|(position, _)| position)
                 .collect();
             assert_eq!(selected, expected, "{name}");
+        }
+    }
+
+    #[test]
+    fn hardness_weighs_the_time_since_the_grading() {
+        let now: DateTime<Utc> = "2026-03-10T12:00:00Z".parse().expect("a moment");
+        let cases = [
+            (
+                "part of a day counts",
+                Some((Rating::Hard, TimeDelta::hours(36))),
+                TimeDelta::days(3),
+            ),
+            (
+                "exactly one day",
+                Some((Rating::Good, TimeDelta::days(1))),
+                TimeDelta::days(1),
+            ),
+            (
+                "just under one day counts as one",
+                Some((Rating::Again, TimeDelta::days(1) - TimeDelta::seconds(1))),
+                TimeDelta::days(3),
+            ),
+            (
+                "a grading after the start counts as one day",
+                Some((Rating::Again, TimeDelta::hours(-1))),
+                TimeDelta::days(3),
+            ),
+            (
+                "Easy is never hard",
+                Some((Rating::Easy, TimeDelta::days(400))),
+                TimeDelta::zero(),
+            ),
+            (
+                "there is no upper limit",
+                Some((Rating::Again, TimeDelta::days(400))),
+                TimeDelta::days(1200),
+            ),
+            ("never graded", None, TimeDelta::days(120)),
+        ];
+        for (name, grading, expected) in cases {
+            let grading = grading.map(|(rating, ago)| Grading {
+                rating,
+                at: now - ago,
+            });
+            assert_eq!(hardness(grading, now), expected, "{name}");
+        }
+    }
+
+    #[test]
+    fn rank_orders_by_difference_then_by_the_harder_value() {
+        // Each card's days for the learner and the partner in the session's
+        // order, and the positions of the cards in the ranking.
+        let cases = [
+            (
+                "the greatest difference first",
+                vec![(2, 10), (5, 5), (10, 2)],
+                vec![2, 1, 0],
+            ),
+            (
+                "of equal differences the greater value first",
+                vec![(3, 1), (6, 4), (1, 3), (4, 6)],
+                vec![1, 0, 3, 2],
+            ),
+            // The session's order can put cards that are not new before new
+            // ones due earlier, so ties must not fall back to the due time.
+            (
+                "full ties keep the session's order",
+                vec![(120, 120), (2, 2), (120, 120), (120, 120), (2, 2)],
+                vec![0, 2, 3, 1, 4],
+            ),
+        ];
+        for (name, days, expected) in cases {
+            let cards = days
+                .into_iter()
+                .map(|(learner, partner)| Hardness {
+                    learner: TimeDelta::days(learner),
+                    partner: TimeDelta::days(partner),
+                })
+                .enumerate()
+                .collect();
+            assert_eq!(rank(cards), expected, "{name}");
         }
     }
 }

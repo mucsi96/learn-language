@@ -2,15 +2,15 @@ use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, NaiveDateTime, Utc};
 use diesel::{
-    ExpressionMethods, Insertable, NullableExpressionMethods, OptionalExtension, QueryDsl,
-    Queryable, Selectable, SelectableHelper,
+    BoolExpressionMethods, ExpressionMethods, Insertable, NullableExpressionMethods,
+    OptionalExtension, QueryDsl, Queryable, Selectable, SelectableHelper,
 };
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 use serde::Deserialize;
 
 use super::due_counts::DueCounts;
 use super::schedule::{self, CardState, Rating, Schedule};
-use super::session_cards::{self, Limits, StudyMode};
+use super::session_cards::{self, Grading, Hardness, Limits, StudyMode};
 use crate::cards::store::ready_to_study;
 use crate::cards::{Gender, WordType};
 use crate::schema::learn_language::{
@@ -38,13 +38,14 @@ pub async fn today_session(
 /// `day_end` (UTC): the one already started that day, or a new one started at
 /// `now` holding the source's cards ready to study that are due before
 /// `day_end`, within the source's limits (see [`session_cards::select`]). A
-/// source with a learning partner gives a session studied together: the
-/// learner and the partner take its cards in turns, from opposite ends (see
+/// source with a learning partner gives a session studied together: its cards
+/// are ranked by who finds them harder (see [`session_cards::rank`]), the
+/// learner and the partner take them in turns, from opposite ends (see
 /// [`session_cards::take_turns`]), either of them equally likely to start, and
-/// each of its new cards has a change of hands ahead (see [`grade`]). Sessions of earlier days are deleted. The source
-/// is locked meanwhile, so concurrent starts give one session, and its limits
-/// and partner are read once, so later changes leave the session as it is.
-/// `None` for an unknown source.
+/// each of its new cards has a change of hands ahead (see [`grade`]). Sessions
+/// of earlier days are deleted. The source is locked meanwhile, so concurrent
+/// starts give one session, and its limits and partner are read once, so later
+/// changes leave the session as it is. `None` for an unknown source.
 pub async fn start_session(
     conn: &mut AsyncPgConnection,
     source_id: &str,
@@ -111,7 +112,11 @@ pub async fn start_session(
             cards: card_limit.map(session_limit),
             new_cards: new_card_limit.map(session_limit),
         };
-        let held = session_cards::select(due_order, limits);
+        let selected = session_cards::select(due_order, limits);
+        let held = match partner {
+            Some(partner) => rank_by_hardness(conn, selected, partner, now).await?,
+            None => selected,
+        };
         let partner_starts = partner.is_some() && rand::random::<bool>();
         let people = if partner_starts {
             [partner, None]
@@ -143,14 +148,85 @@ pub async fn start_session(
     .await
 }
 
-/// Starting a session failed, or a card's stored state is none the scheduler
-/// knows.
+/// The `selected` cards ranked by how hard each is at `now` for the learner and
+/// for `partner` (see [`session_cards::rank`]).
+async fn rank_by_hardness(
+    conn: &mut AsyncPgConnection,
+    selected: Vec<(String, CardState)>,
+    partner: i32,
+    now: DateTime<Utc>,
+) -> Result<Vec<(String, CardState)>, StartSessionError> {
+    let card_ids = selected.iter().map(|(card_id, _)| card_id.as_str());
+    let mut gradings = counting_gradings(conn, card_ids, partner).await?;
+    let cards = selected
+        .into_iter()
+        .map(|(card_id, state)| {
+            let mut hardness_for = |person: Option<i32>| {
+                session_cards::hardness(gradings.remove(&(card_id.clone(), person)), now)
+            };
+            let hardness = Hardness {
+                learner: hardness_for(None),
+                partner: hardness_for(Some(partner)),
+            };
+            ((card_id, state), hardness)
+        })
+        .collect();
+    Ok(session_cards::rank(cards))
+}
+
+/// The grading that counts for how hard each of the cards `card_ids` is for
+/// the learner (`None`) and for `partner`, by card and person: the first one of
+/// the latest UTC day on which the person graded the card.
+async fn counting_gradings(
+    conn: &mut AsyncPgConnection,
+    card_ids: impl Iterator<Item = &str>,
+    partner: i32,
+) -> Result<HashMap<(String, Option<i32>), Grading>, StartSessionError> {
+    review_logs::table
+        .filter(review_logs::card_id.eq_any(card_ids))
+        .filter(
+            review_logs::learning_partner_id
+                .is_null()
+                .or(review_logs::learning_partner_id.eq(partner)),
+        )
+        .distinct_on((review_logs::card_id, review_logs::learning_partner_id))
+        .order((
+            review_logs::card_id,
+            review_logs::learning_partner_id,
+            // Moments are stored in UTC, so this is the UTC day.
+            diesel::dsl::date(review_logs::review).desc(),
+            review_logs::review,
+            review_logs::id,
+        ))
+        .select((
+            review_logs::card_id,
+            review_logs::learning_partner_id,
+            review_logs::rating,
+            review_logs::review,
+        ))
+        .load::<(String, Option<i32>, i32, NaiveDateTime)>(conn)
+        .await?
+        .into_iter()
+        .map(|(card_id, person, rating, review)| {
+            let grading = Grading {
+                rating: parse_rating(rating).ok_or(StartSessionError::Rating(rating))?,
+                at: review.and_utc(),
+            };
+            Ok(((card_id, person), grading))
+        })
+        .collect()
+}
+
+/// Starting a session failed, a card's stored state is none the scheduler
+/// knows, or a grading's stored rating is none a review log can have.
 #[derive(Debug, thiserror::Error)]
 pub enum StartSessionError {
     #[error(transparent)]
     Database(#[from] diesel::result::Error),
     #[error("stored card state is unknown: {0}")]
     State(String),
+    #[error("stored rating is unknown: {0}")]
+    Rating(i32),
 }
 
 /// Whether there is a study session `session_id`.
@@ -571,6 +647,13 @@ fn rating_number(rating: Rating) -> i32 {
         Rating::Good => 3,
         Rating::Easy => 4,
     }
+}
+
+/// The rating a stored number names, if any.
+fn parse_rating(stored: i32) -> Option<Rating> {
+    [Rating::Again, Rating::Hard, Rating::Good, Rating::Easy]
+        .into_iter()
+        .find(|rating| rating_number(*rating) == stored)
 }
 
 /// Grading failed, or the card's stored state is none the scheduler knows.
