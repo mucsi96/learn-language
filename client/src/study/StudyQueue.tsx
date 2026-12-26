@@ -4,7 +4,7 @@ import { learningStates } from "./learningStates"
 
 /**
  * The cards left in the session, one dot per card in the session's order, each
- * in the colour of its card's learning state.
+ * in the colour of its card's learning state. The first is the card being shown.
  */
 export function StudyQueue({
   queue,
@@ -19,20 +19,35 @@ export function StudyQueue({
         aria-label="Study queue"
         className="flex flex-wrap items-center gap-1.5"
       >
-        {queue.map(({ id, state }) => (
-          <Dot key={id} state={state} />
+        {queue.map(({ id, state }, index) => (
+          <Dot key={id} state={state} current={index === 0} />
         ))}
       </ul>
     </div>
   )
 }
 
-function Dot({ state }: { state: QueuedCard["state"] }) {
+/** One card's dot; the `current` card's is larger and outlined inside its edge. */
+function Dot({
+  state,
+  current,
+}: {
+  state: QueuedCard["state"]
+  current: boolean
+}) {
   const { label, fill } = learningStates.find((it) => it.state === state)!
   return (
     <li
       aria-label={`State: ${label}`}
-      className={cn("size-3 rounded-full", fill)}
+      aria-current={current ? "step" : undefined}
+      title={current ? `${label} — Current card` : label}
+      className={cn(
+        "rounded-full",
+        fill,
+        current
+          ? "size-4.5 outline-2 -outline-offset-2 outline-strong-foreground"
+          : "size-3"
+      )}
     />
   )
 }
