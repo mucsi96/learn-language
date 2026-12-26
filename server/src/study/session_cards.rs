@@ -62,16 +62,14 @@ impl StudyMode {
     }
 }
 
-/// Each held card, in the session's order, with its person: the learner
-/// (`None`) takes the first, third, ... card and `partner` the second, fourth,
-/// ...; without a partner every card is the learner's.
+/// Each held card, in the session's order, with its person: the first of
+/// `people` takes the first, third, ... card and the second one the second,
+/// fourth, ...; `None` is the learner.
 pub fn take_turns<T>(
     held: impl IntoIterator<Item = T>,
-    partner: Option<i32>,
+    people: [Option<i32>; 2],
 ) -> Vec<(T, Option<i32>)> {
-    held.into_iter()
-        .zip([None, partner].into_iter().cycle())
-        .collect()
+    held.into_iter().zip(people.into_iter().cycle()).collect()
 }
 
 #[cfg(test)]

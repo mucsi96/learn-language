@@ -288,6 +288,8 @@ export type ReviewLogRow = {
   scheduledDays: number;
   /** None (`null`) by default. */
   learningSteps?: number | null;
+  /** The partner who answered; the learner (`null`) by default. */
+  learningPartnerId?: number | null;
 };
 
 /** Records one grading of the card `cardId`. */
@@ -302,15 +304,28 @@ export async function createReviewLog({
   elapsedDays,
   scheduledDays,
   learningSteps = null,
+  learningPartnerId = null,
 }: ReviewLogRow): Promise<void> {
   // The columns hold UTC without a time zone.
   await pool.query(
     `INSERT INTO learn_language.review_logs
        (card_id, rating, review, state, due, stability, difficulty, elapsed_days,
-        scheduled_days, learning_steps)
+        scheduled_days, learning_steps, learning_partner_id)
      VALUES ($1, $2, $3::timestamptz AT TIME ZONE 'UTC', $4, $5::timestamptz AT TIME ZONE 'UTC',
-             $6, $7, $8, $9, $10)`,
-    [cardId, rating, review, state, due, stability, difficulty, elapsedDays, scheduledDays, learningSteps],
+             $6, $7, $8, $9, $10, $11)`,
+    [
+      cardId,
+      rating,
+      review,
+      state,
+      due,
+      stability,
+      difficulty,
+      elapsedDays,
+      scheduledDays,
+      learningSteps,
+      learningPartnerId,
+    ],
   );
 }
 
@@ -383,16 +398,30 @@ export async function getStudySessionCards(sessionId: string): Promise<string[]>
   return rows.map(({ card_id }) => card_id);
 }
 
-/** The identifiers of the cards the latest study session of the source `sourceId` holds, in its order. */
-export async function todaySessionCards(sourceId: string): Promise<string[]> {
-  const { rows } = await pool.query<{ card_id: string }>(
-    `SELECT card_id FROM learn_language.study_session_cards
+/** A card of a study session, with its person: a partner's identifier, or `null` for the learner. */
+export type SessionCard = { cardId: string; position: number; learningPartnerId: number | null };
+
+/** The cards the latest study session of the source `sourceId` holds, in its order. */
+export async function todaySession(sourceId: string): Promise<SessionCard[]> {
+  const { rows } = await pool.query<SessionCard>(
+    `SELECT card_id AS "cardId", position, learning_partner_id AS "learningPartnerId"
+     FROM learn_language.study_session_cards
      WHERE session_id = (SELECT id FROM learn_language.study_sessions WHERE source_id = $1
                          ORDER BY created_at DESC LIMIT 1)
      ORDER BY position, id`,
     [sourceId],
   );
-  return rows.map(({ card_id }) => card_id);
+  return rows;
+}
+
+/** The identifiers of the cards the latest study session of the source `sourceId` holds, in its order. */
+export async function todaySessionCards(sourceId: string): Promise<string[]> {
+  return (await todaySession(sourceId)).map(({ cardId }) => cardId);
+}
+
+/** Removes every study session of the source `sourceId`, so that its next one starts afresh. */
+export async function deleteStudySessions(sourceId: string): Promise<void> {
+  await pool.query(`DELETE FROM learn_language.study_sessions WHERE source_id = $1`, [sourceId]);
 }
 
 /** A picture of an example as the tests arrange it: PNG bytes under the identifier `id` (a UUID). */

@@ -17,6 +17,7 @@ diesel-async = { version = "0.10", features = ["postgres", "bb8", "migrations"] 
 diesel_migrations = "2"
 fsrs = "7"
 jsonwebtoken = { version = "12", default-features = false, features = ["rust_crypto"] }
+rand = "0.10"
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

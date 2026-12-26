@@ -40,10 +40,11 @@ pub async fn today_session(
 /// `day_end`, within the source's limits and in the session's order (see
 /// [`session_cards::select`]). A source with a learning partner gives a
 /// session studied together, its cards taking turns between the learner and
-/// the partner (see [`session_cards::take_turns`]). Sessions of earlier days
-/// are deleted. The source is locked meanwhile, so concurrent starts give one
-/// session, and its limits and partner are read once, so later changes leave
-/// the session as it is. `None` for an unknown source.
+/// the partner (see [`session_cards::take_turns`]), either of them equally
+/// likely to take the first. Sessions of earlier days are deleted. The source
+/// is locked meanwhile, so concurrent starts give one session, and its limits
+/// and partner are read once, so later changes leave the session as it is.
+/// `None` for an unknown source.
 pub async fn start_session(
     conn: &mut AsyncPgConnection,
     source_id: &str,
@@ -113,7 +114,13 @@ pub async fn start_session(
         let held = session_cards::select(due_order, limits)
             .into_iter()
             .map(|(card_id, _)| card_id);
-        let session_cards: Vec<_> = session_cards::take_turns(held, partner)
+        let partner_starts = partner.is_some() && rand::random::<bool>();
+        let people = if partner_starts {
+            [partner, None]
+        } else {
+            [None, partner]
+        };
+        let session_cards: Vec<_> = session_cards::take_turns(held, people)
             .into_iter()
             .zip(0..)
             .map(|((card_id, person), position)| {
