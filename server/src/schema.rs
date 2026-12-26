@@ -40,6 +40,14 @@ pub mod learn_language {
     }
 
     diesel::table! {
+        learn_language.learning_partners (id) {
+            id -> Int4,
+            #[max_length = 255]
+            name -> Varchar,
+        }
+    }
+
+    diesel::table! {
         learn_language.review_logs (id) {
             id -> Int4,
             rating -> Int4,
@@ -119,13 +127,17 @@ pub mod learn_language {
 
     diesel::joinable!(cards -> sources (source_id));
     diesel::joinable!(review_logs -> cards (card_id));
+    diesel::joinable!(review_logs -> learning_partners (learning_partner_id));
+    diesel::joinable!(sources -> learning_partners (learning_partner_id));
     diesel::joinable!(study_session_cards -> cards (card_id));
+    diesel::joinable!(study_session_cards -> learning_partners (learning_partner_id));
     diesel::joinable!(study_session_cards -> study_sessions (session_id));
     diesel::joinable!(study_sessions -> sources (source_id));
 
     diesel::allow_tables_to_appear_in_same_query!(
         cards,
         example_images,
+        learning_partners,
         review_logs,
         sources,
         study_session_cards,
