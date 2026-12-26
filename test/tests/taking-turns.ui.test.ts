@@ -35,14 +35,18 @@ const minute = 60 * 1000;
 const hour = 60 * minute;
 const day = 24 * hour;
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * hour);
+const daysAgo = (days: number) => new Date(Date.now() - days * day);
+/** For a partner's card due before the learner's: were both equally hard, the learner would get it. */
+const justOverADayAgo = () => new Date(Date.now() - day - minute);
 
 /** Goethe A1, a JSON source of vocabulary cards, with `learningPartnerId` as its partner, if any. */
-async function createGoetheA1(learningPartnerId: number | null = null): Promise<void> {
+async function createGoetheA1(learningPartnerId: number | null = null, cardLimit = 50): Promise<void> {
   await createSource({
     id: "goethe-a1",
     name: "Goethe A1",
     languageLevel: "A1",
     cardTypes: "VOCABULARY",
+    cardLimit,
     learningPartnerId,
   });
 }
@@ -65,6 +69,35 @@ async function createVocabularyCard({
     type: "VOCABULARY",
     data: { word, wordType, translation: { hu: hungarian }, examples: [] },
     ...card,
+  });
+}
+
+/** The FSRS grades as they are stored. */
+const ratings = { Again: 1, Hard: 2, Good: 3, Easy: 4 };
+
+/** Records a grading of the card `cardId` at `review`, answered by `partner`, by default the learner (`null`). */
+async function createGrading({
+  cardId,
+  rating,
+  review,
+  partner = null,
+}: {
+  cardId: string;
+  rating: keyof typeof ratings;
+  review: Date;
+  partner?: number | null;
+}): Promise<void> {
+  await createReviewLog({
+    cardId,
+    rating: ratings[rating],
+    review,
+    learningPartnerId: partner,
+    state: "LEARNING",
+    due: review,
+    stability: 0.4,
+    difficulty: 5,
+    elapsedDays: 0,
+    scheduledDays: 0,
   });
 }
 
@@ -194,6 +227,8 @@ const numberNouns = [
   { id: "vier-negy", word: "vier", hungarian: "négy" },
 ];
 
+const [eins, zwei, drei] = numberNouns;
+
 /** Adds the first `count` number nouns to goethe-a1, new and due yesterday. */
 async function createNumberNouns(count: number): Promise<void> {
   const due = new Date(Date.now() - day);
@@ -205,6 +240,13 @@ async function createNumberNouns(count: number): Promise<void> {
 /** Whose card each card of today's session of goethe-a1 is, in its order: a partner's id, or `null` for the learner. */
 async function people(): Promise<(number | null)[]> {
   return (await todaySession("goethe-a1")).map(({ learningPartnerId }) => learningPartnerId);
+}
+
+/** The identifiers of the person's cards in today's session of goethe-a1, in its order. */
+async function cardsOf(person: number | null): Promise<string[]> {
+  return (await todaySession("goethe-a1"))
+    .filter(({ learningPartnerId }) => learningPartnerId === person)
+    .map(({ cardId }) => cardId);
 }
 
 /** How many of `cards` are the person's. */
@@ -330,21 +372,12 @@ test("the card limit applies when studying together", async ({ page }) => {
     const n = index + 1;
     const due = new Date(Date.now() - (60 - n) * day);
     await createVocabularyCard({ id, word: id, hungarian: `szó${n}`, due });
-    const grading = {
-      cardId: id,
-      state: "LEARNING",
-      due,
-      stability: 0.4,
-      difficulty: 5,
-      elapsedDays: 0,
-      scheduledDays: 0,
-    };
     if (n <= 50) {
-      await createReviewLog({ ...grading, rating: 1, review: new Date(Date.now() - 10 * day) });
+      await createGrading({ cardId: id, rating: "Again", review: daysAgo(10) });
     } else {
-      const review = new Date(Date.now() - 2 * day);
-      await createReviewLog({ ...grading, rating: 3, review });
-      await createReviewLog({ ...grading, rating: 3, review, learningPartnerId: partner });
+      const review = daysAgo(2);
+      await createGrading({ cardId: id, rating: "Good", review });
+      await createGrading({ cardId: id, rating: "Good", review, partner });
     }
   }
 
@@ -355,6 +388,432 @@ test("the card limit applies when studying together", async ({ page }) => {
   const cards = await people();
   expect(countOf(cards, null)).toBe(25);
   expect(countOf(cards, partner)).toBe(25);
+});
+
+test("the card one person finds harder goes to that person", async ({ page }) => {
+  const partner = await createLearningPartner("Partner");
+  await createGoetheA1(partner);
+  await createVocabularyCard({
+    id: "schwierig-nehez",
+    word: "schwierig",
+    hungarian: "nehéz",
+    wordType: "ADJECTIVE",
+    due: daysAgo(1),
+  });
+  await createVocabularyCard({
+    id: "leicht-konnyu",
+    word: "leicht",
+    hungarian: "könnyű",
+    wordType: "ADJECTIVE",
+    due: justOverADayAgo(),
+  });
+  await createGrading({ cardId: "schwierig-nehez", rating: "Again", review: daysAgo(2) });
+  await createGrading({ cardId: "schwierig-nehez", rating: "Easy", review: daysAgo(2), partner });
+  await createGrading({ cardId: "leicht-konnyu", rating: "Easy", review: daysAgo(2) });
+  await createGrading({ cardId: "leicht-konnyu", rating: "Again", review: daysAgo(2), partner });
+
+  await startStudying(page);
+  await turnOf(page, "Partner");
+
+  expect(await cardsOf(null)).toEqual(["schwierig-nehez"]);
+  expect(await cardsOf(partner)).toEqual(["leicht-konnyu"]);
+});
+
+test("a card only one person has graded goes to the other", async ({ page }) => {
+  const partner = await createLearningPartner("Partner");
+  await createGoetheA1(partner);
+  await createVocabularyCard({
+    id: "bekannt-ismert",
+    word: "bekannt",
+    hungarian: "ismert",
+    wordType: "ADJECTIVE",
+    due: daysAgo(1),
+  });
+  await createVocabularyCard({
+    id: "unbekannt-ismeretlen",
+    word: "unbekannt",
+    hungarian: "ismeretlen",
+    wordType: "ADJECTIVE",
+    due: daysAgo(1),
+  });
+  await createGrading({ cardId: "bekannt-ismert", rating: "Good", review: daysAgo(2) });
+  await createGrading({ cardId: "unbekannt-ismeretlen", rating: "Good", review: daysAgo(2), partner });
+
+  await startStudying(page);
+  await turnOf(page, "Partner");
+
+  expect(await cardsOf(null)).toEqual(["unbekannt-ismeretlen"]);
+  expect(await cardsOf(partner)).toEqual(["bekannt-ismert"]);
+});
+
+test("the longer ago the grading, the harder the card", async ({ page }) => {
+  const partner = await createLearningPartner("Partner");
+  await createGoetheA1(partner);
+  await createVocabularyCard({
+    id: "alt-regi",
+    word: "alt",
+    hungarian: "régi",
+    wordType: "ADJECTIVE",
+    due: daysAgo(1),
+  });
+  await createVocabularyCard({
+    id: "neu-uj",
+    word: "neu",
+    hungarian: "új",
+    wordType: "ADJECTIVE",
+    due: justOverADayAgo(),
+  });
+  await createGrading({ cardId: "alt-regi", rating: "Hard", review: daysAgo(5) });
+  await createGrading({ cardId: "alt-regi", rating: "Hard", review: daysAgo(2), partner });
+  await createGrading({ cardId: "neu-uj", rating: "Hard", review: daysAgo(2) });
+  await createGrading({ cardId: "neu-uj", rating: "Hard", review: daysAgo(5), partner });
+
+  await startStudying(page);
+  await turnOf(page, "Partner");
+
+  expect(await cardsOf(null)).toEqual(["alt-regi"]);
+  expect(await cardsOf(partner)).toEqual(["neu-uj"]);
+});
+
+test("the grade and the days since count together", async ({ page }) => {
+  const partner = await createLearningPartner("Partner");
+  await createGoetheA1(partner);
+  await createVocabularyCard({
+    id: "komplex-osszetett",
+    word: "komplex",
+    hungarian: "összetett",
+    wordType: "ADJECTIVE",
+    due: daysAgo(1),
+  });
+  await createVocabularyCard({
+    id: "einfach-egyszeru",
+    word: "einfach",
+    hungarian: "egyszerű",
+    wordType: "ADJECTIVE",
+    due: justOverADayAgo(),
+  });
+  await createGrading({ cardId: "komplex-osszetett", rating: "Again", review: daysAgo(10) });
+  await createGrading({ cardId: "komplex-osszetett", rating: "Easy", review: daysAgo(2), partner });
+  await createGrading({ cardId: "einfach-egyszeru", rating: "Easy", review: daysAgo(2) });
+  await createGrading({ cardId: "einfach-egyszeru", rating: "Again", review: daysAgo(10), partner });
+
+  await startStudying(page);
+  await turnOf(page, "Partner");
+
+  expect(await cardsOf(null)).toEqual(["komplex-osszetett"]);
+  expect(await cardsOf(partner)).toEqual(["einfach-egyszeru"]);
+});
+
+test("a grading less than a day ago counts as one day", async ({ page }) => {
+  const partner = await createLearningPartner("Partner");
+  await createGoetheA1(partner);
+  await createVocabularyCard({ ...eins, due: hoursAgo(1) });
+  await createVocabularyCard({ ...zwei, due: daysAgo(1) });
+  await createGrading({ cardId: "eins-egy", rating: "Again", review: hoursAgo(2) });
+  await createGrading({ cardId: "eins-egy", rating: "Good", review: daysAgo(2), partner });
+  const review = daysAgo(2);
+  await createGrading({ cardId: "zwei-ketto", rating: "Good", review });
+  await createGrading({ cardId: "zwei-ketto", rating: "Good", review, partner });
+
+  await startStudying(page);
+  await turnOf(page, "Partner");
+
+  expect(await cardsOf(null)).toEqual(["eins-egy"]);
+  expect(await cardsOf(partner)).toEqual(["zwei-ketto"]);
+});
+
+test("a card graded Incorrect long ago is harder than one never graded", async ({ page }) => {
+  const partner = await createLearningPartner("Partner");
+  await createGoetheA1(partner);
+  await createVocabularyCard({
+    id: "neuheit-ujdonsag",
+    word: "Neuheit",
+    hungarian: "újdonság",
+    wordType: "NOUN",
+    due: daysAgo(2),
+  });
+  await createVocabularyCard({
+    id: "altertum-okor",
+    word: "Altertum",
+    hungarian: "ókor",
+    wordType: "NOUN",
+    due: daysAgo(1),
+  });
+  await createGrading({ cardId: "altertum-okor", rating: "Again", review: daysAgo(50) });
+
+  await startStudying(page);
+  await turnOf(page, "Partner");
+
+  expect(await cardsOf(null)).toEqual(["altertum-okor"]);
+  expect(await cardsOf(partner)).toEqual(["neuheit-ujdonsag"]);
+});
+
+/** The moment `days` days ago in UTC at `time` ("HH:MM", UTC). */
+function utcDaysAgo(days: number, time: string): Date {
+  return new Date(`${daysAgo(days).toISOString().slice(0, 10)}T${time}:00Z`);
+}
+
+test("the first grading of the day counts, not a later corrected one", async ({ page }) => {
+  const partner = await createLearningPartner("Partner");
+  await createGoetheA1(partner);
+  await createVocabularyCard({
+    id: "corrected-javitott",
+    word: "korrigiert",
+    hungarian: "javított",
+    wordType: "VERB",
+    due: daysAgo(1),
+  });
+  await createVocabularyCard({
+    id: "easy-konnyu",
+    word: "leicht",
+    hungarian: "könnyű",
+    wordType: "ADJECTIVE",
+    due: justOverADayAgo(),
+  });
+  await createGrading({ cardId: "corrected-javitott", rating: "Again", review: utcDaysAgo(2, "09:00") });
+  await createGrading({ cardId: "corrected-javitott", rating: "Easy", review: utcDaysAgo(2, "09:10") });
+  await createGrading({ cardId: "easy-konnyu", rating: "Easy", review: utcDaysAgo(2, "09:00") });
+  await createGrading({ cardId: "corrected-javitott", rating: "Easy", review: utcDaysAgo(2, "09:00"), partner });
+  await createGrading({ cardId: "easy-konnyu", rating: "Easy", review: utcDaysAgo(2, "09:00"), partner });
+
+  await startStudying(page);
+  await turnOf(page, "Partner");
+
+  expect(await cardsOf(null)).toEqual(["corrected-javitott"]);
+  expect(await cardsOf(partner)).toEqual(["easy-konnyu"]);
+});
+
+test("only the latest day of grading counts", async ({ page }) => {
+  const partner = await createLearningPartner("Partner");
+  await createGoetheA1(partner);
+  await createVocabularyCard({ ...eins, due: daysAgo(2) });
+  await createVocabularyCard({ ...zwei, due: daysAgo(1) });
+  await createGrading({ cardId: "eins-egy", rating: "Again", review: daysAgo(10) });
+  await createGrading({ cardId: "eins-egy", rating: "Good", review: daysAgo(2) });
+  await createGrading({ cardId: "eins-egy", rating: "Good", review: daysAgo(4), partner });
+  const review = daysAgo(2);
+  await createGrading({ cardId: "zwei-ketto", rating: "Good", review });
+  await createGrading({ cardId: "zwei-ketto", rating: "Good", review, partner });
+
+  await startStudying(page);
+  await turnOf(page, "Partner");
+
+  expect(await cardsOf(null)).toEqual(["zwei-ketto"]);
+  expect(await cardsOf(partner)).toEqual(["eins-egy"]);
+});
+
+/** The moment `days` days ago in Budapest at `time` ("HH:MM", Budapest time). */
+function budapestDaysAgo(days: number, time: string): Date {
+  const format = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat("en", { timeZone: "Europe/Budapest", ...options });
+  const today = Object.fromEntries(
+    format({ year: "numeric", month: "2-digit", day: "2-digit" })
+      .formatToParts(new Date())
+      .map(({ type, value }) => [type, value]),
+  );
+  const midnight = Date.parse(`${today.year}-${today.month}-${today.day}T00:00:00Z`);
+  const date = new Date(midnight - days * day).toISOString().slice(0, 10);
+  // Clocks change at 01:00 UTC, never between a time near midnight read as UTC and as Budapest time.
+  const offset = format({ timeZoneName: "longOffset" })
+    .formatToParts(new Date(`${date}T${time}:00Z`))
+    .find(({ type }) => type === "timeZoneName")!
+    .value.replace("GMT", "");
+  return new Date(`${date}T${time}:00${offset}`);
+}
+
+test.describe("for a learner in Budapest", () => {
+  test.use({ timezoneId: "Europe/Budapest" });
+
+  test("gradings around the learner's midnight can be of the same day", async ({ page }) => {
+    const partner = await createLearningPartner("Partner");
+    await createGoetheA1(partner);
+    await createVocabularyCard({ ...eins, due: daysAgo(1) });
+    await createVocabularyCard({ ...zwei, due: daysAgo(2) });
+    await createGrading({ cardId: "eins-egy", rating: "Again", review: budapestDaysAgo(3, "23:30") });
+    await createGrading({ cardId: "eins-egy", rating: "Good", review: budapestDaysAgo(2, "00:30") });
+    await createGrading({ cardId: "eins-egy", rating: "Good", review: budapestDaysAgo(2, "00:30"), partner });
+    await createGrading({ cardId: "zwei-ketto", rating: "Good", review: daysAgo(5) });
+    await createGrading({ cardId: "zwei-ketto", rating: "Good", review: daysAgo(2), partner });
+
+    await startStudying(page);
+    await turnOf(page, "Partner");
+
+    expect(await cardsOf(null)).toEqual(["eins-egy"]);
+    expect(await cardsOf(partner)).toEqual(["zwei-ketto"]);
+  });
+
+  test("a new day of grading starts at midnight UTC", async ({ page }) => {
+    const partner = await createLearningPartner("Partner");
+    await createGoetheA1(partner);
+    await createVocabularyCard({ ...eins, due: daysAgo(2) });
+    await createVocabularyCard({ ...zwei, due: daysAgo(1) });
+    await createGrading({ cardId: "eins-egy", rating: "Again", review: utcDaysAgo(3, "23:30") });
+    await createGrading({ cardId: "eins-egy", rating: "Good", review: utcDaysAgo(2, "00:30") });
+    await createGrading({ cardId: "eins-egy", rating: "Good", review: utcDaysAgo(2, "00:30"), partner });
+    await createGrading({ cardId: "zwei-ketto", rating: "Good", review: daysAgo(5) });
+    await createGrading({ cardId: "zwei-ketto", rating: "Good", review: daysAgo(2), partner });
+
+    await startStudying(page);
+    await turnOf(page, "Partner");
+
+    expect(await cardsOf(null)).toEqual(["zwei-ketto"]);
+    expect(await cardsOf(partner)).toEqual(["eins-egy"]);
+  });
+});
+
+test("another partner's gradings do not count for the learner", async ({ page }) => {
+  const alice = await createLearningPartner("Alice");
+  const bob = await createLearningPartner("Bob");
+  await createGoetheA1(alice);
+  await createVocabularyCard({ ...eins, due: daysAgo(2) });
+  await createVocabularyCard({ ...zwei, due: daysAgo(1) });
+  const review = daysAgo(5);
+  await createGrading({ cardId: "eins-egy", rating: "Good", review });
+  await createGrading({ cardId: "eins-egy", rating: "Good", review, partner: alice });
+  await createGrading({ cardId: "eins-egy", rating: "Again", review: daysAgo(4), partner: bob });
+  await createGrading({ cardId: "zwei-ketto", rating: "Good", review: daysAgo(5) });
+  await createGrading({ cardId: "zwei-ketto", rating: "Good", review: daysAgo(2), partner: alice });
+
+  await startStudying(page);
+  await turnOf(page, "Alice");
+
+  expect(await cardsOf(null)).toEqual(["zwei-ketto"]);
+  expect(await cardsOf(alice)).toEqual(["eins-egy"]);
+});
+
+test("another partner's gradings do not count for the source's partner", async ({ page }) => {
+  const alice = await createLearningPartner("Alice");
+  const bob = await createLearningPartner("Bob");
+  await createGoetheA1(alice);
+  await createVocabularyCard({ ...eins, due: daysAgo(1) });
+  await createVocabularyCard({ ...zwei, due: daysAgo(2) });
+  await createGrading({ cardId: "eins-egy", rating: "Good", review: daysAgo(7) });
+  await createGrading({ cardId: "eins-egy", rating: "Good", review: daysAgo(5), partner: alice });
+  await createGrading({ cardId: "eins-egy", rating: "Again", review: daysAgo(4), partner: bob });
+  const review = daysAgo(2);
+  await createGrading({ cardId: "zwei-ketto", rating: "Good", review });
+  await createGrading({ cardId: "zwei-ketto", rating: "Good", review, partner: alice });
+
+  await startStudying(page);
+  await turnOf(page, "Alice");
+
+  expect(await cardsOf(null)).toEqual(["eins-egy"]);
+  expect(await cardsOf(alice)).toEqual(["zwei-ketto"]);
+});
+
+test("gradings from studying alone count for the learner", async ({ page }) => {
+  const alice = await createLearningPartner("Alice");
+  await createGoetheA1();
+  await createVocabularyCard({ ...eins, due: daysAgo(2) });
+  await createVocabularyCard({ ...zwei, due: daysAgo(1) });
+  await createGrading({ cardId: "eins-egy", rating: "Good", review: daysAgo(2) });
+
+  await givePartner(page, "Alice");
+  await startStudying(page);
+  await turnOf(page, "Alice");
+
+  expect(await cardsOf(null)).toEqual(["zwei-ketto"]);
+  expect(await cardsOf(alice)).toEqual(["eins-egy"]);
+});
+
+test("the even split comes before the preference", async ({ page }) => {
+  const partner = await createLearningPartner("Partner");
+  await createGoetheA1(partner);
+  await createNumberNouns(4);
+  for (const { id } of numberNouns) {
+    await createGrading({ cardId: id, rating: "Again", review: daysAgo(2) });
+    await createGrading({ cardId: id, rating: "Easy", review: daysAgo(2), partner });
+  }
+
+  await startStudying(page);
+  await turnOf(page, "Partner");
+
+  expect(await cardsOf(null)).toHaveLength(2);
+  expect(await cardsOf(partner)).toHaveLength(2);
+});
+
+test("of equal differences the harder card ranks first", async ({ page }) => {
+  const partner = await createLearningPartner("Partner");
+  await createGoetheA1(partner);
+  await createVocabularyCard({ ...eins, due: daysAgo(2) });
+  await createVocabularyCard({ ...zwei, due: daysAgo(1) });
+  const review = daysAgo(2);
+  await createGrading({ cardId: "eins-egy", rating: "Again", review });
+  await createGrading({ cardId: "eins-egy", rating: "Again", review, partner });
+
+  await startStudying(page);
+  await turnOf(page, "Partner");
+
+  expect(await cardsOf(null)).toEqual(["zwei-ketto"]);
+  expect(await cardsOf(partner)).toEqual(["eins-egy"]);
+});
+
+test("each person starts with the hardest of their cards", async ({ page }) => {
+  const partner = await createLearningPartner("Partner");
+  await createGoetheA1(partner);
+  await createVocabularyCard({
+    id: "schwerste-legnehezebb",
+    word: "schwerste",
+    hungarian: "legnehezebb",
+    wordType: "ADJECTIVE",
+    due: daysAgo(1),
+  });
+  await createVocabularyCard({
+    id: "mittel-kozepes",
+    word: "mittel",
+    hungarian: "közepes",
+    wordType: "ADJECTIVE",
+    due: daysAgo(1),
+  });
+  await createVocabularyCard({
+    id: "schwerste_p-legnehezebb_p",
+    word: "schwerste_p",
+    hungarian: "legnehezebb_p",
+    wordType: "ADJECTIVE",
+    due: daysAgo(1),
+  });
+  await createVocabularyCard({
+    id: "mittel_p-kozepes_p",
+    word: "mittel_p",
+    hungarian: "közepes_p",
+    wordType: "ADJECTIVE",
+    due: daysAgo(1),
+  });
+  await createGrading({ cardId: "schwerste-legnehezebb", rating: "Again", review: daysAgo(10) });
+  await createGrading({ cardId: "schwerste-legnehezebb", rating: "Easy", review: daysAgo(2), partner });
+  await createGrading({ cardId: "mittel-kozepes", rating: "Hard", review: daysAgo(5) });
+  await createGrading({ cardId: "mittel-kozepes", rating: "Good", review: daysAgo(2), partner });
+  await createGrading({ cardId: "schwerste_p-legnehezebb_p", rating: "Easy", review: daysAgo(2) });
+  await createGrading({ cardId: "schwerste_p-legnehezebb_p", rating: "Again", review: daysAgo(10), partner });
+  await createGrading({ cardId: "mittel_p-kozepes_p", rating: "Good", review: daysAgo(2) });
+  await createGrading({ cardId: "mittel_p-kozepes_p", rating: "Hard", review: daysAgo(5), partner });
+
+  await startStudying(page);
+  await turnOf(page, "Partner");
+
+  expect(await cardsOf(null)).toEqual(["schwerste-legnehezebb", "mittel-kozepes"]);
+  expect(await cardsOf(partner)).toEqual(["schwerste_p-legnehezebb_p", "mittel_p-kozepes_p"]);
+});
+
+test("a harder card that is due later is left out", async ({ page }) => {
+  const partner = await createLearningPartner("Partner");
+  await createGoetheA1(partner, 2);
+  const inReview = { state: "REVIEW", reps: 3, stability: 10, difficulty: 5 };
+  await createVocabularyCard({ ...eins, ...inReview, due: daysAgo(3) });
+  await createVocabularyCard({ ...zwei, ...inReview, due: daysAgo(2) });
+  await createVocabularyCard({ ...drei, ...inReview, due: daysAgo(1) });
+  for (const person of [null, partner]) {
+    await createGrading({ cardId: "eins-egy", rating: "Good", review: daysAgo(5), partner: person });
+    await createGrading({ cardId: "zwei-ketto", rating: "Good", review: daysAgo(5), partner: person });
+    await createGrading({ cardId: "drei-harom", rating: "Again", review: daysAgo(10), partner: person });
+  }
+
+  await startStudying(page);
+  await turnOf(page, "Partner");
+
+  expect((await todaySessionCards("goethe-a1")).sort()).toEqual(["eins-egy", "zwei-ketto"]);
+  expect(await cardsOf(null)).toHaveLength(1);
+  expect(await cardsOf(partner)).toHaveLength(1);
 });
 
 test("a card keeps its person when skipped or graded Incorrect", async ({ page }) => {
