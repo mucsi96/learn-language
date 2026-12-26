@@ -1579,6 +1579,7 @@ dependencies = [
  "diesel_migrations",
  "fsrs",
  "jsonwebtoken",
+ "rand",
  "reqwest",
  "serde",
  "serde_json",
