@@ -441,7 +441,8 @@ pub async fn skip(
 
 /// Grades the card `card_id` of the session `session_id` with `rating` at
 /// `now`, its answer revealed after `reveal_duration_ms` when that is known:
-/// schedules it from its stored schedule, records the grading and moves it
+/// schedules it from its stored schedule, records the grading with the person
+/// whose card it is as the one who answered, and moves it
 /// behind the session's other cards, all or nothing. The card is locked
 /// meanwhile, so two gradings never schedule from the same state. Returns
 /// whether the session holds such a card ready to study.
@@ -469,6 +470,13 @@ pub async fn grade(
         if !move_to_back(conn, session_id, card_id).await? {
             return Ok(false);
         }
+        // The person whose card it is answered it: a partner, or the learner (`None`).
+        let answered_by: Option<i32> = study_session_cards::table
+            .filter(study_session_cards::session_id.eq(session_id))
+            .filter(study_session_cards::card_id.eq(card_id))
+            .select(study_session_cards::learning_partner_id)
+            .first(conn)
+            .await?;
         let next = schedule::review(&stored.try_into()?, rating, now);
         let last_review = next.last_review.map(|moment| moment.naive_utc());
 
@@ -501,8 +509,7 @@ pub async fn grade(
                 last_elapsed_days: None,
                 scheduled_days: next.scheduled_days.into(),
                 learning_steps: Some(next.learning_steps),
-                // Gradings are the learner's own until study partners exist.
-                learning_partner_id: None,
+                learning_partner_id: answered_by,
             })
             .execute(conn)
             .await?;
