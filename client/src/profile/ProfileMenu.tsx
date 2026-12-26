@@ -54,6 +54,9 @@ export function ProfileMenu() {
           <DropdownMenuItem render={<AppLink href="/sources" />}>
             Sources
           </DropdownMenuItem>
+          <DropdownMenuItem render={<AppLink href="/settings" />}>
+            Settings
+          </DropdownMenuItem>
         </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
