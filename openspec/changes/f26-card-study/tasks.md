@@ -11,7 +11,7 @@ coverage". Each checkbox is done when its tests and the existing suites pass.
 
 ## 2. Room for large queues
 
-- [ ] 2.1 Limit the group "Due cards" to 60 px in height, scrolling up and down inside itself and never sideways. Scenarios: Fifty dots stay within a bounded area; More dots than fit are reached by scrolling the area.
+- [x] 2.1 Limit the group "Due cards" to 60 px in height, scrolling up and down inside itself and never sideways. Scenarios: Fifty dots stay within a bounded area; More dots than fit are reached by scrolling the area.
 
 ## 3. Movement
 
