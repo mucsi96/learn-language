@@ -4,7 +4,11 @@
     <meta charset="UTF-8" />
     <!-- Assets load relative to their own location; links and the API resolve from the app root. -->
     <base href="/" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- The app draws on the whole screen and keeps clear of the device's own areas itself. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- Installed on iOS, the status bar is above the app, white on black, never over it. -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <title>Learn language</title>
   </head>

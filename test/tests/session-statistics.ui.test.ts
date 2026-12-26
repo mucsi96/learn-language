@@ -9,7 +9,7 @@ import {
   createStudySession,
 } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
-import { startSessionWith } from "../study.ts";
+import { createFinishedSession, startSessionWith } from "../study.ts";
 
 // Cards graded today come back before the learner's midnight, so the browser's
 // day must have hours left: UTC, or twelve hours behind it late in the UTC day.
@@ -92,43 +92,6 @@ const inReview = () => ({
   reps: 3,
   lastReview: new Date(Date.now() - 3 * day),
 });
-
-/**
- * Adds a session of the source `sourceId` finished today, by default studied
- * alone, with one simple card per grading, each graded once, by default by the
- * learner.
- */
-async function createFinishedSession(
-  session: { id: string; sourceId: string; studyMode?: string },
-  gradings: { rating: number; reviewDuration: number; learningPartnerId?: number }[],
-): Promise<void> {
-  const now = new Date();
-  const schedule = { state: "REVIEW", due: new Date(now.getTime() + 5 * day), stability: 10, difficulty: 5 };
-  const cards = gradings.map((grading, index) => ({ cardId: `${session.sourceId}-${index + 1}`, ...grading }));
-  for (const { cardId, rating, reviewDuration, learningPartnerId } of cards) {
-    await createCard({
-      id: cardId,
-      sourceId: session.sourceId,
-      readiness: "READY",
-      frontText: `Question ${cardId}`,
-      backText: `Answer ${cardId}`,
-      reps: 4,
-      lastReview: now,
-      ...schedule,
-    });
-    await createReviewLog({
-      cardId,
-      rating,
-      reviewDuration,
-      learningPartnerId,
-      review: now,
-      elapsedDays: 0,
-      scheduledDays: 5,
-      ...schedule,
-    });
-  }
-  await createStudySession({ ...session, createdAt: now, cardIds: cards.map(({ cardId }) => cardId) });
-}
 
 /** Opens the study page of `sourceId` and continues today's study session. */
 async function continueStudying(page: Page, sourceId: string): Promise<void> {

@@ -8,12 +8,22 @@ import {
   Loading03Icon,
 } from "@hugeicons/core-free-icons"
 
+/** `distance` from the screen's edges, or from the device's own areas there. */
+const clearOfDevice = (distance: string) => ({
+  right: `calc(${distance} + env(safe-area-inset-right))`,
+  bottom: `calc(${distance} + env(safe-area-inset-bottom))`,
+  left: `calc(${distance} + env(safe-area-inset-left))`,
+})
+
 const Toaster = ({ ...props }: ToasterProps) => {
   return (
     <Sonner
       // The app is dark-only (<html class="dark">).
       theme="dark"
       className="toaster group"
+      // Sonner's own distances, on wide screens and on phones.
+      offset={clearOfDevice("24px")}
+      mobileOffset={clearOfDevice("16px")}
       icons={{
         success: (
           <HugeiconsIcon

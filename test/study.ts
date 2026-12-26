@@ -1,6 +1,8 @@
-// Starts study sessions whose first turn has to be a certain person's.
+// Arranges study sessions: finished ones, and ones whose first turn has to be a certain person's.
 import { expect, type Page } from "@playwright/test";
-import { deleteStudySessions } from "./db.ts";
+import { createCard, createReviewLog, createStudySession, deleteStudySessions } from "./db.ts";
+
+const day = 24 * 60 * 60 * 1000;
 
 /**
  * Opens the study page of `sourceId` and starts its session with `starter`
@@ -17,4 +19,41 @@ export async function startSessionWith(page: Page, sourceId: string, starter: st
     if ((await turnIndicator.innerText()) === starter) return;
   }
   throw new Error(`${starter} started none of 20 sessions`);
+}
+
+/**
+ * Adds a session of the source `sourceId` finished today, by default studied
+ * alone, with one simple card per grading, each graded once, by default by the
+ * learner.
+ */
+export async function createFinishedSession(
+  session: { id: string; sourceId: string; studyMode?: string },
+  gradings: { rating: number; reviewDuration: number; learningPartnerId?: number }[],
+): Promise<void> {
+  const now = new Date();
+  const schedule = { state: "REVIEW", due: new Date(now.getTime() + 5 * day), stability: 10, difficulty: 5 };
+  const cards = gradings.map((grading, index) => ({ cardId: `${session.sourceId}-${index + 1}`, ...grading }));
+  for (const { cardId, rating, reviewDuration, learningPartnerId } of cards) {
+    await createCard({
+      id: cardId,
+      sourceId: session.sourceId,
+      readiness: "READY",
+      frontText: `Question ${cardId}`,
+      backText: `Answer ${cardId}`,
+      reps: 4,
+      lastReview: now,
+      ...schedule,
+    });
+    await createReviewLog({
+      cardId,
+      rating,
+      reviewDuration,
+      learningPartnerId,
+      review: now,
+      elapsedDays: 0,
+      scheduledDays: 5,
+      ...schedule,
+    });
+  }
+  await createStudySession({ ...session, createdAt: now, cardIds: cards.map(({ cardId }) => cardId) });
 }

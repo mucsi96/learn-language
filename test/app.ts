@@ -76,10 +76,17 @@ export async function pressRemoteKey(page: Page, color: keyof typeof remoteKeys)
   }, remoteKeys[color]);
 }
 
-/** Checks that the page fits its viewport's width, so it doesn't scroll sideways. */
+/**
+ * Checks that the page fits its viewport's width, so it doesn't scroll
+ * sideways, neither as a whole nor in its main area, which scrolls by itself on
+ * the study page. An open dialog hides the main area from assistive technology.
+ */
 export async function expectNoSidewaysScrolling(page: Page): Promise<void> {
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
+    .toBeLessThanOrEqual(0);
+  await expect
+    .poll(() => page.getByRole("main", { includeHidden: true }).evaluate((main) => main.scrollWidth - main.clientWidth))
     .toBeLessThanOrEqual(0);
 }
 

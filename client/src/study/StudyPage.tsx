@@ -84,9 +84,9 @@ export function StudyPage({ sourceId }: { sourceId: string }) {
   }
 
   return (
-    <section className="mx-auto flex w-full max-w-2xl flex-col gap-6">
+    <section className="p-6">
       <title>{pageTitle("Study")}</title>
-      {content()}
+      <div className="mx-auto flex max-w-2xl flex-col gap-6">{content()}</div>
     </section>
   )
 }
