@@ -361,6 +361,18 @@ export async function getStudySessionCards(sessionId: string): Promise<string[]>
   return rows.map(({ card_id }) => card_id);
 }
 
+/** The identifiers of the cards the latest study session of the source `sourceId` holds, in its order. */
+export async function todaySessionCards(sourceId: string): Promise<string[]> {
+  const { rows } = await pool.query<{ card_id: string }>(
+    `SELECT card_id FROM learn_language.study_session_cards
+     WHERE session_id = (SELECT id FROM learn_language.study_sessions WHERE source_id = $1
+                         ORDER BY created_at DESC LIMIT 1)
+     ORDER BY position, id`,
+    [sourceId],
+  );
+  return rows.map(({ card_id }) => card_id);
+}
+
 /** A picture of an example as the tests arrange it: PNG bytes under the identifier `id` (a UUID). */
 export type ExampleImageRow = { id: string; png: Buffer };
 

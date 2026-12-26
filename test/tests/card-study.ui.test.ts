@@ -10,6 +10,7 @@ import {
   getStudySessionCards,
   setReadiness,
   type StoredCard,
+  todaySessionCards,
 } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { greenPicture, yellowPicture } from "../pictures.ts";
@@ -31,6 +32,12 @@ const notifications = (page: Page) => page.getByRole("region", { name: /^Notific
 const welcomeBack = (page: Page) => page.getByRole("heading", { name: "Welcome back!", exact: true });
 const readyToStudy = (page: Page) => page.getByRole("heading", { name: "Ready to study?", exact: true });
 const continueButton = (page: Page) => page.getByRole("button", { name: "Continue study session", exact: true });
+/** The home page tile of the source named `name`, a link named after it. */
+const tile = (page: Page, name: string) =>
+  page.getByRole("list", { name: "Sources", exact: true }).getByRole("link", { name, exact: true });
+/** The tile's count labelled with the learning state `state`. */
+const count = (page: Page, source: string, state: string) =>
+  tile(page, source).getByRole("listitem", { name: state, exact: true });
 const minute = 60 * 1000;
 const hour = 60 * minute;
 const day = 24 * hour;
@@ -528,8 +535,9 @@ test("learning and relearning steps set the next due moment", async ({ page }) =
   });
   await startStudying(page, "ckad-prep");
 
-  await grade(page, "What is a Pod?", incorrectButton);
+  // With a new-card limit, the review card comes before the new one.
   await grade(page, "What is a Service?", incorrectButton);
+  await grade(page, "What is a Pod?", incorrectButton);
 
   expect(dueAfterGrading(await storedCard("ckad-new"))).toBe(minute);
   expect(dueAfterGrading(await storedCard("ckad-lapse"))).toBe(10 * minute);
@@ -787,6 +795,174 @@ test("a card graded Incorrect comes back after the other due cards", async ({ pa
   await expect(flashcard(page)).toContainText("várni");
   await grade(page, "várni", correctButton);
   await expect(flashcard(page)).toContainText("visszajönni");
+});
+
+test("a session holds at most the source's card limit", async ({ page }) => {
+  await createSource({
+    id: "limited-source",
+    name: "Limited Source",
+    languageLevel: "A1",
+    cardTypes: "VOCABULARY",
+    cardLimit: 3,
+    newCardLimit: 50,
+  });
+  for (const daysAgo of [1, 2, 3, 4, 5]) {
+    await createVocabularyCard({
+      id: `wort${daysAgo}`,
+      sourceId: "limited-source",
+      word: `wort${daysAgo}`,
+      hungarian: `szó${daysAgo}`,
+      due: new Date(Date.now() - daysAgo * day),
+    });
+  }
+
+  await startStudying(page, "limited-source");
+
+  await expect(flashcard(page)).toContainText("szó5");
+  expect(await todaySessionCards("limited-source")).toEqual(["wort5", "wort4", "wort3"]);
+  await page.goto("/");
+  await expect(count(page, "Limited Source", "New")).toHaveText("3");
+});
+
+test("a session holds at most the source's new-card limit of new cards", async ({ page }) => {
+  await createSource({
+    id: "new-limited-source",
+    name: "New Limited Source",
+    languageLevel: "A1",
+    cardTypes: "VOCABULARY",
+    cardLimit: 50,
+    newCardLimit: 2,
+  });
+  const reviewed = { state: "REVIEW", reps: 3, stability: 10, difficulty: 5 };
+  for (const [id, hungarian, daysAgo, schedule] of [
+    ["neuwort1", "újszó1", 1, {}],
+    ["neuwort2", "újszó2", 2, {}],
+    ["neuwort3", "újszó3", 3, {}],
+    ["altwort1", "régiszó1", 1, reviewed],
+    ["altwort2", "régiszó2", 2, reviewed],
+  ] as const) {
+    await createVocabularyCard({
+      id,
+      sourceId: "new-limited-source",
+      word: id,
+      hungarian,
+      due: new Date(Date.now() - daysAgo * day),
+      ...schedule,
+    });
+  }
+
+  await startStudying(page, "new-limited-source");
+
+  await expect(flashcard(page)).toContainText("régiszó2");
+  const session = await todaySessionCards("new-limited-source");
+  expect(session).toEqual(["altwort2", "altwort1", "neuwort3", "neuwort2"]);
+  expect(session).not.toContain("neuwort1");
+  await page.goto("/");
+  await expect(count(page, "New Limited Source", "New")).toHaveText("2");
+  await expect(count(page, "New Limited Source", "Review")).toHaveText("2");
+});
+
+test("the card limit is applied before the new-card limit", async ({ page }) => {
+  await createSource({ ...goetheA1, cardLimit: 3, newCardLimit: 1 });
+  const reviewed = {
+    state: "REVIEW",
+    reps: 3,
+    stability: 10,
+    difficulty: 5,
+    lastReview: new Date(Date.now() - 3 * day),
+  };
+  await createGoetheCard({ id: "erst-elso", frontText: "első", backText: "erst", due: new Date(Date.now() - 3 * day) });
+  await createGoetheCard({
+    id: "zweit-masodik",
+    frontText: "második",
+    backText: "zweit",
+    due: new Date(Date.now() - 2 * day),
+  });
+  await createGoetheCard({
+    id: "dritt-harmadik",
+    frontText: "harmadik",
+    backText: "dritt",
+    due: localTime(-1, 8),
+    ...reviewed,
+  });
+  await createGoetheCard({
+    id: "viert-negyedik",
+    frontText: "negyedik",
+    backText: "viert",
+    due: localTime(-1, 9),
+    ...reviewed,
+  });
+
+  await startStudying(page, "goethe-a1");
+
+  await expect(flashcard(page)).toContainText("harmadik");
+  await grade(page, "harmadik", correctButton);
+  await expect(flashcard(page)).toContainText("első");
+  await grade(page, "első", correctButton);
+  await expect(flashcard(page)).toContainText("első");
+  await expect(page.getByText("második")).toHaveCount(0);
+  await expect(page.getByText("negyedik")).toHaveCount(0);
+  expect(await todaySessionCards("goethe-a1")).toEqual(["dritt-harmadik", "erst-elso"]);
+  expect(await getReviewLogs("zweit-masodik")).toEqual([]);
+  expect(await getReviewLogs("viert-negyedik")).toEqual([]);
+});
+
+test("cards that are not new come before new cards", async ({ page }) => {
+  await createSource({ ...goetheA1, cardLimit: 50, newCardLimit: 50 });
+  await createGoetheCard({ id: "neu-uj", frontText: "új", backText: "neu", due: new Date(Date.now() - 3 * day) });
+  await createGoetheCard({
+    id: "alt-regi",
+    frontText: "régi",
+    backText: "alt",
+    state: "REVIEW",
+    reps: 3,
+    stability: 10,
+    difficulty: 5,
+    lastReview: new Date(Date.now() - 4 * day),
+    due: new Date(Date.now() - day),
+  });
+  await createGoetheCard({
+    id: "lern-tanul",
+    frontText: "tanul",
+    backText: "lernen",
+    state: "LEARNING",
+    learningSteps: 1,
+    reps: 1,
+    stability: 0.4,
+    difficulty: 5,
+    lastReview: new Date(Date.now() - 2 * day),
+    due: new Date(Date.now() - 2 * day),
+  });
+
+  await startStudying(page, "goethe-a1");
+
+  await expect(flashcard(page)).toContainText("tanul");
+  await grade(page, "tanul", correctButton);
+  await expect(flashcard(page)).toContainText("régi");
+  await grade(page, "régi", correctButton);
+  await expect(flashcard(page)).toContainText("új");
+});
+
+test("a source without limits studies every due card in due order", async ({ page }) => {
+  await createSource({ ...goetheA1, cardLimit: null, newCardLimit: null });
+  // More new cards than a source's default limits allow, and a review card due last.
+  const ids = Array.from({ length: 55 }, (_, index) => `karte-${String(index + 1).padStart(2, "0")}`);
+  for (const [index, id] of ids.entries()) {
+    const due = new Date(Date.now() - (ids.length - index) * minute);
+    const isLast = index === ids.length - 1;
+    await createGoetheCard({
+      id,
+      frontText: id,
+      backText: id,
+      due,
+      ...(isLast ? { state: "REVIEW", reps: 3, stability: 10, difficulty: 5 } : {}),
+    });
+  }
+
+  await startStudying(page, "goethe-a1");
+
+  await expect(flashcard(page)).toHaveText("karte-01");
+  expect(await todaySessionCards("goethe-a1")).toEqual(ids);
 });
 
 test("continuing resumes the session where it was left", async ({ page }) => {

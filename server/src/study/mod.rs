@@ -15,6 +15,7 @@ use crate::extract;
 
 mod due_counts;
 mod schedule;
+mod session_cards;
 mod store;
 
 pub fn routes() -> Router<AppState> {
@@ -124,7 +125,8 @@ async fn start_session(
         day_end.naive_utc(),
         Utc::now(),
     )
-    .await?
+    .await
+    .map_err(AppError::internal)?
     .ok_or(AppError::NotFound)?;
     Ok(Json(Session { id }))
 }
