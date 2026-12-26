@@ -226,13 +226,28 @@ fn chosen_example(examples: Vec<store::StoredExample>) -> Option<StudyExample> {
         })
 }
 
-/// The card to study next, with whose turn it is.
+/// The card to study next, with whose turn it is and the cards left.
 #[derive(Serialize)]
 struct NextCard {
     #[serde(flatten)]
     card: StudyCard,
     /// `null` in a session studied alone.
     turn: Option<WireTurn>,
+    /// Every card left in the session in its order, this one first.
+    queue: Vec<QueuedCard>,
+}
+
+/// A card left in the session, with its learning state.
+#[derive(Serialize)]
+struct QueuedCard {
+    id: String,
+    state: schedule::CardState,
+}
+
+impl From<store::QueuedCard> for QueuedCard {
+    fn from(store::QueuedCard { id, state }: store::QueuedCard) -> Self {
+        Self { id, state }
+    }
 }
 
 /// Whose turn a card of a session studied together is.
@@ -259,11 +274,13 @@ impl From<store::DueCard> for NextCard {
             flagged,
             content,
             turn,
+            queue,
         }: store::DueCard,
     ) -> Self {
         Self {
             card: StudyCard::new(id, flagged, content),
             turn: turn.map(WireTurn::from),
+            queue: queue.into_iter().map(QueuedCard::from).collect(),
         }
     }
 }
@@ -306,8 +323,8 @@ impl StudyCard {
 }
 
 /// The card to study next: the first in the session's order that is ready and
-/// due before the end of the learner's day, with whose turn it is, or `null`
-/// when none is left.
+/// due before the end of the learner's day, with whose turn it is and all the
+/// cards left, or `null` when none is left.
 async fn next_card(
     _: ReadDecks,
     DbConn(mut conn): DbConn,

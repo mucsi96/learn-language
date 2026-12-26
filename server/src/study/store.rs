@@ -330,42 +330,88 @@ pub enum Turn {
     Partner(String),
 }
 
-/// A card to study: its identifier, whether it is flagged, its content, and
-/// whose turn it is; no one's (`None`) in a session studied alone.
+/// A card left in a session, with its learning state.
+pub struct QueuedCard {
+    pub id: String,
+    pub state: CardState,
+}
+
+/// A card to study: its identifier, whether it is flagged, its content, whose
+/// turn it is, no one's (`None`) in a session studied alone, and every card
+/// left in the session in its order, this one first.
 pub struct DueCard {
     pub id: String,
     pub flagged: bool,
     pub content: CardContent,
     pub turn: Option<Turn>,
+    pub queue: Vec<QueuedCard>,
 }
 
 /// The first card in the session's order that is still ready to study and due
 /// strictly before `due_before` (UTC); the others are passed over. `None` when
 /// no such card is left, also for an unknown session. A card whose partner
-/// was deleted is the learner's.
+/// was deleted is the learner's. The card and its queue are read from one
+/// snapshot, so they match even when a card changes meanwhile.
 pub async fn next_card(
     conn: &mut AsyncPgConnection,
     session_id: &str,
     due_before: NaiveDateTime,
 ) -> Result<Option<DueCard>, NextCardError> {
-    type Row = (
-        String,
-        bool,
-        String,
-        serde_json::Value,
-        String,
-        Option<String>,
-    );
-    let card: Option<Row> = study_session_cards::table
+    conn.build_transaction()
+        .read_only()
+        .repeatable_read()
+        .run(async |conn| {
+            let queue = queue(conn, session_id, due_before).await?;
+            match queue.first() {
+                Some(first) => {
+                    let card_id = first.id.clone();
+                    due_card(conn, session_id, card_id, queue).await.map(Some)
+                }
+                None => Ok(None),
+            }
+        })
+        .await
+}
+
+/// The session's cards still ready to study and due strictly before
+/// `due_before` (UTC), in its order.
+async fn queue(
+    conn: &mut AsyncPgConnection,
+    session_id: &str,
+    due_before: NaiveDateTime,
+) -> Result<Vec<QueuedCard>, NextCardError> {
+    study_session_cards::table
         .inner_join(cards::table)
-        .inner_join(study_sessions::table)
-        .left_join(learning_partners::table)
         .filter(study_session_cards::session_id.eq(session_id))
         .filter(ready_to_study())
         .filter(cards::due.lt(due_before))
         .order(study_session_cards::position.asc())
+        .select((cards::id, cards::state))
+        .load::<(String, String)>(conn)
+        .await?
+        .into_iter()
+        .map(|(id, state)| {
+            let state = CardState::parse(&state).ok_or(NextCardError::State(state))?;
+            Ok(QueuedCard { id, state })
+        })
+        .collect()
+}
+
+/// The card `card_id` of the session `session_id` to study, first of `queue`.
+async fn due_card(
+    conn: &mut AsyncPgConnection,
+    session_id: &str,
+    card_id: String,
+    queue: Vec<QueuedCard>,
+) -> Result<DueCard, NextCardError> {
+    type Row = (bool, String, serde_json::Value, String, Option<String>);
+    let (flagged, card_type, data, mode, partner): Row = study_session_cards::table
+        .inner_join(cards::table)
+        .inner_join(study_sessions::table)
+        .left_join(learning_partners::table)
+        .filter(study_session_cards::session_id.eq(session_id))
+        .filter(study_session_cards::card_id.eq(&card_id))
         .select((
-            cards::id,
             cards::flagged,
             cards::type_,
             cards::data,
@@ -373,41 +419,32 @@ pub async fn next_card(
             learning_partners::name.nullable(),
         ))
         .first(conn)
-        .await
-        .optional()?;
-    card.map(|(id, flagged, card_type, data, mode, partner)| {
-        let turn = match StudyMode::parse(&mode).ok_or(NextCardError::Mode(mode))? {
-            StudyMode::Solo => None,
-            StudyMode::WithPartner => Some(partner.map_or(Turn::Learner, Turn::Partner)),
-        };
-        let content = match card_type.as_str() {
-            t if t == CardType::Simple.as_str() => {
-                CardContent::Simple(serde_json::from_value(data)?)
-            }
-            t if t == CardType::Vocabulary.as_str() => {
-                CardContent::Vocabulary(serde_json::from_value(data)?)
-            }
-            t if t == CardType::Speech.as_str() => {
-                CardContent::Speech(serde_json::from_value(data)?)
-            }
-            t if t == CardType::Grammar.as_str() => {
-                CardContent::Grammar(serde_json::from_value(data)?)
-            }
-            _ => return Err(NextCardError::UnsupportedType(card_type)),
-        };
-        Ok(DueCard {
-            id,
-            flagged,
-            content,
-            turn,
-        })
+        .await?;
+    let turn = match StudyMode::parse(&mode).ok_or(NextCardError::Mode(mode))? {
+        StudyMode::Solo => None,
+        StudyMode::WithPartner => Some(partner.map_or(Turn::Learner, Turn::Partner)),
+    };
+    let content = match card_type.as_str() {
+        t if t == CardType::Simple.as_str() => CardContent::Simple(serde_json::from_value(data)?),
+        t if t == CardType::Vocabulary.as_str() => {
+            CardContent::Vocabulary(serde_json::from_value(data)?)
+        }
+        t if t == CardType::Speech.as_str() => CardContent::Speech(serde_json::from_value(data)?),
+        t if t == CardType::Grammar.as_str() => CardContent::Grammar(serde_json::from_value(data)?),
+        _ => return Err(NextCardError::UnsupportedType(card_type)),
+    };
+    Ok(DueCard {
+        id: card_id,
+        flagged,
+        content,
+        turn,
+        queue,
     })
-    .transpose()
 }
 
 /// Reading the next card failed, its stored content does not match its type,
-/// its stored type is none a card can have, or its session's stored study
-/// mode is unknown.
+/// its stored type is none a card can have, its session's stored study mode is
+/// unknown, or a card's stored state is none the scheduler knows.
 #[derive(Debug, thiserror::Error)]
 pub enum NextCardError {
     #[error(transparent)]
@@ -418,6 +455,8 @@ pub enum NextCardError {
     UnsupportedType(String),
     #[error("stored study mode is unknown: {0}")]
     Mode(String),
+    #[error("stored card state is unknown: {0}")]
+    State(String),
 }
 
 /// A card's schedule as stored, UTC moments without a time zone.

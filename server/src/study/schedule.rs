@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 
 use chrono::{DateTime, TimeDelta, Utc};
 use fsrs::{FSRS, FSRS6_DEFAULT_PARAMETERS, MemoryState, NextStates};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// The chance of recalling a card on its due day the intervals aim for.
 const DESIRED_RETENTION: f32 = 0.9;
@@ -24,8 +24,8 @@ static MODEL: LazyLock<FSRS> = LazyLock::new(|| {
 });
 
 /// Where a card is in its learning.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all(serialize = "lowercase", deserialize = "SCREAMING_SNAKE_CASE"))]
 pub enum CardState {
     New,
     Learning,
