@@ -41,7 +41,8 @@ pub async fn today_session(
 /// [`session_cards::select`]). A source with a learning partner gives a
 /// session studied together, its cards taking turns between the learner and
 /// the partner (see [`session_cards::take_turns`]), either of them equally
-/// likely to take the first. Sessions of earlier days are deleted. The source
+/// likely to take the first, and each of its new cards has a change of hands
+/// ahead (see [`grade`]). Sessions of earlier days are deleted. The source
 /// is locked meanwhile, so concurrent starts give one session, and its limits
 /// and partner are read once, so later changes leave the session as it is.
 /// `None` for an unknown source.
@@ -111,9 +112,7 @@ pub async fn start_session(
             cards: card_limit.map(session_limit),
             new_cards: new_card_limit.map(session_limit),
         };
-        let held = session_cards::select(due_order, limits)
-            .into_iter()
-            .map(|(card_id, _)| card_id);
+        let held = session_cards::select(due_order, limits);
         let partner_starts = partner.is_some() && rand::random::<bool>();
         let people = if partner_starts {
             [partner, None]
@@ -123,12 +122,14 @@ pub async fn start_session(
         let session_cards: Vec<_> = session_cards::take_turns(held, people)
             .into_iter()
             .zip(0..)
-            .map(|((card_id, person), position)| {
+            .map(|(((card_id, state), person), position)| {
                 (
                     study_session_cards::session_id.eq(&id),
                     study_session_cards::card_id.eq(card_id),
                     study_session_cards::position.eq(position),
                     study_session_cards::learning_partner_id.eq(person),
+                    study_session_cards::swap_applies
+                        .eq(partner.is_some() && state == CardState::New),
                 )
             })
             .collect();
@@ -449,10 +450,12 @@ pub async fn skip(
 /// Grades the card `card_id` of the session `session_id` with `rating` at
 /// `now`, its answer revealed after `reveal_duration_ms` when that is known:
 /// schedules it from its stored schedule, records the grading with the person
-/// whose card it is as the one who answered, and moves it
-/// behind the session's other cards, all or nothing. The card is locked
-/// meanwhile, so two gradings never schedule from the same state. Returns
-/// whether the session holds such a card ready to study.
+/// whose card it is as the one who answered, and moves it behind the session's
+/// other cards, all or nothing. The first "Correct" of a card that was new when
+/// a session studied together started also changes its hands (see
+/// [`session_cards::hand_over`]). The card is locked meanwhile, so two gradings
+/// never schedule from the same state. Returns whether the session holds such a
+/// card ready to study.
 pub async fn grade(
     conn: &mut AsyncPgConnection,
     session_id: &str,
@@ -478,12 +481,18 @@ pub async fn grade(
             return Ok(false);
         }
         // The person whose card it is answered it: a partner, or the learner (`None`).
-        let answered_by: Option<i32> = study_session_cards::table
+        let (answered_by, swap_applies): (Option<i32>, bool) = study_session_cards::table
             .filter(study_session_cards::session_id.eq(session_id))
             .filter(study_session_cards::card_id.eq(card_id))
-            .select(study_session_cards::learning_partner_id)
+            .select((
+                study_session_cards::learning_partner_id,
+                study_session_cards::swap_applies,
+            ))
             .first(conn)
             .await?;
+        if swap_applies && rating == Rating::Good {
+            change_hands(conn, session_id, card_id, answered_by).await?;
+        }
         let next = schedule::review(&stored.try_into()?, rating, now);
         let last_review = next.last_review.map(|moment| moment.naive_utc());
 
@@ -523,6 +532,36 @@ pub async fn grade(
         Ok(true)
     })
     .await
+}
+
+/// Hands the card `card_id` of the session `session_id` over from `person`,
+/// using up its one change of hands, also when it stays the learner's because
+/// the source has no partner now.
+async fn change_hands(
+    conn: &mut AsyncPgConnection,
+    session_id: &str,
+    card_id: &str,
+    person: Option<i32>,
+) -> diesel::QueryResult<()> {
+    let source_partner: Option<i32> = study_sessions::table
+        .inner_join(sources::table)
+        .filter(study_sessions::id.eq(session_id))
+        .select(sources::learning_partner_id)
+        .first(conn)
+        .await?;
+    diesel::update(
+        study_session_cards::table
+            .filter(study_session_cards::session_id.eq(session_id))
+            .filter(study_session_cards::card_id.eq(card_id)),
+    )
+    .set((
+        study_session_cards::learning_partner_id
+            .eq(session_cards::hand_over(person, source_partner)),
+        study_session_cards::swap_applies.eq(false),
+    ))
+    .execute(conn)
+    .await?;
+    Ok(())
 }
 
 /// A rating as review logs store it: Again 1, Hard 2, Good 3, Easy 4.
