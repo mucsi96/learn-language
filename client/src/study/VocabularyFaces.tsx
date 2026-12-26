@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils"
 import type { VocabularyStudyCard } from "./api"
-import { ExamplePictures } from "@/components/example-pictures"
+import { PicturedFace } from "./PicturedFace"
 import {
   genderColors,
   genderNames,
@@ -9,11 +9,11 @@ import {
 } from "./vocabulary"
 
 /**
- * A vocabulary card's face: its word type label on both faces, then the
- * Hungarian meaning and the chosen example's Hungarian sentence on the front;
- * once `revealed`, the German word in its gender's colour, its forms and the
- * example's German sentence instead. The example's favourite pictures follow
- * on both faces.
+ * A vocabulary card's face: the chosen example's favourite pictures with the
+ * Hungarian meaning and the example's Hungarian sentence on the front; once
+ * `revealed`, the German word in its gender's colour, its forms and the
+ * example's German sentence instead. The word type label is below the word on
+ * both faces, so the word starts at the same place with and without a label.
  */
 export function VocabularyFaces({
   card,
@@ -25,20 +25,12 @@ export function VocabularyFaces({
   const sentence = revealed ? card.example?.german : card.example?.hungarian
 
   return (
-    <div className="flex flex-col gap-3 p-6">
-      {card.wordType && (
-        <dl>
-          <dt className="sr-only">Word type</dt>
-          <dd
-            className={cn(
-              "inline-flex rounded-md border border-current px-2 py-0.5 text-sm font-medium",
-              wordTypeColors[card.wordType]
-            )}
-          >
-            {wordTypeNames[card.wordType]}
-          </dd>
-        </dl>
-      )}
+    <PicturedFace
+      pictureIds={card.example?.pictureIds ?? []}
+      // Without a Hungarian sentence the front names its pictures by the
+      // meaning, so they never give away the German sentence.
+      name={sentence ?? card.hungarian ?? ""}
+    >
       {revealed ? (
         <div>
           <h2
@@ -58,18 +50,23 @@ export function VocabularyFaces({
           {card.hungarian}
         </h2>
       )}
+      {card.wordType && (
+        <dl>
+          <dt className="sr-only">Word type</dt>
+          <dd
+            className={cn(
+              "inline-flex rounded-md border border-current px-2 py-0.5 text-sm font-medium",
+              wordTypeColors[card.wordType]
+            )}
+          >
+            {wordTypeNames[card.wordType]}
+          </dd>
+        </dl>
+      )}
       {revealed && card.forms.length > 0 && (
         <p className="text-muted-foreground">{card.forms.join(", ")}</p>
       )}
-      {sentence && <p>{sentence}</p>}
-      {card.example && (
-        <ExamplePictures
-          pictureIds={card.example.pictureIds}
-          // Without a Hungarian sentence the front names its pictures by the
-          // meaning, so they never give away the German sentence.
-          name={sentence ?? card.hungarian ?? ""}
-        />
-      )}
-    </div>
+      {sentence && <p className="text-lg">{sentence}</p>}
+    </PicturedFace>
   )
 }
