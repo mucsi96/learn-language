@@ -103,7 +103,7 @@ All four card types can be imported, studied and edited, and sources can be main
 - [x] **F28 `card-study` (extend)** - Study layout on every screen size: every card type fits the screen with its grading controls.
   - Scope: header outside the scrolling content; card and buttons inside the safe viewport from phone to desktop and both iPad orientations; long cards scroll inside the card while images keep a minimum size.
   - Notes: Depends on: F14, F12, F13.
-- [ ] **F29 `study-pomodoro` (new)** - Study Pomodoro: starting study starts a 25-minute focus timer shown as a progress bar.
+- [~] **F29 `study-pomodoro` (new)** - Study Pomodoro: starting study starts a 25-minute focus timer shown as a progress bar.
   - Scope: starting or continuing a session starts the timer when none is running; a failed session start does not; a bar fills along the bottom over 25 minutes, only on study pages; at zero it blinks (not with reduced motion) and says "Time for a break!"; studying can go on; switching sources and navigating keep the deadline; header controls stay inside the safe area.
   - Notes: Depends on: F07.
 - [ ] **F30 `study-pomodoro` (extend)** - Pomodoro survives reloads: the timer belongs to the signed-in learner and survives closing the tab and restarts.
