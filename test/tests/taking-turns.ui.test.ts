@@ -31,7 +31,8 @@ const correctButton = (page: Page) => page.getByRole("button", { name: "Correct"
 const incorrectButton = (page: Page) => page.getByRole("button", { name: "Incorrect", exact: true });
 const allCaughtUp = (page: Page) => page.getByText("All caught up!", { exact: true });
 
-const hour = 60 * 60 * 1000;
+const minute = 60 * 1000;
+const hour = 60 * minute;
 const day = 24 * hour;
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * hour);
 
@@ -132,6 +133,26 @@ async function givePartner(page: Page, partner: string): Promise<void> {
   await expect(select).toHaveText(partner);
   await dialog.getByRole("button", { name: "Update" }).click();
   await expect(dialog).toHaveCount(0);
+}
+
+/** The partners the Learning Partners page lists. */
+const partnerList = (page: Page) => page.getByRole("list", { name: "Learning partners", exact: true });
+
+/** Adds the learning partner `name` on the Learning Partners page. */
+async function addPartner(page: Page, name: string): Promise<void> {
+  await page.goto("/settings/learning-partners");
+  await page.getByRole("textbox", { name: "Partner name", exact: true }).fill(name);
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(partnerList(page).getByText(name, { exact: true })).toBeVisible();
+}
+
+/** Deletes the learning partner `name` on the Learning Partners page, confirming with "Yes". */
+async function deletePartner(page: Page, name: string): Promise<void> {
+  await page.goto("/settings/learning-partners");
+  const deleteButton = partnerList(page).getByRole("button", { name: `Delete ${name}`, exact: true });
+  await deleteButton.click();
+  await page.getByRole("dialog", { name: "Confirmation", exact: true }).getByRole("button", { name: "Yes", exact: true }).click();
+  await expect(deleteButton).toHaveCount(0);
 }
 
 test("turns alternate between the learner and the partner, also after a reload", async ({ page }) => {
@@ -550,12 +571,7 @@ test("deleting the partner hands their turns and gradings to the learner", async
   await expect.poll(() => answeredBy("card2")).toEqual([second]);
   expect(await answeredBy("card1")).toEqual([first]);
 
-  await page.goto("/settings/learning-partners");
-  await page
-    .getByRole("list", { name: "Learning partners", exact: true })
-    .getByRole("button", { name: "Delete Alice", exact: true })
-    .click();
-  await page.getByRole("dialog", { name: "Confirmation", exact: true }).getByRole("button", { name: "Yes", exact: true }).click();
+  await deletePartner(page, "Alice");
 
   await expect
     .poll(async () => [await answeredBy("card1"), await answeredBy("card2")])
@@ -576,3 +592,174 @@ test("deleting the partner hands their turns and gradings to the learner", async
   await expect.poll(async () => (await answeredBy("card2")).length).toBe(2);
   expect((await answeredBy("card2")).at(-1)).toBeNull();
 });
+
+/** The noun wort`n`, translated as "szó`n`", as a new card of goethe-a1 due at `due`. */
+async function createWort(n: number, due: Date): Promise<void> {
+  await createVocabularyCard({ id: `wort${n}-szo${n}`, word: `wort${n}`, hungarian: `szó${n}`, due });
+}
+
+/** The verb "lernen", as the only card of goethe-a1, by default new and due now. */
+async function createLernen(card: Partial<Parameters<typeof createVocabularyCard>[0]> = {}): Promise<void> {
+  await createVocabularyCard({ id: "lernen-tanulni", word: "lernen", hungarian: "tanulni", wordType: "VERB", ...card });
+}
+
+/** The learning state of lernen-tanulni, its step (0 is the first) and how long after its last grading it is due. */
+async function lernenStep(): Promise<{ state: string; step: number; dueAfter: number }> {
+  const card = await getCard("lernen-tanulni");
+  if (!card?.lastReview) throw new Error("lernen-tanulni was never graded");
+  return { state: card.state, step: card.learningSteps, dueAfter: card.due.getTime() - card.lastReview.getTime() };
+}
+
+const firstStep = { state: "LEARNING", step: 0, dueAfter: minute };
+const secondStep = { state: "LEARNING", step: 1, dueAfter: 10 * minute };
+
+for (const starter of ["Test", "Partner"]) {
+  test(`a new card answered Correct goes to the other person: ${starter} starting`, async ({ page }) => {
+    const partner = await createLearningPartner("Partner");
+    await createGoetheA1(partner);
+    const yesterday = new Date(Date.now() - day);
+    await createWort(1, yesterday);
+    await createWort(2, yesterday);
+
+    await startStudyingWith(page, starter);
+    await grade(page, "szó1", correctButton);
+
+    await expect(cardHeading(page, "szó2")).toBeVisible();
+    const otherPerson = starter === "Partner" ? null : partner;
+    expect(await todaySession("goethe-a1")).toEqual([
+      { cardId: "wort2-szo2", position: 1, learningPartnerId: otherPerson },
+      { cardId: "wort1-szo1", position: 2, learningPartnerId: otherPerson },
+    ]);
+  });
+
+  test(`a card that has changed hands keeps its new person: ${starter} starting`, async ({ page }) => {
+    const partner = await createLearningPartner("Partner");
+    await createGoetheA1(partner);
+    await createWort(1, new Date(Date.now() - day));
+
+    await startStudyingWith(page, starter);
+    await grade(page, "szó1", correctButton);
+
+    const otherPerson = starter === "Partner" ? null : partner;
+    await expect(cardHeading(page, "szó1")).toBeVisible();
+    await expect(turnIndicator(page)).toHaveText(other(starter, "Partner"));
+    expect(await todaySession("goethe-a1")).toEqual([
+      { cardId: "wort1-szo1", position: 1, learningPartnerId: otherPerson },
+    ]);
+    expect((await getCard("wort1-szo1"))?.state).toBe("LEARNING");
+
+    await grade(page, "szó1", incorrectButton);
+
+    expect(await todaySession("goethe-a1")).toEqual([
+      { cardId: "wort1-szo1", position: 2, learningPartnerId: otherPerson },
+    ]);
+  });
+}
+
+test("a new card answered Incorrect keeps its person", async ({ page }) => {
+  const partner = await createLearningPartner("Partner");
+  await createGoetheA1(partner);
+  await createWort(1, new Date(Date.now() - day));
+
+  await startStudying(page);
+  const person = await turnOf(page, "Partner");
+  await grade(page, "szó1", incorrectButton);
+
+  await expect(cardHeading(page, "szó1")).toBeVisible();
+  await expect(turnIndicator(page)).toHaveText(person);
+  expect(await todaySession("goethe-a1")).toEqual([
+    { cardId: "wort1-szo1", position: 1, learningPartnerId: person === "Partner" ? partner : null },
+  ]);
+});
+
+test("a new card first answered Incorrect changes hands when answered Correct", async ({ page }) => {
+  const alice = await createLearningPartner("Alice");
+  await createGoetheA1(alice);
+  await createLernen();
+
+  await startStudying(page);
+  const person = await turnOf(page, "Alice");
+  await grade(page, "tanulni", incorrectButton);
+
+  await expect(cardHeading(page, "tanulni")).toBeVisible();
+  await expect(turnIndicator(page)).toHaveText(person);
+
+  await grade(page, "tanulni", correctButton);
+
+  await expect(cardHeading(page, "tanulni")).toBeVisible();
+  await expect(turnIndicator(page)).toHaveText(other(person, "Alice"));
+});
+
+for (const starter of ["Test", "Alice"]) {
+  test(`a new card changes hands with the source's partner at the time of grading: ${starter} starting`, async ({
+    page,
+  }) => {
+    const alice = await createLearningPartner("Alice");
+    await createLearningPartner("Bob");
+    await createGoetheA1(alice);
+    await createLernen();
+    await startStudyingWith(page, starter);
+
+    await givePartner(page, "Bob");
+    await continueStudying(page);
+    await expect(turnIndicator(page)).toHaveText(starter);
+    await grade(page, "tanulni", correctButton);
+
+    await expect(cardHeading(page, "tanulni")).toBeVisible();
+    await expect(turnIndicator(page)).toHaveText(starter === "Test" ? "Bob" : "Test");
+  });
+
+  test(`a new card stays the learner's after the partner is deleted, also with a later partner: ${starter} starting`, async ({
+    page,
+  }) => {
+    const alice = await createLearningPartner("Alice");
+    await createGoetheA1(alice);
+    await createLernen();
+    await startStudyingWith(page, starter);
+
+    await deletePartner(page, "Alice");
+    await continueStudying(page);
+    await grade(page, "tanulni", correctButton);
+
+    await expect(cardHeading(page, "tanulni")).toBeVisible();
+    await expect(turnIndicator(page)).toHaveText("Test");
+    expect(await lernenStep()).toEqual(secondStep);
+
+    await grade(page, "tanulni", incorrectButton);
+
+    await expect(cardHeading(page, "tanulni")).toBeVisible();
+    await expect(turnIndicator(page)).toHaveText("Test");
+    expect(await lernenStep()).toEqual(firstStep);
+
+    await addPartner(page, "Bob");
+    await givePartner(page, "Bob");
+    await continueStudying(page);
+    await grade(page, "tanulni", correctButton);
+
+    await expect(cardHeading(page, "tanulni")).toBeVisible();
+    await expect(turnIndicator(page)).toHaveText("Test");
+    expect(await lernenStep()).toEqual(secondStep);
+  });
+
+  test(`a card that was not new when the session started keeps its person: ${starter} starting`, async ({ page }) => {
+    const alice = await createLearningPartner("Alice");
+    await createGoetheA1(alice);
+    await createLernen({
+      state: "LEARNING",
+      learningSteps: 0,
+      stability: 0.4,
+      difficulty: 5,
+      reps: 1,
+      lastReview: new Date(Date.now() - 5 * minute),
+      due: new Date(Date.now() - 4 * minute),
+    });
+
+    await startStudyingWith(page, starter);
+    await grade(page, "tanulni", correctButton);
+
+    await expect(cardHeading(page, "tanulni")).toBeVisible();
+    await expect(turnIndicator(page)).toHaveText(starter);
+    expect(await lernenStep()).toEqual(secondStep);
+    expect(await todaySessionCards("goethe-a1")).toEqual(["lernen-tanulni"]);
+  });
+}

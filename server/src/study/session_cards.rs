@@ -1,4 +1,5 @@
-//! Which of a source's due cards a day's session holds, and in what order.
+//! Which of a source's due cards a day's session holds, in what order, and
+//! whose card each is.
 
 use super::schedule::CardState;
 
@@ -70,6 +71,17 @@ pub fn take_turns<T>(
     people: [Option<i32>; 2],
 ) -> Vec<(T, Option<i32>)> {
     held.into_iter().zip(people.into_iter().cycle()).collect()
+}
+
+/// Whose card a card of `person` becomes when it changes hands, while the
+/// source has the partner `source_partner`: a partner's goes to the learner
+/// (`None`), and the learner's to the source's partner, or stays the learner's
+/// when there is none.
+pub fn hand_over(person: Option<i32>, source_partner: Option<i32>) -> Option<i32> {
+    match person {
+        Some(_) => None,
+        None => source_partner,
+    }
 }
 
 #[cfg(test)]
