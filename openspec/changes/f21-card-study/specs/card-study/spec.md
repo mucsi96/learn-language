@@ -82,7 +82,7 @@ Next to each source's name, the switcher's menu entry SHALL show that source's d
 its home page tile shows them (same counted cards, colours, state labels and order). A state or
 source with nothing counted shows no count. The counts SHALL follow the learner's grading.
 
-#### Scenario: Source selector dropdown shows stats
+#### Scenario: The menu shows each source's due counts
 
 - **GIVEN** a signed-in learner with the JSON sources "Goethe A1" (identifier goethe-a1) and "Goethe A2" (identifier goethe-a2), both card type Vocabulary, and no study session of today
 - **AND** goethe-a1 holds two ready vocabulary cards in the new state and three in the learning state, all due yesterday
@@ -115,7 +115,7 @@ offers "Start study session", or "Continue study session" when that source alrea
 session of the learner's current day (see "Welcome back"), and no card of the previous source is
 shown. Choosing the source being studied keeps the learner on its study page.
 
-#### Scenario: Source selector routing works
+#### Scenario: Choosing another source opens its study page
 
 - **GIVEN** a signed-in learner with the JSON sources "Goethe A1" (identifier goethe-a1) and "Goethe A2" (identifier goethe-a2), both card type Vocabulary
 - **AND** goethe-a1 holds the ready vocabulary card lernen-tanulni from page 15 in the new state, due now, for the verb "lernen" with the forms "lernt", "lernte" and "gelernt", translated as "tanulni" (Hungarian) and "to learn" (English), with the chosen example "Ich lerne Deutsch." (Hungarian "Németül tanulok.")
