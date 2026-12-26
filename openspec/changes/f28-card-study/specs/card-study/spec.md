@@ -23,6 +23,47 @@ inside themselves").
 - **WHEN** the learner reveals the card
 - **THEN** the flashcard has exactly the same position, width and height as before
 
+### Requirement: Sentence card front
+
+Before a sentence card is revealed, the flashcard SHALL show the Hungarian translation of the card's
+chosen sentence, as plain text exactly as written, together with the chosen sentence's favourite
+pictures. The front SHALL NOT show the German sentence, nor its English or Swiss German translations.
+
+#### Scenario: The front shows the Hungarian sentence and its picture
+
+- **GIVEN** a signed-in learner with the source "Speech A1" (identifier speech-a1, card type Speech) holding only the ready sentence card a1b2c3d4 from page 5, in the new state and due now, whose chosen sentence is the German "Guten Morgen, wie geht es Ihnen?" translated as "Jó reggelt, hogy van?" in Hungarian and "Good morning, how are you?" in English, with a favourite yellow picture
+- **WHEN** the learner opens the study page of speech-a1 and presses "Start study session"
+- **THEN** the flashcard shows "Jó reggelt, hogy van?"
+- **AND** "Guten Morgen, wie geht es Ihnen?" is not shown
+- **AND** "Good morning, how are you?" is not shown
+- **AND** a picture named "Jó reggelt, hogy van?" is shown on the flashcard, and it is the yellow picture
+- **AND** the buttons "Incorrect" and "Correct" are not shown
+
+### Requirement: Pictures on sentence cards
+
+A sentence card SHALL show every picture of its chosen sentence that the learner marked as a
+favourite, and no other, on both faces: beside the sentence on wide screens and above it on phones
+(see "Pictures beside the text on wide screens" and "Pictures above the text on phones"). Each is
+named by the sentence the face shows: Hungarian on the front, German on the back. While a picture is
+still loading, a placeholder is shown in its place. A card without favourite pictures shows none.
+
+#### Scenario: Only favourite pictures are shown
+
+- **GIVEN** a signed-in learner with the source "Speech A1" (identifier speech-a1, card type Speech) holding only the ready sentence card wetter-heute, due now, whose chosen sentence is the German "Das Wetter ist heute sehr schön." translated as "Ma nagyon szép az idő." in Hungarian, with two pictures: a green one marked as favourite and a yellow one not marked as favourite
+- **WHEN** the learner starts a study session of speech-a1
+- **THEN** exactly one picture is shown on the flashcard, named "Ma nagyon szép az idő.", and it is the green picture
+- **WHEN** the learner reveals the card
+- **THEN** exactly one picture is shown on the flashcard, named "Das Wetter ist heute sehr schön.", and it is the green picture
+
+#### Scenario: A sentence card without pictures shows only its sentence
+
+- **GIVEN** a signed-in learner with the source "Speech A1" (identifier speech-a1, card type Speech) holding only the ready sentence card guten-abend, due now, whose chosen sentence is the German "Guten Abend!" translated as "Jó estét!" in Hungarian, without pictures
+- **WHEN** the learner starts a study session of speech-a1
+- **THEN** the flashcard shows "Jó estét!" and no picture
+- **WHEN** the learner reveals the card
+- **THEN** the flashcard shows "Guten Abend!" and no picture
+- **AND** the buttons "Incorrect" and "Correct" are shown
+
 ## ADDED Requirements
 
 ### Requirement: The study page fits the screen
@@ -98,13 +139,17 @@ controls at the bottom, whatever the learner scrolls.
 
 The flashcard SHALL take all the height left between the header and the grading controls, 16 pixels
 from each, and the width of the screen less a margin of 16 pixels on each side, up to a width of
-1168 pixels, centred on wider screens.
+1168 pixels, centred on wider screens. Below the grading controls and the area of the dots, 16 pixels
+SHALL stay free. The margins at the sides and at the bottom are measured from the part of the screen
+that the device leaves free (see "Clear of the device's own areas"), not from the screen's edges.
 
 #### Scenario: The flashcard's margins on each screen
 
 - **GIVEN** a signed-in learner studying the source "Speech A1" (identifier speech-a1) with the sentence card "Könyvet olvasok." shown
 - **THEN** on a screen 1440 pixels wide and 900 pixels high the flashcard starts 136 pixels from the left edge and ends 136 pixels from the right edge
 - **AND** on screens of 1024 by 768, 768 by 1024, 767 by 1024 and 390 by 844 pixels it starts 16 pixels from the left edge and ends 16 pixels from the right edge
+- **WHEN** the learner reveals the card
+- **THEN** on each of these screens the lowest of the grading controls, the area of the dots included, ends 16 pixels above the bottom of the screen
 
 ### Requirement: Clear of the device's own areas
 
@@ -131,8 +176,9 @@ status bar with the clock and battery SHALL be above the header, never over it.
 #### Scenario: A phone held sideways with a cutout
 
 - **GIVEN** a signed-in learner studying the source "Speech A1" (identifier speech-a1) with a revealed sentence card, on a screen 844 pixels wide and 390 pixels high, the device keeping 47 pixels at the left, 47 pixels at the right and 21 pixels at the bottom for itself
-- **THEN** the link "Learn language", the button "Profile menu", the flashcard and the buttons "Incorrect", "Correct" and "Card actions" are all at least 47 pixels from the left and right edges
-- **AND** the grading buttons end at least 21 pixels above the bottom of the screen
+- **THEN** the link "Learn language", the button "Profile menu" and the buttons "Incorrect", "Correct" and "Card actions" are all at least 47 pixels from the left and right edges
+- **AND** the flashcard starts 63 pixels from the left edge and ends 63 pixels from the right edge
+- **AND** the lowest of the grading controls, the area of the dots included, ends 37 pixels above the bottom of the screen
 
 ### Requirement: Long cards scroll inside themselves
 
@@ -232,6 +278,23 @@ the area.
 - **THEN** "Ende." becomes visible
 - **AND** the picture has not moved and still fills the left part of the card
 
+### Requirement: Place of the text on wide screens
+
+On screens at least 768 pixels wide, the word or sentence of a vocabulary or sentence card SHALL
+start near the top of the area to the right of the picture, about 56 pixels below the top of the
+flashcard, on both faces. The texts in that area are centred from left to right in it, not from top
+to bottom.
+
+#### Scenario: The word and the sentence start near the top
+
+- **GIVEN** a signed-in learner on a screen 1024 pixels wide and 768 pixels high, with the source "Goethe A1" (identifier goethe-a1, card type Vocabulary) holding only the ready vocabulary card bleiben-maradni for the verb "bleiben" translated as "maradni", and the source "Speech A1" (identifier speech-a1, card type Speech) holding only the ready sentence card with the German "Ich lese ein Buch." and the Hungarian "Könyvet olvasok.", both due now and with a favourite yellow picture
+- **WHEN** the learner starts a study session of goethe-a1
+- **THEN** the heading "maradni" starts between 40 and 80 pixels below the top of the flashcard and is centred from left to right in the area to the right of the picture
+- **WHEN** the learner reveals the card
+- **THEN** the same is true for the heading "bleiben"
+- **WHEN** the learner starts a study session of speech-a1
+- **THEN** the same is true for the sentence "Könyvet olvasok.", and for "Ich lese ein Buch." once the card is revealed
+
 ### Requirement: Pictures above the text on phones
 
 On screens narrower than 768 pixels, vocabulary and sentence cards SHALL show their picture above
@@ -269,6 +332,7 @@ sentence is in the middle of the card, a simple card's text starts at the top.
 - **GIVEN** a signed-in learner with the source "Speech A1" (identifier speech-a1, card type Speech) holding only the ready sentence card guten-abend, due now, whose chosen sentence is the German "Guten Abend!" translated as "Jó estét!" in Hungarian, without pictures
 - **WHEN** the learner starts a study session of speech-a1 on a screen 1024 pixels wide and 768 pixels high
 - **THEN** "Jó estét!" is shown in the right 45% of the flashcard, and the left part is empty
+- **AND** "Jó estét!" starts between 40 and 80 pixels below the top of the flashcard and is centred from left to right in that right part
 - **WHEN** the learner studies the same card on a screen 390 pixels wide and 844 pixels high
 - **THEN** "Jó estét!" is shown at the bottom of the flashcard, and the part above it is empty
 
