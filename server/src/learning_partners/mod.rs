@@ -1,7 +1,7 @@
 //! The people the learner studies with, by name.
 
 use axum::http::StatusCode;
-use axum::routing::get;
+use axum::routing::{delete, get};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 
@@ -14,7 +14,9 @@ use crate::extract;
 mod store;
 
 pub fn routes() -> Router<AppState> {
-    Router::new().route("/learning-partners", get(list).post(create))
+    Router::new()
+        .route("/learning-partners", get(list).post(create))
+        .route("/learning-partners/{id}", delete(remove))
 }
 
 /// A learning partner as the Learning Partners page shows it.
@@ -58,6 +60,19 @@ async fn create(
 ) -> Result<(StatusCode, Json<LearningPartner>), AppError> {
     let added = store::add(&mut conn, partner.name.as_str()).await?;
     Ok((StatusCode::CREATED, Json(added.into())))
+}
+
+/// Deletes a partner for good; the database leaves their sources without a partner.
+async fn remove(
+    _: CreateDeck,
+    DbConn(mut conn): DbConn,
+    extract::Path(id): extract::Path<i32>,
+) -> Result<StatusCode, AppError> {
+    if store::delete(&mut conn, id).await? {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(AppError::NotFound)
+    }
 }
 
 /// Longest partner name, in characters, as the database stores it.

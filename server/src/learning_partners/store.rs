@@ -28,3 +28,11 @@ pub async fn add(conn: &mut AsyncPgConnection, name: &str) -> diesel::QueryResul
         .get_result(conn)
         .await
 }
+
+/// Deletes the partner `id`, telling whether there was one.
+pub async fn delete(conn: &mut AsyncPgConnection, id: i32) -> diesel::QueryResult<bool> {
+    let deleted = diesel::delete(learning_partners::table.find(id))
+        .execute(conn)
+        .await?;
+    Ok(deleted > 0)
+}

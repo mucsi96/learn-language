@@ -31,3 +31,20 @@ export function useAddLearningPartner() {
       queryClient.invalidateQueries({ queryKey: learningPartnersKey }),
   })
 }
+
+/**
+ * Deletes a learning partner for good. The partners and the sources, which
+ * lose the partner, are refreshed whether or not deleting succeeds.
+ */
+export function useDeleteLearningPartner() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) =>
+      fetchApi<void>(`/api/learning-partners/${id}`, { method: "DELETE" }),
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: learningPartnersKey }),
+        queryClient.invalidateQueries({ queryKey: ["sources"] }),
+      ]),
+  })
+}

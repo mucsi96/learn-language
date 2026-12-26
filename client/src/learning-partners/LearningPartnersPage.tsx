@@ -1,3 +1,5 @@
+import { Delete02Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { useId, useState, type FormEvent } from "react"
 import { Button } from "@/components/ui/button"
 import {
@@ -11,12 +13,17 @@ import { Label } from "@/components/ui/label"
 import { pageTitle } from "@/lib/title"
 import {
   useAddLearningPartner,
+  useDeleteLearningPartner,
   useLearningPartners,
   type LearningPartner,
 } from "./api"
+import { DeleteLearningPartnerDialog } from "./DeleteLearningPartnerDialog"
 
 export function LearningPartnersPage() {
   const { data: partners, isPending } = useLearningPartners()
+  const [deleting, setDeleting] = useState<LearningPartner | null>(null)
+  // Held here, not in the dialog, which closes before its request finishes.
+  const deletePartner = useDeleteLearningPartner()
 
   return (
     <section className="flex min-w-0 flex-col gap-6">
@@ -31,7 +38,16 @@ export function LearningPartnersPage() {
         </p>
       </header>
       <AddPartnerForm />
-      <PartnerList partners={partners} isPending={isPending} />
+      <PartnerList
+        partners={partners}
+        isPending={isPending}
+        onDelete={setDeleting}
+      />
+      <DeleteLearningPartnerDialog
+        partner={deleting}
+        onClose={() => setDeleting(null)}
+        onDelete={(id) => deletePartner.mutate(id)}
+      />
     </section>
   )
 }
@@ -75,9 +91,11 @@ function AddPartnerForm() {
 function PartnerList({
   partners,
   isPending,
+  onDelete,
 }: {
   partners: LearningPartner[] | undefined
   isPending: boolean
+  onDelete: (partner: LearningPartner) => void
 }) {
   if (isPending) {
     return (
@@ -109,8 +127,16 @@ function PartnerList({
   return (
     <ul aria-label="Learning partners" className="flex flex-col divide-y">
       {partners.map((partner) => (
-        <li key={partner.id} className="py-2 break-words">
-          {partner.name}
+        <li key={partner.id} className="flex items-center gap-2 py-1">
+          <span className="min-w-0 flex-1 break-words">{partner.name}</span>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={`Delete ${partner.name}`}
+            onClick={() => onDelete(partner)}
+          >
+            <HugeiconsIcon icon={Delete02Icon} strokeWidth={2} aria-hidden />
+          </Button>
         </li>
       ))}
     </ul>
