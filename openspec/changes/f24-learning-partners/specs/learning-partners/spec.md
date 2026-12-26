@@ -23,11 +23,8 @@ applies to the cards the session takes.
 In a session studied together, the first time a card that was new when the session started is
 graded "Correct", the card SHALL change hands: a card of the partner goes to the learner; a card of
 the learner goes to the source's learning partner at that moment, which can be a partner other than
-the one the session started with. When the source has no learning partner at that moment (it was
-removed, or the partner was deleted), a card of the learner stays the learner's, and its one change
-is used up all the same: a later "Correct" does not change its hands, even after a partner is given
-to the source again. The grading is remembered as answered by the person whose turn it was; when
-the card comes back the same day it is its new person's turn.
+the one the session started with. The grading is remembered as answered by the person whose turn
+it was; when the card comes back the same day it is its new person's turn.
 
 #### Scenario: A new card answered Correct goes to the other person
 
@@ -49,6 +46,13 @@ the card comes back the same day it is its new person's turn.
 - **THEN** the flashcard shows "tanulni" again
 - **AND** the turn indicator shows "Bob" when it showed "Test" before the grading
 - **AND** the turn indicator shows "Test" when it showed "Alice" before the grading
+
+### Requirement: A learner's new card with no partner to go to
+
+When a learner's card would change hands (see "A new card answered correctly changes hands") but
+the source has no learning partner at that moment (it was removed, or the partner was deleted), the
+card SHALL stay the learner's, and its one change SHALL be used up all the same: a later "Correct"
+does not change its hands, even after a partner is given to the source again.
 
 #### Scenario: A learner's new card stays the learner's after the partner is deleted
 
@@ -264,10 +268,9 @@ turn, no partner. A grading in a session studied alone SHALL be remembered witho
 ### Requirement: A session keeps its partner for the day
 
 Whether a session is studied together, with which partner, who starts and whose card each card is
-SHALL be decided when the session starts and kept for the rest of the learner's day; a card changes
-person only as described in "A new card answered correctly changes hands" (where a learner's card
-goes to the source's partner at the moment of grading). Otherwise, giving the source another
-partner, removing its partner or giving a partner to a source without one SHALL NOT change today's
+SHALL be decided when the session starts and kept for the rest of the learner's day, except for the
+change of hands of a new card answered correctly (see "A new card answered correctly changes
+hands"). Changing, removing or giving the source's partner SHALL NOT otherwise change today's
 session; the change applies from the source's next session.
 
 #### Scenario: Changing the source's partner does not change today's turns
