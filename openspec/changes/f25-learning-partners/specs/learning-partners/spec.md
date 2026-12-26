@@ -69,8 +69,8 @@ count as 120. There is no upper limit.
 ### Requirement: The grading that counts for a person
 
 For how hard a card is for a person, only the first grading of the latest day on which that person
-graded the card SHALL count, days running from midnight to midnight in the learner's time zone.
-Later gradings of that day and gradings of earlier days are ignored.
+graded the card SHALL count, days being calendar days counted in UTC, whatever the learner's time
+zone. Later gradings of that day and gradings of earlier days are ignored.
 
 #### Scenario: The first grading of the day counts, not a later corrected one
 
@@ -92,14 +92,24 @@ Later gradings of that day and gradings of earlier days are ignored.
 - **THEN** today's session gives eins-egy, which counts 2 for the learner and 4 for "Partner", to "Partner"
 - **AND** zwei-ketto to the learner
 
-#### Scenario: Days change at the learner's midnight
+#### Scenario: Gradings around the learner's midnight can be of the same day
+
+- **GIVEN** a learner signed in as "Test User", with the learning partner "Partner" and the JSON source "Goethe A1" (identifier goethe-a1, card type Vocabulary) with "Partner" as its learning partner, the learner's time zone being Europe/Budapest
+- **AND** goethe-a1 holds two ready vocabulary nouns: eins-egy ("eins", translated as "egy"), due yesterday, and zwei-ketto ("zwei", "kettő"), due two days ago
+- **AND** in Budapest time, eins-egy was graded Again by the learner three days ago at 23:30 and Good by the learner two days ago at 00:30, one hour later and on the same UTC day, and Good by "Partner" two days ago at 00:30
+- **AND** zwei-ketto was graded Good by the learner five days ago and Good by "Partner" two days ago
+- **WHEN** the learner opens the study page of goethe-a1 and presses "Start study session"
+- **THEN** today's session gives eins-egy, whose Again is what counts for the learner, to the learner
+- **AND** zwei-ketto to "Partner"
+
+#### Scenario: A new day starts at midnight UTC
 
 - **GIVEN** a learner signed in as "Test User", with the learning partner "Partner" and the JSON source "Goethe A1" (identifier goethe-a1, card type Vocabulary) with "Partner" as its learning partner, the learner's time zone being Europe/Budapest
 - **AND** goethe-a1 holds two ready vocabulary nouns: eins-egy ("eins", translated as "egy"), due two days ago, and zwei-ketto ("zwei", "kettő"), due yesterday
-- **AND** eins-egy was graded Again by the learner three days ago at 23:30 and Good by the learner two days ago at 00:30, one hour later, and Good by "Partner" two days ago at 00:30
+- **AND** in UTC, eins-egy was graded Again by the learner three days ago at 23:30 and Good by the learner two days ago at 00:30, one hour later and on the same day in Budapest, and Good by "Partner" two days ago at 00:30
 - **AND** zwei-ketto was graded Good by the learner five days ago and Good by "Partner" two days ago
 - **WHEN** the learner opens the study page of goethe-a1 and presses "Start study session"
-- **THEN** today's session gives eins-egy, whose Good after midnight is what counts for the learner, to "Partner"
+- **THEN** today's session gives eins-egy, whose Good after midnight UTC is what counts for the learner, to "Partner"
 - **AND** zwei-ketto to the learner
 
 ### Requirement: Whose gradings count
@@ -117,6 +127,16 @@ each grading"). Gradings answered by any other partner SHALL count for neither.
 - **WHEN** the learner opens the study page of goethe-a1 and presses "Start study session"
 - **THEN** today's session gives zwei-ketto to the learner
 - **AND** eins-egy to "Alice"
+
+#### Scenario: Another partner's gradings do not count for the source's partner
+
+- **GIVEN** a learner signed in as "Test User", with the learning partners "Alice" and "Bob" and the JSON source "Goethe A1" (identifier goethe-a1, card type Vocabulary) with "Alice" as its learning partner
+- **AND** goethe-a1 holds two ready vocabulary nouns: eins-egy ("eins", translated as "egy"), due yesterday, and zwei-ketto ("zwei", "kettő"), due two days ago
+- **AND** eins-egy was graded Good by the learner seven days ago, Good by "Alice" five days ago and Again by "Bob" four days ago
+- **AND** zwei-ketto was graded Good by the learner and Good by "Alice", both at the same moment two days ago
+- **WHEN** the learner opens the study page of goethe-a1 and presses "Start study session"
+- **THEN** today's session gives eins-egy, which counts 7 for the learner and 5 for "Alice", to the learner
+- **AND** zwei-ketto to "Alice"
 
 #### Scenario: Gradings from studying alone count for the learner
 
