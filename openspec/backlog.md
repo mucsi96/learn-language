@@ -97,7 +97,7 @@ All four card types can be imported, studied and edited, and sources can be main
 - [x] **F26 `card-study` (extend)** - Study queue dots: the grading area shows the remaining queue as coloured dots.
   - Scope: one dot per queued card coloured by state (New blue, Learning green, Review amber, Relearning red) with an accessible state label; current card's dot larger and marked; dots follow grading, skipping, resuming, partner turns and source changes; bounded scrollable area for large queues; layout beside the buttons from 768px, below them on smaller screens; animations off for reduced motion.
   - Notes: Depends on: F23.
-- [~] **F27 `card-study` (extend)** - Celebration and session statistics.
+- [x] **F27 `card-study` (extend)** - Celebration and session statistics.
   - Scope: "All caught up!" with confetti; total time, average per card, Good, Struggled and accuracy; a per-person breakdown with a partner.
   - Notes: Depends on: F23.
 - [ ] **F28 `card-study` (extend)** - Study layout on every screen size: every card type fits the screen with its grading controls.
