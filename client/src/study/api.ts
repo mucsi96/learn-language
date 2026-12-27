@@ -160,12 +160,25 @@ export function useTodaySession(sourceId: string) {
   })
 }
 
-/** A new card as the preview shows it. */
-export type IntroducedCard = {
-  type: "SIMPLE"
-  id: string
-  frontText: string
-  backText: string
+/** A new card as the preview shows it, by its type. */
+export type IntroducedCard =
+  | { type: "SIMPLE"; id: string; frontText: string; backText: string }
+  | {
+      type: "VOCABULARY"
+      id: string
+      /** The German word. */
+      word: string
+      hungarian?: string
+      english?: string
+      /** Every example, chosen or not. */
+      examples: IntroducedText[]
+    }
+
+/** A German word or sentence of a previewed card with its translations. */
+export type IntroducedText = {
+  german: string
+  hungarian?: string
+  english?: string
 }
 
 /** A session the learner opened, with the new cards to preview first, if any. */

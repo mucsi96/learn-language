@@ -24,6 +24,9 @@ test.use({ timezoneId: hoursBehindUtc === 12 ? "Etc/GMT+12" : "UTC" });
 
 const startButton = (page: Page) => page.getByRole("button", { name: "Start study session", exact: true });
 const continueButton = (page: Page) => page.getByRole("button", { name: "Continue study session", exact: true });
+const continueToStudy = (page: Page) => page.getByRole("button", { name: "Continue to study", exact: true });
+/** The preview of one new card. */
+const oneNewCard = (page: Page) => page.getByRole("table", { name: "Today's new cards (1)", exact: true });
 const pomodoro = (page: Page) => page.getByRole("progressbar", { name: "Study Pomodoro", exact: true });
 /** The announcement that the time is up. */
 const breakAnnouncement = (page: Page) => page.getByRole("status").filter({ hasText: /^Time for a break!$/ });
@@ -65,9 +68,18 @@ const other = { id: "other", name: "Other", languageLevel: "A1", cardTypes: "VOC
 const otherStudyPath = "/sources/other/study";
 
 /** Adds Goethe A1 with the ready card lernen, translated as "tanulni", new and due now. */
-async function createLernen(): Promise<void> {
-  await createSource(goetheA1);
+async function createLernen(source: { newCardIntroduction?: string } = {}): Promise<void> {
+  await createSource({ ...goetheA1, ...source });
   await createVocabularyCard({ id: "lernen-tanulni", word: "lernen", hungarian: "tanulni" });
+}
+
+/** Starts studying lernen, which is previewed first, on a clock the test can move ahead. */
+async function previewLernen(page: Page): Promise<void> {
+  await createLernen({ newCardIntroduction: "TABLE" });
+  await page.clock.install();
+  await page.goto(studyPath);
+  await startButton(page).click();
+  await expect(oneNewCard(page)).toBeVisible();
 }
 
 /** Adds Goethe A1 with 30 ready cards, new and due yesterday. */
@@ -333,6 +345,53 @@ test("studying again after the time is up starts a fresh Pomodoro", async ({ pag
   await page.clock.fastForward("01:00");
 
   await expectProgress(page, 4);
+});
+
+test("the Pomodoro starts after the preview of new cards", async ({ page }) => {
+  await previewLernen(page);
+  await page.clock.fastForward("02:00");
+
+  await expect(oneNewCard(page)).toBeVisible();
+  await expect(pomodoro(page)).toHaveCount(0);
+  expect(await getPomodoro(anna)).toBeUndefined();
+
+  await continueToStudy(page).click();
+
+  await expect(flashcard(page)).toContainText("tanulni");
+  await expectProgress(page, 0);
+});
+
+test("a running Pomodoro runs on during the preview", async ({ page }) => {
+  await createPomodoro({ userId: anna, endsAt: Date.now() + 20 * minute });
+  await previewLernen(page);
+  await expectProgress(page, 20);
+
+  await page.clock.fastForward("05:00");
+  await continueToStudy(page).click();
+
+  await expect(flashcard(page)).toContainText("tanulni");
+  await expectProgress(page, 40);
+});
+
+test("a finished Pomodoro starts afresh only after the preview", async ({ page }) => {
+  await createPomodoro({ userId: anna, endsAt: Date.now() - minute });
+  await previewLernen(page);
+  await expectProgress(page, 100);
+
+  await continueToStudy(page).click();
+
+  await expectProgress(page, 0);
+});
+
+test("studying goes on after the preview when the Pomodoro cannot be saved", async ({ page }) => {
+  await failPomodoro(page, "PUT");
+  await previewLernen(page);
+
+  await continueToStudy(page).click();
+
+  await expect(flashcard(page)).toContainText("tanulni");
+  await expect(saveFailure(page)).toBeVisible();
+  await expect(pomodoro(page)).toHaveCount(0);
 });
 
 test("a failed study session start does not start the Pomodoro", async ({ page }) => {

@@ -162,6 +162,37 @@ enum IntroducedCard {
         front_text: String,
         back_text: String,
     },
+    Vocabulary {
+        id: String,
+        /// The German word.
+        word: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        hungarian: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        english: Option<String>,
+        /// Every example, chosen or not.
+        examples: Vec<IntroducedExample>,
+    },
+}
+
+/// A sentence of a previewed card with its translations.
+#[derive(Serialize)]
+struct IntroducedExample {
+    german: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hungarian: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    english: Option<String>,
+}
+
+impl From<store::StoredExample> for IntroducedExample {
+    fn from(example: store::StoredExample) -> Self {
+        Self {
+            german: example.de,
+            hungarian: example.translation.hu,
+            english: example.translation.en,
+        }
+    }
 }
 
 impl TryFrom<store::NewCard> for IntroducedCard {
@@ -174,11 +205,20 @@ impl TryFrom<store::NewCard> for IntroducedCard {
                 front_text: texts.front_text,
                 back_text: texts.back_text,
             }),
-            store::CardContent::Vocabulary(_)
-            | store::CardContent::Speech(_)
-            | store::CardContent::Grammar(_) => {
-                Err(AppError::internal("only simple cards can be previewed"))
-            }
+            store::CardContent::Vocabulary(data) => Ok(Self::Vocabulary {
+                id,
+                word: data.word,
+                hungarian: data.translation.hu,
+                english: data.translation.en,
+                examples: data
+                    .examples
+                    .into_iter()
+                    .map(IntroducedExample::from)
+                    .collect(),
+            }),
+            store::CardContent::Speech(_) | store::CardContent::Grammar(_) => Err(
+                AppError::internal("sentence and grammar cards cannot be previewed"),
+            ),
         }
     }
 }
