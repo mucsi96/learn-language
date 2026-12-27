@@ -551,6 +551,47 @@ test("shows a grading in the table right away", async ({ page }) => {
     ]);
 });
 
+const explanations = [
+  {
+    header: "Stability",
+    text: "Memory stability in days — how long until the recall probability drops to 90%. Higher means stronger memory.",
+  },
+  { header: "Reps", text: "Total number of successful reviews for this card." },
+  {
+    header: "Lapses",
+    text: "Number of times this card was forgotten after previously being learned. High lapses indicate a leech card.",
+  },
+];
+
+test("explains a column when its header is pointed at", async ({ page }) => {
+  await createSource(goetheA1);
+  await createReadyCard("goethe-a1", "hund");
+  await page.goto("/sources/goethe-a1/cards");
+  await expect(cardRow(page, "hund")).toBeVisible();
+
+  for (const { header, text } of explanations) {
+    await expect(page.getByText(text, { exact: true })).toHaveCount(0);
+    await cardsTable(page).getByRole("columnheader", { name: header, exact: true }).hover();
+    await expect(page.getByText(text, { exact: true })).toBeVisible();
+  }
+});
+
+test("explains a column when its header is focused with the keyboard", async ({ page }) => {
+  await createSource(goetheA1);
+  await createReadyCard("goethe-a1", "hund");
+  await page.goto("/sources/goethe-a1/cards");
+  await expect(cardRow(page, "hund")).toBeVisible();
+  await selectAll(page, 1).focus();
+
+  for (const { header, text } of explanations) {
+    await page.keyboard.press("Tab");
+    const explained = cardsTable(page).getByRole("button", { name: header, exact: true });
+    await expect(explained).toBeFocused();
+    await expect(explained).toHaveAccessibleDescription(text);
+    await expect(page.getByText(text, { exact: true })).toBeVisible();
+  }
+});
+
 test("lists only the source's own cards", async ({ page }) => {
   await createSource(goetheA1);
   await createSource({ id: "goethe-a2", name: "Goethe A2", languageLevel: "A2" });

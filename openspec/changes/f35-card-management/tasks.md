@@ -12,4 +12,4 @@ one in `card-editing.ui.test.ts`), and is done when its tests and the existing s
 
 ## 2. Explanations of the headers
 
-- [ ] 2.1 Explain "Stability", "Reps" and "Lapses" when pointed at or focused. Client: shadcn's `tooltip.tsx` in the inverse colors, and `ExplainedHead` in `CardsPage.tsx`. Scenario: Pointing at a header explains the column.
+- [x] 2.1 Explain "Stability", "Reps" and "Lapses" when pointed at or focused. Client: shadcn's `tooltip.tsx` in the inverse colors, and `ExplainedHead` in `CardsPage.tsx`. Scenario: Pointing at a header explains the column.
