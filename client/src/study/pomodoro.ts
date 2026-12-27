@@ -61,6 +61,23 @@ export function usePomodoroProgress(
   return progress
 }
 
+/** What the learner does to the Pomodoro: `start` by starting or continuing a session. */
+export type PomodoroAction = "start" | "reset"
+
+/**
+ * When the Pomodoro ends after `action` at the moment `at`, or `null` when the
+ * action leaves the `remembered` one as it is: `start` a running or paused one,
+ * `reset` none.
+ */
+function newEnd(
+  action: PomodoroAction,
+  remembered: Pomodoro | null,
+  at: number
+): number | null {
+  const goesOn = remembered !== null && timeLeft(remembered, at) > 0
+  return action === "start" && goesOn ? null : at + pomodoroMs
+}
+
 const pomodoroKey = ["pomodoro"]
 
 const fetchPomodoro = () => fetchApi<Pomodoro | null>("/api/pomodoro")
@@ -69,10 +86,10 @@ const fetchPomodoro = () => fetchApi<Pomodoro | null>("/api/pomodoro")
  * The learner's Pomodoro, a focus timer of 25 minutes remembered by the
  * server: `pomodoro`, `null` when none is known, and `knownAt`, when this window
  * learned of it. It is restored once each time the app is opened; `loadFailed`
- * says that this failed, and `retry` tries it again. `start` leaves a running or
- * paused one alone, also one from another window, which this window then shows.
- * When it cannot look up or save the Pomodoro, or a newer one was saved
- * meanwhile, the learner is told so and what is shown stays.
+ * says that this failed, and `retry` tries it again. `change` applies an action
+ * to the remembered Pomodoro, also one from another window, and this window then
+ * shows the outcome. When it cannot look up or save the Pomodoro, or a newer one
+ * was saved meanwhile, the learner is told so and what is shown stays.
  */
 export function usePomodoro() {
   const queryClient = useQueryClient()
@@ -84,16 +101,23 @@ export function usePomodoro() {
     refetchOnReconnect: false,
   })
   const { mutate } = useMutation({
-    // One at a time, so a quick second start finds the first one's Pomodoro.
+    // One at a time, so a quick second change finds the first one's Pomodoro.
     scope: { id: "pomodoro" },
-    mutationFn: async (startedAt: number) => {
+    mutationFn: async ({
+      action,
+      at,
+    }: {
+      action: PomodoroAction
+      at: number
+    }) => {
       const remembered = await fetchPomodoro()
-      if (remembered && timeLeft(remembered, startedAt) > 0) return remembered
+      const endsAt = newEnd(action, remembered, at)
+      if (endsAt === null) return remembered
       return fetchApi<Pomodoro>("/api/pomodoro", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          endsAt: startedAt + pomodoroMs,
+          endsAt,
           basedOn: remembered?.version ?? null,
         }),
       })
@@ -112,7 +136,7 @@ export function usePomodoro() {
     knownAt: dataUpdatedAt,
     loadFailed: isError,
     retry: () => void refetch(),
-    // The 25 minutes run from this moment, however long saving takes.
-    start: () => mutate(Date.now()),
+    // An action counts from this moment, however long saving takes.
+    change: (action: PomodoroAction) => mutate({ action, at: Date.now() }),
   }
 }

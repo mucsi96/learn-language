@@ -1,3 +1,4 @@
+import type { ReactNode } from "react"
 import { UserIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
@@ -13,7 +14,8 @@ import { AppLink } from "@/components/nav-link"
 import { useUserInfo } from "./api"
 import { displayedName, initials } from "./user"
 
-export function ProfileMenu() {
+/** The menu of the header, with the current page's own entries, `children`, on top. */
+export function ProfileMenu({ children }: { children?: ReactNode }) {
   const { data: name } = useUserInfo(displayedName)
 
   return (
@@ -33,6 +35,7 @@ export function ProfileMenu() {
         </Avatar>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-auto">
+        {children}
         {name && (
           <DropdownMenuGroup>
             <DropdownMenuLabel className="text-sm text-strong-foreground">
