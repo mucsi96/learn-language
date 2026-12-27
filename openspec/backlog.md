@@ -127,7 +127,7 @@ All four card types can be imported, studied and edited, and sources can be main
 - [x] **F35 `card-management` (extend)** - Review history in the cards table.
   - Scope: stability, repetitions, lapses, correct streak, last review ("Today", "Yesterday", "N days ago" …) and review score (half the latest result, half the earlier success rate).
   - Notes: Depends on: F04, F06.
-- [ ] **F36 `card-management` (extend)** - Filter cards by state, readiness, last review, review score and id.
+- [~] **F36 `card-management` (extend)** - Filter cards by state, readiness, last review, review score and id.
   - Scope: readiness filter defaulting to ready, in review and reviewed; state filter; last review within today, 3, 7, 30 or 90 days; review score bands; id search.
   - Notes: Depends on: F35.
 - [ ] **F37 `card-management` (extend)** - Sort cards by repetitions, state, last review and review score.
