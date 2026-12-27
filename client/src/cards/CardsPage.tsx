@@ -18,6 +18,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import { navigate, useSearch } from "@/lib/location"
 import { pageTitle } from "@/lib/title"
 import {
@@ -212,9 +217,18 @@ function CardTable({
           <TableHead>ID</TableHead>
           <TableHead>Readiness</TableHead>
           <TableHead>State</TableHead>
-          <TableHead>Stability</TableHead>
-          <TableHead>Reps</TableHead>
-          <TableHead>Lapses</TableHead>
+          <ExplainedHead
+            name="Stability"
+            explanation="Memory stability in days — how long until the recall probability drops to 90%. Higher means stronger memory."
+          />
+          <ExplainedHead
+            name="Reps"
+            explanation="Total number of successful reviews for this card."
+          />
+          <ExplainedHead
+            name="Lapses"
+            explanation="Number of times this card was forgotten after previously being learned. High lapses indicate a leech card."
+          />
           <TableHead>Streak</TableHead>
           <TableHead>Last review</TableHead>
           <TableHead>Score</TableHead>
@@ -232,6 +246,32 @@ function CardTable({
         ))}
       </TableBody>
     </Table>
+  )
+}
+
+/**
+ * A column header that explains itself when pointed at or focused. The tooltip
+ * is only visual, so the button carries the explanation for assistive technology.
+ */
+function ExplainedHead({
+  name,
+  explanation,
+}: {
+  name: string
+  explanation: string
+}) {
+  return (
+    <TableHead className="p-0">
+      <Tooltip>
+        <TooltipTrigger
+          aria-description={explanation}
+          className="h-12 w-full cursor-help px-3 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+        >
+          {name}
+        </TooltipTrigger>
+        <TooltipContent>{explanation}</TooltipContent>
+      </Tooltip>
+    </TableHead>
   )
 }
 
