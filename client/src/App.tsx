@@ -74,7 +74,7 @@ export function App() {
           {page(pathname, studyPageOf, pomodoro.start)}
         </main>
         <StudyPomodoro
-          endsAt={pomodoro.endsAt}
+          pomodoro={pomodoro.pomodoro}
           knownAt={pomodoro.knownAt}
           visible={studyPageOf !== null}
         />

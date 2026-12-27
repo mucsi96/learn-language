@@ -464,6 +464,32 @@ test("a Pomodoro finished yesterday is shown as finished", async ({ page }) => {
   await expect(breakAnnouncement(page)).toHaveCount(1);
 });
 
+test("a Pomodoro paused yesterday is still paused", async ({ page }) => {
+  await createSource(goetheA1);
+  const paused = { remainingMs: 15 * minute, version: 1 };
+  await createPomodoro({ userId: anna, ...paused });
+  await page.clock.install();
+  await page.goto(studyPath);
+  await expect(startButton(page)).toBeVisible();
+  await expectProgress(page, 40);
+
+  await page.clock.fastForward("30:00");
+
+  await expectProgress(page, 40);
+  await expect(breakAnnouncement(page)).toHaveCount(0);
+
+  const lookedUp = page.waitForResponse(pomodoroRoute);
+  await startButton(page).click();
+
+  await expect(allCaughtUp(page)).toBeVisible();
+  await (await lookedUp).finished();
+  await page.clock.fastForward("30:00");
+  await expectProgress(page, 40);
+  await expect(breakAnnouncement(page)).toHaveCount(0);
+  await expect(notifications(page)).toHaveCount(0);
+  expect(await getPomodoro(anna)).toEqual(paused);
+});
+
 test("a running Pomodoro runs on when saving fails", async ({ page }) => {
   await studyLernen(page);
   await expectProgress(page, 0);
@@ -590,6 +616,28 @@ test("a failed loading offers a retry", async ({ page }) => {
   await expect(page.getByText("Could not load Pomodoro.")).toHaveCount(0);
   await expect(retryButton(page)).toHaveCount(0);
   expect(await getPomodoro(anna)).toEqual(remembered);
+});
+
+test("a paused Pomodoro is restored after a failed loading", async ({ page }) => {
+  await createSource(goetheA1);
+  const paused = { remainingMs: 15 * minute, version: 1 };
+  await createPomodoro({ userId: anna, ...paused });
+  await failPomodoro(page, "GET", "PUT");
+  await page.goto(studyPath);
+
+  await startButton(page).click();
+
+  await expect(allCaughtUp(page)).toBeVisible();
+  await expect(loadFailure(page)).toBeVisible();
+  await expect(saveFailure(page)).toBeVisible();
+  expect(await getPomodoro(anna)).toEqual(paused);
+
+  await page.unroute(pomodoroRoute);
+  await retryButton(page).click();
+
+  await expectProgress(page, 40);
+  await expect(loadFailure(page)).toHaveCount(0);
+  expect(await getPomodoro(anna)).toEqual(paused);
 });
 
 test("starting to study recovers from a failed loading", async ({ page }) => {

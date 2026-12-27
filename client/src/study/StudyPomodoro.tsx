@@ -1,36 +1,24 @@
-import { useEffect, useState } from "react"
 import { cn } from "@/lib/utils"
-import { pomodoroProgress } from "./pomodoro"
+import { type Pomodoro, usePomodoroProgress } from "./pomodoro"
 
 /**
- * The progress of the Pomodoro ending at `endsAt`, as a thin bar over the
- * bottom edge of the screen. It takes no room and lets clicks through. When the
- * time is up the full bar blinks and the break is announced. Rendered on every
- * page and only shown when `visible`, so its progress is up to date as soon as a
- * study page opens. `knownAt` is when the app learned of this Pomodoro.
+ * The progress of `pomodoro`, as a thin bar over the bottom edge of the screen.
+ * It takes no room and lets clicks through. When the time is up the full bar
+ * blinks and the break is announced. Rendered on every page and only shown when
+ * `visible`, so its progress is up to date as soon as a study page opens.
+ * `knownAt` is when the app learned of this Pomodoro.
  */
 export function StudyPomodoro({
-  endsAt,
+  pomodoro,
   knownAt,
   visible,
 }: {
-  endsAt: number | null
+  pomodoro: Pomodoro | null
   knownAt: number
   visible: boolean
 }) {
-  const [tickedAt, setTickedAt] = useState(() => Date.now())
-  // Nothing ticks without a running Pomodoro, so the last tick may be long ago
-  // when one arrives.
-  const now = Math.max(tickedAt, knownAt)
-  const progress = endsAt === null ? null : pomodoroProgress(endsAt, now)
-  const running = progress !== null && progress < 100
+  const progress = usePomodoroProgress(pomodoro, knownAt)
   const timeIsUp = progress === 100
-
-  useEffect(() => {
-    if (!running) return
-    const timer = setInterval(() => setTickedAt(Date.now()), 1000)
-    return () => clearInterval(timer)
-  }, [running])
 
   return (
     <>
