@@ -121,7 +121,7 @@ statistics' figures.
 - **`test/study.ts`: `createSessionOf(session, gradings)`** adds a session of existing cards with the given gradings, in
   order. All have the same moment by default; the order they are added in decides, as in the server's query. Reason: a
   test just after midnight then has no grading on the day before.
-- **`export` in the test file** presses the button, checks the file's name and reads the downloaded PDF.
+- **`exportPdf(page)` in the test file** presses the button, checks the file's name and reads the downloaded PDF.
 - **Time**: the two title scenarios set the browser's time zone and fix its clock on 5 March 2026, with gradings on that
   day. Tests that grade cards again use the time zone trick of `session-statistics.ui.test.ts`.
 - **Failures** are answered by `page.route` with 503 and `{ "error": "Service unavailable" }`.
