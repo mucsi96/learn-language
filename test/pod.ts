@@ -1,6 +1,7 @@
 // Node only: where the test pod is, and control over its own containers for outage scenarios.
 import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { setTimeout as delay } from "node:timers/promises";
 import { parseEnv, promisify } from "node:util";
 
 const run = promisify(execFile);
@@ -47,4 +48,22 @@ export async function whilePaused<T>(container: string, action: () => Promise<T>
   } finally {
     await run("podman", ["unpause", containerName(container)]);
   }
+}
+
+/** Restarts a container and waits until it is healthy again, for at most 20 seconds. */
+export async function restart(container: string): Promise<void> {
+  await run("podman", ["restart", containerName(container)]);
+  const deadline = Date.now() + 20_000;
+  while (!(await isHealthy(container))) {
+    if (Date.now() > deadline) throw new Error(`${container} did not become healthy after its restart`);
+    await delay(200);
+  }
+}
+
+/** Runs the container's health check now, whatever its schedule. */
+function isHealthy(container: string): Promise<boolean> {
+  return run("podman", ["healthcheck", "run", containerName(container)]).then(
+    () => true,
+    () => false,
+  );
 }

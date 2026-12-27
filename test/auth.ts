@@ -160,6 +160,11 @@ export async function signOut(context: BrowserContext): Promise<void> {
   await context.unroute(userInfoRoute);
 }
 
+/** Stands in for the gateway of `user`: every API request carries their token. */
+export async function signInAs(context: BrowserContext, user: User): Promise<void> {
+  await sendTokenWithApiRequests(context, await getAccessTokenOf(user));
+}
+
 /**
  * Stands in for the gateway of a learner who may read decks but not create
  * them: every API request carries the reader's token.

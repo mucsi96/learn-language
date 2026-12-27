@@ -1,28 +1,66 @@
-import { useState } from "react"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { fetchApi } from "@/lib/api"
 
 const pomodoroMs = 25 * 60 * 1000
 
 /**
- * How much of the Pomodoro started at `startedAt` has passed at `now`, both in
+ * How much of the Pomodoro ending at `endsAt` has passed at `now`, both in
  * milliseconds: from 0 to 100 percent, which means that its time is up.
  */
-export function pomodoroProgress(startedAt: number, now: number): number {
-  return Math.min(100, Math.max(0, ((now - startedAt) * 100) / pomodoroMs))
+export function pomodoroProgress(endsAt: number, now: number): number {
+  const passed = pomodoroMs - (endsAt - now)
+  return Math.min(100, Math.max(0, (passed * 100) / pomodoroMs))
 }
 
+/** The learner's latest Pomodoro, running or finished, as the server remembers it. */
+type Pomodoro = {
+  /** When its time is up, in milliseconds since 1970. */
+  endsAt: number
+  /** Names this state of it, for a change to say what it is based on. */
+  version: number
+}
+
+const pomodoroKey = ["pomodoro"]
+
+const fetchPomodoro = () => fetchApi<Pomodoro | null>("/api/pomodoro")
+
 /**
- * The learner's Pomodoro, a focus timer of 25 minutes: the clock time it
- * started at, `null` before the first one, and `start`, which leaves a running
- * one alone. Only the start is kept, so time passes by the clock whatever the
- * app or the device does meanwhile.
+ * The learner's Pomodoro, a focus timer of 25 minutes remembered by the
+ * server: the clock time it ends at, `null` when none is known, and `knownAt`,
+ * when this window learned of it. It is restored once each time the app is
+ * opened. `start` leaves a running one alone, also one started in another
+ * window, which this window then shows.
  */
 export function usePomodoro() {
-  const [startedAt, setStartedAt] = useState<number | null>(null)
-  const start = () => {
-    const now = Date.now()
-    setStartedAt((current) =>
-      current !== null && pomodoroProgress(current, now) < 100 ? current : now
-    )
+  const queryClient = useQueryClient()
+  const { data, dataUpdatedAt } = useQuery({
+    queryKey: pomodoroKey,
+    queryFn: fetchPomodoro,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  })
+  const { mutate } = useMutation({
+    // One at a time, so a quick second start finds the first one's Pomodoro.
+    scope: { id: "pomodoro" },
+    mutationFn: async (startedAt: number) => {
+      const remembered = await fetchPomodoro()
+      if (remembered && remembered.endsAt > startedAt) return remembered
+      return fetchApi<Pomodoro>("/api/pomodoro", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          endsAt: startedAt + pomodoroMs,
+          basedOn: remembered?.version ?? null,
+        }),
+      })
+    },
+    onSuccess: (pomodoro) => queryClient.setQueryData(pomodoroKey, pomodoro),
+  })
+  return {
+    endsAt: data?.endsAt ?? null,
+    knownAt: dataUpdatedAt,
+    // The 25 minutes run from this moment, however long saving takes.
+    start: () => mutate(Date.now()),
   }
-  return { startedAt, start }
 }
