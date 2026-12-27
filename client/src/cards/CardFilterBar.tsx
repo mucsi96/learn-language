@@ -10,10 +10,11 @@ import {
 } from "@/components/ui/select"
 import type { Readiness } from "./api"
 import {
+  lastReviewFilter,
+  lastReviewOptions,
   readinessOptions,
   stateOptions,
   type CardFilters,
-  type StateFilter,
 } from "./card-filters"
 
 /** The filters above the cards table. */
@@ -34,9 +35,24 @@ export function CardFilterBar({
         value={filters.readiness}
         onChange={(readiness) => onChange({ ...filters, readiness })}
       />
-      <StateFilterSelect
+      <FilterSelect
+        label="State"
+        name="Filter by state"
+        options={stateOptions}
         value={filters.state}
         onChange={(state) => onChange({ ...filters, state })}
+      />
+      <FilterSelect
+        label="Last review"
+        name="Filter by last review time"
+        options={lastReviewOptions}
+        value={filters.lastReview.period}
+        onChange={(period) =>
+          onChange({
+            ...filters,
+            lastReview: lastReviewFilter(period, new Date()),
+          })
+        }
       />
       <IdFilterInput
         value={filters.id}
@@ -98,29 +114,38 @@ function chosenText(chosen: Readiness[]): string {
     .join(", ")
 }
 
-function StateFilterSelect({
+/** A single choice among the options. */
+function FilterSelect<Value extends string | number>({
+  label,
+  name,
+  options,
   value,
   onChange,
 }: {
-  value: StateFilter
-  onChange: (state: StateFilter) => void
+  /** The text above the field. */
+  label: string
+  /** What assistive technology calls the field. */
+  name: string
+  options: { value: Value; label: string }[]
+  value: Value
+  onChange: (value: Value) => void
 }) {
   const id = useId()
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      <Label htmlFor={id}>State</Label>
+      <Label htmlFor={id}>{label}</Label>
       <Select
-        items={stateOptions}
+        items={options}
         value={value}
-        onValueChange={(state) => {
-          if (state) onChange(state)
+        onValueChange={(chosen) => {
+          if (chosen !== null) onChange(chosen)
         }}
       >
-        <SelectTrigger id={id} aria-label="Filter by state" className="w-full">
+        <SelectTrigger id={id} aria-label={name} className="w-full">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          {stateOptions.map((option) => (
+          {options.map((option) => (
             <SelectItem key={option.value} value={option.value}>
               {option.label}
             </SelectItem>

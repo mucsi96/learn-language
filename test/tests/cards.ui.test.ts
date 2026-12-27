@@ -1,5 +1,5 @@
-import type { Page } from "@playwright/test";
-import { expectNoSidewaysScrolling, tableData } from "../app.ts";
+import type { Locator, Page } from "@playwright/test";
+import { expectNoSidewaysScrolling, tableData, timeZoneWhereItIs } from "../app.ts";
 import { createVocabularyCard } from "../cards.ts";
 import {
   cardIds,
@@ -208,15 +208,16 @@ async function lastReviews(page: Page): Promise<Record<string, string>> {
   return Object.fromEntries(rows.map((row) => [row.ID, row["Last review"]]));
 }
 
-/** Adds Goethe A1 with a card tag-N for each N of `daysAgo`, last graded that many days ago. */
+/** Adds Goethe A1 with a card tag-N for each N of `daysAgo`, last graded that many days ago, due in the given order. */
 async function createCardsGradedDaysAgo(daysAgo: number[]): Promise<void> {
   const now = Date.now();
   await createSource(goetheA1);
-  for (const days of daysAgo) {
+  for (const [i, days] of daysAgo.entries()) {
     await createReadyCard("goethe-a1", `tag-${days}`, {
       state: "REVIEW",
       reps: 1,
       lastReview: new Date(now - days * day),
+      due: new Date(now + i * minute),
     });
   }
 }
@@ -961,15 +962,18 @@ test("a partly checked header checkbox clears the selection", async ({ page }) =
   await expect(selectAll(page, 3)).not.toBeChecked();
 });
 
-const stateFilter = (page: Page) =>
+const filterSelect = (page: Page, name: string) =>
   page
     .getByRole("group", { name: "Card filters", exact: true })
-    .getByRole("combobox", { name: "Filter by state", exact: true });
+    .getByRole("combobox", { name, exact: true });
+const stateFilter = (page: Page) => filterSelect(page, "Filter by state");
+const lastReviewFilter = (page: Page) => filterSelect(page, "Filter by last review time");
+const readinessFilter = (page: Page) => filterSelect(page, "Filter by readiness");
 
-/** Chooses the option in the "State" filter. */
-async function filterByState(page: Page, state: string): Promise<void> {
-  await stateFilter(page).click();
-  await page.getByRole("option", { name: state, exact: true }).click();
+/** Chooses the option in a filter that takes a single choice. */
+async function chooseOption(page: Page, filter: Locator, option: string): Promise<void> {
+  await filter.click();
+  await page.getByRole("option", { name: option, exact: true }).click();
 }
 
 test("filters the cards by learning state", async ({ page }) => {
@@ -983,11 +987,11 @@ test("filters the cards by learning state", async ({ page }) => {
   await expect(stateFilter(page)).toHaveText("All");
   await expect.poll(() => rowIds(page)).toEqual(["filter-new", "filter-review"]);
 
-  await filterByState(page, "NEW");
+  await chooseOption(page, stateFilter(page), "NEW");
 
   await expect.poll(() => rowIds(page)).toEqual(["filter-new"]);
 
-  await filterByState(page, "All");
+  await chooseOption(page, stateFilter(page), "All");
 
   await expect.poll(() => rowIds(page)).toEqual(["filter-new", "filter-review"]);
 });
@@ -1027,7 +1031,7 @@ test("filters the cards by each learning state", async ({ page }) => {
     ["REVIEW", "review-card"],
     ["RELEARNING", "relearning-card"],
   ]) {
-    await filterByState(page, state);
+    await chooseOption(page, stateFilter(page), state);
 
     await expect.poll(() => rowIds(page)).toEqual([id]);
   }
@@ -1039,7 +1043,7 @@ test("coming back from a card resets the filters", async ({ page }) => {
   await createReadyCard("goethe-a1", "hund", { due: new Date(now) });
   await createReadyCard("goethe-a1", "katze", { state: "REVIEW", reps: 1, due: new Date(now + day) });
   await page.goto("/sources/goethe-a1/cards");
-  await filterByState(page, "NEW");
+  await chooseOption(page, stateFilter(page), "NEW");
   await expect.poll(() => rowIds(page)).toEqual(["hund"]);
   await cardRow(page, "hund").getByRole("cell", { name: "READY", exact: true }).click();
   await expect(page).toHaveTitle(editCardTitle);
@@ -1049,11 +1053,6 @@ test("coming back from a card resets the filters", async ({ page }) => {
   await expect(stateFilter(page)).toHaveText("All");
   await expect.poll(() => rowIds(page)).toEqual(["hund", "katze"]);
 });
-
-const readinessFilter = (page: Page) =>
-  page
-    .getByRole("group", { name: "Card filters", exact: true })
-    .getByRole("combobox", { name: "Filter by readiness", exact: true });
 
 /** Switches each of the options of the "Readiness" filter on or off, then closes its list. */
 async function chooseReadiness(page: Page, ...options: string[]): Promise<void> {
@@ -1201,6 +1200,102 @@ test("shows every card with no or every readiness chosen", async ({ page }) => {
   await expect.poll(() => rowIds(page)).toEqual(everyCard);
 });
 
+test.describe("where it is noon", () => {
+  // A minute ago is then always today, and whole days ago never cross a midnight or a clock change.
+  test.use({ timezoneId: timeZoneWhereItIs(12).timezoneId });
+
+  test("filters the cards by last review time", async ({ page }) => {
+    const now = Date.now();
+    await createSource(goetheA1);
+    await createVocabularyCard({
+      id: "recent-card",
+      word: "heute",
+      wordType: "ADVERB",
+      english: "today",
+      state: "REVIEW",
+      reps: 2,
+      lastReview: new Date(now - minute),
+      due: new Date(now),
+    });
+    await createVocabularyCard({
+      id: "old-card",
+      word: "gestern",
+      wordType: "ADVERB",
+      english: "yesterday",
+      state: "REVIEW",
+      reps: 4,
+      lastReview: new Date(now - 60 * day),
+      due: new Date(now + minute),
+    });
+
+    await page.goto("/sources/goethe-a1/cards");
+
+    await expect(lastReviewFilter(page)).toHaveText("All");
+    await expect.poll(() => rowIds(page)).toEqual(["recent-card", "old-card"]);
+
+    await lastReviewFilter(page).click();
+    await expect(page.getByRole("option")).toHaveText([
+      "All",
+      "Today",
+      "Last 3 days",
+      "Last 7 days",
+      "Last 30 days",
+      "Last 90 days",
+    ]);
+    await page.getByRole("option", { name: "Today", exact: true }).click();
+
+    await expect(lastReviewFilter(page)).toHaveText("Today");
+    await expect.poll(() => rowIds(page)).toEqual(["recent-card"]);
+  });
+
+  test("each last review period includes its earliest day", async ({ page }) => {
+    await createCardsGradedDaysAgo([0, 3, 4, 7, 8, 30, 31, 90, 91]);
+    await createReadyCard("goethe-a1", "neu-karte", { due: new Date(Date.now() + day) });
+
+    await page.goto("/sources/goethe-a1/cards");
+
+    for (const [period, ids] of [
+      ["Last 3 days", ["tag-0", "tag-3"]],
+      ["Last 7 days", ["tag-0", "tag-3", "tag-4", "tag-7"]],
+      ["Last 30 days", ["tag-0", "tag-3", "tag-4", "tag-7", "tag-8", "tag-30"]],
+      ["Last 90 days", ["tag-0", "tag-3", "tag-4", "tag-7", "tag-8", "tag-30", "tag-31", "tag-90"]],
+      [
+        "All",
+        ["tag-0", "tag-3", "tag-4", "tag-7", "tag-8", "tag-30", "tag-31", "tag-90", "tag-91", "neu-karte"],
+      ],
+    ] as const) {
+      await chooseOption(page, lastReviewFilter(page), period);
+
+      await expect.poll(() => rowIds(page)).toEqual(ids);
+    }
+  });
+});
+
+test.describe("at noon in Europe/Budapest", () => {
+  test.use({ timezoneId: "Europe/Budapest" });
+
+  test("today starts at the learner's midnight in the last review filter", async ({ page }) => {
+    await page.clock.setFixedTime("2026-03-05T12:00:00+01:00");
+    await createSource(goetheA1);
+    // Midnight in Budapest is 23:00 UTC of the day before.
+    await createReadyCard("goethe-a1", "fruh", {
+      state: "REVIEW",
+      reps: 1,
+      lastReview: new Date("2026-03-05T00:00:00+01:00"),
+    });
+    await createReadyCard("goethe-a1", "spat", {
+      state: "REVIEW",
+      reps: 1,
+      lastReview: new Date("2026-03-04T23:59:00+01:00"),
+    });
+
+    await page.goto("/sources/goethe-a1/cards");
+    await chooseOption(page, lastReviewFilter(page), "Today");
+
+    await expect.poll(() => rowIds(page)).toEqual(["fruh"]);
+  });
+});
+
 const idFilter = (page: Page) =>
   page
     .getByRole("group", { name: "Card filters", exact: true })
@@ -1302,7 +1397,7 @@ test("select all covers only the cards matching every filter", async ({ page }) 
   await createReadyCard("goethe-a1", "baum-1", { due: new Date(start + 3 * minute) });
 
   await page.goto("/sources/goethe-a1/cards");
-  await filterByState(page, "NEW");
+  await chooseOption(page, stateFilter(page), "NEW");
   await idFilter(page).fill("haus");
 
   await expect(selectAll(page, 2)).toBeVisible();
@@ -1329,7 +1424,7 @@ test("select all selects only the filtered cards", async ({ page }) => {
 
   await expect.poll(() => rowIds(page)).toHaveLength(2);
 
-  await filterByState(page, "NEW");
+  await chooseOption(page, stateFilter(page), "NEW");
 
   await expect.poll(() => rowIds(page)).toEqual(["filter-select-new"]);
   await expect(selectAll(page, 1)).toBeVisible();
@@ -1339,7 +1434,7 @@ test("select all selects only the filtered cards", async ({ page }) => {
   await expect(selectedCheckboxes(page)).toHaveCount(1);
   await expect(rowCheckbox(page, "filter-select-new")).toBeChecked();
 
-  await filterByState(page, "All");
+  await chooseOption(page, stateFilter(page), "All");
 
   await expect(rowCheckbox(page, "filter-select-review")).not.toBeChecked();
 });
@@ -1355,7 +1450,7 @@ test("changing the state filter clears the selection", async ({ page }) => {
 
   await expect(selectedCheckboxes(page)).toHaveCount(2);
 
-  await filterByState(page, "NEW");
+  await chooseOption(page, stateFilter(page), "NEW");
 
   await expect(selectedCheckboxes(page)).toHaveCount(0);
   await expect(rowCheckbox(page, "reset-select-1")).not.toBeChecked();
@@ -1450,7 +1545,7 @@ test("changing the state filter in the draft view hides the completion button", 
 
   await expect(completeButton(page)).toHaveText("Complete 2 cards");
 
-  await filterByState(page, "NEW");
+  await chooseOption(page, stateFilter(page), "NEW");
 
   await expect(selectedCheckboxes(page)).toHaveCount(0);
   await expect(completeButton(page)).toHaveCount(0);

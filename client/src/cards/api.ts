@@ -25,6 +25,8 @@ export type CardSummary = {
   stability: number
   reps: number
   lapses: number
+  /** The moment of the last grading (ISO 8601); `null` when never graded. */
+  lastReview: string | null
   /** UTC calendar days since the last grading; `null` when never graded. */
   lastReviewDaysAgo: number | null
   /** How many of the latest gradings in a row were correct; `null` without a remembered grading. */
