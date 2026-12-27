@@ -245,15 +245,18 @@ impl LanguageLevel {
 
 /// How a study session brings in cards the learner has not seen yet.
 #[derive(Clone, Copy)]
-enum NewCardIntroduction {
+pub(crate) enum NewCardIntroduction {
     /// New cards are studied at once, without a preview.
     Direct,
+    /// The session's new cards are shown in a table before studying.
+    Table,
 }
 
 impl NewCardIntroduction {
-    fn as_str(self) -> &'static str {
+    pub(crate) fn as_str(self) -> &'static str {
         match self {
             Self::Direct => "DIRECT",
+            Self::Table => "TABLE",
         }
     }
 }

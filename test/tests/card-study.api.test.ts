@@ -63,6 +63,27 @@ describe("starting a study session", () => {
   });
 });
 
+describe("previewing new cards", () => {
+  test("refuses the introduction without permission to read decks", async () => {
+    await createCkadPrepWithPod();
+    const sessionId = "5c4b3a29-1807-4f6e-9d5c-4b3a29180716";
+    await createStudySession({ id: sessionId, sourceId: "ckad-prep", createdAt: new Date(), cardIds: ["ckad-pod"] });
+
+    const query = new URLSearchParams({ dueBefore: new Date(Date.now() + day / 2).toISOString() });
+    const response = await fetch(`${pod.baseUrl}/api/study/sessions/${sessionId}/introduction?${query}`, {
+      headers: {
+        authorization: `Bearer ${await getAccessTokenWithoutRoles()}`,
+        "sec-fetch-site": "same-origin",
+        "sec-fetch-mode": "cors",
+        "sec-fetch-dest": "empty",
+      },
+    });
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "Forbidden" });
+  });
+});
+
 describe("grading cards", () => {
   test("refuses to grade without permission to create decks", async () => {
     await createCkadPrepWithPod();
