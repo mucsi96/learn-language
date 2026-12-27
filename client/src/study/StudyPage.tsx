@@ -24,6 +24,7 @@ import {
   useSkipCard,
   useTodaySession,
 } from "./api"
+import { ExportStruggledCards } from "./ExportStruggledCards"
 import { Flashcard } from "./Flashcard"
 import { NewCardsPreview } from "./NewCardsPreview"
 import { StudyQueue } from "./StudyQueue"
@@ -97,7 +98,9 @@ export function StudyPage({
         text="You have an ongoing study session from today."
         action="Continue study session"
         onAction={open}
-      />
+      >
+        <ExportStruggledCards sourceId={sourceId} sessionId={session.id} />
+      </Invitation>
     )
   }
 
@@ -131,17 +134,22 @@ function StudyColumn({ children }: { children: ReactNode }) {
   )
 }
 
-/** What the page offers before studying: a heading, a line and one button. */
+/**
+ * What the page offers before studying: a heading, a line and one button, with
+ * `children` below it.
+ */
 function Invitation({
   title,
   text,
   action,
   onAction,
+  children,
 }: {
   title: string
   text: string
   action: string
   onAction: () => void
+  children?: ReactNode
 }) {
   return (
     <StudyColumn>
@@ -153,6 +161,7 @@ function Invitation({
         <Button size="lg" onClick={onAction}>
           {action}
         </Button>
+        {children}
       </div>
     </StudyColumn>
   )

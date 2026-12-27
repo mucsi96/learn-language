@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { fetchApi } from "@/lib/api"
+import { fetchApi, fetchFile } from "@/lib/api"
+import { saveFile } from "@/lib/save-file"
 
 /** A source's study session of one learner day. */
 export type StudySession = { id: string }
@@ -294,6 +295,29 @@ export function useSessionStatistics(sourceId: string, sessionId: string) {
     },
     gcTime: 0,
     staleTime: Infinity,
+  })
+}
+
+/**
+ * Downloads a PDF of the cards struggled with in the session on the learner's
+ * day, made afresh each time. Nothing is downloaded when none of them is left.
+ */
+export function useExportStruggledCards(sessionId: string) {
+  return useMutation({
+    mutationFn: () =>
+      fetchFile(
+        `/api/study/sessions/${encodeURIComponent(sessionId)}/struggled-cards-export`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            dayStart: learnerDay(new Date()).dayStart.toISOString(),
+          }),
+        }
+      ),
+    onSuccess: (pdf) => {
+      if (pdf !== undefined) saveFile(pdf, "struggled-cards.pdf")
+    },
   })
 }
 
