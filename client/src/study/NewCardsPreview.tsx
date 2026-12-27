@@ -13,7 +13,9 @@ import type { IntroducedCard, IntroducedText } from "./api"
 
 /**
  * The session's new `cards` to read before studying, front and back side by
- * side. Nothing can be graded here; `onContinue` goes on to studying.
+ * side. Nothing can be graded here; `onContinue` goes on to studying. It fills
+ * the page, and only the table scrolls, so all else stays in view; on a screen
+ * too low for that the page scrolls too.
  */
 export function NewCardsPreview({
   cards,
@@ -24,7 +26,7 @@ export function NewCardsPreview({
 }) {
   const tableNameId = useId()
   return (
-    <div className="mx-auto flex max-w-300 flex-col gap-4 p-4">
+    <div className="mx-auto flex h-full min-h-96 max-w-300 flex-col gap-4 p-4">
       <div className="flex flex-col gap-1">
         <h1 className="font-heading text-2xl font-semibold text-strong-foreground">
           Meet your new cards
@@ -40,22 +42,31 @@ export function NewCardsPreview({
       >
         {`Today's new cards (${cards.length})`}
       </h2>
-      {/* Fixed columns keep the table as wide as the page whatever it holds. */}
-      <Table aria-labelledby={tableNameId} className="table-fixed">
-        <TableHeader>
-          <TableRow>
-            <TableHead className="whitespace-normal">German / Front</TableHead>
-            <TableHead className="whitespace-normal">
-              Translation / Back
-            </TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {cards.map((card) => (
-            <CardRow key={card.id} card={card} />
-          ))}
-        </TableBody>
-      </Table>
+      {/* Focusable, so the keyboard can scroll it. */}
+      <section
+        aria-label="New cards preview"
+        tabIndex={0}
+        className="overflow-y-auto rounded-xl border outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      >
+        {/* Fixed columns keep the table as wide as the page whatever it holds. */}
+        <Table aria-labelledby={tableNameId} className="table-fixed">
+          <TableHeader>
+            <TableRow>
+              <TableHead className="whitespace-normal">
+                German / Front
+              </TableHead>
+              <TableHead className="whitespace-normal">
+                Translation / Back
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {cards.map((card) => (
+              <CardRow key={card.id} card={card} />
+            ))}
+          </TableBody>
+        </Table>
+      </section>
       <Button size="lg" className="self-center" onClick={onContinue}>
         Continue to study
       </Button>
@@ -138,8 +149,12 @@ function TextsRow({
 function Row({ front, back }: { front: ReactNode; back: ReactNode }) {
   return (
     <TableRow>
-      <TableCell className="align-top whitespace-normal">{front}</TableCell>
-      <TableCell className="align-top whitespace-normal">{back}</TableCell>
+      <TableCell className="align-top break-words whitespace-normal">
+        {front}
+      </TableCell>
+      <TableCell className="align-top break-words whitespace-normal">
+        {back}
+      </TableCell>
     </TableRow>
   )
 }
