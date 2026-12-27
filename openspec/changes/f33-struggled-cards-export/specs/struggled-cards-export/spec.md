@@ -114,11 +114,19 @@ belonging to another source's session SHALL NOT be listed.
 ### Requirement: Pages of the PDF
 
 The pages SHALL be A4 in landscape. Every page SHALL show, centred at the top, the source's name and
-the title date, as year, month and day, such as "Goethe A1 - 2026-03-04", and below it a
+the title date (see "Title date"), as year, month and day, such as "Goethe A1 - 2026-03-04", and below it a
 table with its column headings. All German and Hungarian letters, such as "ß", "ő" and "ű", are
 printed correctly.
 
-The title date is the calendar date in UTC at the moment the learner's current day began,
+#### Scenario: German and Hungarian letters
+
+- **GIVEN** a signed-in learner who has today graded the vocabulary card "Straße" translated as "gyűrődő út" Incorrect in a session of the JSON source "Goethe A1" (identifier goethe-a1), studied alone
+- **WHEN** the learner presses "Export struggled cards as PDF" on the study page of goethe-a1
+- **THEN** the card's row shows "gyűrődő út" and "Straße"
+
+### Requirement: Title date
+
+The title date SHALL be the calendar date in UTC at the moment the learner's current day began,
 which is midnight in their time zone. In a time zone ahead of UTC, such as Europe/Budapest, it is
 therefore the day before the learner's own date, all day long; in UTC and in time zones behind it, it
 is the learner's own date. Which gradings count still follows the learner's own day.
@@ -136,12 +144,6 @@ is the learner's own date. Which gradings count still follows the learner's own 
 - **WHEN** the learner reloads the study page of goethe-a1 and presses "Export struggled cards as PDF"
 - **THEN** the PDF is titled "Goethe A1 - 2026-03-05"
 
-#### Scenario: German and Hungarian letters
-
-- **GIVEN** a signed-in learner who has today graded the vocabulary card "Straße" translated as "gyűrődő út" Incorrect in a session of the JSON source "Goethe A1" (identifier goethe-a1), studied alone
-- **WHEN** the learner presses "Export struggled cards as PDF" on the study page of goethe-a1
-- **THEN** the card's row shows "gyűrődő út" and "Straße"
-
 ### Requirement: Tables longer than a page
 
 A table that does not fit on one page SHALL continue on as many further pages as needed, each with
@@ -153,7 +155,7 @@ pages.
 - **GIVEN** a signed-in learner who has today graded 40 vocabulary cards Incorrect, "wort1" to "wort40" translated as "szó1" to "szó40", in that order, in a session of the JSON source "Goethe A1" (identifier goethe-a1), studied alone
 - **WHEN** the learner presses "Export struggled cards as PDF" on the study page of goethe-a1
 - **THEN** the PDF has more than one page
-- **AND** every page shows the title "Goethe A1 - " followed by the title date (see "Pages of the PDF") and the column headings "Hungarian", "Hungarian Example", "German", "Forms" and "German Example"
+- **AND** every page shows the title "Goethe A1 - " followed by the title date (see "Title date") and the column headings "Hungarian", "Hungarian Example", "German", "Forms" and "German Example"
 - **AND** across the pages each of "wort1" to "wort40" has exactly one row, in that order
 
 ### Requirement: A table for each card type
@@ -166,7 +168,7 @@ the cards keep their order.
 
 - **GIVEN** a signed-in learner with the JSON source "Mixed Deutsch" (identifier mixed-deutsch, card types Vocabulary and Grammar) without a learning partner, whose session of today has these gradings, in this order: the grammar card "Ich gehe [jeden] Tag in die Schule." Incorrect, the vocabulary card "Haus" Incorrect, the grammar card "Wir [fahren] nach Hause." Incorrect
 - **WHEN** the learner presses "Export struggled cards as PDF" on the study page of mixed-deutsch
-- **THEN** the PDF has two pages, both titled "Mixed Deutsch - " followed by the title date (see "Pages of the PDF")
+- **THEN** the PDF has two pages, both titled "Mixed Deutsch - " followed by the title date (see "Title date")
 - **AND** the first page has the column headings "German (Front)", "English" and "Answer" and two rows, with the answers "jeden" and then "fahren"
 - **AND** the second page has the column headings of vocabulary cards and one row, for "Haus"
 
@@ -263,7 +265,7 @@ has no page. A card both people struggled with is on both people's pages.
 
 - **GIVEN** a learner signed in as "Test User" who has today finished a session of the JSON source "Goethe A1" (identifier goethe-a1, card type Vocabulary) together with the learning partner "Alice", in which "Alice" graded "Allein" Incorrect first, then the learner graded "Zusammen" Incorrect, and then both cards were graded Correct by the same people
 - **WHEN** the learner presses "Export struggled cards as PDF" on the study page of goethe-a1
-- **THEN** the PDF has two pages, both titled "Goethe A1 - " followed by the title date (see "Pages of the PDF")
+- **THEN** the PDF has two pages, both titled "Goethe A1 - " followed by the title date (see "Title date")
 - **AND** the first page shows the name "Test" and one card row, for "Zusammen"
 - **AND** the second page shows the name "Alice" and one card row, for "Allein"
 
