@@ -60,7 +60,10 @@ export function App() {
           </nav>
           <ProfileMenu>
             {studyPageOf !== null && pomodoro.pomodoro !== null && (
-              <PomodoroEntries onChange={pomodoro.change} />
+              <PomodoroEntries
+                pomodoro={pomodoro.pomodoro}
+                onChange={pomodoro.change}
+              />
             )}
           </ProfileMenu>
         </header>
