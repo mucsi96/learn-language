@@ -115,7 +115,7 @@ All four card types can be imported, studied and edited, and sources can be main
 - [x] **F32 `new-card-introduction` (new)** - Preview new cards: a source can show the day's new cards in a table before studying them.
   - Scope: "New card introduction" (Start studying immediately / Preview new cards in a table) as the first study setting of the source dialog; "Today's new cards (N)" table with front and back of every card type, for exactly the session's new cards; no grading from the table; "Continue to study" starts studying and the Pomodoro; resuming shows the table again; sessions without new cards skip it.
   - Notes: Depends on: F20, F29.
-- [~] **F33 `struggled-cards-export` (new)** - Print struggled cards: after a session the learner downloads a PDF of the cards graded wrong today.
+- [x] **F33 `struggled-cards-export` (new)** - Print struggled cards: after a session the learner downloads a PDF of the cards graded wrong today.
   - Scope: "Export struggled cards" on the celebration and the returning study page only when some card was graded below Good today; one page per person with a partner; buttons stay usable on phones.
   - Notes: Depends on: F27.
 - [ ] **F34 `card-study` (extend)** - Clear today's sessions: the learner can discard all of today's study sessions from settings.
