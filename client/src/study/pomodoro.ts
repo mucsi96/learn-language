@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { toast } from "sonner"
 import { fetchApi } from "@/lib/api"
+import { notice } from "@/lib/notice"
 
 const pomodoroMs = 25 * 60 * 1000
 
@@ -29,7 +31,9 @@ const fetchPomodoro = () => fetchApi<Pomodoro | null>("/api/pomodoro")
  * server: the clock time it ends at, `null` when none is known, and `knownAt`,
  * when this window learned of it. It is restored once each time the app is
  * opened. `start` leaves a running one alone, also one started in another
- * window, which this window then shows.
+ * window, which this window then shows. When it cannot look up or save the
+ * Pomodoro, or a newer one was saved meanwhile, the learner is told so and what
+ * is shown stays.
  */
 export function usePomodoro() {
   const queryClient = useQueryClient()
@@ -59,6 +63,9 @@ export function usePomodoro() {
       // A restoring still under way may answer with an older state.
       await queryClient.cancelQueries({ queryKey: pomodoroKey })
       queryClient.setQueryData(pomodoroKey, pomodoro)
+    },
+    onError: () => {
+      toast.error("Could not save Pomodoro. Please retry.", notice)
     },
   })
   return {
