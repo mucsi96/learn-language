@@ -21,9 +21,16 @@ export type Pomodoro = {
     }
 )
 
+/** Whether `pomodoro` stands still until the learner resumes or resets it. */
+export function isPaused(
+  pomodoro: Pomodoro
+): pomodoro is Extract<Pomodoro, { remainingMs: number }> {
+  return "remainingMs" in pomodoro
+}
+
 /** The milliseconds `pomodoro` still has to run at `now`; none or fewer when its time is up. */
 function timeLeft(pomodoro: Pomodoro, now: number): number {
-  return "endsAt" in pomodoro ? pomodoro.endsAt - now : pomodoro.remainingMs
+  return isPaused(pomodoro) ? pomodoro.remainingMs : pomodoro.endsAt - now
 }
 
 /**
@@ -50,7 +57,7 @@ export function usePomodoroProgress(
   const now = Math.max(tickedAt, knownAt)
   const progress = pomodoro && pomodoroProgress(pomodoro, now)
   const running =
-    pomodoro !== null && "endsAt" in pomodoro && pomodoro.endsAt > now
+    pomodoro !== null && !isPaused(pomodoro) && pomodoro.endsAt > now
 
   useEffect(() => {
     if (!running) return
@@ -62,20 +69,30 @@ export function usePomodoroProgress(
 }
 
 /** What the learner does to the Pomodoro: `start` by starting or continuing a session. */
-export type PomodoroAction = "start" | "reset"
+export type PomodoroAction = "start" | "resume" | "reset"
 
 /**
  * When the Pomodoro ends after `action` at the moment `at`, or `null` when the
  * action leaves the `remembered` one as it is: `start` a running or paused one,
- * `reset` none.
+ * `resume` any but a paused one, `reset` none.
  */
 function newEnd(
   action: PomodoroAction,
   remembered: Pomodoro | null,
   at: number
 ): number | null {
-  const goesOn = remembered !== null && timeLeft(remembered, at) > 0
-  return action === "start" && goesOn ? null : at + pomodoroMs
+  switch (action) {
+    case "start": {
+      const goesOn = remembered !== null && timeLeft(remembered, at) > 0
+      return goesOn ? null : at + pomodoroMs
+    }
+    case "resume":
+      return remembered !== null && isPaused(remembered)
+        ? at + remembered.remainingMs
+        : null
+    case "reset":
+      return at + pomodoroMs
+  }
 }
 
 const pomodoroKey = ["pomodoro"]
