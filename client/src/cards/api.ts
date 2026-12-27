@@ -22,7 +22,10 @@ export type CardSummary = {
   id: string
   readiness: "READY" | "DRAFT"
   state: CardState
+  /** Memory stability in days, not rounded. */
+  stability: number
   reps: number
+  lapses: number
 }
 
 /** Which of a source's cards the Cards page shows: those ready to study, or the drafts. */

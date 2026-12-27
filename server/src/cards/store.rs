@@ -52,7 +52,10 @@ pub struct CardListing {
     /// As stored; see `Readiness::of`.
     pub readiness: String,
     pub state: String,
+    /// Memory stability in days.
+    pub stability: f32,
     pub reps: i32,
+    pub lapses: i32,
     pub due: NaiveDateTime,
 }
 

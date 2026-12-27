@@ -206,7 +206,10 @@ struct CardSummary {
     id: String,
     readiness: Readiness,
     state: String,
+    /// Memory stability in days, not rounded.
+    stability: f32,
     reps: i32,
+    lapses: i32,
 }
 
 impl From<store::CardListing> for CardSummary {
@@ -215,7 +218,9 @@ impl From<store::CardListing> for CardSummary {
             readiness: Readiness::of(&card.readiness),
             id: card.id,
             state: card.state,
+            stability: card.stability,
             reps: card.reps,
+            lapses: card.lapses,
         }
     }
 }

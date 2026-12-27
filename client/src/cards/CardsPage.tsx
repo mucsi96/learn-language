@@ -211,7 +211,9 @@ function CardTable({
           <TableHead>ID</TableHead>
           <TableHead>Readiness</TableHead>
           <TableHead>State</TableHead>
+          <TableHead>Stability</TableHead>
           <TableHead>Reps</TableHead>
+          <TableHead>Lapses</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -286,7 +288,9 @@ function CardRow({
       </TableCell>
       <TableCell>{card.readiness}</TableCell>
       <TableCell>{card.state}</TableCell>
+      <TableCell>{Math.round(card.stability)}d</TableCell>
       <TableCell>{card.reps}</TableCell>
+      <TableCell>{card.lapses}</TableCell>
     </TableRow>
   )
 }
