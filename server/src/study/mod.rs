@@ -27,7 +27,10 @@ pub fn routes() -> Router<AppState> {
     // allowed, and a path segment could not carry it. A session's is a UUID.
     Router::new()
         .route("/study/due-counts", get(due_counts))
-        .route("/study/sessions", post(start_session))
+        .route(
+            "/study/sessions",
+            post(start_session).delete(discard_sessions),
+        )
         .route("/study/sessions/today", get(today_session))
         .route(
             "/study/sessions/{session_id}/introduction",
@@ -145,6 +148,13 @@ async fn start_session(
     .map_err(AppError::internal)?
     .ok_or(AppError::NotFound)?;
     Ok(Json(Session { id }))
+}
+
+/// Discards every study session, of every source and day, whoever started it.
+/// Cards, their schedules and the gradings are kept.
+async fn discard_sessions(_: CreateDeck, DbConn(mut conn): DbConn) -> Result<StatusCode, AppError> {
+    store::discard_sessions(&mut conn).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Which of a session's cards are still to be studied.
