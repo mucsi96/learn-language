@@ -1,24 +1,36 @@
-use diesel::dsl::AssumeNotNull;
-use diesel::{
-    ExpressionMethods, NullableExpressionMethods, OptionalExtension, QueryDsl, Queryable,
-    Selectable, SelectableHelper,
-};
+use diesel::pg::Pg;
+use diesel::sql_types::{BigInt, Nullable};
+use diesel::{ExpressionMethods, OptionalExtension, QueryDsl, Queryable, SelectableHelper};
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 
+use super::{Pomodoro, Timer};
 use crate::schema::learn_language::pomodoro_timers;
 
 /// The version of a learner's first Pomodoro; every change adds 1.
 pub const FIRST_VERSION: i64 = 1;
 
-#[derive(Queryable, Selectable)]
-#[diesel(table_name = pomodoro_timers)]
-#[diesel(check_for_backend(diesel::pg::Pg))]
-pub struct Pomodoro {
-    /// Set in every row, since only a paused Pomodoro has no end and none is paused.
-    #[diesel(select_expression = pomodoro_timers::ends_at.assume_not_null())]
-    #[diesel(select_expression_type = AssumeNotNull<pomodoro_timers::ends_at>)]
-    pub ends_at: i64,
-    pub version: i64,
+/// The columns `ends_at` and `remaining_ms`, exactly one of which is set.
+type TimerColumns = (Option<i64>, Option<i64>);
+
+impl From<Timer> for TimerColumns {
+    fn from(timer: Timer) -> Self {
+        match timer {
+            Timer::Running { ends_at } => (Some(ends_at), None),
+            Timer::Paused { remaining_ms } => (None, Some(remaining_ms)),
+        }
+    }
+}
+
+impl Queryable<(Nullable<BigInt>, Nullable<BigInt>), Pg> for Timer {
+    type Row = TimerColumns;
+
+    fn build(columns: TimerColumns) -> diesel::deserialize::Result<Self> {
+        match columns {
+            (Some(ends_at), None) => Ok(Self::Running { ends_at }),
+            (None, Some(remaining_ms)) => Ok(Self::Paused { remaining_ms }),
+            _ => Err("a Pomodoro has either an end or a time left".into()),
+        }
+    }
 }
 
 /// The Pomodoro of the learner `user_id`, if they ever started one.
@@ -39,12 +51,14 @@ pub async fn find(
 pub async fn add_first(
     conn: &mut AsyncPgConnection,
     user_id: &str,
-    ends_at: i64,
+    timer: Timer,
 ) -> diesel::QueryResult<Option<Pomodoro>> {
+    let (ends_at, remaining_ms) = timer.into();
     diesel::insert_into(pomodoro_timers::table)
         .values((
             pomodoro_timers::user_id.eq(user_id),
             pomodoro_timers::ends_at.eq(ends_at),
+            pomodoro_timers::remaining_ms.eq(remaining_ms),
             pomodoro_timers::version.eq(FIRST_VERSION),
         ))
         .on_conflict_do_nothing()
@@ -61,12 +75,14 @@ pub async fn replace(
     conn: &mut AsyncPgConnection,
     user_id: &str,
     version: i64,
-    ends_at: i64,
+    timer: Timer,
 ) -> diesel::QueryResult<Option<Pomodoro>> {
+    let (ends_at, remaining_ms) = timer.into();
     diesel::update(pomodoro_timers::table.find(user_id))
         .filter(pomodoro_timers::version.eq(version))
         .set((
             pomodoro_timers::ends_at.eq(ends_at),
+            pomodoro_timers::remaining_ms.eq(remaining_ms),
             pomodoro_timers::version.eq(pomodoro_timers::version + 1),
         ))
         .returning(Pomodoro::as_returning())
