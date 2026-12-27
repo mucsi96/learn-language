@@ -109,7 +109,7 @@ All four card types can be imported, studied and edited, and sources can be main
 - [x] **F30 `study-pomodoro` (extend)** - Pomodoro survives reloads: the timer belongs to the signed-in learner and survives closing the tab and restarts.
   - Scope: the timer is remembered for the learner; reloading restores the deadline; an expired deadline is not restarted until study starts again; failed saves keep the shown timer and report an error; failed loads offer "Retry Pomodoro"; a change from an older window cannot overwrite a newer one; each learner sees only their own timer.
   - Notes: Depends on: F29.
-- [~] **F31 `study-pomodoro` (extend)** - Pause, resume and reset the Pomodoro.
+- [x] **F31 `study-pomodoro` (extend)** - Pause, resume and reset the Pomodoro.
   - Scope: profile menu on study pages offers Pause or Resume and Reset Pomodoro; a paused timer keeps its remaining time across navigation, reloads and restarts; reset starts a fresh 25 minutes and never changes the session, card order, revealed answer or partner turn, also while a grade is being saved or when the save fails.
   - Notes: Depends on: F30.
 - [ ] **F32 `new-card-introduction` (new)** - Preview new cards: a source can show the day's new cards in a table before studying them.
