@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { edges, expectPageFillsScreen, keepScreenAreas } from "../app.ts";
 import { createVocabularyCard } from "../cards.ts";
-import { createSource, createStudySession } from "../db.ts";
+import { createSource, createStudySession, getReviewLogs } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 
 // The clock is moved ahead by up to half an hour and a session belongs to a
@@ -13,6 +13,8 @@ test.use({ timezoneId: hoursBehindUtc === 12 ? "Etc/GMT+12" : "UTC" });
 const startButton = (page: Page) => page.getByRole("button", { name: "Start study session", exact: true });
 const continueButton = (page: Page) => page.getByRole("button", { name: "Continue study session", exact: true });
 const pomodoro = (page: Page) => page.getByRole("progressbar", { name: "Study Pomodoro", exact: true });
+/** The announcement that the time is up. */
+const breakAnnouncement = (page: Page) => page.getByRole("status").filter({ hasText: /^Time for a break!$/ });
 const flashcard = (page: Page) => page.getByRole("region", { name: "Flashcard", exact: true });
 const incorrectButton = (page: Page) => page.getByRole("button", { name: "Incorrect", exact: true });
 const correctButton = (page: Page) => page.getByRole("button", { name: "Correct", exact: true });
@@ -50,6 +52,33 @@ async function studyLernen(page: Page): Promise<void> {
 async function expectProgress(page: Page, percent: number): Promise<void> {
   await expect(pomodoro(page)).toBeVisible();
   await expect(pomodoro(page)).toHaveAttribute("aria-valuenow", String(percent));
+}
+
+/** Checks that the full bar blinks: it fades and returns about once a second, without end. */
+async function expectBlinking(page: Page): Promise<void> {
+  await expectProgress(page, 100);
+  await expect
+    .poll(() =>
+      pomodoro(page).evaluate((element) =>
+        element.getAnimations().map(({ playState, effect }) => {
+          const { duration, iterations } = effect!.getComputedTiming();
+          return {
+            playState,
+            aboutASecond: Math.abs(Number(duration) - 1000) <= 200,
+            endless: iterations === Infinity,
+            fades: (effect as KeyframeEffect).getKeyframes().some(({ opacity }) => Number(opacity) < 0.5),
+          };
+        }),
+      ),
+    )
+    .toEqual([{ playState: "running", aboutASecond: true, endless: true, fades: true }]);
+}
+
+/** Checks that nothing about the bar moves by itself. */
+async function expectNotBlinking(page: Page): Promise<void> {
+  await expect
+    .poll(() => pomodoro(page).evaluate((element) => element.getAnimations({ subtree: true }).length))
+    .toBe(0);
 }
 
 /** Checks that the page writes out no time: neither as minutes and seconds nor as a number of either. */
@@ -104,6 +133,29 @@ test("continuing a study session starts the Pomodoro when none is running", asyn
   await continueButton(page).click();
 
   await expectProgress(page, 0);
+});
+
+test("studying again after the time is up starts a fresh Pomodoro", async ({ page }) => {
+  await studyLernen(page);
+  await homeLink(page).click();
+  await expect(goetheA1Tile(page)).toBeVisible();
+  await page.clock.fastForward("30:00");
+
+  await goetheA1Tile(page).click();
+
+  await expect(continueButton(page)).toBeVisible();
+  await expectProgress(page, 100);
+  await expect(breakAnnouncement(page)).toHaveCount(1);
+
+  await continueButton(page).click();
+
+  await expectProgress(page, 0);
+  await expectNotBlinking(page);
+  await expect(breakAnnouncement(page)).toHaveCount(0);
+
+  await page.clock.fastForward("01:00");
+
+  await expectProgress(page, 4);
 });
 
 test("a failed study session start does not start the Pomodoro", async ({ page }) => {
@@ -216,6 +268,45 @@ test("a Pomodoro runs past midnight", async ({ page }) => {
   await expectProgress(page, 60);
 });
 
+test("the Pomodoro is out of sight on other pages", async ({ page }) => {
+  await studyLernen(page);
+  await expectProgress(page, 0);
+
+  await homeLink(page).click();
+
+  await expect(goetheA1Tile(page)).toBeVisible();
+  await expect(pomodoro(page)).toHaveCount(0);
+
+  await goetheA1Tile(page).click();
+
+  await expect(continueButton(page)).toBeVisible();
+  await expectProgress(page, 0);
+
+  await profileMenu(page).click();
+  await page.getByRole("menuitem", { name: "Sources", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Sources", exact: true })).toBeVisible();
+  await page.clock.fastForward("25:00");
+
+  await expect(pomodoro(page)).toHaveCount(0);
+  await expect(breakAnnouncement(page)).toHaveCount(0);
+
+  await profileMenu(page).click();
+  await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
+
+  await expect(page).toHaveURL(/\/settings/);
+  await expect(page.getByRole("heading", { name: "Sources", exact: true })).toHaveCount(0);
+  await expect(pomodoro(page)).toHaveCount(0);
+  await expect(breakAnnouncement(page)).toHaveCount(0);
+
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "Sources", exact: true })).toBeVisible();
+  await page.goBack();
+
+  await expect(page).toHaveURL(studyPath);
+  await expectProgress(page, 100);
+  await expect(breakAnnouncement(page)).toHaveCount(1);
+});
+
 test("a study page address with extra parts shows the Pomodoro", async ({ page }) => {
   await createSource(goetheA1);
   await page.goto(`${studyPath}?view=cards#study`);
@@ -223,6 +314,90 @@ test("a study page address with extra parts shows the Pomodoro", async ({ page }
   await startButton(page).click();
 
   await expectProgress(page, 0);
+});
+
+test.describe("with motion", () => {
+  test.use({ contextOptions: { reducedMotion: "no-preference" } });
+
+  test("the bar blinks when the time is up", async ({ page }) => {
+    await studyLernen(page);
+    await page.clock.fastForward("24:00");
+    await expectProgress(page, 96);
+    await expectNotBlinking(page);
+    await expect(breakAnnouncement(page)).toHaveCount(0);
+
+    await page.clock.fastForward("01:00");
+
+    await expectBlinking(page);
+    await expect(breakAnnouncement(page)).toHaveCount(1);
+    // The announcement is for assistive technology alone: on the screen it takes no room.
+    const { width, height } = (await breakAnnouncement(page).boundingBox())!;
+    expect(Math.max(width, height)).toBeLessThanOrEqual(1);
+
+    await page.clock.fastForward("01:00");
+
+    await expectBlinking(page);
+  });
+});
+
+test.describe("with reduced motion", () => {
+  test.use({ contextOptions: { reducedMotion: "reduce" } });
+
+  test("the full bar stays still with reduced motion", async ({ page }) => {
+    await studyLernen(page);
+
+    await page.clock.fastForward("25:00");
+
+    await expectProgress(page, 100);
+    await expect(breakAnnouncement(page)).toHaveCount(1);
+    await expectNotBlinking(page);
+  });
+});
+
+test("studying goes on after the time is up", async ({ page }) => {
+  await createSource(goetheA1);
+  const learned = {
+    state: "REVIEW",
+    stability: 10,
+    difficulty: 5,
+    reps: 3,
+    lastReview: new Date(Date.now() - 10 * day),
+  };
+  await createVocabularyCard({
+    id: "lernen-tanulni",
+    word: "lernen",
+    hungarian: "tanulni",
+    due: new Date(Date.now() - 2 * day),
+    ...learned,
+  });
+  await createVocabularyCard({
+    id: "schreiben-irni",
+    word: "schreiben",
+    hungarian: "írni",
+    due: new Date(Date.now() - day),
+    ...learned,
+  });
+  await page.clock.install();
+  await page.goto(studyPath);
+  await startButton(page).click();
+  await expect(flashcard(page)).toContainText("tanulni");
+  await flashcard(page).click();
+  await expect(flashcard(page)).toContainText("lernen");
+
+  await page.clock.fastForward("25:00");
+
+  await expectProgress(page, 100);
+  await expect(breakAnnouncement(page)).toHaveCount(1);
+  await expect(flashcard(page)).toContainText("lernen");
+  await expect(incorrectButton(page)).toBeVisible();
+  await expect(correctButton(page)).toBeVisible();
+
+  await correctButton(page).click();
+
+  await expect(flashcard(page)).toContainText("írni");
+  expect((await getReviewLogs("lernen-tanulni")).map(({ rating }) => rating)).toEqual([3]);
+  await expectProgress(page, 100);
+  await expect(breakAnnouncement(page)).toHaveCount(1);
 });
 
 for (const { width, height, top } of [

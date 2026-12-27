@@ -10,4 +10,4 @@ Each checkbox is done when its tests and the existing suites pass.
 
 ## 2. Time for a break
 
-- [ ] 2.1 Blink and announce "Time for a break!" when the time is up, on study pages only and until a new Pomodoro starts. Client: the `pomodoro-blink` animation in `index.css`, used unless reduced motion is asked for; the always present, visually hidden status in `StudyPomodoro`. Scenarios: The bar blinks when the time is up; No blinking with reduced motion; Studying again after the time is up starts a fresh Pomodoro; The Pomodoro is out of sight on other pages; Grading after the time is up.
+- [x] 2.1 Blink and announce "Time for a break!" when the time is up, on study pages only and until a new Pomodoro starts. Client: the `pomodoro-blink` animation in `index.css`, used unless reduced motion is asked for; the always present, visually hidden status in `StudyPomodoro`. Scenarios: The bar blinks when the time is up; No blinking with reduced motion; Studying again after the time is up starts a fresh Pomodoro; The Pomodoro is out of sight on other pages; Grading after the time is up.
