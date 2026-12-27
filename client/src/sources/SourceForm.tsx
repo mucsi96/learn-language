@@ -21,7 +21,12 @@ import {
 } from "@/components/ui/select"
 import { cardTypeOrder, cardTypes, type CardType } from "@/cards/card-import"
 import { useLearningPartners } from "@/learning-partners/api"
-import type { AiLanguage, LanguageLevel, NewSource } from "./api"
+import type {
+  AiLanguage,
+  LanguageLevel,
+  NewCardIntroduction,
+  NewSource,
+} from "./api"
 
 const languageLevels: { value: LanguageLevel; label: string }[] = [
   { value: "A1", label: "A1 - Beginner" },
@@ -30,6 +35,11 @@ const languageLevels: { value: LanguageLevel; label: string }[] = [
   { value: "B2", label: "B2 - Upper Intermediate" },
   { value: "C1", label: "C1 - Advanced" },
   { value: "C2", label: "C2 - Proficient" },
+]
+
+const newCardIntroductions: { value: NewCardIntroduction; label: string }[] = [
+  { value: "DIRECT", label: "Start studying immediately" },
+  { value: "TABLE", label: "Preview new cards in a table" },
 ]
 
 const aiLanguages: { value: AiLanguage; label: string }[] = [
@@ -47,6 +57,7 @@ export type SourceFormValues = {
   cardLimit: string
   /** The text of the "New Card Limit" field. */
   newCardLimit: string
+  newCardIntroduction: NewCardIntroduction
   aiLanguage: AiLanguage
   typingPractice: boolean
   /** `null` when no partner is chosen. */
@@ -59,7 +70,10 @@ const noPartner = "none"
 /** The session limit a source is offered with, and shown with when it has none. */
 export const defaultLimit = 50
 
-/** A new source's form: empty, with the default limits, talking Hungarian. */
+/**
+ * A new source's form: empty, with the default limits, studying new cards at
+ * once, talking Hungarian.
+ */
 export const emptySourceForm: SourceFormValues = {
   name: "",
   cardTypes: [],
@@ -67,6 +81,7 @@ export const emptySourceForm: SourceFormValues = {
   sourceType: null,
   cardLimit: String(defaultLimit),
   newCardLimit: String(defaultLimit),
+  newCardIntroduction: "DIRECT",
   aiLanguage: "HUNGARIAN",
   typingPractice: false,
   learningPartnerId: null,
@@ -102,6 +117,9 @@ export function SourceForm({
   const [typingPractice, setTypingPractice] = useState(initial.typingPractice)
   const [cardLimitText, setCardLimitText] = useState(initial.cardLimit)
   const [newCardLimitText, setNewCardLimitText] = useState(initial.newCardLimit)
+  const [newCardIntroduction, setNewCardIntroduction] = useState(
+    initial.newCardIntroduction
+  )
   // The chosen item's value: "none", a partner's id, or `null` while unset.
   const [learningPartner, setLearningPartner] = useState(
     initial.learningPartnerId === null
@@ -151,6 +169,7 @@ export function SourceForm({
       languageLevel,
       cardLimit,
       newCardLimit,
+      newCardIntroduction,
       aiLanguage,
       typingPractice,
       learningPartnerId:
@@ -241,6 +260,41 @@ export function SourceForm({
         )}
         <FieldSet>
           <FieldLegend>Study Settings</FieldLegend>
+          <Field>
+            <FieldLabel htmlFor={`${id}-introduction`}>
+              New card introduction
+            </FieldLabel>
+            <Select
+              items={newCardIntroductions}
+              value={newCardIntroduction}
+              onValueChange={(value) => {
+                if (value !== null) {
+                  setNewCardIntroduction(value)
+                }
+              }}
+            >
+              <SelectTrigger
+                id={`${id}-introduction`}
+                aria-describedby={`${id}-introduction-help`}
+                className="w-full"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {newCardIntroductions.map((introduction) => (
+                  <SelectItem
+                    key={introduction.value}
+                    value={introduction.value}
+                  >
+                    {introduction.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <FieldDescription id={`${id}-introduction-help`}>
+              Choose how learners meet new cards before studying.
+            </FieldDescription>
+          </Field>
           <Field>
             <FieldLabel htmlFor={`${id}-card-limit`}>Card Limit</FieldLabel>
             <Input

@@ -29,6 +29,7 @@ function newSource(name: string): Record<string, unknown> {
     languageLevel: "A1",
     cardLimit: 50,
     newCardLimit: 50,
+    newCardIntroduction: "DIRECT",
     aiLanguage: "HUNGARIAN",
     typingPractice: false,
   };
@@ -127,6 +128,38 @@ describe("adding a source", () => {
     expect(await getSource("ckad-prep")).toMatchObject({ cardLimit: 1, newCardLimit: 1 });
   });
 
+  test("refuses an unknown new card introduction", async () => {
+    await createSource({
+      id: "goethe-a1",
+      name: "Goethe A1",
+      languageLevel: "A1",
+      cardTypes: "VOCABULARY",
+      newCardIntroduction: "TABLE",
+    });
+
+    // `undefined` leaves the field out of the body.
+    for (const newCardIntroduction of ["CARDS", "table", null, undefined]) {
+      const created = await createSourceFromApp(
+        { ...newSource("CKAD Prep"), newCardIntroduction },
+        await getAccessToken(),
+      );
+
+      expect(created.status, `creating with ${newCardIntroduction}`).toBe(400);
+      expect(await created.json()).toEqual({ error: "Bad request" });
+      expect(await getSource("ckad-prep")).toBeUndefined();
+
+      const changed = await changeSourceFromApp(
+        "goethe-a1",
+        { ...sourceChanges("Goethe A1 Updated"), newCardIntroduction },
+        await getAccessToken(),
+      );
+
+      expect(changed.status, `changing to ${newCardIntroduction}`).toBe(400);
+      expect(await changed.json()).toEqual({ error: "Bad request" });
+      expect(await getSource("goethe-a1")).toMatchObject({ name: "Goethe A1", newCardIntroduction: "TABLE" });
+    }
+  });
+
   test("refuses to create a source without permission to create decks", async () => {
     const response = await createSourceFromApp(newSource("Forbidden Source"), await getReaderAccessToken());
 
@@ -187,6 +220,7 @@ function sourceChanges(name: string): Record<string, unknown> {
     languageLevel: "A1",
     cardLimit: 50,
     newCardLimit: 50,
+    newCardIntroduction: "DIRECT",
     aiLanguage: "HUNGARIAN",
     typingPractice: false,
   };

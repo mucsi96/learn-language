@@ -23,6 +23,7 @@ pub struct Source {
     pub typing_practice: bool,
     pub card_limit: Option<i32>,
     pub new_card_limit: Option<i32>,
+    pub new_card_introduction: String,
     pub learning_partner_id: Option<i32>,
 }
 
@@ -103,6 +104,7 @@ struct SourceChangeset<'a> {
     language_level: &'a str,
     card_limit: Option<i32>,
     new_card_limit: Option<i32>,
+    new_card_introduction: &'a str,
     ai_language: &'a str,
     typing_practice: bool,
 }
@@ -121,6 +123,7 @@ pub async fn update(
         language_level: changes.language_level.as_str(),
         card_limit: changes.card_limit,
         new_card_limit: changes.new_card_limit,
+        new_card_introduction: changes.new_card_introduction.as_str(),
         ai_language: changes.ai_language.as_str(),
         typing_practice: changes.typing_practice,
     };

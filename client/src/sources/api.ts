@@ -14,6 +14,12 @@ export type LanguageLevel = "A1" | "A2" | "B1" | "B2" | "C1" | "C2"
 /** The language the AI talks to the learner in about a source's cards. */
 export type AiLanguage = "HUNGARIAN" | "ENGLISH"
 
+/**
+ * How learners meet new cards: studied at once, or previewed in a table
+ * before studying.
+ */
+export type NewCardIntroduction = "DIRECT" | "TABLE"
+
 /** What the learner chooses when adding a source. */
 export type NewSource = {
   name: string
@@ -25,6 +31,7 @@ export type NewSource = {
   cardLimit: number | null
   /** Most new cards in a day's study session; `null` for no limit. */
   newCardLimit: number | null
+  newCardIntroduction: NewCardIntroduction
   aiLanguage: AiLanguage
   typingPractice: boolean
   /** The partner the learner studies the source with; `null` for none. */
@@ -106,6 +113,7 @@ export type SourceDetails = {
   cardLimit: number | null
   /** `null` when the source has no such limit. */
   newCardLimit: number | null
+  newCardIntroduction: NewCardIntroduction
   /** Cards ready to study; drafts are not counted. */
   cardCount: number
   /** `null` when the source has no learning partner. */
