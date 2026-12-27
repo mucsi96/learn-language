@@ -401,7 +401,9 @@ test("saving keeps the learning progress", async ({ page }) => {
   await page.goto("/sources/goethe-a1/cards");
   await expect
     .poll(() => tableData(page.getByRole("table", { name: "Cards", exact: true })))
-    .toEqual([{ ID: "lernen-tanulni", Readiness: "READY", State: "REVIEW", Reps: "5" }]);
+    .toEqual([
+      { ID: "lernen-tanulni", Readiness: "READY", State: "REVIEW", Stability: "12d", Reps: "5", Lapses: "0" },
+    ]);
 });
 
 test("the studied flashcard shows the saved translation", async ({ page }) => {

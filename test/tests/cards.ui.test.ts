@@ -12,7 +12,7 @@ const selectedCheckboxes = (page: Page) =>
 const selectAll = (page: Page, count: number) =>
   cardsTable(page).getByRole("checkbox", { name: `Select all ${count} cards`, exact: true });
 const title = "Cards | Learn language";
-const headers = ["ID", "Readiness", "State", "Reps"];
+const headers = ["ID", "Readiness", "State", "Stability", "Reps", "Lapses"];
 const day = 24 * 60 * 60 * 1000;
 
 const goetheA1 = { id: "goethe-a1", name: "Goethe A1", languageLevel: "A1" };
@@ -21,7 +21,14 @@ const goetheA1 = { id: "goethe-a1", name: "Goethe A1", languageLevel: "A1" };
 async function createReadyCard(
   sourceId: string,
   id: string,
-  schedule: { state?: string; reps?: number; due?: Date; lastReview?: Date | null } = {},
+  schedule: {
+    state?: string;
+    reps?: number;
+    due?: Date;
+    lastReview?: Date | null;
+    stability?: number;
+    lapses?: number;
+  } = {},
 ): Promise<void> {
   await createCard({ id, sourceId, readiness: "READY", frontText: "Q", backText: "A", ...schedule });
 }
@@ -76,11 +83,53 @@ test("lists each card's id, readiness, state and repetitions", async ({ page }) 
   await expect
     .poll(() => tableData(cardsTable(page)))
     .toEqual([
-      { ID: "test-card-1", Readiness: "READY", State: "NEW", Reps: "0" },
-      { ID: "test-card-2", Readiness: "READY", State: "REVIEW", Reps: "5" },
+      { ID: "test-card-1", Readiness: "READY", State: "NEW", Stability: "0d", Reps: "0", Lapses: "0" },
+      { ID: "test-card-2", Readiness: "READY", State: "REVIEW", Stability: "0d", Reps: "5", Lapses: "0" },
     ]);
   await expect(rowCheckbox(page, "test-card-1")).not.toBeChecked();
   await expect(rowCheckbox(page, "test-card-2")).not.toBeChecked();
+});
+
+test("shows each card's stability and lapses", async ({ page }) => {
+  const start = Date.now();
+  const lastReview = new Date(start - day);
+  await createSource(goetheA1);
+  await createReadyCard("goethe-a1", "hund", {
+    state: "REVIEW",
+    reps: 6,
+    stability: 12.4,
+    lapses: 2,
+    lastReview,
+    due: new Date(start),
+  });
+  await createReadyCard("goethe-a1", "katze", {
+    state: "REVIEW",
+    reps: 3,
+    stability: 12.5,
+    lapses: 0,
+    lastReview,
+    due: new Date(start + 1000),
+  });
+  await createReadyCard("goethe-a1", "maus", {
+    state: "LEARNING",
+    reps: 1,
+    stability: 0.4,
+    lapses: 0,
+    lastReview,
+    due: new Date(start + 2000),
+  });
+  await createReadyCard("goethe-a1", "vogel", { due: new Date(start + 3000) });
+
+  await page.goto("/sources/goethe-a1/cards");
+
+  await expect
+    .poll(() => tableData(cardsTable(page)))
+    .toEqual([
+      { ID: "hund", Readiness: "READY", State: "REVIEW", Stability: "12d", Reps: "6", Lapses: "2" },
+      { ID: "katze", Readiness: "READY", State: "REVIEW", Stability: "13d", Reps: "3", Lapses: "0" },
+      { ID: "maus", Readiness: "READY", State: "LEARNING", Stability: "0d", Reps: "1", Lapses: "0" },
+      { ID: "vogel", Readiness: "READY", State: "NEW", Stability: "0d", Reps: "0", Lapses: "0" },
+    ]);
 });
 
 test("lists only the source's own cards", async ({ page }) => {
@@ -140,7 +189,7 @@ test("the Cards page fits a phone screen", async ({ page }) => {
   const row = cardRow(page, "test-card-1");
   await expect(row).toBeVisible();
   await expectNoSidewaysScrolling(page);
-  const reps = row.getByRole("cell").nth(4);
+  const reps = row.getByRole("cell").nth(5);
   await reps.scrollIntoViewIfNeeded();
   await expect(reps).toBeInViewport();
   await expect(reps).toHaveText("0");
@@ -191,7 +240,7 @@ test("the Cards page of a source with an empty identifier lists its cards", asyn
   await expect(page).toHaveTitle(title);
   await expect
     .poll(() => tableData(cardsTable(page)))
-    .toEqual([{ ID: "empty-id-card", Readiness: "READY", State: "NEW", Reps: "0" }]);
+    .toEqual([{ ID: "empty-id-card", Readiness: "READY", State: "NEW", Stability: "0d", Reps: "0", Lapses: "0" }]);
 });
 
 /** Adds a draft card to the source. */
@@ -208,7 +257,7 @@ test("the draft view shows only draft cards", async ({ page }) => {
 
   await expect
     .poll(() => tableData(cardsTable(page)))
-    .toEqual([{ ID: "draft-card", Readiness: "DRAFT", State: "NEW", Reps: "0" }]);
+    .toEqual([{ ID: "draft-card", Readiness: "DRAFT", State: "NEW", Stability: "0d", Reps: "0", Lapses: "0" }]);
 });
 
 test("imported cards appear in the draft view", async ({ page }) => {
@@ -231,7 +280,7 @@ test("imported cards appear in the draft view", async ({ page }) => {
 
   await expect
     .poll(() => tableData(cardsTable(page)))
-    .toEqual([{ ID: "ckad-pod", Readiness: "DRAFT", State: "NEW", Reps: "0" }]);
+    .toEqual([{ ID: "ckad-pod", Readiness: "DRAFT", State: "NEW", Stability: "0d", Reps: "0", Lapses: "0" }]);
 
   await page.goto("/sources/ckad-prep/cards");
 
@@ -645,7 +694,7 @@ test("completed cards leave the draft view and become ready", async ({ page }) =
 
   await expect
     .poll(() => tableData(cardsTable(page)))
-    .toEqual([{ ID: "ckad-pod", Readiness: "READY", State: "NEW", Reps: "0" }]);
+    .toEqual([{ ID: "ckad-pod", Readiness: "READY", State: "NEW", Stability: "0d", Reps: "0", Lapses: "0" }]);
   expect(await getCard("ckad-pod")).toEqual({
     ...imported,
     readiness: "READY",
@@ -675,7 +724,7 @@ test("completes only the selected drafts", async ({ page }) => {
   await expect(notification(page, "1 card(s) completed")).toBeVisible();
   await expect
     .poll(() => tableData(cardsTable(page)))
-    .toEqual([{ ID: "ckad-service", Readiness: "DRAFT", State: "NEW", Reps: "0" }]);
+    .toEqual([{ ID: "ckad-service", Readiness: "DRAFT", State: "NEW", Stability: "0d", Reps: "0", Lapses: "0" }]);
   expect((await getCard("ckad-service"))?.readiness).toBe("DRAFT");
 });
 
