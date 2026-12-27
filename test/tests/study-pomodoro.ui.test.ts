@@ -30,7 +30,8 @@ const notifications = (page: Page) =>
 const saveFailure = (page: Page) =>
   notifications(page).filter({ has: page.getByText("Could not save Pomodoro. Please retry.", { exact: true }) });
 /** The alert that the Pomodoro could not be loaded when the app was opened. */
-const loadFailure = (page: Page) => page.getByRole("alert").filter({ hasText: "Could not load Pomodoro." });
+const loadFailure = (page: Page) =>
+  page.getByRole("alert").filter({ has: page.getByText("Could not load Pomodoro.", { exact: true }) });
 const retryButton = (page: Page) => page.getByRole("button", { name: "Retry Pomodoro", exact: true });
 const homeLink = (page: Page) => page.getByRole("link", { name: "Learn language", exact: true });
 const profileMenu = (page: Page) => page.getByRole("button", { name: "Profile menu", exact: true });
@@ -586,7 +587,7 @@ test("a failed loading offers a retry", async ({ page }) => {
   await retryButton(page).click();
 
   await expectProgress(page, 40);
-  await expect(loadFailure(page)).toHaveCount(0);
+  await expect(page.getByText("Could not load Pomodoro.")).toHaveCount(0);
   await expect(retryButton(page)).toHaveCount(0);
   expect(await getPomodoro(anna)).toEqual(remembered);
 });
@@ -603,7 +604,7 @@ test("starting to study recovers from a failed loading", async ({ page }) => {
   await startButton(page).click();
 
   await expectProgress(page, 40);
-  await expect(loadFailure(page)).toHaveCount(0);
+  await expect(page.getByText("Could not load Pomodoro.")).toHaveCount(0);
   await expect(retryButton(page)).toHaveCount(0);
   expect(await getPomodoro(anna)).toEqual(remembered);
 });
