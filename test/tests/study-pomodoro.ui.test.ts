@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Page, Request, Route } from "@playwright/test";
 import { edges, expectPageFillsScreen, keepScreenAreas } from "../app.ts";
 import { anna, ben, signIn, signInAs, signInAsReader } from "../auth.ts";
 import { createVocabularyCard } from "../cards.ts";
@@ -53,6 +53,28 @@ async function studyLernen(page: Page): Promise<void> {
   await page.goto(studyPath);
   await startButton(page).click();
   await expect(flashcard(page)).toContainText("tanulni");
+}
+
+/**
+ * Holds the page's first request for the Pomodoro, which restores it, and lets
+ * later ones through. The returned function lets `answer` answer it and waits
+ * until the page has received that.
+ */
+async function holdRestoring(page: Page, answer: (route: Route) => Promise<void>): Promise<() => Promise<void>> {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  let restoring: Request | undefined;
+  await page.route("**/api/pomodoro", async (route) => {
+    if (restoring) return route.fallback();
+    restoring = route.request();
+    await released;
+    await answer(route);
+  });
+  return async () => {
+    release();
+    const response = await restoring!.response();
+    await response!.finished();
+  };
 }
 
 /** Checks that the bar is shown at `percent`. */
@@ -335,6 +357,45 @@ test("the Pomodoro is there in another browser", async ({ browser, page }) => {
   await expect(continueButton(anotherPage)).toBeVisible();
   await expectProgress(anotherPage, 40);
   await anotherBrowser.close();
+});
+
+test("studying starts before the Pomodoro is restored", async ({ page }) => {
+  await createSource(goetheA1);
+  const remembered = { endsAt: Date.now() + 15 * minute, version: 1 };
+  await createPomodoro({ userId: anna, ...remembered });
+  const finishRestoring = await holdRestoring(page, (route) => route.fallback());
+
+  await page.goto(studyPath);
+
+  await expect(startButton(page)).toBeVisible();
+  await expect(pomodoro(page)).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(notifications(page)).toHaveCount(0);
+
+  await startButton(page).click();
+
+  await expect(allCaughtUp(page)).toBeVisible();
+  await expectProgress(page, 40);
+
+  await finishRestoring();
+
+  await expectProgress(page, 40);
+  expect(await getPomodoro(anna)).toEqual(remembered);
+});
+
+test("a late restoring does not replace a Pomodoro just started", async ({ page }) => {
+  await createSource(goetheA1);
+  await page.clock.install();
+  // The answer from before the start: there is no Pomodoro.
+  const finishRestoring = await holdRestoring(page, (route) => route.fulfill({ json: null }));
+  await page.goto(studyPath);
+  await startButton(page).click();
+  await expectProgress(page, 0);
+
+  await finishRestoring();
+  await page.clock.fastForward("01:00");
+
+  await expectProgress(page, 4);
 });
 
 test("a finished Pomodoro is restored as finished until studying starts", async ({ page }) => {
