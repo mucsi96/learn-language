@@ -1,11 +1,12 @@
 import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
 import { edges, timeZoneWhereItIs } from "../app.ts";
+import { answerUserInfo } from "../auth.ts";
 import { createGrammarCard, createSentenceCard, createVocabularyCard } from "../cards.ts";
-import { createCard, createSource, getCard, getReviewLogs } from "../db.ts";
+import { createCard, createLearningPartner, createSource, getCard, getReviewLogs } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { type PdfPage, readPdf } from "../pdf.ts";
-import { createSessionOf } from "../study.ts";
+import { createSessionOf, startSessionWith } from "../study.ts";
 
 // The learner's day begins at midnight in UTC, so the title date is today's.
 test.use({ timezoneId: "UTC" });
@@ -71,6 +72,32 @@ async function createStruggledHaus(gradedAt?: Date): Promise<void> {
   await createVocabularyCard({ id: "haus", word: "Haus", hungarian: "ház" });
   await createSessionOf({ ...session, startedAt: gradedAt }, [{ cardId: "haus", rating: incorrect }]);
 }
+
+/** Adds the learning partner "Alice" and Goethe A1 with "Alice" as its partner. Her identifier. */
+async function createGoetheA1WithAlice(): Promise<number> {
+  const alice = await createLearningPartner("Alice");
+  await createSource({ ...goetheA1, learningPartnerId: alice });
+  return alice;
+}
+
+/**
+ * Adds Goethe A1 with "Alice" as its learning partner and the vocabulary cards
+ * "Zusammen" and "Allein", no longer due today. Her identifier.
+ */
+async function createCardsStudiedWithAlice(): Promise<number> {
+  const alice = await createGoetheA1WithAlice();
+  const due = new Date(Date.now() + 5 * 24 * hour);
+  await createVocabularyCard({ id: "zusammen", word: "Zusammen", hungarian: "együtt", due });
+  await createVocabularyCard({ id: "allein", word: "Allein", hungarian: "egyedül", due });
+  return alice;
+}
+
+/** The texts above the table of each page, the title first, and the German words in the table. */
+const titlesAndWords = (pages: PdfPage[]) =>
+  pages.map(({ paragraphs, rows }) => ({
+    above: paragraphs.map(({ text }) => text),
+    words: rows.map((row) => cellTexts(row)[2]),
+  }));
 
 // Cards graded today come back before the learner's midnight, and were last graded
 // earlier the same day, so the learner's day needs hours on both sides of now.
@@ -223,6 +250,57 @@ test.describe("studying in the middle of the day", () => {
     expect(await getReviewLogs("laden")).toEqual(gradings);
     expect(await getCard("laden")).toEqual(card);
   });
+
+  for (const { width, height } of [
+    { width: 1024, height: 768 },
+    { width: 768, height: 1024 },
+    { width: 375, height: 667 },
+    { width: 844, height: 390 },
+  ]) {
+    test(`the export is usable after studying together: ${width} by ${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await createGoetheA1WithAlice();
+      await createVocabularyCard({
+        id: "zusammen",
+        word: "Zusammen",
+        wordType: "ADVERB",
+        hungarian: "együtt",
+        english: "together",
+        swissGerman: "zäme",
+        examples: [{ german: "Wir lernen zusammen.", hungarian: "Együtt tanulunk.", chosen: true }],
+        ...dueAgain(2),
+      });
+      await createVocabularyCard({
+        id: "allein",
+        word: "Allein",
+        wordType: "ADVERB",
+        hungarian: "egyedül",
+        english: "alone",
+        swissGerman: "elei",
+        examples: [{ german: "Ich bin allein.", hungarian: "Egyedül vagyok.", chosen: true }],
+        ...dueAgain(1),
+      });
+
+      // Who starts decides which card comes first.
+      await startSessionWith(page, "goethe-a1", "Test");
+      await grade(page, "együtt", "Incorrect");
+      await grade(page, "egyedül", "Incorrect");
+      await grade(page, "együtt", "Correct");
+      await grade(page, "egyedül", "Correct");
+
+      await expect(allCaughtUp(page)).toBeVisible();
+      await expect(statistics(page)).toBeVisible();
+      await expect(exportButton(page)).toBeVisible();
+      const { left, right, top, bottom } = await edges(exportButton(page));
+      expect(bottom - top).toBeGreaterThanOrEqual(48);
+      expect(left).toBeGreaterThanOrEqual(0);
+      expect(right).toBeLessThanOrEqual(width);
+      await exportButton(page).scrollIntoViewIfNeeded();
+      await expect(exportButton(page)).toBeInViewport({ ratio: 1 });
+
+      await exportPdf(page);
+    });
+  }
 });
 
 test("no export is offered when returning without struggled cards", async ({ page }) => {
@@ -695,4 +773,101 @@ test("nothing is downloaded when the only struggled card was deleted", async ({ 
 
   await expect(exportButton(page)).toHaveCount(0);
   expect(downloads).toEqual([]);
+});
+
+test("each person gets a page with their own cards", async ({ page }) => {
+  const alice = await createCardsStudiedWithAlice();
+  await createSessionOf({ ...session, studyMode: "WITH_PARTNER" }, [
+    { cardId: "allein", rating: incorrect, learningPartnerId: alice },
+    { cardId: "zusammen", rating: incorrect },
+    { cardId: "allein", rating: correct, learningPartnerId: alice },
+    { cardId: "zusammen", rating: correct },
+  ]);
+
+  await openStudyPage(page, "goethe-a1");
+  const pages = await exportPdf(page);
+
+  const title = `Goethe A1 - ${titleDate()}`;
+  expect(titlesAndWords(pages)).toEqual([
+    { above: [title, "Test"], words: ["Zusammen"] },
+    { above: [title, "Alice"], words: ["Allein"] },
+  ]);
+});
+
+test("only the partner gets a page when only they struggled", async ({ page }) => {
+  const alice = await createCardsStudiedWithAlice();
+  await createSessionOf({ ...session, studyMode: "WITH_PARTNER" }, [
+    { cardId: "zusammen", rating: correct },
+    { cardId: "allein", rating: incorrect, learningPartnerId: alice },
+    { cardId: "allein", rating: correct, learningPartnerId: alice },
+  ]);
+
+  await openStudyPage(page, "goethe-a1");
+  const pages = await exportPdf(page);
+
+  expect(titlesAndWords(pages)).toEqual([{ above: [`Goethe A1 - ${titleDate()}`, "Alice"], words: ["Allein"] }]);
+  expect(pages[0].text).not.toContain("Zusammen");
+  expect(pages[0].text).not.toContain("Test");
+});
+
+test("a card both people struggled with is on both pages", async ({ page }) => {
+  const alice = await createGoetheA1WithAlice();
+  await createVocabularyCard({ id: "lernen", word: "lernen", hungarian: "tanulni" });
+  await createSessionOf({ ...session, studyMode: "WITH_PARTNER" }, [
+    { cardId: "lernen", rating: incorrect },
+    { cardId: "lernen", rating: correct },
+    { cardId: "lernen", rating: incorrect, learningPartnerId: alice },
+    { cardId: "lernen", rating: correct, learningPartnerId: alice },
+  ]);
+
+  await openStudyPage(page, "goethe-a1");
+  const pages = await exportPdf(page);
+
+  const title = `Goethe A1 - ${titleDate()}`;
+  expect(titlesAndWords(pages)).toEqual([
+    { above: [title, "Test"], words: ["lernen"] },
+    { above: [title, "Alice"], words: ["lernen"] },
+  ]);
+});
+
+test("a deleted partner's struggled cards are the learner's", async ({ page }) => {
+  const alice = await createCardsStudiedWithAlice();
+  await createSessionOf({ ...session, studyMode: "WITH_PARTNER" }, [
+    { cardId: "allein", rating: incorrect, learningPartnerId: alice },
+    { cardId: "allein", rating: correct, learningPartnerId: alice },
+    { cardId: "zusammen", rating: correct },
+  ]);
+
+  await page.goto("/settings/learning-partners");
+  await page.getByRole("button", { name: "Delete Alice", exact: true }).click();
+  await page.getByRole("dialog", { name: "Confirmation", exact: true }).getByRole("button", { name: "Yes", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Delete Alice", exact: true })).toHaveCount(0);
+  await openStudyPage(page, "goethe-a1");
+  const pages = await exportPdf(page);
+
+  expect(titlesAndWords(pages)).toEqual([{ above: [`Goethe A1 - ${titleDate()}`, "Test"], words: ["Allein"] }]);
+});
+
+test("each page carries its person's name at the top right", async ({ page, context }) => {
+  await answerUserInfo(context, { additionalClaims: { given_name: "Anna", name: "Anna Maria Schmidt" } });
+  const alice = await createCardsStudiedWithAlice();
+  await createSessionOf({ ...session, studyMode: "WITH_PARTNER" }, [
+    { cardId: "zusammen", rating: incorrect },
+    { cardId: "allein", rating: incorrect, learningPartnerId: alice },
+    { cardId: "zusammen", rating: correct },
+    { cardId: "allein", rating: correct, learningPartnerId: alice },
+  ]);
+
+  await openStudyPage(page, "goethe-a1");
+  const pages = await exportPdf(page);
+
+  expect(pages.map(({ paragraphs }) => paragraphs[1].text)).toEqual(["Anna", "Alice"]);
+  for (const { width, height, paragraphs } of pages) {
+    const [title, name] = paragraphs;
+    expect(name.left).toBeGreaterThan(title.right);
+    expect(name.right).toBeGreaterThan(width * 0.9);
+    expect(name.right).toBeLessThan(width);
+    expect(name.top).toBeGreaterThan(0);
+    expect(name.top).toBeLessThan(height / 10);
+  }
 });

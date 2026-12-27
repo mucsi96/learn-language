@@ -896,20 +896,32 @@ pub enum StatisticsError {
 /// The cards of a session struggled with on one of the learner's days.
 pub struct StruggledCards {
     pub source_name: String,
-    /// In the order they were first graded that day.
+    /// Each person who struggled, the learner first.
+    pub people: Vec<StruggledPerson>,
+}
+
+/// The cards a person struggled with, and who that is: no one in particular
+/// (`None`) in a session studied alone.
+pub struct StruggledPerson {
+    pub who: Option<Turn>,
+    /// In the order the person first graded them that day.
     pub cards: Vec<CardContent>,
 }
 
 /// The cards of the session `session_id` struggled with by the gradings of the
 /// learner's day started at `day_start` (UTC) (see [`day_gradings`]), as they
-/// are now, whoever gave the gradings. A card deleted meanwhile is left out.
-/// `None` for an unknown session.
+/// are now: for each person in a session studied together, else for the whole
+/// session. A card deleted meanwhile is left out. `None` for an unknown session.
 pub async fn struggled_cards(
     conn: &mut AsyncPgConnection,
     session_id: &str,
     day_start: NaiveDateTime,
 ) -> Result<Option<StruggledCards>, StruggledCardsError> {
-    let Some(DayGradings { gradings, .. }) = day_gradings(conn, session_id, day_start).await?
+    let Some(DayGradings {
+        mode,
+        gradings,
+        mut partner_names,
+    }) = day_gradings(conn, session_id, day_start).await?
     else {
         return Ok(None);
     };
@@ -923,29 +935,39 @@ pub async fn struggled_cards(
     let Some(source_name) = source_name else {
         return Ok(None);
     };
-    let one_persons = gradings.into_iter().map(|grading| statistics::Grading {
-        person: None,
+    let alone = mode == StudyMode::Solo;
+    let gradings = gradings.into_iter().map(|grading| statistics::Grading {
+        person: grading.person.filter(|_| !alone),
         ..grading
     });
-    let card_ids: Vec<String> = statistics::struggled_by_person(one_persons)
-        .into_iter()
-        .flat_map(|(_, card_ids)| card_ids)
-        .collect();
-    let mut stored: HashMap<String, (String, serde_json::Value)> = cards::table
-        .filter(cards::id.eq_any(&card_ids))
+    let struggled = statistics::struggled_by_person(gradings);
+    let card_ids = struggled.iter().flat_map(|(_, card_ids)| card_ids);
+    let stored: HashMap<String, (String, serde_json::Value)> = cards::table
+        .filter(cards::id.eq_any(card_ids))
         .select((cards::id, (cards::type_, cards::data)))
         .load(conn)
         .await?
         .into_iter()
         .collect();
-    let cards = card_ids
-        .iter()
-        .filter_map(|card_id| stored.remove(card_id))
-        .map(|(card_type, data)| CardContent::parse(card_type, data))
-        .collect::<Result<_, _>>()?;
+    let people = struggled
+        .into_iter()
+        .map(|(person, card_ids)| {
+            let partner = person.and_then(|id| partner_names.remove(&id));
+            let cards = card_ids
+                .iter()
+                // Two people can have struggled with the same card.
+                .filter_map(|card_id| stored.get(card_id).cloned())
+                .map(|(card_type, data)| CardContent::parse(card_type, data))
+                .collect::<Result<_, _>>()?;
+            Ok(StruggledPerson {
+                who: (!alone).then(|| partner.map_or(Turn::Learner, Turn::Partner)),
+                cards,
+            })
+        })
+        .collect::<Result<_, ContentError>>()?;
     Ok(Some(StruggledCards {
         source_name: source_name.unwrap_or_default(),
-        cards,
+        people,
     }))
 }
 

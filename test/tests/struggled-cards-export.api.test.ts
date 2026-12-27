@@ -22,7 +22,10 @@ test("refuses the export without permission to read decks", async () => {
       "sec-fetch-dest": "empty",
       origin: pod.baseUrl,
     },
-    body: JSON.stringify({ dayStart: new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString() }),
+    body: JSON.stringify({
+      dayStart: new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString(),
+      learnerName: "Test",
+    }),
   });
 
   expect(response.status).toBe(403);

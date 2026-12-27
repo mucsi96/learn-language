@@ -4,11 +4,16 @@ use std::mem;
 
 use chrono::NaiveDate;
 
-use super::store::{CardContent, GrammarData, SentenceData, StoredExample, VocabularyData};
+use super::store::{
+    CardContent, GrammarData, SentenceData, StoredExample, StruggledCards, StruggledPerson, Turn,
+    VocabularyData,
+};
 
 /// A table to print under a title, on as many pages as it needs.
 pub struct Sheet {
     pub title: String,
+    /// The name of the person it belongs to, after studying together.
+    pub person: Option<String>,
     pub columns: &'static [Column],
     /// The rows' cells, one for each column.
     pub rows: Vec<Vec<String>>,
@@ -78,10 +83,27 @@ const GRAMMAR_COLUMNS: &[Column] = &[
     },
 ];
 
-/// The sheets of `cards`, struggled with in a session of the source
-/// `source_name` on the learner's day that began on `date` in UTC: one for each
-/// card type, in the order the types first appear, its cards in their order.
-pub fn sheets(source_name: &str, date: NaiveDate, cards: Vec<CardContent>) -> Vec<Sheet> {
+/// The sheets of the cards `struggled` with on the learner's day that began on
+/// `date` in UTC, one person's after the other's. The learner's carry the name
+/// `learner_name`.
+pub fn sheets(struggled: StruggledCards, date: NaiveDate, learner_name: &str) -> Vec<Sheet> {
+    let title = format!("{} - {date}", struggled.source_name);
+    struggled
+        .people
+        .into_iter()
+        .flat_map(|StruggledPerson { who, cards }| {
+            let person = who.map(|who| match who {
+                Turn::Learner => learner_name.to_owned(),
+                Turn::Partner(name) => name,
+            });
+            persons_sheets(&title, person.as_deref(), cards)
+        })
+        .collect()
+}
+
+/// The sheets of one person's `cards`: one for each card type, in the order the
+/// types first appear, its cards in their order.
+fn persons_sheets(title: &str, person: Option<&str>, cards: Vec<CardContent>) -> Vec<Sheet> {
     let mut sheets = Vec::new();
     for card in cards {
         let card_type = mem::discriminant(&card);
@@ -90,7 +112,8 @@ pub fn sheets(source_name: &str, date: NaiveDate, cards: Vec<CardContent>) -> Ve
             Some((_, Sheet { rows, .. })) => rows.push(row),
             None => {
                 let sheet = Sheet {
-                    title: format!("{source_name} - {date}"),
+                    title: title.to_owned(),
+                    person: person.map(str::to_owned),
                     columns,
                     rows: vec![row],
                 };

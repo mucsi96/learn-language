@@ -602,25 +602,30 @@ async fn session_statistics(
 struct StruggledCardsExport {
     /// The start of the learner's day: only gradings since then count.
     day_start: DateTime<Utc>,
+    /// What the learner's own pages are headed after studying together.
+    learner_name: String,
 }
 
 /// A PDF of the session's cards struggled with on the learner's day, made from
-/// the cards as they are now, or no content when there is none. It only reads.
+/// the cards as they are now, or no content when there is none. After studying
+/// together each person has pages of their own. It only reads.
 async fn export_struggled_cards(
     _: ReadDecks,
     DbConn(mut conn): DbConn,
     extract::Path(session_id): extract::Path<String>,
-    extract::Json(StruggledCardsExport { day_start }): extract::Json<StruggledCardsExport>,
+    extract::Json(StruggledCardsExport {
+        day_start,
+        learner_name,
+    }): extract::Json<StruggledCardsExport>,
 ) -> Result<Response, AppError> {
-    let store::StruggledCards { source_name, cards } =
-        store::struggled_cards(&mut conn, &session_id, day_start.naive_utc())
-            .await
-            .map_err(AppError::internal)?
-            .ok_or(AppError::NotFound)?;
-    if cards.is_empty() {
+    let struggled = store::struggled_cards(&mut conn, &session_id, day_start.naive_utc())
+        .await
+        .map_err(AppError::internal)?
+        .ok_or(AppError::NotFound)?;
+    let sheets = struggled_cards::sheets(struggled, day_start.date_naive(), &learner_name);
+    if sheets.is_empty() {
         return Ok(StatusCode::NO_CONTENT.into_response());
     }
-    let sheets = struggled_cards::sheets(&source_name, day_start.date_naive(), cards);
     let pdf = pdf::render(&sheets).map_err(AppError::internal)?;
     Ok(([(header::CONTENT_TYPE, "application/pdf")], pdf).into_response())
 }
