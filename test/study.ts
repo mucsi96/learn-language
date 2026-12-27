@@ -22,6 +22,32 @@ export async function startSessionWith(page: Page, sourceId: string, starter: st
 }
 
 /**
+ * Adds a session of the source `sourceId` started today, by default studied
+ * alone, holding the graded cards, which exist already. The gradings are
+ * remembered in the given order, all at the same moment, by default the
+ * learner's. A rating of 1 is "Incorrect", 3 "Correct".
+ */
+export async function createSessionOf(
+  session: { id: string; sourceId: string; studyMode?: string },
+  gradings: { cardId: string; rating: number; reviewDuration?: number; learningPartnerId?: number }[],
+): Promise<void> {
+  const now = new Date();
+  for (const grading of gradings) {
+    await createReviewLog({ ...grading, review: now, elapsedDays: 0, scheduledDays: 5, ...inReview(now) });
+  }
+  const cardIds = [...new Set(gradings.map(({ cardId }) => cardId))];
+  await createStudySession({ ...session, createdAt: now, cardIds });
+}
+
+/** The schedule of a card in review, due 5 days after `now`. */
+const inReview = (now: Date) => ({
+  state: "REVIEW",
+  due: new Date(now.getTime() + 5 * day),
+  stability: 10,
+  difficulty: 5,
+});
+
+/**
  * Adds a session of the source `sourceId` finished today, by default studied
  * alone, with one simple card per grading, each graded once, by default by the
  * learner.
@@ -31,9 +57,8 @@ export async function createFinishedSession(
   gradings: { rating: number; reviewDuration: number; learningPartnerId?: number }[],
 ): Promise<void> {
   const now = new Date();
-  const schedule = { state: "REVIEW", due: new Date(now.getTime() + 5 * day), stability: 10, difficulty: 5 };
   const cards = gradings.map((grading, index) => ({ cardId: `${session.sourceId}-${index + 1}`, ...grading }));
-  for (const { cardId, rating, reviewDuration, learningPartnerId } of cards) {
+  for (const { cardId } of cards) {
     await createCard({
       id: cardId,
       sourceId: session.sourceId,
@@ -42,18 +67,8 @@ export async function createFinishedSession(
       backText: `Answer ${cardId}`,
       reps: 4,
       lastReview: now,
-      ...schedule,
-    });
-    await createReviewLog({
-      cardId,
-      rating,
-      reviewDuration,
-      learningPartnerId,
-      review: now,
-      elapsedDays: 0,
-      scheduledDays: 5,
-      ...schedule,
+      ...inReview(now),
     });
   }
-  await createStudySession({ ...session, createdAt: now, cardIds: cards.map(({ cardId }) => cardId) });
+  await createSessionOf(session, cards);
 }
