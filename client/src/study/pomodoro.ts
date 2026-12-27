@@ -55,7 +55,11 @@ export function usePomodoro() {
         }),
       })
     },
-    onSuccess: (pomodoro) => queryClient.setQueryData(pomodoroKey, pomodoro),
+    onSuccess: async (pomodoro) => {
+      // A restoring still under way may answer with an older state.
+      await queryClient.cancelQueries({ queryKey: pomodoroKey })
+      queryClient.setQueryData(pomodoroKey, pomodoro)
+    },
   })
   return {
     endsAt: data?.endsAt ?? null,
