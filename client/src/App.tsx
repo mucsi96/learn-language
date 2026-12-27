@@ -62,6 +62,7 @@ export function App() {
             {studyPageOf !== null && pomodoro.pomodoro !== null && (
               <PomodoroEntries
                 pomodoro={pomodoro.pomodoro}
+                knownAt={pomodoro.knownAt}
                 onChange={pomodoro.change}
               />
             )}

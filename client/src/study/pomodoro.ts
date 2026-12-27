@@ -6,11 +6,8 @@ import { notice } from "@/lib/notice"
 
 const pomodoroMs = 25 * 60 * 1000
 
-/** The learner's latest Pomodoro, as the server remembers it. */
-export type Pomodoro = {
-  /** Names this state of it, for a change to say what it is based on. */
-  version: number
-} & (
+/** Where the time of a Pomodoro stands. */
+type Timer =
   | {
       /** When the time of a running or finished one is up, in milliseconds since 1970. */
       endsAt: number
@@ -19,7 +16,12 @@ export type Pomodoro = {
       /** How long a paused one still has to run, in milliseconds. */
       remainingMs: number
     }
-)
+
+/** The learner's latest Pomodoro, as the server remembers it. */
+export type Pomodoro = Timer & {
+  /** Names this state of it, for a change to say what it is based on. */
+  version: number
+}
 
 /** Whether `pomodoro` stands still until the learner resumes or resets it. */
 export function isPaused(
@@ -69,29 +71,34 @@ export function usePomodoroProgress(
 }
 
 /** What the learner does to the Pomodoro: `start` by starting or continuing a session. */
-export type PomodoroAction = "start" | "resume" | "reset"
+export type PomodoroAction = "start" | "pause" | "resume" | "reset"
 
 /**
- * When the Pomodoro ends after `action` at the moment `at`, or `null` when the
+ * Where the Pomodoro stands after `action` at the moment `at`, or `null` when the
  * action leaves the `remembered` one as it is: `start` a running or paused one,
- * `resume` any but a paused one, `reset` none.
+ * `pause` any but a running one, `resume` any but a paused one, `reset` none.
  */
-function newEnd(
+function changedTimer(
   action: PomodoroAction,
   remembered: Pomodoro | null,
   at: number
-): number | null {
+): Timer | null {
+  const left = remembered === null ? 0 : timeLeft(remembered, at)
+  const paused = remembered !== null && isPaused(remembered)
+  const fresh = { endsAt: at + pomodoroMs }
   switch (action) {
-    case "start": {
-      const goesOn = remembered !== null && timeLeft(remembered, at) > 0
-      return goesOn ? null : at + pomodoroMs
-    }
+    case "start":
+      return left > 0 ? null : fresh
+    case "pause":
+      // One started after `at`, or by a device whose clock is ahead, has more
+      // left than a Pomodoro can have.
+      return paused || left <= 0
+        ? null
+        : { remainingMs: Math.min(left, pomodoroMs) }
     case "resume":
-      return remembered !== null && isPaused(remembered)
-        ? at + remembered.remainingMs
-        : null
+      return paused ? { endsAt: at + left } : null
     case "reset":
-      return at + pomodoroMs
+      return fresh
   }
 }
 
@@ -128,13 +135,13 @@ export function usePomodoro() {
       at: number
     }) => {
       const remembered = await fetchPomodoro()
-      const endsAt = newEnd(action, remembered, at)
-      if (endsAt === null) return remembered
+      const timer = changedTimer(action, remembered, at)
+      if (timer === null) return remembered
       return fetchApi<Pomodoro>("/api/pomodoro", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          endsAt,
+          ...timer,
           basedOn: remembered?.version ?? null,
         }),
       })

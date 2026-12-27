@@ -1,5 +1,5 @@
-import type { Page, Request, Response, Route } from "@playwright/test";
-import { edges, expectPageFillsScreen, keepScreenAreas } from "../app.ts";
+import type { BrowserContext, Page, Request, Response, Route } from "@playwright/test";
+import { edges, expectPageFillsScreen, keepScreenAreas, textLines } from "../app.ts";
 import { anna, ben, signIn, signInAs, signInAsReader } from "../auth.ts";
 import { createVocabularyCard } from "../cards.ts";
 import {
@@ -47,6 +47,7 @@ const homeLink = (page: Page) => page.getByRole("link", { name: "Learn language"
 const profileMenu = (page: Page) => page.getByRole("button", { name: "Profile menu", exact: true });
 const settingsEntry = (page: Page) => page.getByRole("menuitem", { name: "Settings", exact: true });
 const resetEntry = (page: Page) => page.getByRole("menuitem", { name: "Reset Pomodoro", exact: true });
+const pauseEntry = (page: Page) => page.getByRole("menuitem", { name: "Pause Pomodoro", exact: true });
 const resumeEntry = (page: Page) => page.getByRole("menuitem", { name: "Resume Pomodoro", exact: true });
 /** Every entry of the open menu that mentions the Pomodoro. */
 const pomodoroEntries = (page: Page) => page.getByRole("menuitem", { name: /pomodoro/i });
@@ -129,6 +130,41 @@ async function resetPomodoro(page: Page): Promise<void> {
   await profileMenu(page).click();
   await resetEntry(page).click();
   await expect(page.getByRole("menu")).toHaveCount(0);
+}
+
+/** Chooses "Pause Pomodoro" in the profile menu and waits until the pause is remembered and shown. */
+async function pausePomodoro(page: Page): Promise<void> {
+  await profileMenu(page).click();
+  await pauseEntry(page).click();
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expectOffered(page, "Resume Pomodoro");
+}
+
+/** Chooses "Resume Pomodoro" in the profile menu and waits until that is remembered and shown. */
+async function resumePomodoro(page: Page): Promise<void> {
+  await profileMenu(page).click();
+  await resumeEntry(page).click();
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expectOffered(page, "Pause Pomodoro");
+}
+
+/** Checks that the profile menu offers "Reset Pomodoro" and below it only `entry`, and closes it. */
+async function expectOffered(page: Page, entry: "Pause Pomodoro" | "Resume Pomodoro"): Promise<void> {
+  await profileMenu(page).click();
+  await expect(pomodoroEntries(page)).toHaveText(["Reset Pomodoro", entry]);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+}
+
+/** The page's own time, in milliseconds since 1970. */
+const pageTime = (page: Page) => page.evaluate(() => Date.now());
+
+/** Everything the browser has stored for the app, as text. */
+async function browserStorage(context: BrowserContext, page: Page): Promise<string> {
+  return JSON.stringify([
+    await context.storageState({ indexedDB: true }),
+    await page.evaluate(async () => [{ ...sessionStorage }, await caches.keys()]),
+  ]);
 }
 
 /** Opens the profile menu, moves to "Reset Pomodoro" with the keyboard and presses `key`. */
@@ -418,6 +454,34 @@ test("a Pomodoro started in another window runs on", async ({ context, page: fir
   }
 });
 
+test("a Pomodoro paused in another window stays paused", async ({ context, page: first }) => {
+  await createSource(goetheA1);
+  await createSource(other);
+  await context.clock.install();
+  await createPomodoro({ userId: anna, endsAt: Date.now() + 20 * minute });
+  const second = await context.newPage();
+  await first.goto(studyPath);
+  await second.goto(otherStudyPath);
+  await expect(startButton(second)).toBeVisible();
+  await expectProgress(second, 20);
+  await expectOffered(second, "Pause Pomodoro");
+  await pausePomodoro(first);
+  const paused = await getPomodoro(anna);
+  await context.clock.fastForward("10:00");
+  await expectProgress(second, 60);
+
+  await startButton(second).click();
+
+  await expect(allCaughtUp(second)).toBeVisible();
+  await expectProgress(second, 20);
+
+  await context.clock.fastForward("01:00");
+
+  await expectProgress(second, 20);
+  await expectOffered(second, "Resume Pomodoro");
+  expect(await getPomodoro(anna)).toEqual(paused);
+});
+
 test("a running Pomodoro survives closing the tab and a restart", async ({ context, page }) => {
   await createSource(goetheA1);
   await context.clock.install();
@@ -440,10 +504,7 @@ test("a running Pomodoro survives closing the tab and a restart", async ({ conte
 
   await expect(continueButton(newTab)).toBeVisible();
   await expectProgress(newTab, 8);
-  const stored = JSON.stringify([
-    await context.storageState({ indexedDB: true }),
-    await newTab.evaluate(async () => [{ ...sessionStorage }, await caches.keys()]),
-  ]);
+  const stored = await browserStorage(context, newTab);
   expect(stored).not.toMatch(/pomodoro/i);
   expect(stored).not.toContain(String(started.endsAt));
 
@@ -452,6 +513,43 @@ test("a running Pomodoro survives closing the tab and a restart", async ({ conte
   await expect(allCaughtUp(newTab)).toBeVisible();
   await expectProgress(newTab, 8);
   expect(await getPomodoro(anna)).toEqual(started);
+});
+
+test("a paused Pomodoro survives closing the tab and a restart", async ({ context, page }) => {
+  await createSource(goetheA1);
+  await context.clock.install();
+  await page.goto(studyPath);
+  await startButton(page).click();
+  await expectProgress(page, 0);
+  const { endsAt } = (await getPomodoro(anna))!;
+  await context.clock.fastForward("01:00");
+  const before = await pageTime(page);
+  await pausePomodoro(page);
+  const after = await pageTime(page);
+  await expectProgress(page, 4);
+  const paused = (await getPomodoro(anna))!;
+  expect(paused).toEqual({ remainingMs: expect.any(Number), version: 2 });
+  // The 24 minutes left when it was paused.
+  expect(paused.remainingMs).toBeGreaterThanOrEqual(endsAt! - after);
+  expect(paused.remainingMs).toBeLessThanOrEqual(endsAt! - before);
+
+  await page.close();
+  await restart("server");
+  const newTab = await context.newPage();
+  await context.clock.fastForward("01:00");
+  await newTab.goto(studyPath);
+
+  await expect(continueButton(newTab)).toBeVisible();
+  await expectProgress(newTab, 4);
+  expect(await browserStorage(context, newTab)).not.toMatch(/pomodoro/i);
+
+  const lookedUp = newTab.waitForResponse(pomodoroRoute);
+  await continueButton(newTab).click();
+
+  await expect(allCaughtUp(newTab)).toBeVisible();
+  await (await lookedUp).finished();
+  await expectProgress(newTab, 4);
+  expect(await getPomodoro(anna)).toEqual(paused);
 });
 
 test("the Pomodoro is there in another browser", async ({ browser, page }) => {
@@ -1001,6 +1099,262 @@ test("other pages offer no Pomodoro entries", async ({ page }) => {
   await expect(pomodoroEntries(page)).toHaveCount(0);
 });
 
+test("no Pomodoro entries until loading works", async ({ page }) => {
+  await createSource(goetheA1);
+  await createPomodoro({ userId: anna, endsAt: Date.now() + 15 * minute });
+  await failPomodoro(page, "GET");
+  await page.goto(studyPath);
+  await expect(loadFailure(page)).toBeVisible();
+
+  await profileMenu(page).click();
+
+  await expect(settingsEntry(page)).toBeVisible();
+  await expect(pomodoroEntries(page)).toHaveCount(0);
+
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await page.unroute(pomodoroRoute);
+  await retryButton(page).click();
+  await expectProgress(page, 40);
+  await profileMenu(page).click();
+
+  await expect(pomodoroEntries(page)).toHaveText(["Reset Pomodoro", "Pause Pomodoro"]);
+});
+
+test("the profile menu's entries follow the Pomodoro", async ({ page }) => {
+  await studyLernen(page);
+  await expectProgress(page, 0);
+  const menuLines = () => textLines(page.getByRole("menu"));
+
+  await profileMenu(page).click();
+
+  await expect.poll(menuLines).toEqual(["Reset Pomodoro", "Pause Pomodoro", "Test User", "Sources", "Settings"]);
+
+  await pauseEntry(page).click();
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect.poll(async () => (await getPomodoro(anna))?.remainingMs).toBeDefined();
+  await profileMenu(page).click();
+
+  await expect.poll(menuLines).toEqual(["Reset Pomodoro", "Resume Pomodoro", "Test User", "Sources", "Settings"]);
+
+  await resumeEntry(page).click();
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect.poll(async () => (await getPomodoro(anna))?.endsAt).toBeDefined();
+  await page.clock.fastForward("25:00");
+  await expectProgress(page, 100);
+  await profileMenu(page).click();
+
+  await expect.poll(menuLines).toEqual(["Reset Pomodoro", "Test User", "Sources", "Settings"]);
+});
+
+test("the open menu stops offering to pause when the time is up", async ({ page }) => {
+  await studyLernen(page);
+  await page.clock.fastForward("24:00");
+  await expectProgress(page, 96);
+  await profileMenu(page).click();
+  await expect(pomodoroEntries(page)).toHaveText(["Reset Pomodoro", "Pause Pomodoro"]);
+
+  await page.clock.fastForward("01:00");
+
+  await expect(pomodoroEntries(page)).toHaveText(["Reset Pomodoro"]);
+});
+
+test("a paused Pomodoro stands still whatever the learner does", async ({ page }) => {
+  await createSource(goetheA1);
+  await createSource(other);
+  await page.clock.install();
+  await page.goto(studyPath);
+  await startButton(page).click();
+  await expectProgress(page, 0);
+  await page.clock.fastForward("01:00");
+  await expectProgress(page, 4);
+
+  await profileMenu(page).click();
+  await expect(pauseEntry(page)).toBeVisible();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await expect(pauseEntry(page)).toBeFocused();
+  await page.keyboard.press("Enter");
+
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expectOffered(page, "Resume Pomodoro");
+  await expectProgress(page, 4);
+  const paused = await getPomodoro(anna);
+
+  await page.clock.fastForward("30:00");
+
+  await expectProgress(page, 4);
+  await expect(breakAnnouncement(page)).toHaveCount(0);
+
+  await homeLink(page).click();
+  await expect(page.getByRole("heading", { name: "Welcome to Learn Language", exact: true })).toBeVisible();
+  await profileMenu(page).click();
+
+  await expect(settingsEntry(page)).toBeVisible();
+  await expect(pomodoroEntries(page)).toHaveCount(0);
+
+  await page.goto(otherStudyPath);
+  await startButton(page).click();
+  await expect(allCaughtUp(page)).toBeVisible();
+  await page.reload();
+  const restored = page.waitForResponse(pomodoroRoute);
+  await continueButton(page).click();
+  await expect(allCaughtUp(page)).toBeVisible();
+  await (await restored).finished();
+  await page.clock.fastForward("01:00");
+
+  await expectProgress(page, 4);
+  await expectOffered(page, "Resume Pomodoro");
+  expect(await getPomodoro(anna)).toEqual(paused);
+});
+
+test("a Pomodoro can be paused twice", async ({ page }) => {
+  await createSource(goetheA1);
+  await page.clock.install();
+  await createPomodoro({ userId: anna, endsAt: Date.now() + 20 * minute });
+  await page.goto(studyPath);
+  await startButton(page).click();
+  await expect(allCaughtUp(page)).toBeVisible();
+  await expectProgress(page, 20);
+
+  await pausePomodoro(page);
+  await page.clock.fastForward("10:00");
+  await resumePomodoro(page);
+  await expectProgress(page, 20);
+  await page.clock.fastForward("05:00");
+  await expectProgress(page, 40);
+  await pausePomodoro(page);
+  await page.clock.fastForward("10:00");
+  await resumePomodoro(page);
+
+  await expectProgress(page, 40);
+  await expect(breakAnnouncement(page)).toHaveCount(0);
+
+  await page.clock.fastForward("15:00");
+
+  await expectProgress(page, 100);
+  await expect(breakAnnouncement(page)).toHaveCount(1);
+});
+
+test("a pause keeps at most 25 minutes", async ({ page }) => {
+  await createSource(goetheA1);
+  // Started by a device whose clock is 5 minutes ahead of this one's.
+  await createPomodoro({ userId: anna, endsAt: Date.now() + 30 * minute });
+  await page.goto(studyPath);
+  await expectProgress(page, 0);
+
+  await pausePomodoro(page);
+
+  await expectProgress(page, 0);
+  expect(await getPomodoro(anna)).toEqual({ remainingMs: 25 * minute, version: 2 });
+});
+
+test("pausing a Pomodoro already paused in another window", async ({ context, page: first }) => {
+  await createSource(goetheA1);
+  await context.clock.install();
+  await createPomodoro({ userId: anna, endsAt: Date.now() + 20 * minute });
+  const second = await context.newPage();
+  for (const window of [first, second]) {
+    await window.goto(studyPath);
+    await expectProgress(window, 20);
+  }
+  await pausePomodoro(first);
+  const paused = (await getPomodoro(anna))!;
+  expect(paused.version).toBe(2);
+  // The 20 minutes left, less the seconds the test has taken.
+  expect(paused.remainingMs).toBeGreaterThan(19.5 * minute);
+  expect(paused.remainingMs).toBeLessThanOrEqual(20 * minute);
+  await context.clock.fastForward("05:00");
+  await expectProgress(second, 40);
+
+  await pausePomodoro(second);
+
+  await expectProgress(second, 20);
+  expect(await getPomodoro(anna)).toEqual(paused);
+  await expect(notifications(second)).toHaveCount(0);
+});
+
+test("resuming a Pomodoro already resumed in another window", async ({ context, page: first }) => {
+  await createSource(goetheA1);
+  await context.clock.install();
+  await createPomodoro({ userId: anna, remainingMs: 20 * minute });
+  const second = await context.newPage();
+  for (const window of [first, second]) {
+    await window.goto(studyPath);
+    await expectProgress(window, 20);
+  }
+  const before = await pageTime(first);
+  await resumePomodoro(first);
+  const after = await pageTime(first);
+  const resumed = (await getPomodoro(anna))!;
+  expect(resumed.endsAt).toBeGreaterThanOrEqual(before + 20 * minute);
+  expect(resumed.endsAt).toBeLessThanOrEqual(after + 20 * minute);
+  await context.clock.fastForward("05:00");
+  await expectProgress(second, 20);
+
+  await resumePomodoro(second);
+
+  await expectProgress(second, 40);
+  expect(await getPomodoro(anna)).toEqual(resumed);
+  await expect(notifications(second)).toHaveCount(0);
+});
+
+test("pausing a Pomodoro reset in another window", async ({ context, page: first }) => {
+  await createSource(goetheA1);
+  await context.clock.install();
+  await createPomodoro({ userId: anna, endsAt: Date.now() + 15 * minute });
+  const second = await context.newPage();
+  for (const window of [first, second]) {
+    await window.goto(studyPath);
+    await expectProgress(window, 40);
+  }
+  await resetPomodoro(first);
+  await expectProgress(first, 0);
+  const { endsAt } = (await getPomodoro(anna))!;
+  await context.clock.fastForward("05:00");
+  await expectProgress(second, 60);
+
+  const before = await pageTime(second);
+  await pausePomodoro(second);
+  const after = await pageTime(second);
+
+  await expectProgress(second, 20);
+  const paused = (await getPomodoro(anna))!;
+  expect(paused).toEqual({ remainingMs: expect.any(Number), version: 3 });
+  // The 20 minutes left of the fresh one.
+  expect(paused.remainingMs).toBeGreaterThanOrEqual(endsAt! - after);
+  expect(paused.remainingMs).toBeLessThanOrEqual(endsAt! - before);
+});
+
+test("a failed pausing keeps the Pomodoro running", async ({ page }) => {
+  await createSource(goetheA1);
+  await page.clock.install();
+  await page.goto(studyPath);
+  await startButton(page).click();
+  await expectProgress(page, 0);
+  const started = await getPomodoro(anna);
+  await failPomodoro(page, "PUT");
+
+  await profileMenu(page).click();
+  await pauseEntry(page).click();
+
+  await expect(saveFailure(page)).toBeVisible();
+  expect(await getPomodoro(anna)).toEqual(started);
+
+  await page.clock.fastForward("01:00");
+
+  await expectProgress(page, 4);
+
+  await page.unroute(pomodoroRoute);
+  await pausePomodoro(page);
+
+  expect(await getPomodoro(anna)).toEqual({ remainingMs: expect.any(Number), version: 2 });
+
+  await page.reload();
+
+  await expectProgress(page, 4);
+});
+
 test("a resumed Pomodoro counts down only the time left", async ({ page }) => {
   await createSource(other);
   await createVocabularyCard({ id: "lernen-tanulni", sourceId: "other", word: "lernen", hungarian: "tanulni" });
@@ -1084,6 +1438,58 @@ test("a failed resuming keeps the Pomodoro paused", async ({ page }) => {
   await expectProgress(page, 40);
   await page.clock.fastForward("01:00");
   await expectProgress(page, 44);
+});
+
+test("resetting a paused Pomodoro starts a fresh running one", async ({ page }) => {
+  await studyLernen(page);
+  await expectProgress(page, 0);
+  await page.clock.fastForward("01:00");
+  await pausePomodoro(page);
+  await expectProgress(page, 4);
+
+  await resetPomodoro(page);
+
+  await expectProgress(page, 0);
+
+  await page.reload();
+  await expectProgress(page, 0);
+  await page.clock.fastForward("01:00");
+
+  await expectProgress(page, 4);
+  await expectOffered(page, "Pause Pomodoro");
+});
+
+test("resetting keeps the card order and the revealed answer", async ({ page }) => {
+  await studyLernen(page);
+  await expectProgress(page, 0);
+  await page.clock.fastForward("01:00");
+  await flashcard(page).click();
+  await expect(correctButton(page)).toBeVisible();
+  await createVocabularyCard({ id: "neu-uj", word: "neu", hungarian: "új" });
+  const session = await todaySession("goethe-a1");
+  expect(session.map(({ cardId }) => cardId)).toEqual(["lernen-tanulni"]);
+
+  const expectResetAlone = async () => {
+    await resetPomodoro(page);
+
+    await expectProgress(page, 0);
+    await expect(flashcard(page)).toContainText("lernen");
+    await expect(correctButton(page)).toBeVisible();
+    expect(await todaySession("goethe-a1")).toEqual(session);
+    expect(await getReviewLogs("lernen-tanulni")).toEqual([]);
+  };
+
+  await expectProgress(page, 4);
+  await expectResetAlone();
+
+  await page.clock.fastForward("01:00");
+  await pausePomodoro(page);
+  await expectProgress(page, 4);
+  await expectResetAlone();
+
+  await page.clock.fastForward("25:00");
+  await expectProgress(page, 100);
+  await expectResetAlone();
 });
 
 test("resetting does not continue the session", async ({ page }) => {
@@ -1268,6 +1674,36 @@ test("a reset that cannot be saved keeps a completed session", async ({ page }) 
   await resetPomodoro(page);
 
   await expectProgress(page, 0);
+});
+
+test("a reset refused for a newer Pomodoro changes nothing", async ({ context, page: first }) => {
+  await createLimited(
+    { word: "first word", hungarian: "first prompt" },
+    { word: "second word", hungarian: "second prompt" },
+  );
+  await studyLimitedRevealed(first, "first prompt");
+  await setDue("first-card", new Date(Date.now() + 7 * day));
+  const session = await todaySession("limited");
+  const second = await context.newPage();
+  await second.goto("/sources/limited/study");
+  await expect(pomodoro(second)).toBeVisible();
+  const save = await holdFirst(first, "PUT");
+  await resetPomodoro(first);
+  await save.held;
+  await pausePomodoro(second);
+  const paused = await getPomodoro(anna);
+  expect(paused).toEqual({ remainingMs: expect.any(Number), version: 2 });
+
+  expect((await save.finish()).status()).toBe(409);
+
+  await expect(saveFailure(first)).toBeVisible();
+  await expect(flashcard(first)).toContainText("first word");
+  await expect(correctButton(first)).toBeVisible();
+  await expectProgress(first, 4);
+  expect(await getPomodoro(anna)).toEqual(paused);
+  expect(await todaySession("limited")).toEqual(session);
+  expect(await getReviewLogs("first-card")).toEqual([]);
+  expect(await getReviewLogs("second-card")).toEqual([]);
 });
 
 test("a study page address with extra parts shows the Pomodoro", async ({ page }) => {
