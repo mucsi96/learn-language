@@ -1,13 +1,4 @@
-import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { ConfirmationDialog } from "@/components/confirmation-dialog"
 import type { Source } from "./api"
 
 /**
@@ -24,41 +15,13 @@ export function DeleteSourceDialog({
   onDelete: (id: string) => void
 }) {
   return (
-    <Dialog
+    <ConfirmationDialog
       open={source !== null}
-      onOpenChange={(open) => {
-        if (!open) {
-          onClose()
-        }
-      }}
+      onClose={onClose}
+      onConfirm={() => source && onDelete(source.id)}
     >
-      <DialogContent showCloseButton={false}>
-        {source !== null && (
-          <>
-            <DialogHeader>
-              <DialogTitle>Confirmation</DialogTitle>
-              <DialogDescription>
-                Are you sure you want to delete "{source.name}"? All associated
-                cards will also be deleted. This action cannot be undone.
-              </DialogDescription>
-            </DialogHeader>
-            <DialogFooter>
-              <DialogClose render={<Button variant="outline" />}>
-                No
-              </DialogClose>
-              <Button
-                variant="destructive"
-                onClick={() => {
-                  onDelete(source.id)
-                  onClose()
-                }}
-              >
-                Yes
-              </Button>
-            </DialogFooter>
-          </>
-        )}
-      </DialogContent>
-    </Dialog>
+      Are you sure you want to delete "{source?.name}"? All associated cards
+      will also be deleted. This action cannot be undone.
+    </ConfirmationDialog>
   )
 }

@@ -1,13 +1,4 @@
-import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { ConfirmationDialog } from "@/components/confirmation-dialog"
 import type { LearningPartner } from "./api"
 
 /**
@@ -25,40 +16,12 @@ export function DeleteLearningPartnerDialog({
   onDelete: (id: number) => void
 }) {
   return (
-    <Dialog
+    <ConfirmationDialog
       open={partner !== null}
-      onOpenChange={(open) => {
-        if (!open) {
-          onClose()
-        }
-      }}
+      onClose={onClose}
+      onConfirm={() => partner && onDelete(partner.id)}
     >
-      <DialogContent showCloseButton={false}>
-        {partner !== null && (
-          <>
-            <DialogHeader>
-              <DialogTitle>Confirmation</DialogTitle>
-              <DialogDescription>
-                Delete learning partner "{partner.name}"?
-              </DialogDescription>
-            </DialogHeader>
-            <DialogFooter>
-              <DialogClose render={<Button variant="outline" />}>
-                No
-              </DialogClose>
-              <Button
-                variant="destructive"
-                onClick={() => {
-                  onDelete(partner.id)
-                  onClose()
-                }}
-              >
-                Yes
-              </Button>
-            </DialogFooter>
-          </>
-        )}
-      </DialogContent>
-    </Dialog>
+      Delete learning partner "{partner?.name}"?
+    </ConfirmationDialog>
   )
 }
