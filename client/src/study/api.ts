@@ -173,6 +173,18 @@ export type IntroducedCard =
       /** Every example, chosen or not. */
       examples: IntroducedText[]
     }
+  | {
+      type: "SPEECH"
+      id: string
+      /** Every sentence, chosen or not. */
+      examples: IntroducedText[]
+    }
+  | {
+      type: "GRAMMAR"
+      id: string
+      /** Every sentence, chosen or not, its gaps in square brackets. */
+      examples: IntroducedText[]
+    }
 
 /** A German word or sentence of a previewed card with its translations. */
 export type IntroducedText = {

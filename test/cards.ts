@@ -121,6 +121,7 @@ export async function createVocabularyCard({
 export async function createGrammarCard({
   german,
   hungarian,
+  english,
   chosen = true,
   grammarTopic,
   hint,
@@ -129,6 +130,7 @@ export async function createGrammarCard({
   id: string;
   german: string;
   hungarian?: string;
+  english?: string;
   chosen?: boolean;
   grammarTopic?: string;
   hint?: string;
@@ -138,7 +140,7 @@ export async function createGrammarCard({
     readiness: "READY",
     type: "GRAMMAR",
     data: {
-      examples: [{ de: german, translation: { hu: hungarian }, isSelected: chosen }],
+      examples: [{ de: german, translation: { hu: hungarian, en: english }, isSelected: chosen }],
       grammarTopic,
       hint,
     },
