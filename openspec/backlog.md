@@ -106,7 +106,7 @@ All four card types can be imported, studied and edited, and sources can be main
 - [x] **F29 `study-pomodoro` (new)** - Study Pomodoro: starting study starts a 25-minute focus timer shown as a progress bar.
   - Scope: starting or continuing a session starts the timer when none is running; a failed session start does not; a bar fills along the bottom over 25 minutes, only on study pages; at zero it blinks (not with reduced motion) and says "Time for a break!"; studying can go on; switching sources and navigating keep the deadline; header controls stay inside the safe area.
   - Notes: Depends on: F07.
-- [ ] **F30 `study-pomodoro` (extend)** - Pomodoro survives reloads: the timer belongs to the signed-in learner and survives closing the tab and restarts.
+- [~] **F30 `study-pomodoro` (extend)** - Pomodoro survives reloads: the timer belongs to the signed-in learner and survives closing the tab and restarts.
   - Scope: the timer is remembered for the learner; reloading restores the deadline; an expired deadline is not restarted until study starts again; failed saves keep the shown timer and report an error; failed loads offer "Retry Pomodoro"; a change from an older window cannot overwrite a newer one; each learner sees only their own timer.
   - Notes: Depends on: F29.
 - [ ] **F31 `study-pomodoro` (extend)** - Pause, resume and reset the Pomodoro.
