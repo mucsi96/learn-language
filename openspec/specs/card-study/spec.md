@@ -45,10 +45,10 @@ button.
 ### Requirement: Starting a study session
 
 Pressing "Start study session" SHALL start the source's study session of the learner's day. Within
-the source's limits (see "Card limit of a session"), it takes in the source's cards ready to study
-that are due before the end of the learner's day in their time zone, including later today; drafts,
-cards waiting in review and cards due tomorrow or later are left out. It shows one card at a time,
-answer hidden, in the session's order, or "All caught up" when no card is due.
+the source's limits, it takes in the source's cards ready to study that are due before the end of
+the learner's day in their time zone; drafts, cards waiting in review and later cards are left out.
+After the preview of new cards, if one is shown (see `new-card-introduction`), it shows one card at
+a time, answer hidden, in the session's order, or "All caught up" when no card is due.
 
 #### Scenario: The earliest due card is shown first
 
@@ -1075,9 +1075,9 @@ graded, scheduled, recorded and skipped in the same way.
 
 The German sentence of a grammar card SHALL mark each word or group of words to practise by
 enclosing it in square brackets, for example "Ich gehe [jeden] Tag in die Schule.". Each such
-bracketed part is a gap; a sentence may have any number of gaps, including none. The brackets are
-never shown to the learner: wherever the sentence is shown, a gap stands in place of its bracketed
-words. A pair of brackets with nothing between them is not a gap and is shown as written.
+bracketed part is a gap; a sentence may have any number of gaps, including none. The flashcard never
+shows the brackets: on it, a gap stands in place of its bracketed words. A pair of brackets with
+nothing between them is not a gap and is shown as written.
 
 #### Scenario: Several gaps in one sentence
 
