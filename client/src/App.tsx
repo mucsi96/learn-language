@@ -70,7 +70,8 @@ export function App() {
           {page(pathname, studyPageOf, pomodoro.start)}
         </main>
         <StudyPomodoro
-          startedAt={pomodoro.startedAt}
+          endsAt={pomodoro.endsAt}
+          knownAt={pomodoro.knownAt}
           visible={studyPageOf !== null}
         />
       </div>

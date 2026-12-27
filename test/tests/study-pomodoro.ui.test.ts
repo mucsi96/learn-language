@@ -1,8 +1,10 @@
 import type { Page } from "@playwright/test";
 import { edges, expectPageFillsScreen, keepScreenAreas } from "../app.ts";
+import { anna, ben, signIn, signInAs, signInAsReader } from "../auth.ts";
 import { createVocabularyCard } from "../cards.ts";
-import { createSource, createStudySession, getReviewLogs } from "../db.ts";
+import { createPomodoro, createSource, createStudySession, getPomodoro, getReviewLogs } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
+import { restart } from "../pod.ts";
 
 // The clock is moved ahead by up to half an hour and a session belongs to a
 // day, so the browser's day must have hours left: UTC, or twelve hours behind
@@ -21,6 +23,9 @@ const correctButton = (page: Page) => page.getByRole("button", { name: "Correct"
 const cardActions = (page: Page) => page.getByRole("button", { name: "Card actions", exact: true });
 const dueCards = (page: Page) => page.getByRole("group", { name: "Due cards", exact: true });
 const newDots = (page: Page) => dueCards(page).getByRole("listitem", { name: "State: New", exact: true });
+const allCaughtUp = (page: Page) => page.getByText("All caught up!", { exact: true });
+const notifications = (page: Page) =>
+  page.getByRole("region", { name: /^Notifications/ }).getByRole("listitem");
 const homeLink = (page: Page) => page.getByRole("link", { name: "Learn language", exact: true });
 const profileMenu = (page: Page) => page.getByRole("button", { name: "Profile menu", exact: true });
 /** The home page's link to the study page of Goethe A1. */
@@ -32,6 +37,8 @@ const day = 24 * 60 * minute;
 
 const goetheA1 = { id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" };
 const studyPath = "/sources/goethe-a1/study";
+const other = { id: "other", name: "Other", languageLevel: "A1", cardTypes: "VOCABULARY" };
+const otherStudyPath = "/sources/other/study";
 
 /** Adds Goethe A1 with the ready card lernen, translated as "tanulni", new and due now. */
 async function createLernen(): Promise<void> {
@@ -110,7 +117,7 @@ test("starting a study session starts the Pomodoro", async ({ page }) => {
 
   await startButton(page).click();
 
-  await expect(page.getByText("All caught up!", { exact: true })).toBeVisible();
+  await expect(allCaughtUp(page)).toBeVisible();
   await expectProgress(page, 0);
 
   await page.clock.fastForward("25:00");
@@ -167,7 +174,7 @@ test("a failed study session start does not start the Pomodoro", async ({ page }
 
   await startButton(page).click();
 
-  await expect(page.getByRole("region", { name: /^Notifications/ }).getByRole("listitem")).toContainText(
+  await expect(notifications(page)).toContainText(
     "Service unavailable",
   );
   await expect(startButton(page)).toBeEnabled();
@@ -198,7 +205,7 @@ test("the bar fills evenly over 25 minutes", async ({ page }) => {
 });
 
 test("the Pomodoro runs on across sources, sessions and pages", async ({ page }) => {
-  await createSource({ id: "other", name: "Other", languageLevel: "A1", cardTypes: "VOCABULARY" });
+  await createSource(other);
   await studyLernen(page);
   await page.clock.fastForward("01:00");
   await expectProgress(page, 4);
@@ -219,7 +226,7 @@ test("the Pomodoro runs on across sources, sessions and pages", async ({ page })
 
   await startButton(page).click();
 
-  await expect(page.getByText("All caught up!", { exact: true })).toBeVisible();
+  await expect(allCaughtUp(page)).toBeVisible();
   await expectProgress(page, 4);
 
   await profileMenu(page).click();
@@ -236,6 +243,175 @@ test("the Pomodoro runs on across sources, sessions and pages", async ({ page })
 
   await expect(flashcard(page)).toContainText("tanulni");
   await expectProgress(page, 8);
+
+  await page.reload();
+
+  await expect(continueButton(page)).toBeVisible();
+  await expectProgress(page, 8);
+
+  await continueButton(page).click();
+
+  await expect(flashcard(page)).toContainText("tanulni");
+  await expectProgress(page, 8);
+});
+
+test("a Pomodoro started in another window runs on", async ({ context, page: first }) => {
+  await createSource(goetheA1);
+  await createSource(other);
+  await context.clock.install();
+  const second = await context.newPage();
+  await first.goto(studyPath);
+  await second.goto(otherStudyPath);
+  await expect(startButton(second)).toBeVisible();
+  await startButton(first).click();
+  await expectProgress(first, 0);
+  const started = await getPomodoro(anna);
+  await context.clock.fastForward("10:00");
+  await expect(pomodoro(second)).toHaveCount(0);
+
+  await startButton(second).click();
+
+  await expect(allCaughtUp(second)).toBeVisible();
+  await expectProgress(second, 40);
+  await expectProgress(first, 40);
+  expect(await getPomodoro(anna)).toEqual(started);
+
+  for (const window of [first, second]) {
+    await window.reload();
+
+    await expect(continueButton(window)).toBeVisible();
+    await expectProgress(window, 40);
+  }
+});
+
+test("a running Pomodoro survives closing the tab and a restart", async ({ context, page }) => {
+  await createSource(goetheA1);
+  await context.clock.install();
+  await page.goto(studyPath);
+  const before = await page.evaluate(() => Date.now());
+  await startButton(page).click();
+  await expectProgress(page, 0);
+  const after = await page.evaluate(() => Date.now());
+  const started = (await getPomodoro(anna))!;
+  expect(started.endsAt).toBeGreaterThanOrEqual(before + 25 * minute);
+  expect(started.endsAt).toBeLessThanOrEqual(after + 25 * minute);
+  await context.clock.fastForward("01:00");
+  await expectProgress(page, 4);
+
+  await page.close();
+  await restart("server");
+  const newTab = await context.newPage();
+  await context.clock.fastForward("01:00");
+  await newTab.goto(studyPath);
+
+  await expect(continueButton(newTab)).toBeVisible();
+  await expectProgress(newTab, 8);
+  const stored = JSON.stringify([
+    await context.storageState({ indexedDB: true }),
+    await newTab.evaluate(async () => [{ ...sessionStorage }, await caches.keys()]),
+  ]);
+  expect(stored).not.toMatch(/pomodoro/i);
+  expect(stored).not.toContain(String(started.endsAt));
+
+  await continueButton(newTab).click();
+
+  await expect(allCaughtUp(newTab)).toBeVisible();
+  await expectProgress(newTab, 8);
+  expect(await getPomodoro(anna)).toEqual(started);
+});
+
+test("the Pomodoro is there in another browser", async ({ browser, page }) => {
+  await createSource(goetheA1);
+  await page.goto(studyPath);
+  await startButton(page).click();
+  await expectProgress(page, 0);
+
+  const anotherBrowser = await browser.newContext();
+  await anotherBrowser.clock.install({ time: Date.now() + 10 * minute });
+  await signIn(anotherBrowser);
+  const anotherPage = await anotherBrowser.newPage();
+  await anotherPage.goto(studyPath);
+
+  await expect(continueButton(anotherPage)).toBeVisible();
+  await expectProgress(anotherPage, 40);
+  await anotherBrowser.close();
+});
+
+test("a finished Pomodoro is restored as finished until studying starts", async ({ page }) => {
+  await createSource(goetheA1);
+  const finished = { endsAt: Date.now() - minute, version: 1 };
+  await createPomodoro({ userId: anna, ...finished });
+
+  await page.goto(studyPath);
+
+  await expect(startButton(page)).toBeVisible();
+  await expectProgress(page, 100);
+  await expect(breakAnnouncement(page)).toHaveCount(1);
+  expect(await getPomodoro(anna)).toEqual(finished);
+
+  await startButton(page).click();
+
+  await expectProgress(page, 0);
+  await expect(breakAnnouncement(page)).toHaveCount(0);
+
+  await page.reload();
+
+  await expect(continueButton(page)).toBeVisible();
+  await expectProgress(page, 0);
+});
+
+test("a Pomodoro finished yesterday is shown as finished", async ({ page }) => {
+  await createSource(goetheA1);
+  const offset = hoursBehindUtc * 60 * minute;
+  const today = Math.floor((Date.now() - offset) / day) * day + offset;
+  await createPomodoro({ userId: anna, endsAt: today - 6 * 60 * minute });
+
+  await page.goto(studyPath);
+
+  await expect(startButton(page)).toBeVisible();
+  await expectProgress(page, 100);
+  await expect(breakAnnouncement(page)).toHaveCount(1);
+});
+
+test("two learners do not share a Pomodoro", async ({ browser, page: annasPage }) => {
+  await createSource(goetheA1);
+  await createSource(other);
+  await createPomodoro({ userId: anna, endsAt: Date.now() + 15 * minute });
+  const bensBrowser = await browser.newContext();
+  await signInAs(bensBrowser, ben);
+  const bensPage = await bensBrowser.newPage();
+  const restored = bensPage.waitForResponse("**/api/pomodoro");
+  await bensPage.goto(otherStudyPath);
+  await (await restored).finished();
+
+  await expect(startButton(bensPage)).toBeVisible();
+  await expect(pomodoro(bensPage)).toHaveCount(0);
+
+  await startButton(bensPage).click();
+
+  await expectProgress(bensPage, 0);
+
+  await annasPage.goto(studyPath);
+
+  await expectProgress(annasPage, 40);
+  await bensBrowser.close();
+});
+
+test("permission to read decks is enough for the Pomodoro", async ({ context, page }) => {
+  await createSource(goetheA1);
+  await signInAsReader(context);
+  await page.goto(studyPath);
+
+  await startButton(page).click();
+
+  await expect(allCaughtUp(page)).toBeVisible();
+  await expectProgress(page, 0);
+  await expect(notifications(page)).toHaveCount(0);
+
+  await page.reload();
+
+  await expect(continueButton(page)).toBeVisible();
+  await expectProgress(page, 0);
 });
 
 test("time passes while the device sleeps", async ({ page }) => {
