@@ -365,8 +365,14 @@ pub enum ContentError {
 /// results its figures are.
 pub enum Turn {
     Learner,
-    /// The learning partner's, by name.
-    Partner(String),
+    Partner { id: i32, name: String },
+}
+
+impl Turn {
+    /// The learning partner's, given by identifier and name, or else the learner's.
+    fn of(partner: Option<(i32, String)>) -> Self {
+        partner.map_or(Self::Learner, |(id, name)| Self::Partner { id, name })
+    }
 }
 
 /// A card left in a session, with its learning state.
@@ -442,7 +448,13 @@ async fn due_card(
     card_id: String,
     queue: Vec<QueuedCard>,
 ) -> Result<DueCard, NextCardError> {
-    type Row = (bool, String, serde_json::Value, String, Option<String>);
+    type Row = (
+        bool,
+        String,
+        serde_json::Value,
+        String,
+        Option<(i32, String)>,
+    );
     let (flagged, card_type, data, mode, partner): Row = study_session_cards::table
         .inner_join(cards::table)
         .inner_join(study_sessions::table)
@@ -454,13 +466,13 @@ async fn due_card(
             cards::type_,
             cards::data,
             study_sessions::study_mode,
-            learning_partners::name.nullable(),
+            (learning_partners::id, learning_partners::name).nullable(),
         ))
         .first(conn)
         .await?;
     let turn = match StudyMode::parse(&mode).ok_or(NextCardError::Mode(mode))? {
         StudyMode::Solo => None,
-        StudyMode::WithPartner => Some(partner.map_or(Turn::Learner, Turn::Partner)),
+        StudyMode::WithPartner => Some(Turn::of(partner)),
     };
     Ok(DueCard {
         id: card_id,
@@ -583,15 +595,9 @@ struct NewReviewLog<'a> {
     learning_partner_id: Option<i32>,
 }
 
-/// Moves the card `card_id` behind every other card of the session
-/// `session_id`. The session is locked until the caller's transaction ends, so
-/// two moves never take the same place; call it inside one. Returns whether
-/// the session holds the card.
-pub async fn move_to_back(
-    conn: &mut AsyncPgConnection,
-    session_id: &str,
-    card_id: &str,
-) -> diesel::QueryResult<bool> {
+/// Locks the session `session_id` until the caller's transaction ends; call it
+/// inside one. Returns whether there is such a session.
+async fn lock_session(conn: &mut AsyncPgConnection, session_id: &str) -> diesel::QueryResult<bool> {
     let session: Option<String> = study_sessions::table
         .find(session_id)
         .select(study_sessions::id)
@@ -599,9 +605,17 @@ pub async fn move_to_back(
         .first(conn)
         .await
         .optional()?;
-    if session.is_none() {
-        return Ok(false);
-    }
+    Ok(session.is_some())
+}
+
+/// Moves the card `card_id` behind every other card of the session
+/// `session_id`, which the caller has locked (see [`lock_session`]), so two
+/// moves never take the same place. Returns whether the session holds the card.
+async fn move_to_back(
+    conn: &mut AsyncPgConnection,
+    session_id: &str,
+    card_id: &str,
+) -> diesel::QueryResult<bool> {
     let last: Option<i32> = study_session_cards::table
         .filter(study_session_cards::session_id.eq(session_id))
         .select(diesel::dsl::max(study_session_cards::position))
@@ -626,8 +640,13 @@ pub async fn skip(
     session_id: &str,
     card_id: &str,
 ) -> diesel::QueryResult<bool> {
-    conn.transaction(async |conn| move_to_back(conn, session_id, card_id).await)
-        .await
+    conn.transaction(async |conn| {
+        Ok(
+            lock_session(conn, session_id).await?
+                && move_to_back(conn, session_id, card_id).await?,
+        )
+    })
+    .await
 }
 
 /// Grades the card `card_id` of the session `session_id` with `rating` at
@@ -636,15 +655,20 @@ pub async fn skip(
 /// whose card it is as the one who answered, and moves it behind the session's
 /// other cards, all or nothing. The first "Correct" of a card that was new when
 /// a session studied together started also changes its hands (see
-/// [`session_cards::hand_over`]). The card is locked meanwhile, so two gradings
-/// never schedule from the same state. Returns whether the session holds such a
-/// card ready to study.
+/// [`session_cards::hand_over`]). A session discarded while the card was on
+/// screen has no order or turns left: the card is scheduled and the grading
+/// recorded all the same, as answered by `shown_partner`, the partner whose turn
+/// was shown, or by the learner when that was no partner's or the partner was
+/// deleted. The card is locked meanwhile, so two gradings never schedule from the
+/// same state. Returns whether there is such a card ready to study, held by the
+/// session if that still exists.
 pub async fn grade(
     conn: &mut AsyncPgConnection,
     session_id: &str,
     card_id: &str,
     rating: Rating,
     reveal_duration_ms: Option<u32>,
+    shown_partner: Option<i32>,
     now: DateTime<Utc>,
 ) -> Result<bool, GradeError> {
     conn.transaction(async |conn| {
@@ -659,23 +683,16 @@ pub async fn grade(
         let Some(stored) = stored else {
             return Ok(false);
         };
-        // Nothing is written yet when the session does not hold the card.
-        if !move_to_back(conn, session_id, card_id).await? {
-            return Ok(false);
-        }
-        // The person whose card it is answered it: a partner, or the learner (`None`).
-        let (answered_by, swap_applies): (Option<i32>, bool) = study_session_cards::table
-            .filter(study_session_cards::session_id.eq(session_id))
-            .filter(study_session_cards::card_id.eq(card_id))
-            .select((
-                study_session_cards::learning_partner_id,
-                study_session_cards::swap_applies,
-            ))
-            .first(conn)
-            .await?;
-        if swap_applies && rating == Rating::Good {
-            change_hands(conn, session_id, card_id, answered_by).await?;
-        }
+        // A partner, or the learner (`None`).
+        let answered_by = if lock_session(conn, session_id).await? {
+            // Nothing is written yet when the session does not hold the card.
+            if !move_to_back(conn, session_id, card_id).await? {
+                return Ok(false);
+            }
+            finish_turn(conn, session_id, card_id, rating).await?
+        } else {
+            existing_partner(conn, shown_partner).await?
+        };
         let next = schedule::review(&stored.try_into()?, rating, now);
         let last_review = next.last_review.map(|moment| moment.naive_utc());
 
@@ -715,6 +732,48 @@ pub async fn grade(
         Ok(true)
     })
     .await
+}
+
+/// Ends the turn of the card `card_id` of the session `session_id`, graded with
+/// `rating`, changing its hands if that is due. Returns the person whose card it
+/// was, who answered it: a partner, or the learner (`None`).
+async fn finish_turn(
+    conn: &mut AsyncPgConnection,
+    session_id: &str,
+    card_id: &str,
+    rating: Rating,
+) -> diesel::QueryResult<Option<i32>> {
+    let (person, swap_applies): (Option<i32>, bool) = study_session_cards::table
+        .filter(study_session_cards::session_id.eq(session_id))
+        .filter(study_session_cards::card_id.eq(card_id))
+        .select((
+            study_session_cards::learning_partner_id,
+            study_session_cards::swap_applies,
+        ))
+        .first(conn)
+        .await?;
+    if swap_applies && rating == Rating::Good {
+        change_hands(conn, session_id, card_id, person).await?;
+    }
+    Ok(person)
+}
+
+/// The learning partner `id` if there still is one, kept from being deleted
+/// until the caller's transaction ends, so a grading can refer to them.
+async fn existing_partner(
+    conn: &mut AsyncPgConnection,
+    id: Option<i32>,
+) -> diesel::QueryResult<Option<i32>> {
+    let Some(id) = id else {
+        return Ok(None);
+    };
+    learning_partners::table
+        .find(id)
+        .select(learning_partners::id)
+        .for_key_share()
+        .first(conn)
+        .await
+        .optional()
 }
 
 /// Hands the card `card_id` of the session `session_id` over from `person`,
@@ -872,9 +931,9 @@ pub async fn session_statistics(
         }]));
     }
     let per_person = Figures::per_person(gradings).map(|(person, figures)| {
-        let partner = person.and_then(|id| partner_names.remove(&id));
+        let partner = person.and_then(|id| partner_names.remove_entry(&id));
         SessionFigures {
-            who: Some(partner.map_or(Turn::Learner, Turn::Partner)),
+            who: Some(Turn::of(partner)),
             figures,
         }
     });
@@ -952,7 +1011,7 @@ pub async fn struggled_cards(
     let people = struggled
         .into_iter()
         .map(|(person, card_ids)| {
-            let partner = person.and_then(|id| partner_names.remove(&id));
+            let partner = person.and_then(|id| partner_names.remove_entry(&id));
             let cards = card_ids
                 .iter()
                 // Two people can have struggled with the same card.
@@ -960,7 +1019,7 @@ pub async fn struggled_cards(
                 .map(|(card_type, data)| CardContent::parse(card_type, data))
                 .collect::<Result<_, _>>()?;
             Ok(StruggledPerson {
-                who: (!alone).then(|| partner.map_or(Turn::Learner, Turn::Partner)),
+                who: (!alone).then(|| Turn::of(partner)),
                 cards,
             })
         })

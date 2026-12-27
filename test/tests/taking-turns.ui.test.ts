@@ -5,6 +5,7 @@ import {
   createLearningPartner,
   createReviewLog,
   createSource,
+  deleteStudySessions,
   getCard,
   getReviewLogs,
   resetState,
@@ -1081,6 +1082,35 @@ test("deleting the partner hands their turns and gradings to the learner", async
 
   const [, secondId] = asTaken(starter, "Alice", "card1", "card2");
   await expect.poll(() => answeredBy(secondId)).toEqual([null, null]);
+});
+
+test("a partner's grading is still theirs after the session was discarded", async ({ page }) => {
+  const alice = await createLearningPartner("Alice");
+  await createGoetheA1(alice);
+  await createVocabularyCard({ id: "lernen-tanulni", word: "lernen", hungarian: "tanulni", wordType: "VERB" });
+  await startStudyingWith(page, "Alice");
+  await revealCard(page, "tanulni");
+
+  await deleteStudySessions("goethe-a1");
+  await correctButton(page).click();
+
+  await expect(allCaughtUp(page)).toBeVisible();
+  expect(await answeredBy("lernen-tanulni")).toEqual([alice]);
+});
+
+test("a deleted partner's grading is the learner's after the session was discarded", async ({ page, context }) => {
+  const alice = await createLearningPartner("Alice");
+  await createGoetheA1(alice);
+  await createVocabularyCard({ id: "lernen-tanulni", word: "lernen", hungarian: "tanulni", wordType: "VERB" });
+  await startStudyingWith(page, "Alice");
+  await revealCard(page, "tanulni");
+
+  await deletePartner(await context.newPage(), "Alice");
+  await deleteStudySessions("goethe-a1");
+  await correctButton(page).click();
+
+  await expect(allCaughtUp(page)).toBeVisible();
+  expect(await answeredBy("lernen-tanulni")).toEqual([null]);
 });
 
 /** The noun wort`n`, translated as "szó`n`", as a new card of goethe-a1 due at `due`. */

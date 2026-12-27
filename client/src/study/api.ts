@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { fetchApi, fetchFile } from "@/lib/api"
+import { fetchApi, fetchFile, fetchFound } from "@/lib/api"
 import { saveFile } from "@/lib/save-file"
 
 /** A source's study session of one learner day. */
@@ -91,7 +91,8 @@ export type StudyCard =
  * A person of a session studied together: whose turn a card is, or whose
  * results its figures are.
  */
-export type Turn = { person: "LEARNER" } | { person: "PARTNER"; name: string }
+export type Turn =
+  { person: "LEARNER" } | { person: "PARTNER"; id: number; name: string }
 
 /** A card left in the session, with its learning state. */
 export type QueuedCard = { id: string; state: LearningState }
@@ -245,7 +246,8 @@ function fetchIntroduction(sessionId: string): Promise<IntroducedCard[]> {
 
 /**
  * The session's card to study next: the first in its order that is ready and
- * due before the end of the learner's day, or `null` when none is left.
+ * due before the end of the learner's day, or `null` when none is left, also
+ * because the session was discarded.
  */
 export function useNextCard(sourceId: string, sessionId: string) {
   return useQuery({
@@ -254,7 +256,7 @@ export function useNextCard(sourceId: string, sessionId: string) {
       const query = new URLSearchParams({
         dueBefore: learnerDay(new Date()).dayEnd.toISOString(),
       })
-      return fetchApi<NextCard | null>(
+      return fetchFound<NextCard>(
         `/api/study/sessions/${encodeURIComponent(sessionId)}/next-card?${query}`
       )
     },
@@ -278,20 +280,22 @@ export type SessionFigures = {
 }
 
 /**
- * How the session went on the learner's day, one entry per block of figures.
+ * How the session went on the learner's day, one entry per block of figures,
+ * none when the session was discarded.
  * Asked afresh on every mount, never shown from an earlier visit, and left as
  * it is while on screen.
  */
 export function useSessionStatistics(sourceId: string, sessionId: string) {
   return useQuery({
     queryKey: [...sessionKey(sourceId), sessionId, "statistics"],
-    queryFn: () => {
+    queryFn: async () => {
       const query = new URLSearchParams({
         dayStart: learnerDay(new Date()).dayStart.toISOString(),
       })
-      return fetchApi<SessionFigures[]>(
+      const figures = await fetchFound<SessionFigures[]>(
         `/api/study/sessions/${encodeURIComponent(sessionId)}/statistics?${query}`
       )
+      return figures ?? []
     },
     gcTime: 0,
     staleTime: Infinity,
@@ -336,8 +340,11 @@ export type Grade = "INCORRECT" | "CORRECT"
 export function useGradeCard(sourceId: string, sessionId: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (grading: {
-      cardId: string
+    mutationFn: ({
+      card,
+      ...grading
+    }: {
+      card: NextCard
       grade: Grade
       /** Milliseconds from the card being shown to its answer last revealed. */
       revealDurationMs: number
@@ -347,7 +354,13 @@ export function useGradeCard(sourceId: string, sessionId: string) {
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(grading),
+          body: JSON.stringify({
+            ...grading,
+            cardId: card.id,
+            // Whose turn it was, for when the session was discarded meanwhile.
+            learningPartnerId:
+              card.turn?.person === "PARTNER" ? card.turn.id : null,
+          }),
         }
       ),
     onSuccess: () =>

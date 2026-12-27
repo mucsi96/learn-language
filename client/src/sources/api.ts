@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import type { CardType } from "@/cards/card-import"
-import { ApiError, fetchApi } from "@/lib/api"
+import { fetchApi, fetchFound } from "@/lib/api"
 
 /** A learning source as the Sources page lists it. */
 export type Source = {
@@ -127,18 +127,8 @@ export type SourceDetails = {
 export function useSource(id: string) {
   return useQuery({
     queryKey: [...sourcesKey, id],
-    queryFn: async () => {
-      try {
-        return await fetchApi<SourceDetails>(
-          `/api/source?id=${encodeURIComponent(id)}`
-        )
-      } catch (error) {
-        if (error instanceof ApiError && error.status === 404) {
-          return null
-        }
-        throw error
-      }
-    },
+    queryFn: () =>
+      fetchFound<SourceDetails>(`/api/source?id=${encodeURIComponent(id)}`),
   })
 }
 

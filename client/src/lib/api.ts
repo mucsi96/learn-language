@@ -26,6 +26,19 @@ export async function fetchApi<T>(
 }
 
 /**
+ * Asks the API for something that may not exist: its JSON answer, or `null`
+ * for 404 Not Found. Otherwise it fails as `fetchApi` does.
+ */
+export async function fetchFound<T>(path: string): Promise<T | null> {
+  try {
+    return await fetchApi<T>(path)
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null
+    throw error
+  }
+}
+
+/**
  * Calls the API and returns the file it answers, or `undefined` for 204 No
  * Content. It fails as `fetchApi` does.
  */

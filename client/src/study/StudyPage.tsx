@@ -14,9 +14,9 @@ import { pageTitle } from "@/lib/title"
 import { AllCaughtUp } from "./AllCaughtUp"
 import {
   type Grade,
+  type NextCard,
   type OpenedSession,
   type QueuedCard,
-  type StudyCard,
   useFlagCard,
   useGradeCard,
   useNextCard,
@@ -228,7 +228,7 @@ function StudyTurn({
 }: {
   sourceId: string
   sessionId: string
-  card: StudyCard
+  card: NextCard
 }) {
   const [revealed, setRevealed] = useState(false)
   // The time to reveal runs from the card being shown to its last reveal.
@@ -246,7 +246,7 @@ function StudyTurn({
     grading.current = true
     gradeCard.mutate(
       {
-        cardId: card.id,
+        card,
         grade,
         revealDurationMs: Math.max(0, revealedAt.current - shownAt),
       },
