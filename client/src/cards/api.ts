@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { fetchApi } from "@/lib/api"
 import { navigate } from "@/lib/location"
+import { notice } from "@/lib/notice"
 import type { Gender, WordType } from "@/study/api"
 import type { CardEntry, CardType } from "./card-import"
 
@@ -288,11 +289,6 @@ export function useDeleteCard(sourceId: string, cardId: string) {
 
 /** How an import went: how many cards were saved and how many were not. */
 export type ImportResult = { imported: number; failed: number }
-
-const notice = {
-  duration: 5000,
-  action: { label: "Dismiss", onClick: () => {} },
-}
 
 /**
  * Saves the cards to the source as drafts, one request per card, so a card

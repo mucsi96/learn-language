@@ -1,4 +1,4 @@
-import type { Page, Request, Route } from "@playwright/test";
+import type { Page, Request, Response, Route } from "@playwright/test";
 import { edges, expectPageFillsScreen, keepScreenAreas } from "../app.ts";
 import { anna, ben, signIn, signInAs, signInAsReader } from "../auth.ts";
 import { createVocabularyCard } from "../cards.ts";
@@ -26,6 +26,9 @@ const newDots = (page: Page) => dueCards(page).getByRole("listitem", { name: "St
 const allCaughtUp = (page: Page) => page.getByText("All caught up!", { exact: true });
 const notifications = (page: Page) =>
   page.getByRole("region", { name: /^Notifications/ }).getByRole("listitem");
+/** The notification that the Pomodoro of a started or continued session was not saved. */
+const saveFailure = (page: Page) =>
+  notifications(page).filter({ has: page.getByText("Could not save Pomodoro. Please retry.", { exact: true }) });
 const homeLink = (page: Page) => page.getByRole("link", { name: "Learn language", exact: true });
 const profileMenu = (page: Page) => page.getByRole("button", { name: "Profile menu", exact: true });
 /** The home page's link to the study page of Goethe A1. */
@@ -55,25 +58,48 @@ async function studyLernen(page: Page): Promise<void> {
   await expect(flashcard(page)).toContainText("tanulni");
 }
 
+const pomodoroRoute = "**/api/pomodoro";
+
+/** Makes the page's requests for the Pomodoro with one of `methods` fail, until `unroute`d. */
+async function failPomodoro(page: Page, ...methods: ("GET" | "PUT")[]): Promise<void> {
+  await page.route(pomodoroRoute, (route) =>
+    methods.some((method) => method === route.request().method())
+      ? route.fulfill({ status: 503, json: { error: "Service unavailable" } })
+      : route.fallback(),
+  );
+}
+
 /**
- * Holds the page's first request for the Pomodoro, which restores it, and lets
- * later ones through. The returned function lets `answer` answer it and waits
- * until the page has received that.
+ * Holds the page's first request for the Pomodoro with `method`, and lets all
+ * others through: the first GET restores it, the first PUT saves a new one.
+ * `held` resolves once the page has sent it. `finish` lets `answer` answer it
+ * and waits until the page has received that.
  */
-async function holdRestoring(page: Page, answer: (route: Route) => Promise<void>): Promise<() => Promise<void>> {
+async function holdFirst(
+  page: Page,
+  method: "GET" | "PUT",
+  answer: (route: Route) => Promise<void> = (route) => route.fallback(),
+): Promise<{ held: Promise<Request>; finish: () => Promise<Response> }> {
   let release = () => {};
   const released = new Promise<void>((resolve) => (release = resolve));
-  let restoring: Request | undefined;
-  await page.route("**/api/pomodoro", async (route) => {
-    if (restoring) return route.fallback();
-    restoring = route.request();
+  let hold = (_: Request) => {};
+  const held = new Promise<Request>((resolve) => (hold = resolve));
+  let holding = false;
+  await page.route(pomodoroRoute, async (route) => {
+    if (holding || route.request().method() !== method) return route.fallback();
+    holding = true;
+    hold(route.request());
     await released;
     await answer(route);
   });
-  return async () => {
-    release();
-    const response = await restoring!.response();
-    await response!.finished();
+  return {
+    held,
+    finish: async () => {
+      release();
+      const response = (await (await held).response())!;
+      await response.finished();
+      return response;
+    },
   };
 }
 
@@ -363,7 +389,7 @@ test("studying starts before the Pomodoro is restored", async ({ page }) => {
   await createSource(goetheA1);
   const remembered = { endsAt: Date.now() + 15 * minute, version: 1 };
   await createPomodoro({ userId: anna, ...remembered });
-  const finishRestoring = await holdRestoring(page, (route) => route.fallback());
+  const restoring = await holdFirst(page, "GET");
 
   await page.goto(studyPath);
 
@@ -377,7 +403,7 @@ test("studying starts before the Pomodoro is restored", async ({ page }) => {
   await expect(allCaughtUp(page)).toBeVisible();
   await expectProgress(page, 40);
 
-  await finishRestoring();
+  await restoring.finish();
 
   await expectProgress(page, 40);
   expect(await getPomodoro(anna)).toEqual(remembered);
@@ -387,12 +413,12 @@ test("a late restoring does not replace a Pomodoro just started", async ({ page 
   await createSource(goetheA1);
   await page.clock.install();
   // The answer from before the start: there is no Pomodoro.
-  const finishRestoring = await holdRestoring(page, (route) => route.fulfill({ json: null }));
+  const restoring = await holdFirst(page, "GET", (route) => route.fulfill({ json: null }));
   await page.goto(studyPath);
   await startButton(page).click();
   await expectProgress(page, 0);
 
-  await finishRestoring();
+  await restoring.finish();
   await page.clock.fastForward("01:00");
 
   await expectProgress(page, 4);
@@ -434,6 +460,163 @@ test("a Pomodoro finished yesterday is shown as finished", async ({ page }) => {
   await expect(breakAnnouncement(page)).toHaveCount(1);
 });
 
+test("a running Pomodoro runs on when saving fails", async ({ page }) => {
+  await studyLernen(page);
+  await expectProgress(page, 0);
+  const started = await getPomodoro(anna);
+
+  await failPomodoro(page, "GET", "PUT");
+  await homeLink(page).click();
+  await goetheA1Tile(page).click();
+  await continueButton(page).click();
+
+  await expect(saveFailure(page)).toBeVisible();
+  await expect(saveFailure(page).getByRole("button", { name: "Dismiss", exact: true })).toBeVisible();
+  await expect(notifications(page).filter({ hasText: "An error occurred." })).toBeVisible();
+  await expect(flashcard(page)).toContainText("tanulni");
+  expect(await getPomodoro(anna)).toEqual(started);
+
+  await page.clock.fastForward("00:02");
+  await expect(saveFailure(page)).toBeVisible();
+  await page.clock.fastForward("00:04");
+  await expect(saveFailure(page)).toHaveCount(0);
+
+  await page.clock.fastForward("00:54");
+
+  await expectProgress(page, 4);
+
+  await page.unroute(pomodoroRoute);
+  await homeLink(page).click();
+  await goetheA1Tile(page).click();
+  const lookedUp = page.waitForResponse(pomodoroRoute);
+  await continueButton(page).click();
+
+  await (await lookedUp).finished();
+  await expect(flashcard(page)).toContainText("tanulni");
+  await expectProgress(page, 4);
+  await expect(saveFailure(page)).toHaveCount(0);
+
+  await page.reload();
+
+  await expect(continueButton(page)).toBeVisible();
+  await expectProgress(page, 4);
+});
+
+test("a finished Pomodoro stays finished when saving fails", async ({ page }) => {
+  await createSource(goetheA1);
+  const finished = { endsAt: Date.now() - minute, version: 1 };
+  await createPomodoro({ userId: anna, ...finished });
+  await failPomodoro(page, "PUT");
+  await page.goto(studyPath);
+
+  await startButton(page).click();
+
+  await expect(allCaughtUp(page)).toBeVisible();
+  await expect(saveFailure(page)).toBeVisible();
+  await expectProgress(page, 100);
+  await expect(breakAnnouncement(page)).toHaveCount(1);
+  expect(await getPomodoro(anna)).toEqual(finished);
+
+  // Under the pointer it stays until it is dismissed.
+  await saveFailure(page).getByRole("button", { name: "Dismiss", exact: true }).click();
+
+  await expect(saveFailure(page)).toHaveCount(0);
+
+  await page.unroute(pomodoroRoute);
+  await homeLink(page).click();
+  await expect(page.getByRole("heading", { name: "Welcome to Learn Language", exact: true })).toBeVisible();
+  // The home page has no link to a source without due cards.
+  await page.goBack();
+  await continueButton(page).click();
+
+  await expectProgress(page, 0);
+});
+
+test("a first Pomodoro that cannot be saved is not shown", async ({ page }) => {
+  await createSource(goetheA1);
+  await failPomodoro(page, "PUT");
+  await page.goto(studyPath);
+
+  await startButton(page).click();
+
+  await expect(allCaughtUp(page)).toBeVisible();
+  await expect(saveFailure(page)).toBeVisible();
+  await expect(pomodoro(page)).toHaveCount(0);
+  expect(await getPomodoro(anna)).toBeUndefined();
+
+  const restored = page.waitForResponse(pomodoroRoute);
+  await page.reload();
+  await (await restored).finished();
+
+  await expect(continueButton(page)).toBeVisible();
+  await expect(pomodoro(page)).toHaveCount(0);
+});
+
+test("of two windows starting a Pomodoro at the same time one is accepted", async ({ context, page: first }) => {
+  await createSource(goetheA1);
+  await createSource(other);
+  const second = await context.newPage();
+  const now = Date.now();
+  const starts = [
+    { window: first, path: studyPath, startedAt: now },
+    { window: second, path: otherStudyPath, startedAt: now + 1000 },
+  ];
+  const saves = [];
+  for (const { window, path, startedAt } of starts) {
+    await context.clock.setFixedTime(startedAt);
+    const save = await holdFirst(window, "PUT");
+    await window.goto(path);
+    await startButton(window).click();
+    expect((await save.held).postDataJSON()).toEqual({ endsAt: startedAt + 25 * minute, basedOn: null });
+    saves.push(save);
+  }
+
+  const statuses = await Promise.all(saves.map(async ({ finish }) => (await finish()).status()));
+
+  expect(statuses.toSorted()).toEqual([200, 409]);
+  const accepted = starts[statuses.indexOf(200)];
+  const refused = starts[statuses.indexOf(409)];
+  await expect(saveFailure(refused.window)).toBeVisible();
+  await expect(allCaughtUp(refused.window)).toBeVisible();
+  await expect(pomodoro(refused.window)).toHaveCount(0);
+  await expectProgress(accepted.window, 0);
+  await expect(saveFailure(accepted.window)).toHaveCount(0);
+  const remembered = { endsAt: accepted.startedAt + 25 * minute, version: 1 };
+  expect(await getPomodoro(anna)).toEqual(remembered);
+
+  for (const { window } of starts) {
+    const restored = window.waitForResponse(pomodoroRoute);
+    await window.reload();
+
+    expect(await (await restored).json()).toEqual(remembered);
+    await expect(continueButton(window)).toBeVisible();
+    await expectProgress(window, 0);
+  }
+});
+
+test("a change based on an outdated Pomodoro is refused", async ({ context, page: first }) => {
+  await createSource(goetheA1);
+  await createSource(other);
+  await createPomodoro({ userId: anna, endsAt: Date.now() - 30 * minute });
+  const save = await holdFirst(first, "PUT");
+  await first.goto(studyPath);
+  await startButton(first).click();
+  await save.held;
+  const second = await context.newPage();
+  await second.goto(otherStudyPath);
+  await startButton(second).click();
+  await expectProgress(second, 0);
+  const newer = await getPomodoro(anna);
+  expect(newer?.version).toBe(2);
+
+  const answer = await save.finish();
+
+  expect(answer.status()).toBe(409);
+  await expect(saveFailure(first)).toBeVisible();
+  await expect(allCaughtUp(first)).toBeVisible();
+  expect(await getPomodoro(anna)).toEqual(newer);
+});
+
 test("two learners do not share a Pomodoro", async ({ browser, page: annasPage }) => {
   await createSource(goetheA1);
   await createSource(other);
@@ -441,7 +624,7 @@ test("two learners do not share a Pomodoro", async ({ browser, page: annasPage }
   const bensBrowser = await browser.newContext();
   await signInAs(bensBrowser, ben);
   const bensPage = await bensBrowser.newPage();
-  const restored = bensPage.waitForResponse("**/api/pomodoro");
+  const restored = bensPage.waitForResponse(pomodoroRoute);
   await bensPage.goto(otherStudyPath);
   await (await restored).finished();
 
