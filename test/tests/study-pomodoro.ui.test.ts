@@ -2,9 +2,19 @@ import type { Page, Request, Response, Route } from "@playwright/test";
 import { edges, expectPageFillsScreen, keepScreenAreas } from "../app.ts";
 import { anna, ben, signIn, signInAs, signInAsReader } from "../auth.ts";
 import { createVocabularyCard } from "../cards.ts";
-import { createPomodoro, createSource, createStudySession, getPomodoro, getReviewLogs } from "../db.ts";
+import {
+  createLearningPartner,
+  createPomodoro,
+  createSource,
+  createStudySession,
+  getPomodoro,
+  getReviewLogs,
+  setDue,
+  todaySession,
+} from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { restart } from "../pod.ts";
+import { startSessionWith } from "../study.ts";
 
 // The clock is moved ahead by up to half an hour and a session belongs to a
 // day, so the browser's day must have hours left: UTC, or twelve hours behind
@@ -35,6 +45,11 @@ const loadFailure = (page: Page) =>
 const retryButton = (page: Page) => page.getByRole("button", { name: "Retry Pomodoro", exact: true });
 const homeLink = (page: Page) => page.getByRole("link", { name: "Learn language", exact: true });
 const profileMenu = (page: Page) => page.getByRole("button", { name: "Profile menu", exact: true });
+const settingsEntry = (page: Page) => page.getByRole("menuitem", { name: "Settings", exact: true });
+const resetEntry = (page: Page) => page.getByRole("menuitem", { name: "Reset Pomodoro", exact: true });
+/** Every entry of the open menu that mentions the Pomodoro. */
+const pomodoroEntries = (page: Page) => page.getByRole("menuitem", { name: /pomodoro/i });
+const currentTurn = (page: Page) => page.getByRole("status", { name: "Current turn", exact: true });
 /** The home page's link to the study page of Goethe A1. */
 const goetheA1Tile = (page: Page) =>
   page.getByRole("list", { name: "Sources", exact: true }).getByRole("link", { name: "Goethe A1" });
@@ -53,6 +68,15 @@ async function createLernen(): Promise<void> {
   await createVocabularyCard({ id: "lernen-tanulni", word: "lernen", hungarian: "tanulni" });
 }
 
+/** Adds Goethe A1 with 30 ready cards, new and due yesterday. */
+async function createThirtyCards(): Promise<void> {
+  await createSource(goetheA1);
+  const due = new Date(Date.now() - day);
+  for (let index = 1; index <= 30; index++) {
+    await createVocabularyCard({ id: `wort-${index}`, word: `Wort ${index}`, hungarian: `szó ${index}`, due });
+  }
+}
+
 /** Starts studying lernen, and with it a Pomodoro, on a clock the test can move ahead. */
 async function studyLernen(page: Page): Promise<void> {
   await createLernen();
@@ -62,7 +86,62 @@ async function studyLernen(page: Page): Promise<void> {
   await expect(flashcard(page)).toContainText("tanulni");
 }
 
+/**
+ * Adds the source Limited, which studies one card a day, with two ready cards
+ * in review: `first`, due two days ago, and `second`, due yesterday.
+ */
+async function createLimited(
+  first: { word: string; hungarian: string },
+  second: { word: string; hungarian: string },
+): Promise<void> {
+  await createSource({ id: "limited", name: "Limited", languageLevel: "A1", cardTypes: "VOCABULARY", cardLimit: 1 });
+  const learned = {
+    sourceId: "limited",
+    state: "REVIEW",
+    stability: 10,
+    difficulty: 5,
+    reps: 3,
+    lastReview: new Date(Date.now() - 10 * day),
+  };
+  await createVocabularyCard({ id: "first-card", ...first, due: new Date(Date.now() - 2 * day), ...learned });
+  await createVocabularyCard({ id: "second-card", ...second, due: new Date(Date.now() - day), ...learned });
+}
+
+/**
+ * Starts studying Limited on a clock the test can move ahead, reveals its card,
+ * which asks for `prompt`, and lets 1 minute of the Pomodoro pass.
+ */
+async function studyLimitedRevealed(page: Page, prompt: string): Promise<void> {
+  await page.clock.install();
+  await page.goto("/sources/limited/study");
+  await startButton(page).click();
+  await expect(flashcard(page)).toContainText(prompt);
+  await flashcard(page).click();
+  await expect(correctButton(page)).toBeVisible();
+  await expectProgress(page, 0);
+  await page.clock.fastForward("01:00");
+  await expectProgress(page, 4);
+}
+
+/** Chooses "Reset Pomodoro" in the profile menu with the mouse. */
+async function resetPomodoro(page: Page): Promise<void> {
+  await profileMenu(page).click();
+  await resetEntry(page).click();
+  await expect(page.getByRole("menu")).toHaveCount(0);
+}
+
+/** Opens the profile menu, moves to "Reset Pomodoro" with the keyboard and presses `key`. */
+async function resetPomodoroWith(page: Page, key: "Enter" | "Space"): Promise<void> {
+  await profileMenu(page).click();
+  await expect(resetEntry(page)).toBeVisible();
+  await page.keyboard.press("ArrowDown");
+  await expect(resetEntry(page)).toBeFocused();
+  await page.keyboard.press(key);
+  await expect(page.getByRole("menu")).toHaveCount(0);
+}
+
 const pomodoroRoute = "**/api/pomodoro";
+const gradesRoute = "**/api/study/sessions/*/grades";
 
 /** Makes the page's requests for the Pomodoro with one of `methods` fail, until `unroute`d. */
 async function failPomodoro(page: Page, ...methods: ("GET" | "PUT")[]): Promise<void> {
@@ -74,22 +153,24 @@ async function failPomodoro(page: Page, ...methods: ("GET" | "PUT")[]): Promise<
 }
 
 /**
- * Holds the page's first request for the Pomodoro with `method`, and lets all
- * others through: the first GET restores it, the first PUT saves a new one.
+ * Holds the page's first request to `url` with `method`, and lets all others
+ * through. For the Pomodoro, the first GET restores it, the first PUT saves a
+ * new one.
  * `held` resolves once the page has sent it. `finish` lets `answer` answer it
  * and waits until the page has received that.
  */
 async function holdFirst(
   page: Page,
-  method: "GET" | "PUT",
+  method: "GET" | "PUT" | "POST",
   answer: (route: Route) => Promise<void> = (route) => route.fallback(),
+  url = pomodoroRoute,
 ): Promise<{ held: Promise<Request>; finish: () => Promise<Response> }> {
   let release = () => {};
   const released = new Promise<void>((resolve) => (release = resolve));
   let hold = (_: Request) => {};
   const held = new Promise<Request>((resolve) => (hold = resolve));
   let holding = false;
-  await page.route(pomodoroRoute, async (route) => {
+  await page.route(url, async (route) => {
     if (holding || route.request().method() !== method) return route.fallback();
     holding = true;
     hold(route.request());
@@ -860,6 +941,220 @@ test("the Pomodoro is out of sight on other pages", async ({ page }) => {
   await expect(breakAnnouncement(page)).toHaveCount(1);
 });
 
+test("other pages offer no Pomodoro entries", async ({ page }) => {
+  await studyLernen(page);
+  await expectProgress(page, 0);
+  await profileMenu(page).click();
+  await expect(resetEntry(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await homeLink(page).click();
+  await expect(goetheA1Tile(page)).toBeVisible();
+  await profileMenu(page).click();
+
+  await expect(settingsEntry(page)).toBeVisible();
+  await expect(pomodoroEntries(page)).toHaveCount(0);
+
+  await page.getByRole("menuitem", { name: "Sources", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Sources", exact: true })).toBeVisible();
+  await profileMenu(page).click();
+
+  await expect(settingsEntry(page)).toBeVisible();
+  await expect(pomodoroEntries(page)).toHaveCount(0);
+
+  await settingsEntry(page).click();
+  await expect(page).toHaveURL(/\/settings/);
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await profileMenu(page).click();
+
+  await expect(settingsEntry(page)).toBeVisible();
+  await expect(pomodoroEntries(page)).toHaveCount(0);
+});
+
+test("resetting does not continue the session", async ({ page }) => {
+  await createLernen();
+  await createStudySession({
+    id: "today",
+    sourceId: "goethe-a1",
+    createdAt: new Date(),
+    cardIds: ["lernen-tanulni"],
+  });
+  const session = await todaySession("goethe-a1");
+  await createPomodoro({ userId: anna, endsAt: Date.now() + 24 * minute });
+  await page.goto(studyPath);
+  await expect(continueButton(page)).toBeVisible();
+  await expectProgress(page, 4);
+
+  const before = await page.evaluate(() => Date.now());
+  await resetPomodoroWith(page, "Space");
+
+  await expectProgress(page, 0);
+  const after = await page.evaluate(() => Date.now());
+  const fresh = (await getPomodoro(anna))!;
+  expect(fresh.version).toBe(2);
+  expect(fresh.endsAt).toBeGreaterThanOrEqual(before + 25 * minute);
+  expect(fresh.endsAt).toBeLessThanOrEqual(after + 25 * minute);
+  await expect(continueButton(page)).toBeVisible();
+  await expect(flashcard(page)).toHaveCount(0);
+  expect(await todaySession("goethe-a1")).toEqual(session);
+  expect(session.map(({ cardId }) => cardId)).toEqual(["lernen-tanulni"]);
+});
+
+test("resetting keeps a completed session", async ({ page }) => {
+  await createLimited({ word: "first", hungarian: "first" }, { word: "second", hungarian: "second" });
+  await studyLimitedRevealed(page, "first");
+  await correctButton(page).click();
+  await expect(allCaughtUp(page)).toBeVisible();
+  const session = await todaySession("limited");
+  const gradings = await getReviewLogs("first-card");
+  expect(gradings.map(({ rating }) => rating)).toEqual([3]);
+
+  await resetPomodoro(page);
+
+  await expectProgress(page, 0);
+  await expect(allCaughtUp(page)).toBeVisible();
+  expect(await getReviewLogs("first-card")).toEqual(gradings);
+  expect(await todaySession("limited")).toEqual(session);
+
+  await page.reload();
+  await continueButton(page).click();
+
+  await expect(allCaughtUp(page)).toBeVisible();
+  expect(await getReviewLogs("second-card")).toEqual([]);
+});
+
+test("resetting on a source without cards", async ({ page }) => {
+  await createSource(other);
+  await page.clock.install();
+  await page.goto(otherStudyPath);
+  await startButton(page).click();
+  await expect(allCaughtUp(page)).toBeVisible();
+  await expectProgress(page, 0);
+  await page.clock.fastForward("01:00");
+  await expectProgress(page, 4);
+
+  await resetPomodoro(page);
+
+  await expectProgress(page, 0);
+  await expect(allCaughtUp(page)).toBeVisible();
+});
+
+test("resetting keeps whose turn it is", async ({ page }) => {
+  const alice = await createLearningPartner("Alice");
+  await createSource({ ...goetheA1, learningPartnerId: alice });
+  for (const { id, word, hungarian } of [
+    { id: "lernen-tanulni", word: "lernen", hungarian: "tanulni" },
+    { id: "schreiben-irni", word: "schreiben", hungarian: "írni" },
+  ]) {
+    await createVocabularyCard({ id, word, hungarian });
+  }
+  await createPomodoro({ userId: anna, endsAt: Date.now() + 24 * minute });
+  await startSessionWith(page, "goethe-a1", "Alice");
+  await flashcard(page).click();
+  await expect(correctButton(page)).toBeVisible();
+  const revealed = await flashcard(page).innerText();
+  expect(revealed).toMatch(/lernen|schreiben/);
+  await expectProgress(page, 4);
+
+  await resetPomodoro(page);
+
+  await expectProgress(page, 0);
+  await expect(currentTurn(page)).toHaveText("Alice");
+  await expect(flashcard(page)).toHaveText(revealed, { useInnerText: true });
+  await expect(correctButton(page)).toBeVisible();
+});
+
+for (const { grading, grade } of [
+  { grading: "the button Correct", grade: (page: Page) => correctButton(page).click() },
+  { grading: "the key k", grade: (page: Page) => page.keyboard.press("k") },
+]) {
+  test(`resetting does not wait for a grade being saved: ${grading}`, async ({ page }) => {
+    await createLimited({ word: "first", hungarian: "first" }, { word: "second", hungarian: "second" });
+    await studyLimitedRevealed(page, "first");
+    const started = (await getPomodoro(anna))!;
+    const saving = await holdFirst(page, "POST", undefined, gradesRoute);
+
+    await grade(page);
+    await saving.held;
+    await profileMenu(page).click();
+
+    await expect(resetEntry(page)).toBeEnabled();
+    // The open menu hides the page behind it from assistive technology.
+    await expect(
+      page.getByRole("button", { name: "Correct", exact: true, includeHidden: true }),
+    ).toBeDisabled();
+
+    await resetEntry(page).click();
+
+    await expectProgress(page, 0);
+    const fresh = (await getPomodoro(anna))!;
+    expect(fresh.version).toBe(started.version + 1);
+    expect(fresh.endsAt).toBeGreaterThanOrEqual(started.endsAt! + minute);
+    expect(await getReviewLogs("first-card")).toEqual([]);
+    await expect(correctButton(page)).toBeDisabled();
+
+    expect((await saving.finish()).ok()).toBe(true);
+
+    await expect(allCaughtUp(page)).toBeVisible();
+    expect((await getReviewLogs("first-card")).map(({ rating }) => rating)).toEqual([3]);
+    expect(await getReviewLogs("second-card")).toEqual([]);
+    await expect(notifications(page)).toHaveCount(0);
+  });
+}
+
+test("a reset that cannot look up the Pomodoro changes nothing", async ({ page }) => {
+  await createLimited(
+    { word: "first word", hungarian: "first prompt" },
+    { word: "second word", hungarian: "second prompt" },
+  );
+  await studyLimitedRevealed(page, "first prompt");
+  await setDue("first-card", new Date(Date.now() + 7 * day));
+  const session = await todaySession("limited");
+  const started = await getPomodoro(anna);
+  await failPomodoro(page, "GET");
+
+  await resetPomodoro(page);
+
+  await expect(saveFailure(page)).toBeVisible();
+  await expect(flashcard(page)).toContainText("first word");
+  await expect(correctButton(page)).toBeVisible();
+  await expectProgress(page, 4);
+  expect(await getPomodoro(anna)).toEqual(started);
+  expect(await todaySession("limited")).toEqual(session);
+  expect(await getReviewLogs("first-card")).toEqual([]);
+  expect(await getReviewLogs("second-card")).toEqual([]);
+});
+
+test("a reset that cannot be saved keeps a completed session", async ({ page }) => {
+  await createLimited(
+    { word: "first word", hungarian: "first prompt" },
+    { word: "second word", hungarian: "second prompt" },
+  );
+  await studyLimitedRevealed(page, "first prompt");
+  await correctButton(page).click();
+  await expect(allCaughtUp(page)).toBeVisible();
+  const session = await todaySession("limited");
+  const gradings = await getReviewLogs("first-card");
+  expect(gradings.map(({ rating }) => rating)).toEqual([3]);
+  const started = await getPomodoro(anna);
+  await failPomodoro(page, "PUT");
+
+  await resetPomodoro(page);
+
+  await expect(saveFailure(page)).toBeVisible();
+  await expect(allCaughtUp(page)).toBeVisible();
+  await expectProgress(page, 4);
+  expect(await getPomodoro(anna)).toEqual(started);
+  expect(await todaySession("limited")).toEqual(session);
+  expect(await getReviewLogs("first-card")).toEqual(gradings);
+  expect(await getReviewLogs("second-card")).toEqual([]);
+
+  await page.unroute(pomodoroRoute);
+  await resetPomodoro(page);
+
+  await expectProgress(page, 0);
+});
+
 test("a study page address with extra parts shows the Pomodoro", async ({ page }) => {
   await createSource(goetheA1);
   await page.goto(`${studyPath}?view=cards#study`);
@@ -890,6 +1185,22 @@ test.describe("with motion", () => {
     await page.clock.fastForward("01:00");
 
     await expectBlinking(page);
+  });
+
+  test("resetting a finished Pomodoro ends the sign for the break", async ({ page }) => {
+    await studyLernen(page);
+    await page.clock.fastForward("25:00");
+    await expectBlinking(page);
+    await expect(breakAnnouncement(page)).toHaveCount(1);
+
+    await resetPomodoroWith(page, "Enter");
+
+    await expectProgress(page, 0);
+    await expectNotBlinking(page);
+    await expect(breakAnnouncement(page)).toHaveCount(0);
+    await expect(flashcard(page)).toContainText("tanulni");
+    await expect(page.getByText("lernen", { exact: true })).toHaveCount(0);
+    await expect(correctButton(page)).toHaveCount(0);
   });
 });
 
@@ -959,11 +1270,7 @@ for (const { width, height, top } of [
   { width: 390, height: 844, top: 47 },
 ]) {
   test(`the header's controls stay inside the safe area: ${width} by ${height}`, async ({ page }) => {
-    await createSource(goetheA1);
-    const due = new Date(Date.now() - day);
-    for (let index = 1; index <= 30; index++) {
-      await createVocabularyCard({ id: `wort-${index}`, word: `Wort ${index}`, hungarian: `szó ${index}`, due });
-    }
+    await createThirtyCards();
     await page.setViewportSize({ width, height });
     await keepScreenAreas(page, { top });
     await page.goto(studyPath);
@@ -989,6 +1296,28 @@ for (const { width, height, top } of [
     await profileMenu(page).click();
 
     await expect(page.getByRole("menuitem", { name: "Settings", exact: true })).toBeVisible();
+  });
+
+  test(`the Pomodoro entries are usable: ${width} by ${height}`, async ({ page }) => {
+    await createThirtyCards();
+    await page.setViewportSize({ width, height });
+    await keepScreenAreas(page, { top });
+    await page.goto(studyPath);
+    await startButton(page).click();
+    await expectProgress(page, 0);
+
+    await profileMenu(page).click();
+
+    for (const entry of [resetEntry(page), settingsEntry(page)]) {
+      await expect(entry).toBeInViewport({ ratio: 1 });
+      expect((await edges(entry)).top).toBeGreaterThanOrEqual(top);
+    }
+    await expect(resetEntry(page)).toBeEnabled();
+
+    await resetEntry(page).click();
+
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect.poll(async () => (await getPomodoro(anna))?.version).toBe(2);
   });
 }
 

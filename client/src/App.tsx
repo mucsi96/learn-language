@@ -19,6 +19,7 @@ import { JsonSourcePage } from "@/sources/JsonSourcePage"
 import { SourcesPage } from "@/sources/SourcesPage"
 import { usePomodoro } from "@/study/pomodoro"
 import { PomodoroAlert } from "@/study/PomodoroAlert"
+import { PomodoroEntries } from "@/study/PomodoroEntries"
 import { SourceSwitcher } from "@/study/SourceSwitcher"
 import { StudyPage } from "@/study/StudyPage"
 import { StudyPomodoro } from "@/study/StudyPomodoro"
@@ -57,7 +58,11 @@ export function App() {
             </AppLink>
             {studyPageOf !== null && <SourceSwitcher sourceId={studyPageOf} />}
           </nav>
-          <ProfileMenu />
+          <ProfileMenu>
+            {studyPageOf !== null && pomodoro.pomodoro !== null && (
+              <PomodoroEntries onChange={pomodoro.change} />
+            )}
+          </ProfileMenu>
         </header>
         {studyPageOf !== null && pomodoro.loadFailed && (
           <PomodoroAlert onRetry={pomodoro.retry} />
@@ -71,7 +76,7 @@ export function App() {
                 "relative min-h-0 flex-1 overflow-y-auto"
           }
         >
-          {page(pathname, studyPageOf, pomodoro.start)}
+          {page(pathname, studyPageOf, () => pomodoro.change("start"))}
         </main>
         <StudyPomodoro
           pomodoro={pomodoro.pomodoro}

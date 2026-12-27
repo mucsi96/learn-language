@@ -11,7 +11,7 @@ suites pass. The scenarios marked "(exists)" there are covered by tests that mus
 
 ## 2. Reset Pomodoro
 
-- [ ] 2.1 Offer "Reset Pomodoro" in the profile menu of study pages. Client: the `start` mutation becomes `change(action)` with `start` and `reset`; `ProfileMenu` takes `children`; `study/PomodoroEntries.tsx`, rendered by `App` on study pages when a Pomodoro is known. Tests: `setDue` in `db.ts`. Scenarios: The entries are usable on every screen size; Other pages offer no Pomodoro entries; Resetting a finished Pomodoro ends the sign for the break; Resetting a running Pomodoro before continuing the session; Reset preserves a completed session even when other cards are due; Reset on a source without cards; Reset keeps the partner's turn; Timer reset is independent of a grade being saved; Reset preserves the session when the Pomodoro cannot be looked up; Reset preserves a completed session when saving fails.
+- [x] 2.1 Offer "Reset Pomodoro" in the profile menu of study pages. Client: the `start` mutation becomes `change(action)` with `start` and `reset`; `ProfileMenu` takes `children`; `study/PomodoroEntries.tsx`, rendered by `App` on study pages when a Pomodoro is known. Tests: `setDue` in `db.ts`. Scenarios: The entries are usable on every screen size; Other pages offer no Pomodoro entries; Resetting a finished Pomodoro ends the sign for the break; Resetting a running Pomodoro before continuing the session; Reset preserves a completed session even when other cards are due; Reset on a source without cards; Reset keeps the partner's turn; Timer reset is independent of a grade being saved; Reset preserves the session when the Pomodoro cannot be looked up; Reset preserves a completed session when saving fails.
 
 ## 3. Pause and resume
 

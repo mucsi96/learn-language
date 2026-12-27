@@ -375,6 +375,15 @@ export async function setReadiness(cardId: string, readiness: string): Promise<v
   await pool.query(`UPDATE learn_language.cards SET readiness = $2 WHERE id = $1`, [cardId, readiness]);
 }
 
+/** Makes the card `cardId` next due at `due`, as when it is rescheduled elsewhere while it is studied. */
+export async function setDue(cardId: string, due: Date): Promise<void> {
+  // The column holds UTC without a time zone.
+  await pool.query(`UPDATE learn_language.cards SET due = $2::timestamptz AT TIME ZONE 'UTC' WHERE id = $1`, [
+    cardId,
+    due,
+  ]);
+}
+
 /** A study session as the tests arrange it, holding `cardIds` in that order. */
 export type StudySessionRow = {
   id: string;
