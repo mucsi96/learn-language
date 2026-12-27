@@ -7,8 +7,8 @@ import { createCard, createSource, getCard } from "../db.ts";
 import { pod } from "../pod.ts";
 
 /** Asks for a source's cards as the app does, from its own site, signed in with `token`. */
-function listCards(sourceId: string, readiness: string, token: string): Promise<Response> {
-  const query = new URLSearchParams({ sourceId, readiness });
+function listCards(sourceId: string, token: string): Promise<Response> {
+  const query = new URLSearchParams({ sourceId });
   return fetch(`${pod.baseUrl}/api/cards?${query}`, {
     headers: {
       authorization: `Bearer ${token}`,
@@ -25,7 +25,7 @@ describe("listing cards", () => {
     await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1" });
     await createCard({ id: "hund", sourceId: "goethe-a1", readiness: "READY", frontText: "Q", backText: "A" });
 
-    const response = await listCards("goethe-a1", "READY", await getAccessTokenWithoutRoles());
+    const response = await listCards("goethe-a1", await getAccessTokenWithoutRoles());
 
     expect(response.status).toBe(403);
     expect(await response.json()).toEqual({ error: "Forbidden" });

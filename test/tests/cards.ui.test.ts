@@ -961,7 +961,10 @@ test("a partly checked header checkbox clears the selection", async ({ page }) =
   await expect(selectAll(page, 3)).not.toBeChecked();
 });
 
-const stateFilter = (page: Page) => page.getByRole("combobox", { name: "Filter by state", exact: true });
+const stateFilter = (page: Page) =>
+  page
+    .getByRole("group", { name: "Card filters", exact: true })
+    .getByRole("combobox", { name: "Filter by state", exact: true });
 
 /** Chooses the option in the "State" filter. */
 async function filterByState(page: Page, state: string): Promise<void> {
@@ -987,6 +990,215 @@ test("filters the cards by learning state", async ({ page }) => {
   await filterByState(page, "All");
 
   await expect.poll(() => rowIds(page)).toEqual(["filter-new", "filter-review"]);
+});
+
+test("filters the cards by each learning state", async ({ page }) => {
+  const start = Date.now() - day;
+  await createSource(goetheA1);
+  await createVocabularyCard({
+    id: "new-card",
+    word: "neu",
+    wordType: "ADJECTIVE",
+    english: "new",
+    state: "NEW",
+    due: new Date(start),
+  });
+  await createVocabularyCard({
+    id: "review-card",
+    word: "alt",
+    wordType: "ADJECTIVE",
+    english: "old",
+    state: "REVIEW",
+    reps: 3,
+    due: new Date(start + minute),
+  });
+  await createReadyCard("goethe-a1", "learning-card", { state: "LEARNING", due: new Date(start + 2 * minute) });
+  await createReadyCard("goethe-a1", "relearning-card", { state: "RELEARNING", due: new Date(start + 3 * minute) });
+
+  await page.goto("/sources/goethe-a1/cards");
+
+  await expect
+    .poll(() => rowIds(page))
+    .toEqual(["new-card", "review-card", "learning-card", "relearning-card"]);
+
+  for (const [state, id] of [
+    ["NEW", "new-card"],
+    ["LEARNING", "learning-card"],
+    ["REVIEW", "review-card"],
+    ["RELEARNING", "relearning-card"],
+  ]) {
+    await filterByState(page, state);
+
+    await expect.poll(() => rowIds(page)).toEqual([id]);
+  }
+});
+
+test("coming back from a card resets the filters", async ({ page }) => {
+  const now = Date.now();
+  await createSource(goetheA1);
+  await createReadyCard("goethe-a1", "hund", { due: new Date(now) });
+  await createReadyCard("goethe-a1", "katze", { state: "REVIEW", reps: 1, due: new Date(now + day) });
+  await page.goto("/sources/goethe-a1/cards");
+  await filterByState(page, "NEW");
+  await expect.poll(() => rowIds(page)).toEqual(["hund"]);
+  await cardRow(page, "hund").getByRole("cell", { name: "READY", exact: true }).click();
+  await expect(page).toHaveTitle(editCardTitle);
+
+  await page.goBack();
+
+  await expect(stateFilter(page)).toHaveText("All");
+  await expect.poll(() => rowIds(page)).toEqual(["hund", "katze"]);
+});
+
+const readinessFilter = (page: Page) =>
+  page
+    .getByRole("group", { name: "Card filters", exact: true })
+    .getByRole("combobox", { name: "Filter by readiness", exact: true });
+
+/** Switches each of the options of the "Readiness" filter on or off, then closes its list. */
+async function chooseReadiness(page: Page, ...options: string[]): Promise<void> {
+  await readinessFilter(page).click();
+  for (const option of options) {
+    await page.getByRole("option", { name: option, exact: true }).click();
+  }
+  await closeReadinessFilter(page);
+}
+
+/** Checks which options of the "Readiness" filter are chosen, among all it offers. */
+async function expectChosenReadiness(page: Page, chosen: string[]): Promise<void> {
+  await readinessFilter(page).click();
+  await expect(page.getByRole("option")).toHaveText(["DRAFT", "READY", "IN REVIEW", "REVIEWED", "KNOWN"]);
+  await expect(page.getByRole("option", { selected: true })).toHaveText(chosen);
+  await closeReadinessFilter(page);
+}
+
+/** The rest of the page is hidden from assistive technology until the list is closed. */
+async function closeReadinessFilter(page: Page): Promise<void> {
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("option")).toHaveCount(0);
+}
+
+/** Adds Goethe A1 with a new card for each entry, by identifier, due a minute apart in the given order. */
+async function createCardsByReadiness(readinessById: Record<string, string>): Promise<void> {
+  const start = Date.now() - day;
+  await createSource(goetheA1);
+  for (const [i, [id, readiness]] of Object.entries(readinessById).entries()) {
+    await createCard({
+      id,
+      sourceId: "goethe-a1",
+      readiness,
+      frontText: "Q",
+      backText: "A",
+      due: new Date(start + i * minute),
+    });
+  }
+}
+
+test("shows each card's own readiness", async ({ page }) => {
+  await createCardsByReadiness({ hund: "READY", katze: "IN_REVIEW", maus: "REVIEWED", vogel: "KNOWN" });
+
+  await page.goto("/sources/goethe-a1/cards");
+  await chooseReadiness(page, "KNOWN");
+
+  await expect
+    .poll(() => columns(page, ["ID", "Readiness"]))
+    .toEqual([
+      { ID: "hund", Readiness: "READY" },
+      { ID: "katze", Readiness: "IN REVIEW" },
+      { ID: "maus", Readiness: "REVIEWED" },
+      { ID: "vogel", Readiness: "KNOWN" },
+    ]);
+});
+
+test("shows ready, in review and reviewed cards by default", async ({ page }) => {
+  await createCardsByReadiness({
+    entwurf: "DRAFT",
+    hund: "READY",
+    katze: "IN_REVIEW",
+    maus: "REVIEWED",
+    vogel: "KNOWN",
+  });
+
+  await page.goto("/sources/goethe-a1/cards");
+
+  await expectChosenReadiness(page, ["READY", "IN REVIEW", "REVIEWED"]);
+  await expect.poll(() => rowIds(page)).toEqual(["hund", "katze", "maus"]);
+});
+
+test("the draft view starts with only drafts chosen", async ({ page }) => {
+  await createCardsByReadiness({ "draft-card": "DRAFT", "ready-card": "READY" });
+
+  await page.goto("/sources/goethe-a1/cards?readiness=draft");
+
+  await expectChosenReadiness(page, ["DRAFT"]);
+
+  await chooseReadiness(page, "READY");
+
+  await expect.poll(() => rowIds(page)).toEqual(["draft-card", "ready-card"]);
+});
+
+test("filters the cards by readiness", async ({ page }) => {
+  const start = Date.now() - day;
+  await createSource(goetheA1);
+  await createVocabularyCard({
+    id: "ready-card",
+    word: "bereit",
+    wordType: "ADJECTIVE",
+    english: "ready",
+    due: new Date(start),
+  });
+  await createVocabularyCard({
+    id: "known-card",
+    readiness: "KNOWN",
+    word: "bekannt",
+    wordType: "ADJECTIVE",
+    english: "known",
+    due: new Date(start + minute),
+  });
+
+  await page.goto("/sources/goethe-a1/cards");
+
+  await expect.poll(() => rowIds(page)).toEqual(["ready-card"]);
+
+  await chooseReadiness(page, "KNOWN");
+
+  await expect
+    .poll(() => columns(page, ["ID", "Readiness"]))
+    .toEqual([
+      { ID: "ready-card", Readiness: "READY" },
+      { ID: "known-card", Readiness: "KNOWN" },
+    ]);
+});
+
+test("narrows the cards down to one readiness", async ({ page }) => {
+  await createCardsByReadiness({ hund: "READY", katze: "IN_REVIEW", maus: "REVIEWED" });
+
+  await page.goto("/sources/goethe-a1/cards");
+  await chooseReadiness(page, "READY", "REVIEWED");
+
+  await expect.poll(() => columns(page, ["ID", "Readiness"])).toEqual([{ ID: "katze", Readiness: "IN REVIEW" }]);
+});
+
+test("shows every card with no or every readiness chosen", async ({ page }) => {
+  const everyCard = ["entwurf", "hund", "katze", "maus", "vogel"];
+  await createCardsByReadiness({
+    entwurf: "DRAFT",
+    hund: "READY",
+    katze: "IN_REVIEW",
+    maus: "REVIEWED",
+    vogel: "KNOWN",
+  });
+
+  await page.goto("/sources/goethe-a1/cards");
+  await chooseReadiness(page, "READY", "IN REVIEW", "REVIEWED");
+
+  await expect(readinessFilter(page)).toHaveText("All");
+  await expect.poll(() => rowIds(page)).toEqual(everyCard);
+
+  await chooseReadiness(page, "DRAFT", "READY", "IN REVIEW", "REVIEWED", "KNOWN");
+
+  await expectChosenReadiness(page, ["DRAFT", "READY", "IN REVIEW", "REVIEWED", "KNOWN"]);
+  await expect.poll(() => rowIds(page)).toEqual(everyCard);
 });
 
 test("select all selects only the filtered cards", async ({ page }) => {
@@ -1246,6 +1458,29 @@ test("completes only the selected drafts", async ({ page }) => {
       },
     ]);
   expect((await getCard("ckad-service"))?.readiness).toBe("DRAFT");
+});
+
+test("completes a draft shown among other cards", async ({ page }) => {
+  await createSource(ckadPrep);
+  await createDrafts("ckad-prep", [{ id: "ckad-pod" }]);
+  await createReadyCard("ckad-prep", "ckad-service");
+  await page.goto("/sources/ckad-prep/cards");
+
+  await chooseReadiness(page, "DRAFT");
+
+  await expect.poll(() => rowIds(page)).toEqual(["ckad-pod", "ckad-service"]);
+
+  await rowCheckbox(page, "ckad-pod").click();
+  await expect(completeButton(page)).toHaveText("Complete 1 cards");
+  await completeButton(page).click();
+
+  await expect(notification(page, "1 card(s) completed")).toBeVisible();
+  await expect
+    .poll(() => columns(page, ["ID", "Readiness"]))
+    .toEqual([
+      { ID: "ckad-pod", Readiness: "READY" },
+      { ID: "ckad-service", Readiness: "READY" },
+    ]);
 });
 
 test("a card that cannot be completed does not stop the others", async ({ page }) => {

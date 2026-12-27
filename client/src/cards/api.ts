@@ -9,18 +9,17 @@ import type { CardEntry, CardType } from "./card-import"
 /** Where a card is in its learning. */
 export type CardState = "NEW" | "LEARNING" | "REVIEW" | "RELEARNING"
 
-/** The learning states, in the order the Cards page offers them as filters. */
-export const cardStates: readonly CardState[] = [
-  "NEW",
-  "LEARNING",
-  "REVIEW",
-  "RELEARNING",
-]
+/**
+ * Where a card is between being written and being studied: still being
+ * prepared, ready to study, waiting for the learner's approval, approved but
+ * not ready to study yet, or marked as known and no longer studied.
+ */
+export type Readiness = "DRAFT" | "READY" | "IN_REVIEW" | "REVIEWED" | "KNOWN"
 
 /** A card as the Cards page lists it. */
 export type CardSummary = {
   id: string
-  readiness: "READY" | "DRAFT"
+  readiness: Readiness
   state: CardState
   /** Memory stability in days, not rounded. */
   stability: number
@@ -37,19 +36,19 @@ export type CardSummary = {
   score: number | null
 }
 
-/** Which of a source's cards the Cards page shows: those ready to study, or the drafts. */
+/** Which of a source's cards the Cards page starts with: those past their draft but not known, or the drafts. */
 export type CardView = "ready" | "draft"
 
 /**
- * The source's cards of the view, earliest due first. The identifier goes in
- * the query, so an empty one is looked up like any other.
+ * Every card of the source, earliest due first. The identifier goes in the
+ * query, so an empty one is looked up like any other.
  */
-export function useCards(sourceId: string, view: CardView) {
+export function useCards(sourceId: string) {
   return useQuery({
-    queryKey: ["cards", sourceId, view],
+    queryKey: ["cards", sourceId],
     queryFn: () =>
       fetchApi<CardSummary[]>(
-        `/api/cards?sourceId=${encodeURIComponent(sourceId)}&readiness=${view.toUpperCase()}`
+        `/api/cards?sourceId=${encodeURIComponent(sourceId)}`
       ),
   })
 }
@@ -351,7 +350,7 @@ export function useImportCards(sourceId: string) {
     onSettled: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: ["sources", sourceId] }),
-        // Imported cards are drafts, so a cached draft view would miss them.
+        // A cached list would miss the imported cards.
         queryClient.invalidateQueries({ queryKey: ["cards", sourceId] }),
       ]),
   })
@@ -376,7 +375,7 @@ export function useCompleteCards(sourceId: string) {
           })
           completed += 1
         } catch {
-          // The card stays a draft and the refreshed draft view still lists it.
+          // The card stays a draft and the refreshed list still shows it as one.
         }
       }
       return completed
@@ -386,7 +385,7 @@ export function useCompleteCards(sourceId: string) {
     },
     onSettled: () =>
       Promise.all([
-        // Completed cards move from the draft view to the default view.
+        // Completed cards are listed as ready to study.
         queryClient.invalidateQueries({ queryKey: ["cards", sourceId] }),
         // The source's card count counts cards ready to study.
         queryClient.invalidateQueries({ queryKey: ["sources", sourceId] }),

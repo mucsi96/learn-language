@@ -12,10 +12,10 @@ use crate::schema::learn_language::{cards, review_logs};
 use crate::sources::CardType;
 
 /// A card that is still being written and is not offered for study.
-pub(super) const DRAFT: &str = "DRAFT";
+const DRAFT: &str = Readiness::Draft.as_str();
 
 /// A card offered for study.
-const READY: &str = "READY";
+const READY: &str = Readiness::Ready.as_str();
 
 /// The learning state of a card that has never been studied.
 const NEW: &str = "NEW";
@@ -49,7 +49,7 @@ pub async fn count_ready(
 #[diesel(check_for_backend(diesel::pg::Pg))]
 pub struct CardListing {
     pub id: String,
-    /// As stored; see `Readiness::of`.
+    /// As stored; see `Readiness::parse`.
     pub readiness: String,
     pub state: String,
     /// Memory stability in days.
@@ -61,21 +61,16 @@ pub struct CardListing {
     pub due: NaiveDateTime,
 }
 
-/// The source's cards with the given readiness, in no particular order.
+/// The source's cards, in no particular order.
 pub async fn list(
     conn: &mut AsyncPgConnection,
     source_id: &str,
-    readiness: Readiness,
 ) -> diesel::QueryResult<Vec<CardListing>> {
-    let query = cards::table
+    cards::table
         .filter(cards::source_id.eq(source_id))
         .select(CardListing::as_select())
-        .into_boxed();
-    let query = match readiness {
-        Readiness::Draft => query.filter(cards::readiness.eq(DRAFT)),
-        Readiness::Ready => query.filter(not_a_draft()),
-    };
-    query.load(conn).await
+        .load(conn)
+        .await
 }
 
 /// Saves `card`: a new id becomes a draft that has never been studied, due at
