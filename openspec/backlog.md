@@ -118,7 +118,7 @@ All four card types can be imported, studied and edited, and sources can be main
 - [x] **F33 `struggled-cards-export` (new)** - Print struggled cards: after a session the learner downloads a PDF of the cards graded wrong today.
   - Scope: "Export struggled cards" on the celebration and the returning study page only when some card was graded below Good today; one page per person with a partner; buttons stay usable on phones.
   - Notes: Depends on: F27.
-- [~] **F34 `card-study` (extend)** - Clear today's sessions: the learner can discard all of today's study sessions from settings.
+- [x] **F34 `card-study` (extend)** - Clear today's sessions: the learner can discard all of today's study sessions from settings.
   - Scope: "Daily Sessions" settings page with "Cleanup daily sessions" after confirmation; cancelling keeps them.
   - Notes: Depends on: F22.
 
