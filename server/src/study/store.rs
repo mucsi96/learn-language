@@ -9,6 +9,7 @@ use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 use serde::Deserialize;
 
 use super::due_counts::DueCounts;
+use super::history::History;
 use super::schedule::{self, CardState, Rating, Schedule};
 use super::session_cards::{self, Grading, Hardness, Limits, StudyMode};
 use super::statistics::{self, Figures};
@@ -955,6 +956,43 @@ pub enum StatisticsError {
     Database(#[from] diesel::result::Error),
     #[error("stored study mode is unknown: {0}")]
     Mode(String),
+    #[error("stored rating is unknown: {0}")]
+    Rating(i32),
+}
+
+/// The history of each of the cards `card_ids` from every grading of it,
+/// whoever gave it, by card. A card without remembered gradings is left out.
+pub async fn histories(
+    conn: &mut AsyncPgConnection,
+    card_ids: impl Iterator<Item = &str>,
+) -> Result<HashMap<String, History>, HistoriesError> {
+    let gradings: Vec<(String, i32)> = review_logs::table
+        .filter(review_logs::card_id.eq_any(card_ids))
+        .order((
+            review_logs::card_id,
+            review_logs::review.desc(),
+            review_logs::id.desc(),
+        ))
+        .select((review_logs::card_id, review_logs::rating))
+        .load(conn)
+        .await?;
+    let mut ratings_by_card: HashMap<String, Vec<Rating>> = HashMap::new();
+    for (card_id, rating) in gradings {
+        let rating = parse_rating(rating).ok_or(HistoriesError::Rating(rating))?;
+        ratings_by_card.entry(card_id).or_default().push(rating);
+    }
+    Ok(ratings_by_card
+        .into_iter()
+        .filter_map(|(card_id, ratings)| Some((card_id, History::of(&ratings)?)))
+        .collect())
+}
+
+/// Reading the gradings failed, or a stored rating is none a review log can
+/// have.
+#[derive(Debug, thiserror::Error)]
+pub enum HistoriesError {
+    #[error(transparent)]
+    Database(#[from] diesel::result::Error),
     #[error("stored rating is unknown: {0}")]
     Rating(i32),
 }

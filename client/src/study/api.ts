@@ -382,7 +382,8 @@ export function useGradeCard(sourceId: string, sessionId: string) {
         queryClient.resetQueries({
           queryKey: nextCardKey(sourceId, sessionId),
         }),
-        queryClient.invalidateQueries({ queryKey: ["cards", sourceId] }),
+        // Forgotten, so the Cards page never shows the outdated history first.
+        queryClient.resetQueries({ queryKey: ["cards", sourceId] }),
         queryClient.invalidateQueries({ queryKey: dueCountsKey }),
       ]),
   })

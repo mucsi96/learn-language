@@ -61,6 +61,13 @@ pub enum Rating {
     Easy,
 }
 
+impl Rating {
+    /// Whether the card was remembered well enough: Good or Easy.
+    pub fn is_correct(self) -> bool {
+        matches!(self, Self::Good | Self::Easy)
+    }
+}
+
 /// A card's scheduling state.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Schedule {

@@ -409,7 +409,9 @@ test("saving keeps the learning progress", async ({ page }) => {
         Stability: "12d",
         Reps: "5",
         Lapses: "0",
+        Streak: "1",
         "Last review": "10 days ago",
+        Score: "100%",
       },
     ]);
 });
