@@ -159,8 +159,8 @@ opened, also those made moments before.
 
 Pointing at a column header SHALL show its explanation: for "Stability" "Memory stability in days —
 how long until the recall probability drops to 90%. Higher means stronger memory.", for "Reps"
-"Total number of reviews of this card." and for "Lapses" "Number of times this card was forgotten
-after previously being learned. High lapses indicate a leech card."
+"Total number of successful reviews for this card." and for "Lapses" "Number of times this card was
+forgotten after previously being learned. High lapses indicate a leech card."
 
 #### Scenario: Pointing at a header explains the column
 
@@ -168,7 +168,7 @@ after previously being learned. High lapses indicate a leech card."
 - **WHEN** the learner points at the header "Stability"
 - **THEN** the text "Memory stability in days — how long until the recall probability drops to 90%. Higher means stronger memory." is shown
 - **WHEN** the learner points at the header "Reps"
-- **THEN** the text "Total number of reviews of this card." is shown
+- **THEN** the text "Total number of successful reviews for this card." is shown
 - **WHEN** the learner points at the header "Lapses"
 - **THEN** the text "Number of times this card was forgotten after previously being learned. High lapses indicate a leech card." is shown
 
