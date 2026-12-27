@@ -14,6 +14,7 @@ pub mod extract;
 mod health;
 mod images;
 mod learning_partners;
+mod pomodoro;
 mod schema;
 mod sources;
 mod study;
@@ -37,6 +38,7 @@ pub fn app(state: AppState) -> Router {
         .merge(cards::routes())
         .merge(images::routes())
         .merge(learning_partners::routes())
+        .merge(pomodoro::routes())
         .merge(sources::routes())
         .merge(study::routes())
         .merge(telemetry::routes())

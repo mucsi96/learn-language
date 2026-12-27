@@ -20,6 +20,27 @@ export function getAccessToken(): Promise<string> {
   return requestAccessToken(learner);
 }
 
+/**
+ * The mock's users, as mock-oidc.json lists them: Anna is the usual learner,
+ * Ben another one with the same roles. A token's `sub` is its user's name here.
+ */
+export type User = "owner" | "ben";
+export const anna: User = "owner";
+export const ben: User = "ben";
+
+/**
+ * A valid access token of `user`: the mock signs in one user at a time, so it
+ * is switched to `user` and back to the usual learner before this returns.
+ */
+export async function getAccessTokenOf(user: User): Promise<string> {
+  await setOidcUser(user);
+  try {
+    return await getAccessToken();
+  } finally {
+    await setOidcUser(anna);
+  }
+}
+
 /** A valid access token that may read decks but not create them. */
 export function getReaderAccessToken(): Promise<string> {
   return requestAccessToken(reader);
@@ -80,14 +101,24 @@ export async function getAccessTokenWithoutRoles(): Promise<string> {
   }
 }
 
-async function setOidcMode(mode: "normal" | "missing_api_role"): Promise<void> {
-  const response = await fetch(`${pod.oidcUrl}/test/mode`, {
+function setOidcMode(mode: "normal" | "missing_api_role"): Promise<void> {
+  return controlOidc("mode", { mode });
+}
+
+/** Makes `user` the one the mock signs in; tokens issued before stay valid. */
+function setOidcUser(user: User): Promise<void> {
+  return controlOidc("reset", { user, mode: "normal" });
+}
+
+/** Posts `settings` to the mock's control endpoint `/test/<endpoint>`. */
+async function controlOidc(endpoint: string, settings: Record<string, string>): Promise<void> {
+  const response = await fetch(`${pod.oidcUrl}/test/${endpoint}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ mode }),
+    body: JSON.stringify(settings),
   });
   if (!response.ok) {
-    throw new Error(`Mock OIDC mode change failed: ${response.status}`);
+    throw new Error(`Mock OIDC ${endpoint} change failed: ${response.status}`);
   }
 }
 
