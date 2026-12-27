@@ -1,4 +1,5 @@
 import { useId } from "react"
+import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
   Select,
@@ -36,6 +37,10 @@ export function CardFilterBar({
       <StateFilterSelect
         value={filters.state}
         onChange={(state) => onChange({ ...filters, state })}
+      />
+      <IdFilterInput
+        value={filters.id}
+        onChange={(id) => onChange({ ...filters, id })}
       />
     </div>
   )
@@ -122,6 +127,33 @@ function StateFilterSelect({
           ))}
         </SelectContent>
       </Select>
+    </div>
+  )
+}
+
+/** Follows the text as the learner types. */
+function IdFilterInput({
+  value,
+  onChange,
+}: {
+  value: string
+  onChange: (text: string) => void
+}) {
+  const inputId = useId()
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <Label htmlFor={inputId}>ID</Label>
+      {/* Identifiers are not words, so the browser neither completes nor corrects them. */}
+      <Input
+        id={inputId}
+        type="text"
+        aria-label="Filter by ID"
+        autoComplete="off"
+        autoCapitalize="none"
+        spellCheck={false}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
     </div>
   )
 }

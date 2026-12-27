@@ -1201,6 +1201,120 @@ test("shows every card with no or every readiness chosen", async ({ page }) => {
   await expect.poll(() => rowIds(page)).toEqual(everyCard);
 });
 
+const idFilter = (page: Page) =>
+  page
+    .getByRole("group", { name: "Card filters", exact: true })
+    .getByRole("textbox", { name: "Filter by ID", exact: true });
+
+test("filters the cards by ID", async ({ page }) => {
+  const start = Date.now() - day;
+  await createSource(goetheA1);
+  await createVocabularyCard({
+    id: "abc-card",
+    word: "Tisch",
+    wordType: "NOUN",
+    english: "table",
+    due: new Date(start),
+  });
+  await createVocabularyCard({
+    id: "xyz-card",
+    word: "Stuhl",
+    wordType: "NOUN",
+    english: "chair",
+    due: new Date(start + minute),
+  });
+
+  await page.goto("/sources/goethe-a1/cards");
+
+  await expect(idFilter(page)).toHaveValue("");
+  await expect.poll(() => rowIds(page)).toEqual(["abc-card", "xyz-card"]);
+
+  await idFilter(page).fill("xyz");
+
+  await expect.poll(() => rowIds(page)).toEqual(["xyz-card"]);
+
+  await idFilter(page).clear();
+
+  await expect.poll(() => rowIds(page)).toEqual(["abc-card", "xyz-card"]);
+});
+
+test("finds any part of an ID in any case", async ({ page }) => {
+  await createCardsByReadiness({ "Hund-kutya": "READY", "wachhund-1": "READY", "katze-macska": "READY" });
+
+  await page.goto("/sources/goethe-a1/cards");
+  await idFilter(page).fill("HUND");
+
+  await expect.poll(() => rowIds(page)).toEqual(["Hund-kutya", "wachhund-1"]);
+});
+
+test("takes special characters in the ID filter literally", async ({ page }) => {
+  await createCardsByReadiness({ ckad_pod: "READY", "ckad-pod": "READY" });
+
+  await page.goto("/sources/goethe-a1/cards");
+  await idFilter(page).fill("ckad_");
+
+  await expect.poll(() => rowIds(page)).toEqual(["ckad_pod"]);
+});
+
+test("only spaces in the ID filter show every card", async ({ page }) => {
+  await createCardsByReadiness({ hund: "READY", katze: "READY" });
+
+  await page.goto("/sources/goethe-a1/cards");
+  await idFilter(page).fill("  ");
+
+  await expect(idFilter(page)).toHaveValue("  ");
+  await expect.poll(() => rowIds(page)).toEqual(["hund", "katze"]);
+});
+
+test("filtered cards keep their order", async ({ page }) => {
+  const now = Date.now();
+  await createSource(goetheA1);
+  await createReadyCard("goethe-a1", "haus-a", { due: new Date(now + day) });
+  await createReadyCard("goethe-a1", "baum-1", { due: new Date(now) });
+  await createReadyCard("goethe-a1", "haus-b", { due: new Date(now - day) });
+
+  await page.goto("/sources/goethe-a1/cards");
+  await idFilter(page).fill("haus");
+
+  await expect.poll(() => rowIds(page)).toEqual(["haus-b", "haus-a"]);
+});
+
+test("filters every card of a large source without scrolling", async ({ page }) => {
+  await createSource({ id: "big-deck", name: "Big Deck", languageLevel: "A1" });
+  const start = Date.now() - day;
+  for (let i = 1; i <= 250; i++) {
+    await createReadyCard("big-deck", `big-${String(i).padStart(3, "0")}`, { due: new Date(start + i * minute) });
+  }
+
+  await page.goto("/sources/big-deck/cards");
+  await idFilter(page).fill("big-25");
+
+  await expect.poll(() => rowIds(page)).toEqual(["big-250"]);
+  await expect(selectAll(page, 1)).toBeVisible();
+});
+
+test("select all covers only the cards matching every filter", async ({ page }) => {
+  const start = Date.now() - day;
+  await createSource(goetheA1);
+  await createReadyCard("goethe-a1", "haus-1", { due: new Date(start) });
+  await createReadyCard("goethe-a1", "haus-2", { due: new Date(start + minute) });
+  await createReadyCard("goethe-a1", "haus-3", { state: "REVIEW", reps: 1, due: new Date(start + 2 * minute) });
+  await createReadyCard("goethe-a1", "baum-1", { due: new Date(start + 3 * minute) });
+
+  await page.goto("/sources/goethe-a1/cards");
+  await filterByState(page, "NEW");
+  await idFilter(page).fill("haus");
+
+  await expect(selectAll(page, 2)).toBeVisible();
+
+  await selectAll(page, 2).click();
+
+  await expect.poll(() => rowIds(page)).toEqual(["haus-1", "haus-2"]);
+  await expect(rowCheckbox(page, "haus-1")).toBeChecked();
+  await expect(rowCheckbox(page, "haus-2")).toBeChecked();
+  await expect(selectedCheckboxes(page)).toHaveCount(2);
+});
+
 test("select all selects only the filtered cards", async ({ page }) => {
   const now = Date.now();
   await createSource(goetheA1);
