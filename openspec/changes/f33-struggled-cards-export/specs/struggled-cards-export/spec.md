@@ -102,27 +102,39 @@ belonging to another source's session SHALL NOT be listed.
 
 #### Scenario: Only struggled cards, in the order they were graded
 
-- **GIVEN** a signed-in learner with the JSON source "CKAD Prep" (identifier ckad-prep, card type Simple) and the JSON source "Goethe A1" (identifier goethe-a1, card type Simple), neither with a learning partner
-- **AND** today's session of ckad-prep has these gradings, in this order: "What is a Service?" Incorrect, "What is a Pod?" Correct, "What is a Job?" Incorrect, "What is a Service?" Incorrect, "What is a Job?" Correct, "What is a Service?" Correct
-- **AND** the session of ckad-prep also holds "What is a Node?", graded Incorrect yesterday and not graded today
-- **AND** today's session of goethe-a1 has the card "maradni" graded Incorrect
-- **WHEN** the learner opens the study page of ckad-prep and presses "Export struggled cards as PDF"
-- **THEN** the PDF has exactly two card rows: "What is a Service?" and below it "What is a Job?"
-- **AND** "What is a Pod?", "What is a Node?" and "maradni" are not in the PDF
+- **GIVEN** a signed-in learner with the JSON source "Goethe A1" (identifier goethe-a1, card type Vocabulary) and the JSON source "Goethe B1" (identifier goethe-b1, card type Vocabulary), neither with a learning partner
+- **AND** goethe-a1 holds the vocabulary cards "Haus" translated as "ház", "Baum" translated as "fa", "Tisch" translated as "asztal" and "Stuhl" translated as "szék", and goethe-b1 the vocabulary card "bleiben" translated as "maradni", all in Hungarian and without forms and examples
+- **AND** today's session of goethe-a1 has these gradings, in this order: "Haus" Incorrect, "Baum" Correct, "Tisch" Incorrect, "Haus" Incorrect, "Tisch" Correct, "Haus" Correct
+- **AND** the session of goethe-a1 also holds "Stuhl", graded Incorrect yesterday and not graded today
+- **AND** today's session of goethe-b1 has "bleiben" graded Incorrect
+- **WHEN** the learner opens the study page of goethe-a1 and presses "Export struggled cards as PDF"
+- **THEN** the PDF has exactly two card rows: "ház" with "Haus" and below it "asztal" with "Tisch"
+- **AND** "Baum", "Stuhl" and "bleiben" are not in the PDF
 
 ### Requirement: Pages of the PDF
 
 The pages SHALL be A4 in landscape. Every page SHALL show, centred at the top, the source's name and
-the learner's current date in their time zone, as year, month and day, such as "Goethe A1 -
-2026-03-05", and below it a table with its column headings. All German and Hungarian letters, such as
-"ß", "ő" and "ű", are printed correctly.
+the title date, as year, month and day, such as "Goethe A1 - 2026-03-04", and below it a
+table with its column headings. All German and Hungarian letters, such as "ß", "ő" and "ű", are
+printed correctly.
 
-#### Scenario: Title with the learner's own date
+The title date is the calendar date in UTC at the moment the learner's current day began,
+which is midnight in their time zone. In a time zone ahead of UTC, such as Europe/Budapest, it is
+therefore the day before the learner's own date, all day long; in UTC and in time zones behind it, it
+is the learner's own date. Which gradings count still follows the learner's own day.
+
+#### Scenario: Title in a time zone ahead of UTC
 
 - **GIVEN** a signed-in learner in the time zone Europe/Budapest, whose clock shows 00:30 on 5 March 2026, who has since midnight graded the card "Haus" Incorrect in a session of the JSON source "Goethe A1" (identifier goethe-a1), studied alone
 - **WHEN** the learner reloads the study page of goethe-a1 and presses "Export struggled cards as PDF"
-- **THEN** the PDF has one page, A4 in landscape, titled "Goethe A1 - 2026-03-05"
+- **THEN** the PDF has one page, A4 in landscape, titled "Goethe A1 - 2026-03-04"
 - **AND** no person's name is on the page
+
+#### Scenario: Title in a time zone behind UTC
+
+- **GIVEN** a signed-in learner in the time zone America/New_York, whose clock shows 21:00 on 5 March 2026, who has earlier that day graded the card "Haus" Incorrect in a session of the JSON source "Goethe A1" (identifier goethe-a1), studied alone
+- **WHEN** the learner reloads the study page of goethe-a1 and presses "Export struggled cards as PDF"
+- **THEN** the PDF is titled "Goethe A1 - 2026-03-05"
 
 #### Scenario: German and Hungarian letters
 
@@ -141,7 +153,7 @@ pages.
 - **GIVEN** a signed-in learner who has today graded 40 vocabulary cards Incorrect, "wort1" to "wort40" translated as "szó1" to "szó40", in that order, in a session of the JSON source "Goethe A1" (identifier goethe-a1), studied alone
 - **WHEN** the learner presses "Export struggled cards as PDF" on the study page of goethe-a1
 - **THEN** the PDF has more than one page
-- **AND** every page shows the title "Goethe A1 - " followed by today's date and the column headings "Hungarian", "Hungarian Example", "German", "Forms" and "German Example"
+- **AND** every page shows the title "Goethe A1 - " followed by the title date (see "Pages of the PDF") and the column headings "Hungarian", "Hungarian Example", "German", "Forms" and "German Example"
 - **AND** across the pages each of "wort1" to "wort40" has exactly one row, in that order
 
 ### Requirement: A table for each card type
@@ -154,7 +166,7 @@ the cards keep their order.
 
 - **GIVEN** a signed-in learner with the JSON source "Mixed Deutsch" (identifier mixed-deutsch, card types Vocabulary and Grammar) without a learning partner, whose session of today has these gradings, in this order: the grammar card "Ich gehe [jeden] Tag in die Schule." Incorrect, the vocabulary card "Haus" Incorrect, the grammar card "Wir [fahren] nach Hause." Incorrect
 - **WHEN** the learner presses "Export struggled cards as PDF" on the study page of mixed-deutsch
-- **THEN** the PDF has two pages, both titled "Mixed Deutsch - " followed by today's date
+- **THEN** the PDF has two pages, both titled "Mixed Deutsch - " followed by the title date (see "Pages of the PDF")
 - **AND** the first page has the column headings "German (Front)", "English" and "Answer" and two rows, with the answers "jeden" and then "fahren"
 - **AND** the second page has the column headings of vocabulary cards and one row, for "Haus"
 
@@ -209,17 +221,17 @@ gaps in their order, separated by a comma and a space.
 
 ### Requirement: Simple cards in the PDF
 
-The table of simple cards SHALL have the columns "Front" and "Back", with the card's front and back
-texts as they were written, formatting marks included, on running lines: line breaks are printed as
-spaces. Category and topic are not shown.
+Simple cards SHALL have a table of their own with the same column headings as vocabulary cards, one
+row for each struggled card and all five cells of the row empty. The card's front, back, category
+and topic are not printed.
 
-#### Scenario: A simple card with formatted text
+#### Scenario: A simple card is an empty row
 
-- **GIVEN** a signed-in learner who has today graded Incorrect, in a session of the JSON source "CKAD Prep" (identifier ckad-prep) studied alone, the simple card with the topic "Pods", the category "Workloads", the front "What is a **Pod**?" and a back of two lines, "The smallest unit." and "It holds containers."
+- **GIVEN** a signed-in learner who has today graded Incorrect, in a session of the JSON source "CKAD Prep" (identifier ckad-prep) studied alone, only the simple card with the topic "Pods", the category "Workloads", the front "What is a **Pod**?" and the back "The smallest unit."
 - **WHEN** the learner presses "Export struggled cards as PDF" on the study page of ckad-prep
-- **THEN** the table has the column headings "Front" and "Back"
-- **AND** the card's row reads "What is a **Pod**?" and "The smallest unit. It holds containers."
-- **AND** "Pods" and "Workloads" are not in the PDF
+- **THEN** the table has the column headings "Hungarian", "Hungarian Example", "German", "Forms" and "German Example"
+- **AND** it has one card row, with all five cells empty
+- **AND** "What is a", "The smallest unit.", "Pods" and "Workloads" are not in the PDF
 
 ### Requirement: Long and missing texts in the PDF
 
@@ -251,7 +263,7 @@ has no page. A card both people struggled with is on both people's pages.
 
 - **GIVEN** a learner signed in as "Test User" who has today finished a session of the JSON source "Goethe A1" (identifier goethe-a1, card type Vocabulary) together with the learning partner "Alice", in which "Alice" graded "Allein" Incorrect first, then the learner graded "Zusammen" Incorrect, and then both cards were graded Correct by the same people
 - **WHEN** the learner presses "Export struggled cards as PDF" on the study page of goethe-a1
-- **THEN** the PDF has two pages, both titled "Goethe A1 - " followed by today's date
+- **THEN** the PDF has two pages, both titled "Goethe A1 - " followed by the title date (see "Pages of the PDF")
 - **AND** the first page shows the name "Test" and one card row, for "Zusammen"
 - **AND** the second page shows the name "Alice" and one card row, for "Allein"
 
@@ -288,9 +300,9 @@ for the learner's turn" in `learning-partners`). After studying alone no name is
 
 ### Requirement: The export button on every screen size
 
-The button SHALL be at least 48 pixels high and lie entirely within the width of the screen, from a
-phone to a desktop, on the "All caught up!" page as on the "Welcome back!" page, and SHALL be
-reachable by scrolling when the page is higher than the screen.
+From a phone to a desktop, on the "All caught up!" page as on the "Welcome back!" page, the button
+SHALL lie entirely within the width of the screen and be reachable by scrolling when the page is
+higher than the screen. On the "All caught up!" page it SHALL be at least 48 pixels high.
 
 #### Scenario: The celebration page after studying together stays usable on every screen
 
@@ -307,7 +319,7 @@ reachable by scrolling when the page is higher than the screen.
 
 - **GIVEN** a signed-in learner who has today graded the card "Haus" Incorrect in a session of the JSON source "Goethe A1" (identifier goethe-a1), studied alone
 - **WHEN** the learner opens the study page of goethe-a1 on a screen 375 pixels wide and 667 pixels high
-- **THEN** the button "Export struggled cards as PDF" is at least 48 pixels high and lies entirely within the width of the screen
+- **THEN** the button "Export struggled cards as PDF" lies entirely within the width of the screen
 
 ### Requirement: A failed export
 
@@ -340,15 +352,17 @@ failed request is, and the page SHALL stay usable without the export button.
 
 ### Requirement: Nothing left to export
 
-If no struggled card is left when the export button is pressed, no file SHALL be downloaded and the
-button SHALL no longer be shown.
+If no struggled card is left when the export button is pressed, no file SHALL be downloaded and
+the page stays as it is. The button stays until the study page is opened again.
 
 #### Scenario: The only struggled card was deleted meanwhile
 
 - **GIVEN** a signed-in learner who has today graded the card "Haus" Incorrect and no other card in a session of the JSON source "Goethe A1" (identifier goethe-a1), studied alone, and has the "Welcome back!" page of goethe-a1 open with the button "Export struggled cards as PDF"
 - **WHEN** the learner deletes the card "Haus" in another browser tab and then presses "Export struggled cards as PDF" in the first tab
 - **THEN** no file is downloaded
-- **AND** the button "Export struggled cards as PDF" is no longer shown
+- **AND** the button "Export struggled cards as PDF" is still shown
+- **WHEN** the learner opens the study page of goethe-a1 again
+- **THEN** no button "Export struggled cards as PDF" is shown
 
 ### Requirement: Who may export struggled cards
 

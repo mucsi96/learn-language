@@ -12,8 +12,9 @@ with, and after studying together each person needs their own.
 - After a session in which some card was answered wrong today, the "All caught up!" page offers
   "Export struggled cards". The "Welcome back!" page offers it too, so the sheet can still be fetched
   later the same day.
-- It downloads a PDF, ready to print, with the source's name, the date and a table of the struggled
-  cards for each card type: the question and the answer side by side.
+- It downloads a PDF, ready to print, with the source's name, a date and a table of the struggled
+  cards for each card type. Vocabulary, sentence and grammar cards have the question and the answer
+  side by side; a simple card is an empty row, without its texts.
 - After studying together with a learning partner, each person who struggled gets their own pages,
   carrying their name and only their cards.
 - When every card was answered correctly, nothing is offered.
