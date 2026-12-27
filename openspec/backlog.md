@@ -124,7 +124,7 @@ All four card types can be imported, studied and edited, and sources can be main
 
 ## Milestone 4 - Managing cards and sources, and sharing what I know
 
-- [ ] **F35 `card-management` (extend)** - Review history in the cards table.
+- [~] **F35 `card-management` (extend)** - Review history in the cards table.
   - Scope: stability, repetitions, lapses, correct streak, last review ("Today", "Yesterday", "N days ago" …) and review score (half the latest result, half the earlier success rate).
   - Notes: Depends on: F04, F06.
 - [ ] **F36 `card-management` (extend)** - Filter cards by state, readiness, last review, review score and id.
