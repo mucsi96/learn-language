@@ -115,7 +115,7 @@ All four card types can be imported, studied and edited, and sources can be main
 - [x] **F32 `new-card-introduction` (new)** - Preview new cards: a source can show the day's new cards in a table before studying them.
   - Scope: "New card introduction" (Start studying immediately / Preview new cards in a table) as the first study setting of the source dialog; "Today's new cards (N)" table with front and back of every card type, for exactly the session's new cards; no grading from the table; "Continue to study" starts studying and the Pomodoro; resuming shows the table again; sessions without new cards skip it.
   - Notes: Depends on: F20, F29.
-- [ ] **F33 `struggled-cards-export` (new)** - Print struggled cards: after a session the learner downloads a PDF of the cards graded wrong today.
+- [~] **F33 `struggled-cards-export` (new)** - Print struggled cards: after a session the learner downloads a PDF of the cards graded wrong today.
   - Scope: "Export struggled cards" on the celebration and the returning study page only when some card was graded below Good today; one page per person with a partner; buttons stay usable on phones.
   - Notes: Depends on: F27.
 - [ ] **F34 `card-study` (extend)** - Clear today's sessions: the learner can discard all of today's study sessions from settings.
@@ -140,7 +140,7 @@ All four card types can be imported, studied and edited, and sources can be main
   - Scope: rules per card type (vocabulary: a translation, word type, or noun gender missing; sentence: German, Hungarian or English missing; grammar: Hungarian missing; simple: front or back missing).
   - Notes: Depends on: F36.
 - [ ] **F40 `card-management` (extend)** - Quick filters and suggested known words.
-  - Scope: quick filters flagged, draft, unhealthy and suggested known (ready review cards with stability of 30 days or more, 5 or more repetitions and at most 1 lapse), kept on reload; on the celebration page "Mark N words as known" marks every suggested card known.
+  - Scope: quick filters flagged, draft, unhealthy and suggested known (ready review cards with stability of 30 days or more, 5 or more repetitions and at most 1 lapse), kept on reload; on the celebration page "Mark N words as known" marks every suggested card known, its button easy to tap on every screen size, also next to "Export struggled cards" after a session with a partner.
   - Notes: Depends on: F39, F27, F38.
 - [ ] **F41 `source-management` (extend)** - Card counts on the sources page.
   - Scope: card count without drafts, draft count, state counts of ready cards and readiness breakdown (ready, known, in review, reviewed) per source.
