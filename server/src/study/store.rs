@@ -240,6 +240,13 @@ pub enum StartSessionError {
     Rating(i32),
 }
 
+/// Deletes every study session with its order and turns, all or nothing. A
+/// grading under way in one of them is completed first (see [`grade`]).
+pub async fn discard_sessions(conn: &mut AsyncPgConnection) -> diesel::QueryResult<()> {
+    diesel::delete(study_sessions::table).execute(conn).await?;
+    Ok(())
+}
+
 /// Whether there is a study session `session_id`.
 pub async fn session_exists(
     conn: &mut AsyncPgConnection,
