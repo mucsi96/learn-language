@@ -5,6 +5,8 @@ export type CardFilters = {
   /** The chosen readinesses; with none chosen, cards of every readiness match. */
   readiness: Readiness[]
   state: StateFilter
+  /** Any part of the identifier, as typed; blank text matches every card. */
+  id: string
 }
 
 /** A learning state, or "ALL" for cards in any. */
@@ -39,16 +41,18 @@ export function startingFilters(view: CardView): CardFilters {
     readiness:
       view === "draft" ? ["DRAFT"] : ["READY", "IN_REVIEW", "REVIEWED"],
     state: "ALL",
+    id: "",
   }
 }
 
 /** Whether the card matches every filter. */
 export function matchesFilters(
   card: CardSummary,
-  { readiness, state }: CardFilters
+  { readiness, state, id }: CardFilters
 ): boolean {
   return (
     (readiness.length === 0 || readiness.includes(card.readiness)) &&
-    (state === "ALL" || card.state === state)
+    (state === "ALL" || card.state === state) &&
+    (id.trim() === "" || card.id.toLowerCase().includes(id.toLowerCase()))
   )
 }

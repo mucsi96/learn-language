@@ -10,7 +10,7 @@ after every checkbox.
 
 ## 2. Finding cards by ID
 
-- [ ] 2.1 Filter by any part of the identifier. Client: `id` in `CardFilters` and `matchesFilters`, and the "ID" text field at the end of the group. Scenarios: Filters cards by ID; Any part of the identifier matches in any case; Special characters are taken literally; Only spaces filter nothing; Filtered cards keep their order; A filter covers every card of a large source; Select all covers only the cards matching every filter; and, by their existing tests: Selects all filtered cards with header checkbox; Deselects all cards with header checkbox; Partly selected header clears the selection; Select all includes cards not scrolled to yet.
+- [x] 2.1 Filter by any part of the identifier. Client: `id` in `CardFilters` and `matchesFilters`, and the "ID" text field at the end of the group. Scenarios: Filters cards by ID; Any part of the identifier matches in any case; Special characters are taken literally; Only spaces filter nothing; Filtered cards keep their order; A filter covers every card of a large source; Select all covers only the cards matching every filter; and, by their existing tests: Selects all filtered cards with header checkbox; Deselects all cards with header checkbox; Partly selected header clears the selection; Select all includes cards not scrolled to yet.
 
 ## 3. Review history
 
