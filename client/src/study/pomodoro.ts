@@ -30,14 +30,14 @@ const fetchPomodoro = () => fetchApi<Pomodoro | null>("/api/pomodoro")
  * The learner's Pomodoro, a focus timer of 25 minutes remembered by the
  * server: the clock time it ends at, `null` when none is known, and `knownAt`,
  * when this window learned of it. It is restored once each time the app is
- * opened. `start` leaves a running one alone, also one started in another
- * window, which this window then shows. When it cannot look up or save the
- * Pomodoro, or a newer one was saved meanwhile, the learner is told so and what
- * is shown stays.
+ * opened; `loadFailed` says that this failed, and `retry` tries it again.
+ * `start` leaves a running one alone, also one started in another window, which
+ * this window then shows. When it cannot look up or save the Pomodoro, or a
+ * newer one was saved meanwhile, the learner is told so and what is shown stays.
  */
 export function usePomodoro() {
   const queryClient = useQueryClient()
-  const { data, dataUpdatedAt } = useQuery({
+  const { data, dataUpdatedAt, isError, refetch } = useQuery({
     queryKey: pomodoroKey,
     queryFn: fetchPomodoro,
     staleTime: Infinity,
@@ -71,6 +71,8 @@ export function usePomodoro() {
   return {
     endsAt: data?.endsAt ?? null,
     knownAt: dataUpdatedAt,
+    loadFailed: isError,
+    retry: () => void refetch(),
     // The 25 minutes run from this moment, however long saving takes.
     start: () => mutate(Date.now()),
   }

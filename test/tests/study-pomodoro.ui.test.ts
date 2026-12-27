@@ -29,6 +29,9 @@ const notifications = (page: Page) =>
 /** The notification that the Pomodoro of a started or continued session was not saved. */
 const saveFailure = (page: Page) =>
   notifications(page).filter({ has: page.getByText("Could not save Pomodoro. Please retry.", { exact: true }) });
+/** The alert that the Pomodoro could not be loaded when the app was opened. */
+const loadFailure = (page: Page) => page.getByRole("alert").filter({ hasText: "Could not load Pomodoro." });
+const retryButton = (page: Page) => page.getByRole("button", { name: "Retry Pomodoro", exact: true });
 const homeLink = (page: Page) => page.getByRole("link", { name: "Learn language", exact: true });
 const profileMenu = (page: Page) => page.getByRole("button", { name: "Profile menu", exact: true });
 /** The home page's link to the study page of Goethe A1. */
@@ -550,6 +553,87 @@ test("a first Pomodoro that cannot be saved is not shown", async ({ page }) => {
 
   await expect(continueButton(page)).toBeVisible();
   await expect(pomodoro(page)).toHaveCount(0);
+});
+
+test("a failed loading offers a retry", async ({ page }) => {
+  await createSource(goetheA1);
+  const remembered = { endsAt: Date.now() + 15 * minute, version: 1 };
+  await createPomodoro({ userId: anna, ...remembered });
+  await failPomodoro(page, "GET", "PUT");
+
+  await page.goto(studyPath);
+
+  await expect(loadFailure(page)).toBeVisible();
+  await expect(loadFailure(page).getByRole("button", { name: "Retry Pomodoro", exact: true })).toBeVisible();
+  await expect(pomodoro(page)).toHaveCount(0);
+
+  await startButton(page).click();
+
+  await expect(allCaughtUp(page)).toBeVisible();
+  await expect(saveFailure(page)).toBeVisible();
+  await expect(loadFailure(page)).toBeVisible();
+  expect(await getPomodoro(anna)).toEqual(remembered);
+
+  const failedAgain = page.waitForResponse(pomodoroRoute);
+  await retryButton(page).click();
+  await (await failedAgain).finished();
+
+  await expect(loadFailure(page)).toBeVisible();
+  await expect(retryButton(page)).toBeVisible();
+  await expect(pomodoro(page)).toHaveCount(0);
+
+  await page.unroute(pomodoroRoute);
+  await retryButton(page).click();
+
+  await expectProgress(page, 40);
+  await expect(loadFailure(page)).toHaveCount(0);
+  await expect(retryButton(page)).toHaveCount(0);
+  expect(await getPomodoro(anna)).toEqual(remembered);
+});
+
+test("starting to study recovers from a failed loading", async ({ page }) => {
+  await createSource(goetheA1);
+  const remembered = { endsAt: Date.now() + 15 * minute, version: 1 };
+  await createPomodoro({ userId: anna, ...remembered });
+  await failPomodoro(page, "GET", "PUT");
+  await page.goto(studyPath);
+  await expect(loadFailure(page)).toBeVisible();
+
+  await page.unroute(pomodoroRoute);
+  await startButton(page).click();
+
+  await expectProgress(page, 40);
+  await expect(loadFailure(page)).toHaveCount(0);
+  await expect(retryButton(page)).toHaveCount(0);
+  expect(await getPomodoro(anna)).toEqual(remembered);
+});
+
+test("the loading alert is shown only on study pages", async ({ page }) => {
+  await createLernen();
+  await failPomodoro(page, "GET");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await expect(goetheA1Tile(page)).toBeVisible();
+  // The loading has failed by now.
+  await expect(notifications(page).filter({ hasText: "An error occurred." })).toBeVisible();
+
+  await expect(page.getByText("Could not load Pomodoro.")).toHaveCount(0);
+  await expect(retryButton(page)).toHaveCount(0);
+
+  await goetheA1Tile(page).click();
+
+  await expect(loadFailure(page)).toBeInViewport({ ratio: 1 });
+  await expect(retryButton(page)).toBeInViewport({ ratio: 1 });
+  await expect(homeLink(page)).toBeInViewport({ ratio: 1 });
+  await expect(profileMenu(page)).toBeInViewport({ ratio: 1 });
+  const alert = await edges(loadFailure(page));
+  expect(alert.top).toBeGreaterThanOrEqual((await edges(page.getByRole("banner"))).bottom);
+  expect((await edges(page.getByRole("main"))).top).toBeGreaterThanOrEqual(alert.bottom);
+  await expectPageFillsScreen(page);
+
+  await profileMenu(page).click();
+
+  await expect(page.getByRole("menuitem", { name: "Settings", exact: true })).toBeVisible();
 });
 
 test("of two windows starting a Pomodoro at the same time one is accepted", async ({ context, page: first }) => {

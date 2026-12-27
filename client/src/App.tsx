@@ -18,6 +18,7 @@ import { isSettingsPath, SettingsPage } from "@/settings/SettingsPage"
 import { JsonSourcePage } from "@/sources/JsonSourcePage"
 import { SourcesPage } from "@/sources/SourcesPage"
 import { usePomodoro } from "@/study/pomodoro"
+import { PomodoroAlert } from "@/study/PomodoroAlert"
 import { SourceSwitcher } from "@/study/SourceSwitcher"
 import { StudyPage } from "@/study/StudyPage"
 import { StudyPomodoro } from "@/study/StudyPomodoro"
@@ -58,6 +59,9 @@ export function App() {
           </nav>
           <ProfileMenu />
         </header>
+        {studyPageOf !== null && pomodoro.loadFailed && (
+          <PomodoroAlert onRetry={pomodoro.retry} />
+        )}
         <main
           className={
             studyPageOf === null
