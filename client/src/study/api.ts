@@ -300,11 +300,13 @@ export function useSessionStatistics(sourceId: string, sessionId: string) {
 
 /**
  * Downloads a PDF of the cards struggled with in the session on the learner's
- * day, made afresh each time. Nothing is downloaded when none of them is left.
+ * day, made afresh each time. After studying together each person has pages of
+ * their own, the learner's with the name given here. Nothing is downloaded when
+ * no such card is left.
  */
 export function useExportStruggledCards(sessionId: string) {
   return useMutation({
-    mutationFn: () =>
+    mutationFn: (learnerName: string) =>
       fetchFile(
         `/api/study/sessions/${encodeURIComponent(sessionId)}/struggled-cards-export`,
         {
@@ -312,6 +314,7 @@ export function useExportStruggledCards(sessionId: string) {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             dayStart: learnerDay(new Date()).dayStart.toISOString(),
+            learnerName,
           }),
         }
       ),

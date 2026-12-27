@@ -61,7 +61,7 @@ export type VocabularyExample = {
 };
 
 /** A word type as stored. */
-type WordType = "VERB" | "ADJECTIVE" | "NOUN";
+type WordType = "VERB" | "ADJECTIVE" | "ADVERB" | "NOUN";
 
 /** A grammatical gender as stored. */
 type Gender = "MASCULINE" | "FEMININE" | "NEUTER";

@@ -1,5 +1,6 @@
-//! Sheets as a PDF file: A4 pages in landscape, each with its sheet's title and
-//! a part of its table, tagged so that assistive technology can read them.
+//! Sheets as a PDF file: A4 pages in landscape, each with its sheet's title,
+//! its person's name and a part of its table, tagged so that assistive technology
+//! can read them.
 
 use krilla::Document;
 use krilla::color::luma;
@@ -29,6 +30,11 @@ const MARGIN: f32 = 36.0;
 const TITLE_SIZE: f32 = 16.0;
 const TITLE_BASELINE: f32 = MARGIN + TITLE_SIZE;
 
+/// The person's name is above the title's line, so however long both are, they
+/// never meet.
+const NAME_SIZE: f32 = 12.0;
+const NAME_BASELINE: f32 = MARGIN - 4.0;
+
 const TABLE_TOP: f32 = TITLE_BASELINE + 18.0;
 const TABLE_WIDTH: f32 = PAGE_WIDTH - 2.0 * MARGIN;
 const TEXT_SIZE: f32 = 10.0;
@@ -53,6 +59,9 @@ pub fn render(sheets: &[Sheet]) -> Result<Vec<u8>, KrillaError> {
             let mut page = document.start_page_with(settings);
             let mut surface = page.surface();
             tags.push(draw_title(&mut surface, &typeface, &sheet.title));
+            if let Some(person) = &sheet.person {
+                tags.push(draw_name(&mut surface, &typeface, person));
+            }
             tags.push(draw_table(&mut surface, &typeface, sheet.columns, rows));
         }
     }
@@ -83,14 +92,33 @@ impl Typeface {
     }
 }
 
-/// Draws `title` centred at the top of the page, cut to one line.
+/// Draws `title` centred at the top of the page.
 fn draw_title(surface: &mut Surface, typeface: &Typeface, title: &str) -> TagGroup {
-    let measure = |character| typeface.width(character, TITLE_SIZE);
+    let left = |width| (PAGE_WIDTH - width) / 2.0;
+    draw_paragraph(surface, typeface, TITLE_BASELINE, TITLE_SIZE, title, left)
+}
+
+/// Draws the person's `name` at the top right of the page.
+fn draw_name(surface: &mut Surface, typeface: &Typeface, name: &str) -> TagGroup {
+    let left = |width| PAGE_WIDTH - MARGIN - width;
+    draw_paragraph(surface, typeface, NAME_BASELINE, NAME_SIZE, name, left)
+}
+
+/// Draws `text` on `baseline`, cut to one line, which starts where `left` puts a
+/// line of its width.
+fn draw_paragraph(
+    surface: &mut Surface,
+    typeface: &Typeface,
+    baseline: f32,
+    text_size: f32,
+    text: &str,
+    left: impl Fn(f32) -> f32,
+) -> TagGroup {
+    let measure = |character| typeface.width(character, text_size);
     let mut paragraph = TagGroup::new(Tag::P);
-    for line in fit_lines(title, TABLE_WIDTH, 1, measure) {
-        let width: f32 = line.chars().map(measure).sum();
-        let start = Point::from_xy((PAGE_WIDTH - width) / 2.0, TITLE_BASELINE);
-        paragraph.push(draw_line(surface, typeface, start, TITLE_SIZE, &line));
+    for line in fit_lines(text, TABLE_WIDTH, 1, measure) {
+        let start = Point::from_xy(left(line.chars().map(measure).sum()), baseline);
+        paragraph.push(draw_line(surface, typeface, start, text_size, &line));
     }
     paragraph
 }
