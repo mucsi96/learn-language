@@ -75,11 +75,11 @@ too. "Readiness" and the selection column SHALL NOT be sortable.
 
 ### Requirement: What each column sorts by
 
-"ID" and "State" SHALL sort alphabetically by the text shown, so the states ascend as "LEARNING",
-"NEW", "RELEARNING", "REVIEW". "Reps", "Lapses", "Streak" and "Score" SHALL sort by the number shown.
+"State" SHALL sort alphabetically by the text shown, so the states ascend as "LEARNING", "NEW",
+"RELEARNING", "REVIEW". "Reps", "Lapses", "Streak" and "Score" SHALL sort by the number shown.
 "Stability" SHALL sort by the exact stability, not the rounded days. "Last review" SHALL sort by the
 exact moment of the latest grading, not the words shown: ascending starts with the card graded
-longest ago.
+longest ago. For "ID" see "Sorting by ID".
 
 #### Scenario: Sorts cards by state
 
@@ -123,7 +123,7 @@ longest ago.
 - **WHEN** the learner clicks the header "Score" again
 - **THEN** the rows are, from top to bottom, "sort-high-score", "sort-low-score"
 
-#### Scenario: Sorting by stability, lapses, streak and identifier
+#### Scenario: Sorting by stability, lapses and streak
 
 - **GIVEN** a signed-in learner with the JSON source "Goethe A1" (identifier goethe-a1) holding three ready cards in the review state: maus due yesterday with a stability of 12.4 days, 10 lapses and one remembered grading, Good; hund due today with a stability of 12.1 days, 2 lapses and one remembered grading, Again; and katze due tomorrow with a stability of 3 days, 0 lapses and two remembered gradings, Good and Good
 - **WHEN** the learner opens the Cards page of goethe-a1 and clicks the header "Stability"
@@ -132,10 +132,21 @@ longest ago.
 - **THEN** the rows are, from top to bottom, "katze", "hund", "maus", with the Lapses "0", "2" and "10"
 - **WHEN** the learner clicks the header "Streak"
 - **THEN** the rows are, from top to bottom, "hund", "maus", "katze", with the Streak "0", "1" and "2"
-- **WHEN** the learner clicks the header "ID"
-- **THEN** the rows are, from top to bottom, "hund", "katze", "maus"
+
+### Requirement: Sorting by ID
+
+"ID" SHALL sort by when each card is next due, not by the identifier shown: ascending starts with the
+card due earliest, descending with the card due latest.
+
+#### Scenario: Sorting by ID orders the cards by due date
+
+- **GIVEN** a signed-in learner with the JSON source "Goethe A1" (identifier goethe-a1) holding three ready cards: maus due yesterday, hund due today and katze due tomorrow
+- **WHEN** the learner opens the Cards page of goethe-a1 and clicks the header "ID"
+- **THEN** the rows are, from top to bottom, "maus", "hund", "katze"
+- **AND** the header "ID" is marked as sorted ascending
 - **WHEN** the learner clicks the header "ID" again
-- **THEN** the rows are, from top to bottom, "maus", "katze", "hund"
+- **THEN** the rows are, from top to bottom, "katze", "hund", "maus"
+- **AND** the header "ID" is marked as sorted descending
 
 ### Requirement: Cards without a value when sorting
 

@@ -12,6 +12,8 @@ often has to compare the rows by eye, which does not work in a source with hundr
 - Clicking a column header sorts the table by that column, first ascending, then descending; a third
   click brings back the order by due date.
 - Every column that describes a card can be sorted except "Readiness", which has its own filter.
+- Sorting by "ID" orders the cards by when they are next due, so its second click lists the cards due
+  latest first.
 - The sorted header shows the direction. Sorting covers every card that matches the filters, and
   filters and selection stay as they are.
 - Cards that were never graded, which have no streak, last review or score, have a fixed place when
