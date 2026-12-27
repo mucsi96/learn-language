@@ -200,7 +200,7 @@ fn step(schedule: &Schedule, rating: Rating) -> Option<Interval> {
 }
 
 /// UTC calendar days from `from` to `to`: 23:59 to 00:05 the next day is one.
-fn calendar_days(from: DateTime<Utc>, to: DateTime<Utc>) -> u32 {
+pub fn calendar_days(from: DateTime<Utc>, to: DateTime<Utc>) -> u32 {
     let days = (to.date_naive() - from.date_naive()).num_days();
     u32::try_from(days).unwrap_or(0)
 }

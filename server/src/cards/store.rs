@@ -56,6 +56,8 @@ pub struct CardListing {
     pub stability: f32,
     pub reps: i32,
     pub lapses: i32,
+    /// When it was last graded (UTC), if ever.
+    pub last_review: Option<NaiveDateTime>,
     pub due: NaiveDateTime,
 }
 

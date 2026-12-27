@@ -22,6 +22,8 @@ mod statistics;
 mod store;
 mod struggled_cards;
 
+pub(crate) use schedule::calendar_days;
+
 pub fn routes() -> Router<AppState> {
     // The source identifier travels in the query or the body: an empty one is
     // allowed, and a path segment could not carry it. A session's is a UUID.
