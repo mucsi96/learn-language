@@ -17,7 +17,18 @@ use crate::cards::{Gender, WordType};
 use crate::schema::learn_language::{
     cards, learning_partners, review_logs, sources, study_session_cards, study_sessions,
 };
-use crate::sources::CardType;
+use crate::sources::{CardType, NewCardIntroduction};
+
+/// Cards that can be studied: ready to study and due strictly before
+/// `due_before` (UTC).
+fn ready_and_due_before(
+    due_before: NaiveDateTime,
+) -> diesel::dsl::And<
+    diesel::dsl::Eq<cards::readiness, &'static str>,
+    diesel::dsl::Lt<cards::due, NaiveDateTime>,
+> {
+    ready_to_study().and(cards::due.lt(due_before))
+}
 
 /// The identifier of the source's study session started at or after
 /// `day_start` (UTC), the start of the learner's day, if there is one.
@@ -97,8 +108,7 @@ pub async fn start_session(
             .await?;
         let due_order = cards::table
             .filter(cards::source_id.eq(source_id))
-            .filter(ready_to_study())
-            .filter(cards::due.lt(day_end))
+            .filter(ready_and_due_before(day_end))
             .order((cards::due.asc(), cards::id.asc()))
             .select((cards::id, cards::state))
             .load::<(String, String)>(conn)
@@ -324,6 +334,31 @@ pub enum CardContent {
     Grammar(GrammarData),
 }
 
+impl CardContent {
+    /// The content of a card of the stored type `card_type`, stored as `data`.
+    fn parse(card_type: String, data: serde_json::Value) -> Result<Self, ContentError> {
+        Ok(match card_type.as_str() {
+            t if t == CardType::Simple.as_str() => Self::Simple(serde_json::from_value(data)?),
+            t if t == CardType::Vocabulary.as_str() => {
+                Self::Vocabulary(serde_json::from_value(data)?)
+            }
+            t if t == CardType::Speech.as_str() => Self::Speech(serde_json::from_value(data)?),
+            t if t == CardType::Grammar.as_str() => Self::Grammar(serde_json::from_value(data)?),
+            _ => return Err(ContentError::UnsupportedType(card_type)),
+        })
+    }
+}
+
+/// A card's stored content does not match its type, or its stored type is none
+/// a card can have.
+#[derive(Debug, thiserror::Error)]
+pub enum ContentError {
+    #[error("stored card content is unreadable: {0}")]
+    Unreadable(#[from] serde_json::Error),
+    #[error("cards of type {0} cannot be studied")]
+    UnsupportedType(String),
+}
+
 /// A person of a session studied together: whose turn a card is, or whose
 /// results its figures are.
 pub enum Turn {
@@ -385,8 +420,7 @@ async fn queue(
     study_session_cards::table
         .inner_join(cards::table)
         .filter(study_session_cards::session_id.eq(session_id))
-        .filter(ready_to_study())
-        .filter(cards::due.lt(due_before))
+        .filter(ready_and_due_before(due_before))
         .order(study_session_cards::position.asc())
         .select((cards::id, cards::state))
         .load::<(String, String)>(conn)
@@ -426,39 +460,70 @@ async fn due_card(
         StudyMode::Solo => None,
         StudyMode::WithPartner => Some(partner.map_or(Turn::Learner, Turn::Partner)),
     };
-    let content = match card_type.as_str() {
-        t if t == CardType::Simple.as_str() => CardContent::Simple(serde_json::from_value(data)?),
-        t if t == CardType::Vocabulary.as_str() => {
-            CardContent::Vocabulary(serde_json::from_value(data)?)
-        }
-        t if t == CardType::Speech.as_str() => CardContent::Speech(serde_json::from_value(data)?),
-        t if t == CardType::Grammar.as_str() => CardContent::Grammar(serde_json::from_value(data)?),
-        _ => return Err(NextCardError::UnsupportedType(card_type)),
-    };
     Ok(DueCard {
         id: card_id,
         flagged,
-        content,
+        content: CardContent::parse(card_type, data)?,
         turn,
         queue,
     })
 }
 
-/// Reading the next card failed, its stored content does not match its type,
-/// its stored type is none a card can have, its session's stored study mode is
-/// unknown, or a card's stored state is none the scheduler knows.
+/// Reading the next card or its stored content failed, its session's stored
+/// study mode is unknown, or a card's stored state is none the scheduler knows.
 #[derive(Debug, thiserror::Error)]
 pub enum NextCardError {
     #[error(transparent)]
     Database(#[from] diesel::result::Error),
-    #[error("stored card content is unreadable: {0}")]
-    Content(#[from] serde_json::Error),
-    #[error("cards of type {0} cannot be studied")]
-    UnsupportedType(String),
+    #[error(transparent)]
+    Content(#[from] ContentError),
     #[error("stored study mode is unknown: {0}")]
     Mode(String),
     #[error("stored card state is unknown: {0}")]
     State(String),
+}
+
+/// A new card to preview: its identifier and its content.
+pub struct NewCard {
+    pub id: String,
+    pub content: CardContent,
+}
+
+/// The new cards to preview before studying the session `session_id`: those
+/// still ready to study and due strictly before `due_before` (UTC), in the
+/// session's order. None when its source starts studying immediately, and for
+/// an unknown session.
+pub async fn introduction(
+    conn: &mut AsyncPgConnection,
+    session_id: &str,
+    due_before: NaiveDateTime,
+) -> Result<Vec<NewCard>, IntroductionError> {
+    study_session_cards::table
+        .inner_join(cards::table)
+        .inner_join(study_sessions::table.inner_join(sources::table))
+        .filter(study_session_cards::session_id.eq(session_id))
+        .filter(sources::new_card_introduction.eq(NewCardIntroduction::Table.as_str()))
+        .filter(ready_and_due_before(due_before))
+        .filter(cards::state.eq(CardState::New.as_str()))
+        .order(study_session_cards::position.asc())
+        .select((cards::id, cards::type_, cards::data))
+        .load::<(String, String, serde_json::Value)>(conn)
+        .await?
+        .into_iter()
+        .map(|(id, card_type, data)| {
+            let content = CardContent::parse(card_type, data)?;
+            Ok(NewCard { id, content })
+        })
+        .collect()
+}
+
+/// Reading the new cards or the stored content of one of them failed.
+#[derive(Debug, thiserror::Error)]
+pub enum IntroductionError {
+    #[error(transparent)]
+    Database(#[from] diesel::result::Error),
+    #[error(transparent)]
+    Content(#[from] ContentError),
 }
 
 /// A card's schedule as stored, UTC moments without a time zone.
@@ -835,16 +900,14 @@ pub async fn due_counts(
             .inner_join(cards::table)
             .inner_join(study_sessions::table)
             .filter(study_sessions::created_at.ge(day_start))
-            .filter(ready_to_study())
-            .filter(cards::due.lt(day_end))
+            .filter(ready_and_due_before(day_end))
             .select((study_sessions::source_id, cards::state))
             .load(conn)
             .await?,
     )?;
     let mut states = states_by_source(
         cards::table
-            .filter(ready_to_study())
-            .filter(cards::due.lt(day_end))
+            .filter(ready_and_due_before(day_end))
             .order((cards::source_id, cards::due, cards::id))
             .select((cards::source_id, cards::state))
             .load(conn)

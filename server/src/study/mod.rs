@@ -26,6 +26,10 @@ pub fn routes() -> Router<AppState> {
         .route("/study/due-counts", get(due_counts))
         .route("/study/sessions", post(start_session))
         .route("/study/sessions/today", get(today_session))
+        .route(
+            "/study/sessions/{session_id}/introduction",
+            get(introduction),
+        )
         .route("/study/sessions/{session_id}/next-card", get(next_card))
         .route("/study/sessions/{session_id}/grades", post(grade))
         .route("/study/sessions/{session_id}/skips", post(skip))
@@ -136,11 +140,67 @@ async fn start_session(
     Ok(Json(Session { id }))
 }
 
+/// Which of a session's cards are still to be studied.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct NextCardQuery {
+struct CardsLeftQuery {
     /// The end of the learner's day: only cards due before it are studied.
     due_before: DateTime<Utc>,
+}
+
+/// A new card as the preview shows it, by its type: both sides, and nothing
+/// the preview leaves out.
+#[derive(Serialize)]
+#[serde(
+    tag = "type",
+    rename_all = "UPPERCASE",
+    rename_all_fields = "camelCase"
+)]
+enum IntroducedCard {
+    Simple {
+        id: String,
+        front_text: String,
+        back_text: String,
+    },
+}
+
+impl TryFrom<store::NewCard> for IntroducedCard {
+    type Error = AppError;
+
+    fn try_from(store::NewCard { id, content }: store::NewCard) -> Result<Self, Self::Error> {
+        match content {
+            store::CardContent::Simple(texts) => Ok(Self::Simple {
+                id,
+                front_text: texts.front_text,
+                back_text: texts.back_text,
+            }),
+            store::CardContent::Vocabulary(_)
+            | store::CardContent::Speech(_)
+            | store::CardContent::Grammar(_) => {
+                Err(AppError::internal("only simple cards can be previewed"))
+            }
+        }
+    }
+}
+
+/// The new cards to preview before studying the session, in its order: none
+/// when its source starts studying immediately or no new card is left.
+async fn introduction(
+    _: ReadDecks,
+    DbConn(mut conn): DbConn,
+    extract::Path(session_id): extract::Path<String>,
+    extract::Query(CardsLeftQuery { due_before }): extract::Query<CardsLeftQuery>,
+) -> Result<Json<Vec<IntroducedCard>>, AppError> {
+    if !store::session_exists(&mut conn, &session_id).await? {
+        return Err(AppError::NotFound);
+    }
+    let new_cards = store::introduction(&mut conn, &session_id, due_before.naive_utc())
+        .await
+        .map_err(AppError::internal)?
+        .into_iter()
+        .map(IntroducedCard::try_from)
+        .collect::<Result<_, _>>()?;
+    Ok(Json(new_cards))
 }
 
 /// A card as the study page shows it, by its type.
@@ -335,7 +395,7 @@ async fn next_card(
     _: ReadDecks,
     DbConn(mut conn): DbConn,
     extract::Path(session_id): extract::Path<String>,
-    extract::Query(NextCardQuery { due_before }): extract::Query<NextCardQuery>,
+    extract::Query(CardsLeftQuery { due_before }): extract::Query<CardsLeftQuery>,
 ) -> Result<Json<Option<NextCard>>, AppError> {
     if !store::session_exists(&mut conn, &session_id).await? {
         return Err(AppError::NotFound);

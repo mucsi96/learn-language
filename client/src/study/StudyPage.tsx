@@ -14,16 +14,18 @@ import { pageTitle } from "@/lib/title"
 import { AllCaughtUp } from "./AllCaughtUp"
 import {
   type Grade,
+  type OpenedSession,
   type QueuedCard,
   type StudyCard,
   useFlagCard,
   useGradeCard,
   useNextCard,
+  useOpenSession,
   useSkipCard,
-  useStartSession,
   useTodaySession,
 } from "./api"
 import { Flashcard } from "./Flashcard"
+import { NewCardsPreview } from "./NewCardsPreview"
 import { StudyQueue } from "./StudyQueue"
 import { TurnIndicator } from "./turn"
 import { useStudyKeys } from "./studyKeys"
@@ -31,8 +33,9 @@ import { useStudyKeys } from "./studyKeys"
 /**
  * A source's study page. Studying starts or continues the source's session
  * of the learner's day only when the learner asks for it, so every visit
- * first offers it; the address stays the same throughout. `onSessionOpen` is
- * called when a session the learner started or continued opens.
+ * first offers it; the address stays the same throughout. The session's new
+ * cards are previewed first when the source asks for it. `onSessionOpen` is
+ * called when studying the session begins, so after the preview.
  */
 export function StudyPage({
   sourceId,
@@ -41,24 +44,30 @@ export function StudyPage({
   sourceId: string
   onSessionOpen: () => void
 }) {
-  const [sessionId, setSessionId] = useState<string | null>(null)
+  // Its new cards are the ones still to be previewed before studying.
+  const [opened, setOpened] = useState<OpenedSession | null>(null)
   const todaySession = useTodaySession(sourceId)
-  const startSession = useStartSession(sourceId)
-  const openSession = (id: string) => {
-    setSessionId(id)
-    onSessionOpen()
+  const openSession = useOpenSession(sourceId)
+  const show = (session: OpenedSession) => {
+    setOpened(session)
+    if (session.newCards.length === 0) onSessionOpen()
   }
 
   const content = () => {
-    if (sessionId !== null) {
-      return (
+    if (opened !== null) {
+      return opened.newCards.length > 0 ? (
+        <NewCardsPreview
+          cards={opened.newCards}
+          onContinue={() => show({ ...opened, newCards: [] })}
+        />
+      ) : (
         <>
           <h1 className="sr-only">Study</h1>
-          <StudySession sourceId={sourceId} sessionId={sessionId} />
+          <StudySession sourceId={sourceId} sessionId={opened.sessionId} />
         </>
       )
     }
-    if (todaySession.isPending || startSession.isPending) {
+    if (todaySession.isPending || openSession.isPending) {
       return (
         <>
           <h1 className="sr-only">Study</h1>
@@ -71,17 +80,14 @@ export function StudyPage({
     // A failure is reported as a notification; there is nothing to offer.
     if (todaySession.data === undefined) return null
     const session = todaySession.data
+    const open = () => openSession.mutate(session, { onSuccess: show })
     if (session === null) {
       return (
         <Invitation
           title="Ready to study?"
           text="Click start to begin your study session."
           action="Start study session"
-          onAction={() =>
-            startSession.mutate(undefined, {
-              onSuccess: ({ id }) => openSession(id),
-            })
-          }
+          onAction={open}
         />
       )
     }
@@ -90,7 +96,7 @@ export function StudyPage({
         title="Welcome back!"
         text="You have an ongoing study session from today."
         action="Continue study session"
-        onAction={() => openSession(session.id)}
+        onAction={open}
       />
     )
   }

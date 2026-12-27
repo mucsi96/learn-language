@@ -160,28 +160,61 @@ export function useTodaySession(sourceId: string) {
   })
 }
 
+/** A new card as the preview shows it. */
+export type IntroducedCard = {
+  type: "SIMPLE"
+  id: string
+  frontText: string
+  backText: string
+}
+
+/** A session the learner opened, with the new cards to preview first, if any. */
+export type OpenedSession = { sessionId: string; newCards: IntroducedCard[] }
+
+/**
+ * Opens the source's study session of the learner's day: the `known` one, or
+ * with `null` one it starts. A started session is remembered at once, so it can
+ * be continued even when its new cards cannot be loaded.
+ */
+export function useOpenSession(sourceId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (known: StudySession | null): Promise<OpenedSession> => {
+      const session = known ?? (await startSession(sourceId))
+      queryClient.setQueryData(sessionKey(sourceId), session)
+      return {
+        sessionId: session.id,
+        newCards: await fetchIntroduction(session.id),
+      }
+    },
+  })
+}
+
 /**
  * Starts the source's study session of the learner's day; when one was
  * already started that day, the server gives that one.
  */
-export function useStartSession(sourceId: string) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: () => {
-      const { dayStart, dayEnd } = learnerDay(new Date())
-      return fetchApi<StudySession>("/api/study/sessions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          sourceId,
-          dayStart: dayStart.toISOString(),
-          dayEnd: dayEnd.toISOString(),
-        }),
-      })
-    },
-    onSuccess: (session) =>
-      queryClient.setQueryData(sessionKey(sourceId), session),
+function startSession(sourceId: string): Promise<StudySession> {
+  const { dayStart, dayEnd } = learnerDay(new Date())
+  return fetchApi<StudySession>("/api/study/sessions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      sourceId,
+      dayStart: dayStart.toISOString(),
+      dayEnd: dayEnd.toISOString(),
+    }),
   })
+}
+
+/** The session's new cards to preview; none when it is studied directly. */
+function fetchIntroduction(sessionId: string): Promise<IntroducedCard[]> {
+  const query = new URLSearchParams({
+    dueBefore: learnerDay(new Date()).dayEnd.toISOString(),
+  })
+  return fetchApi<IntroducedCard[]>(
+    `/api/study/sessions/${encodeURIComponent(sessionId)}/introduction?${query}`
+  )
 }
 
 /**

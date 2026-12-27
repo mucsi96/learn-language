@@ -39,6 +39,8 @@ export type SourceRow = {
   typingPractice?: boolean;
   /** None by default. */
   learningPartnerId?: number | null;
+  /** `DIRECT` (the default) to study new cards at once, or `TABLE` to preview them first. */
+  newCardIntroduction?: string;
 };
 
 /** Adds a JSON source, by default with simple cards and the study settings of a new source. */
@@ -52,13 +54,25 @@ export async function createSource({
   aiLanguage = "HUNGARIAN",
   typingPractice = false,
   learningPartnerId = null,
+  newCardIntroduction = "DIRECT",
 }: SourceRow): Promise<void> {
   await pool.query(
     `INSERT INTO learn_language.sources
        (id, name, source_type, card_types, language_level, typing_practice,
         card_limit, new_card_limit, new_card_introduction, ai_language, learning_partner_id)
-     VALUES ($1, $2, 'JSON', $3, $4, $7, $5, $6, 'DIRECT', $8, $9)`,
-    [id, name, cardTypes, languageLevel, cardLimit, newCardLimit, typingPractice, aiLanguage, learningPartnerId],
+     VALUES ($1, $2, 'JSON', $3, $4, $7, $5, $6, $10, $8, $9)`,
+    [
+      id,
+      name,
+      cardTypes,
+      languageLevel,
+      cardLimit,
+      newCardLimit,
+      typingPractice,
+      aiLanguage,
+      learningPartnerId,
+      newCardIntroduction,
+    ],
   );
 }
 
