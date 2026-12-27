@@ -1,5 +1,12 @@
-import type { Page } from "@playwright/test";
-import { edges, pressRemoteKey, tableData, textLines } from "../app.ts";
+import type { Locator, Page } from "@playwright/test";
+import {
+  edges,
+  expectNoSidewaysScrolling,
+  expectPageFillsScreen,
+  pressRemoteKey,
+  tableData,
+  textLines,
+} from "../app.ts";
 import {
   createGrammarCard,
   createPictures,
@@ -32,6 +39,9 @@ const previewHeading = (page: Page) => page.getByRole("heading", { name: "Meet y
 /** The table of `count` new cards. */
 const newCards = (page: Page, count: number) =>
   page.getByRole("table", { name: `Today's new cards (${count})`, exact: true });
+/** The area in which a table too high for the screen scrolls. */
+const previewArea = (page: Page) => page.getByRole("region", { name: "New cards preview", exact: true });
+const profileMenu = (page: Page) => page.getByRole("button", { name: "Profile menu", exact: true });
 const flashcard = (page: Page) => page.getByRole("region", { name: "Flashcard", exact: true });
 const pomodoro = (page: Page) => page.getByRole("progressbar", { name: "Study Pomodoro", exact: true });
 const turnIndicator = (page: Page) => page.getByRole("status", { name: "Current turn", exact: true });
@@ -502,6 +512,103 @@ test("previews a word without translation or examples", async ({ page }) => {
   await startStudying(page, "goethe-a1");
 
   await expectPreviewed(page, [{ front: "obwohl", back: "" }]);
+});
+
+const longWord = "Donaudampfschifffahrtsgesellschaft";
+const longTranslation = "dunai gőzhajózási társaság";
+
+/** Adds Goethe A1 with 30 new vocabulary cards, the last of them for `longWord`. */
+async function createThirtyWords(): Promise<void> {
+  await createSource(goetheA1Words);
+  // Cards due at the same moment come in ascending order of identifier.
+  const due = localTime(-1, 10);
+  for (let number = 1; number < 30; number++) {
+    await createVocabularyCard({
+      id: `wort-${String(number).padStart(2, "0")}`,
+      word: `Wort ${number}`,
+      hungarian: `${number}. szó`,
+      due,
+    });
+  }
+  await createVocabularyCard({ id: "wort-30", word: longWord, hungarian: longTranslation, due });
+}
+
+/** Checks that the whole `text` is inside the visible part of `area`, and none of it leaves its column. */
+async function expectReadableIn(area: Locator, text: Locator): Promise<void> {
+  await expect(text).toBeInViewport({ ratio: 1 });
+  await expect
+    .poll(async () => {
+      const [outer, inner] = await Promise.all([edges(area), edges(text)]);
+      return inner.top >= outer.top && inner.bottom <= outer.bottom;
+    })
+    .toBe(true);
+  expect(await text.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
+}
+
+/** Checks that both texts of the last of the thirty words can be read in full. */
+async function expectLastWordReadable(page: Page): Promise<void> {
+  const area = previewArea(page);
+  await expectReadableIn(area, area.getByText(longWord, { exact: true }));
+  await expectReadableIn(area, area.getByText(longTranslation, { exact: true }));
+}
+
+for (const screen of [
+  { width: 390, height: 844 },
+  { width: 1280, height: 1000 },
+]) {
+  test(`many new cards fit the screen: ${screen.width} by ${screen.height}`, async ({ page }) => {
+    await page.setViewportSize(screen);
+    await createThirtyWords();
+    await startStudying(page, "goethe-a1");
+    await expect(newCards(page, 30)).toBeVisible();
+    await expectPageFillsScreen(page);
+    await expectNoSidewaysScrolling(page);
+    const lastWord = previewArea(page).getByText(longWord, { exact: true });
+    await expect(lastWord).not.toBeInViewport();
+    const menuBefore = await edges(profileMenu(page));
+
+    await previewArea(page).hover();
+    await page.mouse.wheel(0, 10_000);
+
+    await expectLastWordReadable(page);
+    expect(await edges(profileMenu(page))).toEqual(menuBefore);
+
+    await previewArea(page).focus();
+    await expect(previewArea(page)).toBeFocused();
+    await page.keyboard.press("Home");
+    await expect(lastWord).not.toBeInViewport();
+    await page.keyboard.press("End");
+
+    await expectLastWordReadable(page);
+    expect(await edges(profileMenu(page))).toEqual(menuBefore);
+    await expectPageFillsScreen(page);
+
+    await continueToStudy(page).scrollIntoViewIfNeeded();
+    await expect(continueToStudy(page)).toBeInViewport({ ratio: 1 });
+    await continueToStudy(page).click();
+
+    await expect(flashcard(page)).toContainText("1. szó");
+  });
+}
+
+test("many new cards can be read on a phone held sideways", async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await createThirtyWords();
+  await startStudying(page, "goethe-a1");
+  await expect(newCards(page, 30)).toBeVisible();
+
+  await previewArea(page).focus();
+  await page.keyboard.press("End");
+  await previewArea(page).getByText(longWord, { exact: true }).scrollIntoViewIfNeeded();
+
+  await expectLastWordReadable(page);
+  await expectPageFillsScreen(page);
+
+  await continueToStudy(page).scrollIntoViewIfNeeded();
+  await expect(continueToStudy(page)).toBeInViewport({ ratio: 1 });
+  await continueToStudy(page).click();
+
+  await expect(flashcard(page)).toContainText("1. szó");
 });
 
 test("study keys do nothing during the preview", async ({ page }) => {
