@@ -780,16 +780,23 @@ pub struct SessionFigures {
     pub figures: Figures,
 }
 
-/// How the cards of the session `session_id` went, from every grading of them
-/// at or after `day_start` (UTC), the start of the learner's day: for each
-/// person who graded one in a session studied together, the learner first, else
-/// for the whole session. The gradings of a deleted partner are the learner's.
-/// `None` for an unknown session.
-pub async fn session_statistics(
+/// The gradings of a session's cards on one of the learner's days.
+struct DayGradings {
+    mode: StudyMode,
+    /// Earliest first.
+    gradings: Vec<statistics::Grading>,
+    /// The names of the partners who gave some of them.
+    partner_names: HashMap<i32, String>,
+}
+
+/// Every grading of the cards of the session `session_id` at or after
+/// `day_start` (UTC), the start of the learner's day. Those of a deleted
+/// partner are the learner's. `None` for an unknown session.
+async fn day_gradings(
     conn: &mut AsyncPgConnection,
     session_id: &str,
     day_start: NaiveDateTime,
-) -> Result<Option<Vec<SessionFigures>>, StatisticsError> {
+) -> Result<Option<DayGradings>, StatisticsError> {
     let mode: Option<String> = study_sessions::table
         .find(session_id)
         .select(study_sessions::study_mode)
@@ -819,7 +826,7 @@ pub async fn session_statistics(
         .order((review_logs::review, review_logs::id))
         .load(conn)
         .await?;
-    let mut partner_names: HashMap<i32, String> = rows
+    let partner_names: HashMap<i32, String> = rows
         .iter()
         .filter_map(|(_, person, name, ..)| person.zip(name.clone()))
         .collect();
@@ -834,7 +841,30 @@ pub async fn session_statistics(
             })
         })
         .collect::<Result<Vec<_>, StatisticsError>>()?;
+    Ok(Some(DayGradings {
+        mode,
+        gradings,
+        partner_names,
+    }))
+}
 
+/// How the cards of the session `session_id` went, from the gradings of the
+/// learner's day started at `day_start` (UTC) (see [`day_gradings`]): for each
+/// person who graded one in a session studied together, the learner first, else
+/// for the whole session. `None` for an unknown session.
+pub async fn session_statistics(
+    conn: &mut AsyncPgConnection,
+    session_id: &str,
+    day_start: NaiveDateTime,
+) -> Result<Option<Vec<SessionFigures>>, StatisticsError> {
+    let Some(DayGradings {
+        mode,
+        gradings,
+        mut partner_names,
+    }) = day_gradings(conn, session_id, day_start).await?
+    else {
+        return Ok(None);
+    };
     if mode == StudyMode::Solo || gradings.is_empty() {
         return Ok(Some(vec![SessionFigures {
             who: None,
@@ -861,6 +891,74 @@ pub enum StatisticsError {
     Mode(String),
     #[error("stored rating is unknown: {0}")]
     Rating(i32),
+}
+
+/// The cards of a session struggled with on one of the learner's days.
+pub struct StruggledCards {
+    pub source_name: String,
+    /// In the order they were first graded that day.
+    pub cards: Vec<CardContent>,
+}
+
+/// The cards of the session `session_id` struggled with by the gradings of the
+/// learner's day started at `day_start` (UTC) (see [`day_gradings`]), as they
+/// are now, whoever gave the gradings. A card deleted meanwhile is left out.
+/// `None` for an unknown session.
+pub async fn struggled_cards(
+    conn: &mut AsyncPgConnection,
+    session_id: &str,
+    day_start: NaiveDateTime,
+) -> Result<Option<StruggledCards>, StruggledCardsError> {
+    let Some(DayGradings { gradings, .. }) = day_gradings(conn, session_id, day_start).await?
+    else {
+        return Ok(None);
+    };
+    let source_name: Option<Option<String>> = study_sessions::table
+        .inner_join(sources::table)
+        .filter(study_sessions::id.eq(session_id))
+        .select(sources::name)
+        .first(conn)
+        .await
+        .optional()?;
+    let Some(source_name) = source_name else {
+        return Ok(None);
+    };
+    let one_persons = gradings.into_iter().map(|grading| statistics::Grading {
+        person: None,
+        ..grading
+    });
+    let card_ids: Vec<String> = statistics::struggled_by_person(one_persons)
+        .into_iter()
+        .flat_map(|(_, card_ids)| card_ids)
+        .collect();
+    let mut stored: HashMap<String, (String, serde_json::Value)> = cards::table
+        .filter(cards::id.eq_any(&card_ids))
+        .select((cards::id, (cards::type_, cards::data)))
+        .load(conn)
+        .await?
+        .into_iter()
+        .collect();
+    let cards = card_ids
+        .iter()
+        .filter_map(|card_id| stored.remove(card_id))
+        .map(|(card_type, data)| CardContent::parse(card_type, data))
+        .collect::<Result<_, _>>()?;
+    Ok(Some(StruggledCards {
+        source_name: source_name.unwrap_or_default(),
+        cards,
+    }))
+}
+
+/// Reading the gradings, the source's name or the cards failed, or a card's
+/// stored content is unreadable.
+#[derive(Debug, thiserror::Error)]
+pub enum StruggledCardsError {
+    #[error(transparent)]
+    Database(#[from] diesel::result::Error),
+    #[error(transparent)]
+    Gradings(#[from] StatisticsError),
+    #[error(transparent)]
+    Content(#[from] ContentError),
 }
 
 /// A source with how many of its cards are due by the end of the learner's day.

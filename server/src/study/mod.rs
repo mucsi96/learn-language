@@ -1,6 +1,7 @@
 //! Studying a source's cards.
 
-use axum::http::StatusCode;
+use axum::http::{StatusCode, header};
+use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use chrono::{DateTime, Utc};
@@ -14,10 +15,12 @@ use crate::error::AppError;
 use crate::extract;
 
 mod due_counts;
+mod pdf;
 mod schedule;
 mod session_cards;
 mod statistics;
 mod store;
+mod struggled_cards;
 
 pub fn routes() -> Router<AppState> {
     // The source identifier travels in the query or the body: an empty one is
@@ -36,6 +39,10 @@ pub fn routes() -> Router<AppState> {
         .route(
             "/study/sessions/{session_id}/statistics",
             get(session_statistics),
+        )
+        .route(
+            "/study/sessions/{session_id}/struggled-cards-export",
+            post(export_struggled_cards),
         )
 }
 
@@ -588,4 +595,33 @@ async fn session_statistics(
     Ok(Json(
         statistics.into_iter().map(SessionFigures::from).collect(),
     ))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct StruggledCardsExport {
+    /// The start of the learner's day: only gradings since then count.
+    day_start: DateTime<Utc>,
+}
+
+/// A PDF of the session's cards struggled with on the learner's day, made from
+/// the cards as they are now, or no content when there is none. It only reads.
+async fn export_struggled_cards(
+    _: ReadDecks,
+    DbConn(mut conn): DbConn,
+    extract::Path(session_id): extract::Path<String>,
+    extract::Json(StruggledCardsExport { day_start }): extract::Json<StruggledCardsExport>,
+) -> Result<Response, AppError> {
+    let store::StruggledCards { source_name, cards } =
+        store::struggled_cards(&mut conn, &session_id, day_start.naive_utc())
+            .await
+            .map_err(AppError::internal)?
+            .ok_or(AppError::NotFound)?;
+    if cards.is_empty() {
+        return Ok(StatusCode::NO_CONTENT.into_response());
+    }
+    let sheet = struggled_cards::sheet(&source_name, day_start.date_naive(), cards)
+        .map_err(AppError::internal)?;
+    let pdf = pdf::render(&[sheet]).map_err(AppError::internal)?;
+    Ok(([(header::CONTENT_TYPE, "application/pdf")], pdf).into_response())
 }

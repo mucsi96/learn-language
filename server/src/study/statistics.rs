@@ -1,5 +1,5 @@
-//! How long a session's cards took and how well they went, from the day's
-//! gradings of them.
+//! How long a session's cards took, how well they went and which of them people
+//! struggled with, from the day's gradings of them.
 
 use std::collections::BTreeMap;
 
@@ -28,6 +28,8 @@ pub struct Figures {
 }
 
 struct CardResult {
+    /// The place of its first grading among all gradings.
+    place: usize,
     time_ms: i64,
     struggled: bool,
 }
@@ -37,17 +39,38 @@ fn card_results(
     gradings: impl IntoIterator<Item = Grading>,
 ) -> BTreeMap<(Option<i32>, String), CardResult> {
     let mut results = BTreeMap::new();
-    for grading in gradings {
+    for (place, grading) in gradings.into_iter().enumerate() {
         let below_good = matches!(grading.rating, Rating::Again | Rating::Hard);
         results
             .entry((grading.person, grading.card_id))
             .and_modify(|result: &mut CardResult| result.struggled |= below_good)
             .or_insert(CardResult {
+                place,
                 time_ms: grading.reveal_duration_ms.unwrap_or(0),
                 struggled: below_good,
             });
     }
     results
+}
+
+/// The cards each person struggled with by `gradings`, earliest first, in the
+/// order in which that person first graded them: the learner's, then the
+/// partners' in the order they were added. A person who struggled with no card
+/// is left out.
+pub fn struggled_by_person(
+    gradings: impl IntoIterator<Item = Grading>,
+) -> Vec<(Option<i32>, Vec<String>)> {
+    let mut struggled: Vec<_> = card_results(gradings)
+        .into_iter()
+        .filter(|(_, result)| result.struggled)
+        .collect();
+    struggled.sort_by_key(|(_, result)| result.place);
+    // `None`, the learner, sorts before every partner.
+    let mut cards_by_person: BTreeMap<Option<i32>, Vec<String>> = BTreeMap::new();
+    for ((person, card_id), _) in struggled {
+        cards_by_person.entry(person).or_default().push(card_id);
+    }
+    cards_by_person.into_iter().collect()
 }
 
 impl Figures {
@@ -89,7 +112,7 @@ impl Figures {
 
 #[cfg(test)]
 mod tests {
-    use super::{Figures, Grading, Rating::*};
+    use super::{Figures, Grading, Rating::*, struggled_by_person};
 
     #[test]
     fn counts_results_and_rounds_their_accuracy() {
@@ -246,5 +269,67 @@ mod tests {
     #[test]
     fn gives_no_figures_per_person_without_gradings() {
         assert_eq!(Figures::per_person([]).count(), 0);
+    }
+
+    #[test]
+    fn lists_the_cards_each_person_struggled_with() {
+        let cases = [
+            ("no gradings", vec![], vec![]),
+            (
+                "only right answers",
+                vec![("a", None, Good), ("b", Some(1), Easy)],
+                vec![],
+            ),
+            (
+                "the order of the first gradings, not of the wrong answers",
+                vec![
+                    ("c", None, Good),
+                    ("b", None, Again),
+                    ("a", None, Hard),
+                    ("c", None, Again),
+                    ("b", None, Good),
+                ],
+                vec![(None, vec!["c", "b", "a"])],
+            ),
+            (
+                "the learner first, whoever graded first",
+                vec![
+                    ("a", Some(7), Again),
+                    ("b", Some(2), Again),
+                    ("c", None, Again),
+                ],
+                vec![
+                    (None, vec!["c"]),
+                    (Some(2), vec!["b"]),
+                    (Some(7), vec!["a"]),
+                ],
+            ),
+            (
+                "a card both people struggled with",
+                vec![("a", None, Again), ("a", Some(1), Again)],
+                vec![(None, vec!["a"]), (Some(1), vec!["a"])],
+            ),
+            (
+                "a card only one of two people struggled with",
+                vec![("a", None, Good), ("a", Some(1), Again)],
+                vec![(Some(1), vec!["a"])],
+            ),
+        ];
+        for (name, gradings, expected) in cases {
+            let gradings = gradings
+                .into_iter()
+                .map(|(card_id, person, rating)| Grading {
+                    card_id: card_id.to_owned(),
+                    person,
+                    rating,
+                    reveal_duration_ms: None,
+                });
+            let struggled = struggled_by_person(gradings);
+            let struggled: Vec<(Option<i32>, Vec<&str>)> = struggled
+                .iter()
+                .map(|(person, cards)| (*person, cards.iter().map(String::as_str).collect()))
+                .collect();
+            assert_eq!(struggled, expected, "{name}");
+        }
     }
 }
