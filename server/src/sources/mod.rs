@@ -60,6 +60,7 @@ struct SourceDetails {
     card_limit: Option<i32>,
     /// Most new cards in a day's study session; none when unlimited.
     new_card_limit: Option<i32>,
+    new_card_introduction: String,
     /// Cards ready to study; drafts are not counted.
     card_count: i64,
     /// The partner the learner studies the source with; none when alone.
@@ -89,6 +90,7 @@ async fn show(
         typing_practice: source.typing_practice,
         card_limit: source.card_limit,
         new_card_limit: source.new_card_limit,
+        new_card_introduction: source.new_card_introduction,
         learning_partner_id: source.learning_partner_id,
         id: source.id,
         card_count,
@@ -244,7 +246,8 @@ impl LanguageLevel {
 }
 
 /// How a study session brings in cards the learner has not seen yet.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
 pub(crate) enum NewCardIntroduction {
     /// New cards are studied at once, without a preview.
     Direct,
@@ -313,6 +316,7 @@ struct NewSourceInput {
     card_limit: Option<i32>,
     /// None for no limit.
     new_card_limit: Option<i32>,
+    new_card_introduction: NewCardIntroduction,
     ai_language: AiLanguage,
     typing_practice: bool,
     /// None, or missing, for no partner.
@@ -333,7 +337,7 @@ impl TryFrom<NewSourceInput> for NewSource {
             typing_practice: input.typing_practice,
             card_limit: validated_limit(input.card_limit)?,
             new_card_limit: validated_limit(input.new_card_limit)?,
-            new_card_introduction: NewCardIntroduction::Direct,
+            new_card_introduction: input.new_card_introduction,
             ai_language: input.ai_language,
             learning_partner_id: input.learning_partner_id,
         })
@@ -352,6 +356,7 @@ struct SourceChanges {
     card_limit: Option<i32>,
     /// None keeps the stored limit.
     new_card_limit: Option<i32>,
+    new_card_introduction: NewCardIntroduction,
     ai_language: AiLanguage,
     typing_practice: bool,
     /// None leaves the source without a partner.
@@ -369,6 +374,7 @@ struct SourceChangesInput {
     card_limit: Option<i32>,
     /// None keeps the stored limit.
     new_card_limit: Option<i32>,
+    new_card_introduction: NewCardIntroduction,
     ai_language: AiLanguage,
     typing_practice: bool,
     /// None, or missing, for no partner.
@@ -386,6 +392,7 @@ impl TryFrom<SourceChangesInput> for SourceChanges {
             language_level: input.language_level,
             card_limit: validated_limit(input.card_limit)?,
             new_card_limit: validated_limit(input.new_card_limit)?,
+            new_card_introduction: input.new_card_introduction,
             ai_language: input.ai_language,
             typing_practice: input.typing_practice,
             learning_partner_id: input.learning_partner_id,

@@ -51,6 +51,10 @@ const editCardLimitInput = (page: Page) =>
   editDialog(page).getByRole("spinbutton", { name: "Card Limit", exact: true });
 const editNewCardLimitInput = (page: Page) =>
   editDialog(page).getByRole("spinbutton", { name: "New Card Limit", exact: true });
+const introductionSelect = (page: Page) =>
+  dialog(page).getByRole("combobox", { name: "New card introduction", exact: true });
+const editIntroductionSelect = (page: Page) =>
+  editDialog(page).getByRole("combobox", { name: "New card introduction", exact: true });
 const partnerSelect = (page: Page) => dialog(page).getByRole("combobox", { name: "Learning Partner", exact: true });
 const editPartnerSelect = (page: Page) =>
   editDialog(page).getByRole("combobox", { name: "Learning Partner", exact: true });
@@ -802,11 +806,12 @@ test("creates a source with its own limits", async ({ page }) => {
   await expect(newCardLimitInput(page)).toHaveValue("50");
   // Under "Study Settings", in this order.
   const studyFields = studySettings(page).getByRole("spinbutton").or(studySettings(page).getByRole("combobox"));
-  await expect(studyFields).toHaveCount(4);
-  await expect(studyFields.nth(0)).toHaveAccessibleName("Card Limit");
-  await expect(studyFields.nth(1)).toHaveAccessibleName("New Card Limit");
-  await expect(studyFields.nth(2)).toHaveAccessibleName("Learning Partner");
-  await expect(studyFields.nth(3)).toHaveAccessibleName("AI Interaction Language");
+  await expect(studyFields).toHaveCount(5);
+  await expect(studyFields.nth(0)).toHaveAccessibleName("New card introduction");
+  await expect(studyFields.nth(1)).toHaveAccessibleName("Card Limit");
+  await expect(studyFields.nth(2)).toHaveAccessibleName("New Card Limit");
+  await expect(studyFields.nth(3)).toHaveAccessibleName("Learning Partner");
+  await expect(studyFields.nth(4)).toHaveAccessibleName("AI Interaction Language");
 
   await nameInput(page).fill("CKAD Prep");
   await jsonRadio(page).check();
@@ -1151,9 +1156,9 @@ test("the Learning Partner choice offers None and every partner in order", async
   // Under "Study Settings", after "New Card Limit" and before "AI Interaction Language".
   const studySettingsGroup = editDialog(page).getByRole("group", { name: "Study Settings", exact: true });
   const studyFields = studySettingsGroup.getByRole("spinbutton").or(studySettingsGroup.getByRole("combobox"));
-  await expect(studyFields.nth(1)).toHaveAccessibleName("New Card Limit");
-  await expect(studyFields.nth(2)).toHaveAccessibleName("Learning Partner");
-  await expect(studyFields.nth(3)).toHaveAccessibleName("AI Interaction Language");
+  await expect(studyFields.nth(2)).toHaveAccessibleName("New Card Limit");
+  await expect(studyFields.nth(3)).toHaveAccessibleName("Learning Partner");
+  await expect(studyFields.nth(4)).toHaveAccessibleName("AI Interaction Language");
 
   await editPartnerSelect(page).click();
 
@@ -1200,4 +1205,161 @@ test("saving other changes keeps the learning partner", async ({ page }) => {
   await expect
     .poll(() => getSource("goethe-a1"))
     .toMatchObject({ id: "goethe-a1", name: "Goethe A1 Updated", learningPartnerId: alice });
+});
+
+const startImmediately = "Start studying immediately";
+const previewInTable = "Preview new cards in a table";
+
+/** Chooses `introduction` in the "New card introduction" choice `select`. */
+async function chooseIntroduction(page: Page, select: Locator, introduction: string): Promise<void> {
+  await select.click();
+  await page.getByRole("option", { name: introduction, exact: true }).click();
+  await expect(select).toHaveText(introduction);
+}
+
+for (const screen of [
+  { width: 1280, height: 1000 },
+  { width: 390, height: 844 },
+]) {
+  test(`adding a source offers the new card introduction: ${screen.width} by ${screen.height}`, async ({ page }) => {
+    await page.setViewportSize(screen);
+    await openSourcesPage(page);
+    await addSourceButton(page).click();
+    await jsonRadio(page).check();
+    await introductionSelect(page).scrollIntoViewIfNeeded();
+
+    await expect(introductionSelect(page)).toBeInViewport({ ratio: 1 });
+    await expect(introductionSelect(page)).toHaveText(startImmediately);
+    await expect(introductionSelect(page)).toHaveAccessibleDescription(
+      "Choose how learners meet new cards before studying.",
+    );
+    await expect(
+      studySettings(page).getByText("Choose how learners meet new cards before studying.", { exact: true }),
+    ).toBeVisible();
+    const studyFields = studySettings(page)
+      .getByRole("combobox")
+      .or(studySettings(page).getByRole("spinbutton"))
+      .or(studySettings(page).getByRole("checkbox"));
+    await expect(studyFields.first()).toHaveAccessibleName("New card introduction");
+
+    await introductionSelect(page).click();
+
+    await expect(page.getByRole("option")).toHaveText([startImmediately, previewInTable]);
+    const preview = page.getByRole("option", { name: previewInTable, exact: true });
+    await expect(preview).toBeInViewport({ ratio: 1 });
+
+    await preview.click();
+
+    await expect(introductionSelect(page)).toHaveText(previewInTable);
+    await expectNoSidewaysScrolling(page);
+  });
+
+  test(`the preview can be turned off again: ${screen.width} by ${screen.height}`, async ({ page }) => {
+    await page.setViewportSize(screen);
+    await createSource({
+      id: "introduction-settings",
+      name: "Introduction settings",
+      languageLevel: "A1",
+      cardTypes: "VOCABULARY",
+      newCardIntroduction: "TABLE",
+    });
+    await openSourcesPage(page);
+    await openEdit(page, "Introduction settings");
+    await editIntroductionSelect(page).scrollIntoViewIfNeeded();
+
+    await expect(editIntroductionSelect(page)).toBeInViewport({ ratio: 1 });
+    await expect(editIntroductionSelect(page)).toHaveText(previewInTable);
+
+    await chooseIntroduction(page, editIntroductionSelect(page), startImmediately);
+    await updateButton(page).click();
+
+    await expect(editDialog(page)).toHaveCount(0);
+    // The dialog closes before the change is saved; reloading earlier could cancel it.
+    await expect
+      .poll(() => getSource("introduction-settings"))
+      .toMatchObject({ id: "introduction-settings", newCardIntroduction: "DIRECT" });
+
+    await page.reload();
+    await openEdit(page, "Introduction settings");
+
+    await expect(editIntroductionSelect(page)).toHaveText(startImmediately);
+  });
+}
+
+test("the new card introduction is offered before a source type is chosen", async ({ page }) => {
+  await openSourcesPage(page);
+
+  await addSourceButton(page).click();
+
+  await expect(introductionSelect(page)).toHaveText(startImmediately);
+  await expect(jsonRadio(page)).not.toBeChecked();
+});
+
+test("the preview setting persists", async ({ page }) => {
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1" });
+  await openSourcesPage(page);
+
+  await openEdit(page, "Goethe A1");
+
+  await expect(editIntroductionSelect(page)).toHaveText(startImmediately);
+
+  await chooseIntroduction(page, editIntroductionSelect(page), previewInTable);
+  await editNewCardLimitInput(page).fill("1");
+  await updateButton(page).click();
+
+  await expect(editDialog(page)).toHaveCount(0);
+  // The dialog closes before the change is saved; reloading earlier could cancel it.
+  await expect
+    .poll(() => getSource("goethe-a1"))
+    .toMatchObject({ id: "goethe-a1", newCardIntroduction: "TABLE", newCardLimit: 1 });
+
+  await page.reload();
+  await openEdit(page, "Goethe A1");
+
+  await expect(editIntroductionSelect(page)).toHaveText(previewInTable);
+});
+
+test("creates a source that previews its new cards", async ({ page }) => {
+  await openSourcesPage(page);
+
+  await addSourceButton(page).click();
+  await nameInput(page).fill("Preview on creation");
+  await jsonRadio(page).check();
+  await cardTypeCheckbox(page, "Vocabulary").check();
+  await chooseLevel(page, "A1 - Beginner");
+  await chooseIntroduction(page, introductionSelect(page), previewInTable);
+  await createButton(page).click();
+
+  await expect(dialog(page)).toHaveCount(0);
+
+  await page.reload();
+  await openEdit(page, "Preview on creation");
+
+  await expect(editIntroductionSelect(page)).toHaveText(previewInTable);
+});
+
+test("saving other changes keeps the introduction", async ({ page }) => {
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", newCardIntroduction: "TABLE" });
+  await openSourcesPage(page);
+
+  await openEdit(page, "Goethe A1");
+  await editNameInput(page).fill("Goethe A1 Updated");
+  await updateButton(page).click();
+
+  await expect(editDialog(page)).toHaveCount(0);
+  await expect
+    .poll(() => getSource("goethe-a1"))
+    .toMatchObject({ id: "goethe-a1", name: "Goethe A1 Updated", newCardIntroduction: "TABLE" });
+});
+
+test("cancelling keeps the introduction", async ({ page }) => {
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", newCardIntroduction: "DIRECT" });
+  await openSourcesPage(page);
+
+  await openEdit(page, "Goethe A1");
+  await chooseIntroduction(page, editIntroductionSelect(page), previewInTable);
+  await editCancelButton(page).click();
+
+  await expect(editDialog(page)).toHaveCount(0);
+  expect(await getSource("goethe-a1")).toMatchObject({ id: "goethe-a1", newCardIntroduction: "DIRECT" });
 });

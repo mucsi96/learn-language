@@ -21,6 +21,7 @@ import {
   deleteStudySessions,
   getCard,
   getReviewLogs,
+  getSource,
   todaySession,
 } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
@@ -349,6 +350,39 @@ test("switching sources during the preview keeps the session", async ({ page }) 
   await switchSource("Goethe A2", "Goethe A1");
 
   await expect(continueButton(page)).toBeVisible();
+});
+
+/** Sets "New card introduction" of Goethe A1 on the Sources page, and waits until it is stored as `stored`. */
+async function setIntroduction(page: Page, introduction: string, stored: string): Promise<void> {
+  await page.goto("/sources");
+  await page.getByRole("button", { name: "Actions for Goethe A1", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
+  const editDialog = page.getByRole("dialog", { name: "Edit Source", exact: true });
+  await editDialog.getByRole("combobox", { name: "New card introduction", exact: true }).click();
+  await page.getByRole("option", { name: introduction, exact: true }).click();
+  await editDialog.getByRole("button", { name: "Update", exact: true }).click();
+  await expect(editDialog).toHaveCount(0);
+  await expect.poll(async () => (await getSource("goethe-a1"))?.newCardIntroduction).toBe(stored);
+}
+
+test("changing the introduction applies to today's session", async ({ page }) => {
+  await createSource({ ...goetheA1, newCardIntroduction: "DIRECT" });
+  await createGoetheCard({ id: "eins-egy", frontText: "egy", backText: "eins" });
+  await startStudying(page, "goethe-a1");
+  await expect(flashcard(page)).toContainText("egy");
+
+  await setIntroduction(page, "Preview new cards in a table", "TABLE");
+  await page.goto("/sources/goethe-a1/study");
+  await continueButton(page).click();
+
+  await expectPreviewed(page, [egy]);
+
+  await setIntroduction(page, "Start studying immediately", "DIRECT");
+  await page.goto("/sources/goethe-a1/study");
+  await continueButton(page).click();
+
+  await expect(flashcard(page)).toContainText("egy");
+  await expect(page.getByRole("table")).toHaveCount(0);
 });
 
 test("offers to continue the session when its new cards cannot be loaded", async ({ page }) => {
