@@ -16,7 +16,8 @@ so the break comes too late. The Pomodoro should belong to the learner, not to a
   runs on, and a window that is behind cannot overwrite a newer Pomodoro.
 - When the Pomodoro cannot be saved, the one shown stays, the learner is told, and studying goes on.
 - When it cannot be loaded, the study page says so and offers "Retry Pomodoro".
-- Learners see and change only their own Pomodoro.
+- Learners see and change only their own Pomodoro. Being allowed to read decks is enough for both;
+  the permission to create decks is not needed.
 
 ## Capabilities
 

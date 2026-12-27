@@ -272,14 +272,22 @@ accepted.
 
 The product SHALL refuse as invalid, without changing what it remembers, a running Pomodoro that has
 no end or whose end is not a possible moment, and a change that does not say which remembered
-Pomodoro, or that none, it is based on.
+Pomodoro, or that none, it is based on. A possible end is any moment after the start of 1 January
+1970 (UTC), including one already past; that moment itself and anything before it is not.
 
 #### Scenario: Impossible Pomodoros are refused
 
 - **GIVEN** a signed-in learner without any Pomodoro yet
-- **WHEN** each of these is sent to be remembered: a Pomodoro without an end, one whose end is a negative point in time, one ending in 25 minutes that does not say what it is based on, and one ending in 25 minutes that says it is based on something that can never have been remembered
-- **THEN** each of the four is refused as invalid
+- **WHEN** each of these is sent to be remembered: a Pomodoro without an end, one ending exactly at the start of 1 January 1970 (UTC), one ending 1 second before that, one ending in 25 minutes that does not say what it is based on, and one ending in 25 minutes that says it is based on something that can never have been remembered
+- **THEN** each of the five is refused as invalid
 - **AND** the learner still has no Pomodoro
+
+#### Scenario: An end already past is possible
+
+- **GIVEN** a signed-in learner without any Pomodoro yet
+- **WHEN** a Pomodoro that ended 1 minute ago, based on there being none, is sent to be remembered
+- **THEN** it is accepted
+- **AND** the remembered Pomodoro is the one that ended 1 minute ago
 
 ### Requirement: Each learner has their own Pomodoro
 
@@ -307,3 +315,28 @@ learners and for changes only from the app's own site apply to the Pomodoro as t
 - **WHEN** a new Pomodoro is sent with Ben's sign-in, once without an origin and once with the origin "https://attacker.example"
 - **THEN** both are refused as forbidden
 - **AND** Ben still has no Pomodoro, and Anna's is unchanged
+
+### Requirement: Who may see and save the Pomodoro
+
+Seeing the Pomodoro and saving it SHALL both require a signed-in learner allowed to read their
+decks. The permission to create decks is not needed for either, so whoever may start a study session
+also gets a Pomodoro. Anyone else is refused as forbidden and nothing that is remembered changes.
+
+#### Scenario: Permission to read decks is enough for the Pomodoro
+
+- **GIVEN** a signed-in learner who may read decks but not create them, without any Pomodoro yet, and the source "Goethe A1" (identifier goethe-a1) without cards
+- **WHEN** the learner opens the study page of goethe-a1 and presses "Start study session"
+- **THEN** the text "All caught up!" is shown
+- **AND** the progress bar "Study Pomodoro" is shown at 0%
+- **AND** no notification "Could not save Pomodoro. Please retry." is shown
+- **WHEN** the learner reloads the page
+- **THEN** the progress bar "Study Pomodoro" is still at 0%
+
+#### Scenario: The Pomodoro requires permission to read decks
+
+- **GIVEN** a signed-in learner who may not read decks, and for whom no Pomodoro is remembered
+- **WHEN** a request of the learner from the app's own site asks for the Pomodoro
+- **THEN** the request is refused as forbidden
+- **WHEN** a request of the learner from the app's own site sends a new Pomodoro ending in 25 minutes, based on there being none
+- **THEN** the request is refused as forbidden
+- **AND** still no Pomodoro is remembered for the learner
