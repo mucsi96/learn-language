@@ -381,14 +381,14 @@ impl From<store::QueuedCard> for QueuedCard {
 #[serde(tag = "person", rename_all = "UPPERCASE")]
 enum WireTurn {
     Learner,
-    Partner { name: String },
+    Partner { id: i32, name: String },
 }
 
 impl From<store::Turn> for WireTurn {
     fn from(turn: store::Turn) -> Self {
         match turn {
             store::Turn::Learner => Self::Learner,
-            store::Turn::Partner(name) => Self::Partner { name },
+            store::Turn::Partner { id, name } => Self::Partner { id, name },
         }
     }
 }
@@ -493,11 +493,15 @@ struct Grading {
     grade: Grade,
     /// Milliseconds from the card being shown to its answer last revealed.
     reveal_duration_ms: Option<u32>,
+    /// The partner whose turn was shown, if it was one's. Only used when the
+    /// session no longer exists; otherwise the session knows whose turn it is.
+    learning_partner_id: Option<i32>,
 }
 
 /// Schedules the card from how the learner remembered it, records the grading
 /// and moves the card to the back of the session. Only the session's cards
-/// ready to study can be graded.
+/// ready to study can be graded. A card shown before its session was discarded
+/// can still be graded afterwards.
 async fn grade(
     _: CreateDeck,
     DbConn(mut conn): DbConn,
@@ -506,6 +510,7 @@ async fn grade(
         card_id,
         grade,
         reveal_duration_ms,
+        learning_partner_id,
     }): extract::Json<Grading>,
 ) -> Result<StatusCode, AppError> {
     let now = Utc::now();
@@ -515,6 +520,7 @@ async fn grade(
         &card_id,
         grade.into(),
         reveal_duration_ms,
+        learning_partner_id,
         now,
     )
     .await

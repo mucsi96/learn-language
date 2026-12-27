@@ -94,7 +94,7 @@ pub fn sheets(struggled: StruggledCards, date: NaiveDate, learner_name: &str) ->
         .flat_map(|StruggledPerson { who, cards }| {
             let person = who.map(|who| match who {
                 Turn::Learner => learner_name.to_owned(),
-                Turn::Partner(name) => name,
+                Turn::Partner { name, .. } => name,
             });
             persons_sheets(&title, person.as_deref(), cards)
         })

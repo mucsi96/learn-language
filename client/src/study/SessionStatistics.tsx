@@ -6,8 +6,8 @@ import { usePersonName } from "./turn"
 /**
  * How the day's session went, for each person who graded a card when it was
  * studied together. Two people's figures are side by side from tablets up, and
- * one below the other on phones. Nothing while the statistics load, nor when that
- * fails, which is reported as a notification.
+ * one below the other on phones. Nothing while the statistics load, when that
+ * fails, which is reported as a notification, nor when there are none.
  */
 export function SessionStatistics({
   sourceId,
@@ -17,7 +17,7 @@ export function SessionStatistics({
   sessionId: string
 }) {
   const { data: statistics } = useSessionStatistics(sourceId, sessionId)
-  if (statistics === undefined) return null
+  if (statistics === undefined || statistics.length === 0) return null
   return (
     <section
       aria-label="Session statistics"
