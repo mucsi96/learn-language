@@ -1326,6 +1326,86 @@ test("pausing a Pomodoro reset in another window", async ({ context, page: first
   expect(paused.remainingMs).toBeLessThanOrEqual(endsAt! - before);
 });
 
+test("the Pomodoro entries cannot be chosen while a change is saved", async ({ page }) => {
+  await studyLernen(page);
+  await expectProgress(page, 0);
+  const { endsAt } = (await getPomodoro(anna))!;
+  await page.clock.fastForward("01:00");
+  await expectProgress(page, 4);
+  const save = await holdFirst(page, "PUT");
+  const saves: Request[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "PUT" && request.url().endsWith("/api/pomodoro")) saves.push(request);
+  });
+  await profileMenu(page).click();
+  const before = await pageTime(page);
+  await pauseEntry(page).click();
+  const after = await pageTime(page);
+  await expect(page.getByRole("menu")).toHaveCount(0);
+
+  await profileMenu(page).click();
+
+  await expect(pomodoroEntries(page)).toHaveText(["Reset Pomodoro", "Pause Pomodoro"]);
+  await expect(resetEntry(page)).toBeDisabled();
+  await expect(pauseEntry(page)).toBeDisabled();
+  await expect(settingsEntry(page)).toBeEnabled();
+
+  await page.keyboard.press("ArrowDown");
+  await expect(resetEntry(page)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowDown");
+  await expect(pauseEntry(page)).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(pauseEntry(page)).toBeFocused();
+
+  await save.held;
+  await page.clock.fastForward("01:00");
+  await expectProgress(page, 8);
+  await save.finish();
+
+  await expectProgress(page, 4);
+  await expect(pomodoroEntries(page)).toHaveText(["Reset Pomodoro", "Resume Pomodoro"]);
+  await expect(resetEntry(page)).toBeEnabled();
+  await expect(resumeEntry(page)).toBeEnabled();
+  await expect(resumeEntry(page)).toBeFocused();
+  const paused = (await getPomodoro(anna))!;
+  expect(paused).toEqual({ remainingMs: expect.any(Number), version: 2 });
+  // The 24 minutes left when it was paused.
+  expect(paused.remainingMs).toBeGreaterThanOrEqual(endsAt! - after);
+  expect(paused.remainingMs).toBeLessThanOrEqual(endsAt! - before);
+  expect(saves).toHaveLength(1);
+});
+
+for (const { action, button, sessionOfToday } of [
+  { action: "starting", button: startButton, sessionOfToday: false },
+  { action: "continuing", button: continueButton, sessionOfToday: true },
+]) {
+  test(`the Pomodoro entries cannot be chosen while ${action} a session saves one`, async ({ page }) => {
+    await createSource(goetheA1);
+    if (sessionOfToday) {
+      await createStudySession({ id: "today", sourceId: "goethe-a1", createdAt: new Date(), cardIds: [] });
+    }
+    await createPomodoro({ userId: anna, endsAt: Date.now() - 5 * minute });
+    const save = await holdFirst(page, "PUT");
+    await page.goto(studyPath);
+    await expectProgress(page, 100);
+    await button(page).click();
+    await expect(allCaughtUp(page)).toBeVisible();
+    await save.held;
+
+    await profileMenu(page).click();
+
+    await expect(pomodoroEntries(page)).toHaveText(["Reset Pomodoro"]);
+    await expect(resetEntry(page)).toBeDisabled();
+
+    await save.finish();
+
+    await expect(pomodoroEntries(page)).toHaveText(["Reset Pomodoro", "Pause Pomodoro"]);
+    await expect(resetEntry(page)).toBeEnabled();
+    await expect(pauseEntry(page)).toBeEnabled();
+  });
+}
+
 test("a failed pausing keeps the Pomodoro running", async ({ page }) => {
   await createSource(goetheA1);
   await page.clock.install();

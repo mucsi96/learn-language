@@ -63,6 +63,7 @@ export function App() {
               <PomodoroEntries
                 pomodoro={pomodoro.pomodoro}
                 knownAt={pomodoro.knownAt}
+                disabled={pomodoro.saving}
                 onChange={pomodoro.change}
               />
             )}
