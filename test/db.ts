@@ -453,37 +453,41 @@ export async function createExampleImage({ id, png }: ExampleImageRow): Promise<
   );
 }
 
-/** A learner's running or finished Pomodoro, as the product remembers it. */
+/** A learner's Pomodoro, as the product remembers it: with the end or, while it is paused, the time left. */
 export type StoredPomodoro = {
   /** When it ends, in milliseconds since 1970 (UTC). */
-  endsAt: number;
+  endsAt?: number;
+  /** How long a paused one still has to run, in milliseconds. */
+  remainingMs?: number;
   /** 1 for the learner's first Pomodoro, growing by 1 with every change. */
   version: number;
 };
 
-/** Makes the product remember a Pomodoro for the learner `userId` (their token's `sub`), by default their first. */
+/**
+ * Makes the product remember a Pomodoro for the learner `userId` (their token's `sub`), by default their
+ * first: a paused one with `remainingMs`, any other with `endsAt`.
+ */
 export async function createPomodoro({
   userId,
   endsAt,
+  remainingMs,
   version = 1,
-}: {
-  userId: string;
-  endsAt: number;
-  version?: number;
-}): Promise<void> {
+}: { userId: string } & Partial<StoredPomodoro>): Promise<void> {
   await pool.query(
-    `INSERT INTO learn_language.pomodoro_timers (user_id, ends_at, version) VALUES ($1, $2, $3)`,
-    [userId, endsAt, version],
+    `INSERT INTO learn_language.pomodoro_timers (user_id, ends_at, remaining_ms, version)
+     VALUES ($1, $2, $3, $4)`,
+    [userId, endsAt, remainingMs, version],
   );
 }
 
 /** The Pomodoro remembered for the learner `userId`, or `undefined` when there is none. */
 export async function getPomodoro(userId: string): Promise<StoredPomodoro | undefined> {
-  // bigint would come back as a string; both values fit a double exactly.
-  const { rows } = await pool.query<StoredPomodoro>(
-    `SELECT ends_at::double precision AS "endsAt", version::double precision AS version
+  // As JSON, since pg returns a bigint column as a string.
+  const { rows } = await pool.query<{ pomodoro: StoredPomodoro }>(
+    `SELECT json_strip_nulls(json_build_object(
+       'endsAt', ends_at, 'remainingMs', remaining_ms, 'version', version)) AS pomodoro
      FROM learn_language.pomodoro_timers WHERE user_id = $1`,
     [userId],
   );
-  return rows[0];
+  return rows[0]?.pomodoro;
 }
