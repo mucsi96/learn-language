@@ -1,6 +1,12 @@
 import type { Page } from "@playwright/test";
 import { edges, pressRemoteKey, tableData, textLines } from "../app.ts";
-import { createPictures, createVocabularyCard, greenPictureId } from "../cards.ts";
+import {
+  createGrammarCard,
+  createPictures,
+  createSentenceCard,
+  createVocabularyCard,
+  greenPictureId,
+} from "../cards.ts";
 import {
   createCard,
   createLearningPartner,
@@ -433,6 +439,60 @@ test("previews a vocabulary card with all its examples", async ({ page }) => {
     await expect(page.getByText(hidden, { exact: true })).toHaveCount(0);
   }
   await expect(page.getByRole("main").getByRole("img")).toHaveCount(0);
+});
+
+test("previews every card type", async ({ page }) => {
+  await createSource({ ...goetheA1, cardTypes: "SPEECH,GRAMMAR,SIMPLE" });
+  const card = { sourceId: "goethe-a1", due: new Date() };
+  await createSentenceCard({
+    ...card,
+    id: "intro-speech",
+    german: "Guten Tag.",
+    hungarian: "Jó napot.",
+    chosen: false,
+  });
+  await createGrammarCard({
+    ...card,
+    id: "intro-grammar",
+    german: "Ich bin gegangen.",
+    hungarian: "Elmentem.",
+    chosen: false,
+  });
+  await createGoetheCard({ ...card, id: "intro-simple", frontText: "Question", backText: "Answer" });
+
+  await startStudying(page, "goethe-a1");
+
+  // Cards due at the same moment come in ascending order of identifier.
+  await expectPreviewed(page, [
+    { front: "Ich bin gegangen.", back: "Elmentem." },
+    { front: "Question", back: "Answer" },
+    { front: "Guten Tag.", back: "Jó napot." },
+  ]);
+});
+
+test("previews a grammar sentence with its words to practise", async ({ page }) => {
+  await createSource({
+    id: "grammar-a1",
+    name: "Grammar A1",
+    languageLevel: "A1",
+    cardTypes: "GRAMMAR",
+    newCardIntroduction: "TABLE",
+  });
+  await createGrammarCard({
+    id: "grammar-hint-card",
+    german: "Heute [bin] ich müde.",
+    hungarian: "Ma fáradt vagyok.",
+    english: "I am tired today.",
+    grammarTopic: "Präsens",
+    hint: "sein",
+  });
+
+  await startStudying(page, "grammar-a1");
+
+  await expect.poll(() => textLines(onlyRow(page).front)).toEqual(["Heute [bin] ich müde."]);
+  await expect.poll(() => textLines(onlyRow(page).back)).toEqual(["Ma fáradt vagyok.", "I am tired today."]);
+  await expect(page.getByText("sein")).toHaveCount(0);
+  await expect(page.getByText("Präsens")).toHaveCount(0);
 });
 
 test("previews a word without translation or examples", async ({ page }) => {

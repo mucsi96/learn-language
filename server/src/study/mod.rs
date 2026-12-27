@@ -173,6 +173,16 @@ enum IntroducedCard {
         /// Every example, chosen or not.
         examples: Vec<IntroducedExample>,
     },
+    Speech {
+        id: String,
+        /// Every sentence, chosen or not.
+        examples: Vec<IntroducedExample>,
+    },
+    Grammar {
+        id: String,
+        /// Every sentence, chosen or not, its gaps in square brackets.
+        examples: Vec<IntroducedExample>,
+    },
 }
 
 /// A sentence of a previewed card with its translations.
@@ -195,30 +205,34 @@ impl From<store::StoredExample> for IntroducedExample {
     }
 }
 
-impl TryFrom<store::NewCard> for IntroducedCard {
-    type Error = AppError;
+/// Every sentence of a card, in its order.
+fn introduced_examples(examples: Vec<store::StoredExample>) -> Vec<IntroducedExample> {
+    examples.into_iter().map(IntroducedExample::from).collect()
+}
 
-    fn try_from(store::NewCard { id, content }: store::NewCard) -> Result<Self, Self::Error> {
+impl From<store::NewCard> for IntroducedCard {
+    fn from(store::NewCard { id, content }: store::NewCard) -> Self {
         match content {
-            store::CardContent::Simple(texts) => Ok(Self::Simple {
+            store::CardContent::Simple(texts) => Self::Simple {
                 id,
                 front_text: texts.front_text,
                 back_text: texts.back_text,
-            }),
-            store::CardContent::Vocabulary(data) => Ok(Self::Vocabulary {
+            },
+            store::CardContent::Vocabulary(data) => Self::Vocabulary {
                 id,
                 word: data.word,
                 hungarian: data.translation.hu,
                 english: data.translation.en,
-                examples: data
-                    .examples
-                    .into_iter()
-                    .map(IntroducedExample::from)
-                    .collect(),
-            }),
-            store::CardContent::Speech(_) | store::CardContent::Grammar(_) => Err(
-                AppError::internal("sentence and grammar cards cannot be previewed"),
-            ),
+                examples: introduced_examples(data.examples),
+            },
+            store::CardContent::Speech(data) => Self::Speech {
+                id,
+                examples: introduced_examples(data.examples),
+            },
+            store::CardContent::Grammar(data) => Self::Grammar {
+                id,
+                examples: introduced_examples(data.examples),
+            },
         }
     }
 }
@@ -236,11 +250,10 @@ async fn introduction(
     }
     let new_cards = store::introduction(&mut conn, &session_id, due_before.naive_utc())
         .await
-        .map_err(AppError::internal)?
-        .into_iter()
-        .map(IntroducedCard::try_from)
-        .collect::<Result<_, _>>()?;
-    Ok(Json(new_cards))
+        .map_err(AppError::internal)?;
+    Ok(Json(
+        new_cards.into_iter().map(IntroducedCard::from).collect(),
+    ))
 }
 
 /// A card as the study page shows it, by its type.

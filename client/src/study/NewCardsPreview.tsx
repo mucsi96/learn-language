@@ -81,27 +81,34 @@ function CardRow({ card }: { card: IntroducedCard }) {
         />
       )
     }
+    case "SPEECH":
+    case "GRAMMAR":
+      // A grammar sentence keeps its brackets: they show the words to practise.
+      return <TextsRow sentences={card.examples} />
   }
 }
 
 /**
- * The row of a card made of German texts: its word, standing out, and its
- * sentences, facing the translations they have in the same order.
+ * The row of a card made of German texts: its word, if it has one, standing
+ * out, and its sentences, facing the translations they have in the same order.
  */
 function TextsRow({
   word,
   sentences,
 }: {
-  word: IntroducedText
+  word?: IntroducedText
   sentences: IntroducedText[]
 }) {
+  const texts = word ? [word, ...sentences] : sentences
   return (
     <Row
       front={
         <div className="flex flex-col gap-2">
-          <p lang="de" className="text-lg font-semibold">
-            {word.german}
-          </p>
+          {word && (
+            <p lang="de" className="text-lg font-semibold">
+              {word.german}
+            </p>
+          )}
           {sentences.map(({ german }, index) => (
             <p key={index} lang="de">
               {german}
@@ -111,7 +118,7 @@ function TextsRow({
       }
       back={
         <div className="flex flex-col gap-2">
-          {[word, ...sentences].map(({ hungarian, english }, index) => (
+          {texts.map(({ hungarian, english }, index) => (
             <Fragment key={index}>
               {hungarian && <p lang="hu">{hungarian}</p>}
               {english && (
