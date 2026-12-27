@@ -1,8 +1,8 @@
 import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
-import { edges } from "../app.ts";
+import { edges, timeZoneWhereItIs } from "../app.ts";
 import { createGrammarCard, createSentenceCard, createVocabularyCard } from "../cards.ts";
-import { createCard, createSource } from "../db.ts";
+import { createCard, createSource, getCard, getReviewLogs } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { type PdfPage, readPdf } from "../pdf.ts";
 import { createSessionOf } from "../study.ts";
@@ -24,6 +24,9 @@ const startButton = (page: Page) => page.getByRole("button", { name: "Start stud
 const continueButton = (page: Page) => page.getByRole("button", { name: "Continue study session", exact: true });
 const exportButton = (page: Page) => page.getByRole("button", { name: "Export struggled cards as PDF", exact: true });
 const flashcard = (page: Page) => page.getByRole("region", { name: "Flashcard", exact: true });
+const cardHeading = (page: Page, name: string) => flashcard(page).getByRole("heading", { name, exact: true });
+const allCaughtUp = (page: Page) => page.getByText("All caught up!", { exact: true });
+const statistics = (page: Page) => page.getByRole("region", { name: "Session statistics", exact: true });
 const notifications = (page: Page) => page.getByRole("region", { name: /^Notifications/ });
 
 const hour = 60 * 60 * 1000;
@@ -69,14 +72,167 @@ async function createStruggledHaus(gradedAt?: Date): Promise<void> {
   await createSessionOf({ ...session, startedAt: gradedAt }, [{ cardId: "haus", rating: incorrect }]);
 }
 
+// Cards graded today come back before the learner's midnight, and were last graded
+// earlier the same day, so the learner's day needs hours on both sides of now.
+test.describe("studying in the middle of the day", () => {
+  test.use({ timezoneId: timeZoneWhereItIs(10).timezoneId });
+
+  /** The schedule of a card in review, last graded earlier today and due `hoursAgo` hours ago. */
+  const dueAgain = (hoursAgo: number) => ({
+    state: "REVIEW",
+    stability: 10,
+    difficulty: 5,
+    reps: 3,
+    lastReview: new Date(Date.now() - 3 * hour),
+    due: new Date(Date.now() - hoursAgo * hour),
+  });
+
+  /** Opens the study page of Goethe A1 and starts a study session. */
+  async function startStudying(page: Page): Promise<void> {
+    await page.goto("/sources/goethe-a1/study");
+    await startButton(page).click();
+  }
+
+  /** Clicks the shown card's heading `front` and grades the card. */
+  async function grade(page: Page, front: string, answer: "Correct" | "Incorrect"): Promise<void> {
+    const answerButton = page.getByRole("button", { name: answer, exact: true });
+    await cardHeading(page, front).click();
+    await answerButton.click();
+    await expect(answerButton).toHaveCount(0);
+  }
+
+  test("the celebration offers the export when a card was struggled with", async ({ page }) => {
+    await createSource(goetheA1);
+    await createVocabularyCard({
+      id: "erfolg",
+      word: "Erfolg",
+      wordType: "NOUN",
+      gender: "MASCULINE",
+      hungarian: "siker",
+      english: "success",
+      swissGerman: "Erfolg",
+      examples: [{ german: "Das ist ein Erfolg.", hungarian: "Ez egy siker.", chosen: true }],
+      ...dueAgain(2),
+    });
+    await createVocabularyCard({
+      id: "fehler",
+      word: "Fehler",
+      wordType: "NOUN",
+      gender: "MASCULINE",
+      hungarian: "hiba",
+      english: "mistake",
+      swissGerman: "Fehler",
+      examples: [{ german: "Ich habe einen Fehler gemacht.", hungarian: "Hibát követtem el.", chosen: true }],
+      ...dueAgain(1),
+    });
+
+    await startStudying(page);
+    await grade(page, "siker", "Correct");
+    await grade(page, "hiba", "Incorrect");
+
+    await expect(cardHeading(page, "hiba")).toBeVisible();
+    await expect(exportButton(page)).toHaveCount(0);
+
+    await grade(page, "hiba", "Correct");
+
+    await expect(allCaughtUp(page)).toBeVisible();
+    await expect(exportButton(page)).toBeVisible();
+    await expect(exportButton(page)).toHaveText("Export struggled cards");
+    const { top, bottom } = await edges(exportButton(page));
+    expect(top).toBeGreaterThanOrEqual((await edges(statistics(page))).bottom);
+    expect(bottom - top).toBeGreaterThanOrEqual(48);
+  });
+
+  test("the celebration offers no export when every card was correct", async ({ page }) => {
+    await createSource(goetheA1);
+    await createVocabularyCard({
+      id: "richtig",
+      word: "Richtig",
+      wordType: "ADJECTIVE",
+      hungarian: "helyes",
+      english: "correct",
+      swissGerman: "richtig",
+      examples: [{ german: "Das ist richtig.", hungarian: "Ez helyes.", chosen: true }],
+      ...dueAgain(1),
+    });
+
+    await startStudying(page);
+    await grade(page, "helyes", "Correct");
+
+    await expect(allCaughtUp(page)).toBeVisible();
+    await expect(statistics(page)).toBeVisible();
+    await expect(exportButton(page)).toHaveCount(0);
+  });
+
+  test("the export is offered when returning after the session", async ({ page }) => {
+    await createSource(goetheA1);
+    await createVocabularyCard({
+      id: "haus",
+      word: "Haus",
+      wordType: "NOUN",
+      gender: "NEUTER",
+      hungarian: "ház",
+      english: "house",
+      swissGerman: "Huus",
+      examples: [{ german: "Das ist mein Haus.", hungarian: "Ez az én házam.", chosen: true }],
+      ...dueAgain(1),
+    });
+    await startStudying(page);
+    await grade(page, "ház", "Incorrect");
+    await grade(page, "ház", "Correct");
+    await expect(allCaughtUp(page)).toBeVisible();
+
+    await openStudyPage(page, "goethe-a1");
+
+    await expect(exportButton(page)).toBeVisible();
+    await expect(exportButton(page)).toHaveText("Export struggled cards");
+    expect((await edges(exportButton(page))).top).toBeGreaterThanOrEqual((await edges(continueButton(page))).bottom);
+
+    await exportPdf(page);
+
+    await expect(welcomeBack(page)).toBeVisible();
+  });
+
+  test("exporting downloads the PDF and changes nothing", async ({ page }) => {
+    await createSource(goetheA1);
+    await createVocabularyCard({
+      id: "laden",
+      word: "Laden",
+      wordType: "VERB",
+      hungarian: "letölteni",
+      english: "to download",
+      swissGerman: "lade",
+      examples: [{ german: "Ich lade die Datei herunter.", hungarian: "Letöltöm a fájlt.", chosen: true }],
+      ...dueAgain(1),
+    });
+    await startStudying(page);
+    await grade(page, "letölteni", "Incorrect");
+    await grade(page, "letölteni", "Correct");
+    await expect(allCaughtUp(page)).toBeVisible();
+    const card = await getCard("laden");
+    const gradings = await getReviewLogs("laden");
+    expect(gradings.map(({ rating }) => rating)).toEqual([incorrect, correct]);
+
+    const pages = await exportPdf(page);
+
+    expect(pages.flatMap(({ rows }) => rows).map(cellTexts)).toEqual([
+      ["letölteni", "Letöltöm a fájlt.", "Laden", "", "Ich lade die Datei herunter."],
+    ]);
+    await expect(allCaughtUp(page)).toBeVisible();
+    await expect(exportButton(page)).toBeVisible();
+    expect(await getReviewLogs("laden")).toEqual(gradings);
+    expect(await getCard("laden")).toEqual(card);
+  });
+});
+
 test("no export is offered when returning without struggled cards", async ({ page }) => {
   await createSource(goetheA1);
   await createVocabularyCard({ id: "richtig", word: "Richtig", hungarian: "helyes" });
   await createSessionOf(session, [{ cardId: "richtig", rating: correct }]);
 
-  const statistics = page.waitForResponse("**/api/study/sessions/*/statistics?*");
+  const statisticsAnswer = page.waitForResponse("**/api/study/sessions/*/statistics?*");
   await openStudyPage(page, "goethe-a1");
-  await (await statistics).finished();
+  await (await statisticsAnswer).finished();
 
   await expect(continueButton(page)).toBeVisible();
   await expect(exportButton(page)).toHaveCount(0);
@@ -533,9 +689,9 @@ test("nothing is downloaded when the only struggled card was deleted", async ({ 
   await expect(exportButton(page)).toBeEnabled();
   await expect(notifications(page).getByRole("listitem")).toHaveCount(0);
 
-  const statistics = page.waitForResponse("**/api/study/sessions/*/statistics?*");
+  const statisticsAnswer = page.waitForResponse("**/api/study/sessions/*/statistics?*");
   await openStudyPage(page, "goethe-a1");
-  await (await statistics).finished();
+  await (await statisticsAnswer).finished();
 
   await expect(exportButton(page)).toHaveCount(0);
   expect(downloads).toEqual([]);

@@ -8,9 +8,11 @@ import { useExportStruggledCards, useSessionStatistics } from "./api"
 export function ExportStruggledCards({
   sourceId,
   sessionId,
+  className,
 }: {
   sourceId: string
   sessionId: string
+  className?: string
 }) {
   const { data: statistics } = useSessionStatistics(sourceId, sessionId)
   const exportCards = useExportStruggledCards(sessionId)
@@ -22,6 +24,7 @@ export function ExportStruggledCards({
     <Button
       variant="outline"
       size="lg"
+      className={className}
       aria-label="Export struggled cards as PDF"
       disabled={exportCards.isPending}
       onClick={() => exportCards.mutate()}
