@@ -1,7 +1,15 @@
 import type { Page } from "@playwright/test";
-import { tableData } from "../app.ts";
-import { createVocabularyCard } from "../cards.ts";
-import { createCard, createSource, getReviewLogs } from "../db.ts";
+import { edges, pressRemoteKey, tableData, textLines } from "../app.ts";
+import { createPictures, createVocabularyCard, greenPictureId } from "../cards.ts";
+import {
+  createCard,
+  createLearningPartner,
+  createSource,
+  deleteStudySessions,
+  getCard,
+  getReviewLogs,
+  todaySession,
+} from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 
 // Cards graded today come back before the learner's midnight, so the browser's
@@ -19,6 +27,9 @@ const previewHeading = (page: Page) => page.getByRole("heading", { name: "Meet y
 const newCards = (page: Page, count: number) =>
   page.getByRole("table", { name: `Today's new cards (${count})`, exact: true });
 const flashcard = (page: Page) => page.getByRole("region", { name: "Flashcard", exact: true });
+const pomodoro = (page: Page) => page.getByRole("progressbar", { name: "Study Pomodoro", exact: true });
+const turnIndicator = (page: Page) => page.getByRole("status", { name: "Current turn", exact: true });
+const incorrectButton = (page: Page) => page.getByRole("button", { name: "Incorrect", exact: true });
 const correctButton = (page: Page) => page.getByRole("button", { name: "Correct", exact: true });
 const cardActions = (page: Page) => page.getByRole("button", { name: "Card actions", exact: true });
 const allCaughtUp = (page: Page) => page.getByText("All caught up!", { exact: true });
@@ -37,6 +48,8 @@ function localTime(days: number, hours: number): Date {
 
 const goetheA1 = { id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", newCardIntroduction: "TABLE" };
 const goetheA2 = { id: "goethe-a2", name: "Goethe A2", languageLevel: "A2", newCardIntroduction: "TABLE" };
+/** Goethe A1 with vocabulary cards. */
+const goetheA1Words = { ...goetheA1, cardTypes: "VOCABULARY" };
 const ckadPrep = { id: "ckad-prep", name: "CKAD Prep", languageLevel: "A1", newCardIntroduction: "TABLE" };
 
 /** Adds a simple card to Goethe A1, by default ready, new and due now. */
@@ -82,8 +95,63 @@ async function expectPreviewed(page: Page, cards: { front: string; back: string 
     .toEqual(cards.map(({ front, back }) => ({ "German / Front": front, "Translation / Back": back })));
 }
 
+/** The two cells of the only row of a preview of one card. */
+const onlyRow = (page: Page) => {
+  const cells = newCards(page, 1).getByRole("cell");
+  return { front: cells.nth(0), back: cells.nth(1) };
+};
+
 const egy = { front: "egy", back: "eins" };
 const ketto = { front: "kettő", back: "zwei" };
+
+test("previews only the session's new cards before studying", async ({ page }) => {
+  await createSource({ ...goetheA1Words, cardLimit: 50, newCardLimit: 1 });
+  await createVocabularyCard({
+    id: "intro-new",
+    word: "lernen",
+    hungarian: "tanulni",
+    english: "learn",
+    due: new Date("2020-01-01T00:00:00Z"),
+  });
+  await createVocabularyCard({ id: "intro-limited", word: "Excluded new word", due: new Date("2020-01-02T00:00:00Z") });
+  await createVocabularyCard({
+    id: "intro-review",
+    word: "Review word",
+    hungarian: "ismétlés",
+    state: "REVIEW",
+    stability: 10,
+    difficulty: 5,
+    reps: 3,
+    due: localTime(-1, 10),
+    lastReview: hoursAgo(10 * 24),
+  });
+
+  await startStudying(page, "goethe-a1");
+
+  await expect(previewHeading(page)).toBeVisible();
+  await expect(
+    page.getByText("Read both sides before you begin. These are the new cards in today's study queue.", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(newCards(page, 1).getByRole("row")).toHaveCount(2);
+  await expect.poll(() => textLines(onlyRow(page).front)).toEqual(["lernen"]);
+  await expect.poll(() => textLines(onlyRow(page).back)).toEqual(["tanulni", "learn"]);
+  await expect(page.getByText("Excluded new word")).toHaveCount(0);
+  await expect(page.getByText("Review word")).toHaveCount(0);
+  await expect(flashcard(page)).toHaveCount(0);
+  await expect(pomodoro(page)).toHaveCount(0);
+
+  await continueToStudy(page).click();
+
+  await expect(flashcard(page)).toContainText("ismétlés");
+  await expect(page.getByRole("table")).toHaveCount(0);
+  await expect(pomodoro(page)).toBeVisible();
+
+  await reloadAndContinue(page);
+
+  await expect.poll(() => textLines(onlyRow(page).front)).toEqual(["lernen"]);
+});
 
 test("a source starts studying directly by default", async ({ page }) => {
   await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" });
@@ -151,6 +219,48 @@ test("does not preview drafts and cards due tomorrow", async ({ page }) => {
 
   await expectPreviewed(page, [{ front: "ma", back: "heute" }]);
 });
+
+/**
+ * Starts today's session of Goethe A1 with the card of `partnerId`, or of the
+ * learner (`null`), first. Who starts is drawn at random and the preview does
+ * not show it, so while it is someone else the session is removed and started
+ * again.
+ */
+async function startPreviewWith(page: Page, partnerId: number | null): Promise<void> {
+  for (let attempt = 0; attempt < 20; attempt++) {
+    await deleteStudySessions("goethe-a1");
+    await startStudying(page, "goethe-a1");
+    await expect(previewHeading(page)).toBeVisible();
+    const [first] = await todaySession("goethe-a1");
+    if (first.learningPartnerId === partnerId) return;
+  }
+  throw new Error("The wanted person started none of 20 sessions");
+}
+
+const erste = { front: "erste", back: "első" };
+const zweite = { front: "zweite", back: "második" };
+
+for (const { starter, listed } of [
+  { starter: "Test", listed: [erste, zweite] },
+  { starter: "Alice", listed: [zweite, erste] },
+]) {
+  test(`studying together previews both people's new cards: ${starter} starting`, async ({ page }) => {
+    const alice = await createLearningPartner("Alice");
+    await createSource({ ...goetheA1Words, learningPartnerId: alice });
+    await createVocabularyCard({ id: "card1", word: "erste", hungarian: "első", due: hoursAgo(2) });
+    await createVocabularyCard({ id: "card2", word: "zweite", hungarian: "második", due: hoursAgo(1) });
+
+    await startPreviewWith(page, starter === "Alice" ? alice : null);
+
+    await expectPreviewed(page, listed);
+    await expect(turnIndicator(page)).toHaveCount(0);
+
+    await continueToStudy(page).click();
+
+    await expect(flashcard(page)).toContainText(listed[0].back);
+    await expect(turnIndicator(page)).toHaveText(starter);
+  });
+}
 
 test("continuing previews the remaining new cards", async ({ page }) => {
   await createEgyAndKetto();
@@ -245,6 +355,117 @@ test("offers to continue the session when its new cards cannot be loaded", async
   await expectPreviewed(page, [egy]);
 });
 
+test("the preview table has two columns and counts its cards", async ({ page }) => {
+  await createSource(goetheA1Words);
+  const due = new Date();
+  await createVocabularyCard({ id: "lernen-tanulni", word: "lernen", hungarian: "tanulni", due });
+  await createVocabularyCard({ id: "warten-varni", word: "warten", hungarian: "várni", due });
+
+  await startStudying(page, "goethe-a1");
+
+  const table = newCards(page, 2);
+  const name = page.getByRole("heading", { name: "Today's new cards (2)", exact: true });
+  await expect(name).toBeVisible();
+  expect((await edges(name)).bottom).toBeLessThanOrEqual((await edges(table)).top);
+  await expect(table.getByRole("columnheader")).toHaveText(["German / Front", "Translation / Back"]);
+  await expectPreviewed(page, [
+    { front: "lernen", back: "tanulni" },
+    { front: "warten", back: "várni" },
+  ]);
+});
+
+test("previews a vocabulary card with all its examples", async ({ page }) => {
+  await createPictures();
+  await createSource(goetheA1Words);
+  await createVocabularyCard({
+    id: "abfahren-elindulni",
+    word: "abfahren",
+    wordType: "VERB",
+    gender: "NEUTER",
+    forms: ["fährt ab", "fuhr ab"],
+    hungarian: "elindulni",
+    english: "to leave",
+    swissGerman: "abfahra",
+    examples: [
+      {
+        german: "Wir fahren um zwölf Uhr ab.",
+        hungarian: "Tizenkét órakor indulunk.",
+        english: "We leave at twelve.",
+      },
+      {
+        german: "Wann fährt der Zug ab?",
+        hungarian: "Mikor indul a vonat?",
+        english: "When does the train leave?",
+        chosen: true,
+        pictures: [{ id: greenPictureId, favourite: true }],
+      },
+    ],
+  });
+
+  await startStudying(page, "goethe-a1");
+
+  const { front, back } = onlyRow(page);
+  await expect
+    .poll(() => textLines(front))
+    .toEqual(["abfahren", "Wir fahren um zwölf Uhr ab.", "Wann fährt der Zug ab?"]);
+  await expect
+    .poll(() => textLines(back))
+    .toEqual([
+      "elindulni",
+      "to leave",
+      "Tizenkét órakor indulunk.",
+      "We leave at twelve.",
+      "Mikor indul a vonat?",
+      "When does the train leave?",
+    ]);
+  // The word stands out from its sentences.
+  const [word, sentence] = await Promise.all(
+    ["abfahren", "Wir fahren um zwölf Uhr ab."].map((text) =>
+      front.getByText(text, { exact: true }).evaluate((element) => {
+        const { fontSize, fontWeight } = getComputedStyle(element);
+        return { size: parseFloat(fontSize), weight: Number(fontWeight) };
+      }),
+    ),
+  );
+  expect(word.size).toBeGreaterThan(sentence.size);
+  expect(word.weight).toBeGreaterThan(sentence.weight);
+  for (const hidden of ["abfahra", "Ige", "Neuter", "fährt ab", "fuhr ab"]) {
+    await expect(page.getByText(hidden, { exact: true })).toHaveCount(0);
+  }
+  await expect(page.getByRole("main").getByRole("img")).toHaveCount(0);
+});
+
+test("previews a word without translation or examples", async ({ page }) => {
+  await createSource(goetheA1Words);
+  await createVocabularyCard({ id: "nur-wort", word: "obwohl" });
+
+  await startStudying(page, "goethe-a1");
+
+  await expectPreviewed(page, [{ front: "obwohl", back: "" }]);
+});
+
+test("study keys do nothing during the preview", async ({ page }) => {
+  const due = new Date("2020-01-01T00:00:00Z");
+  await createSource(goetheA1Words);
+  await createVocabularyCard({ id: "intro-new", word: "lernen", hungarian: "tanulni", due });
+  await startStudying(page, "goethe-a1");
+  await expect(newCards(page, 1)).toBeVisible();
+
+  for (const key of ["l", "k", "h", "j"]) {
+    await page.keyboard.press(key);
+  }
+  await pressRemoteKey(page, "Green");
+  await pressRemoteKey(page, "Red");
+
+  await expect(newCards(page, 1)).toBeVisible();
+  for (const control of [correctButton(page), incorrectButton(page), cardActions(page)]) {
+    await expect(control).toHaveCount(0);
+  }
+  await expect(page.getByRole("listitem", { name: /^State: / })).toHaveCount(0);
+  expect(await getReviewLogs("intro-new")).toEqual([]);
+  expect(await getCard("intro-new")).toMatchObject({ state: "NEW", due });
+});
+
 test("previews a formatted simple card", async ({ page }) => {
   await createSource(ckadPrep);
   await createCard({
@@ -261,7 +482,7 @@ test("previews a formatted simple card", async ({ page }) => {
   await startStudying(page, "ckad-prep");
 
   await expect(newCards(page, 1)).toBeVisible();
-  const [front, back] = [0, 1].map((column) => newCards(page, 1).getByRole("cell").nth(column));
+  const { front, back } = onlyRow(page);
   await expect(front).toHaveText("What is a Pod?");
   await expect(front.getByRole("strong")).toHaveText("Pod");
   await expect(back.getByRole("list").getByRole("listitem")).toHaveText(["holds containers", "shares network"]);

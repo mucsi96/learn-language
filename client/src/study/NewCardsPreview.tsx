@@ -1,4 +1,4 @@
-import { useId } from "react"
+import { Fragment, type ReactNode, useId } from "react"
 import { Markdown } from "@/components/markdown"
 import { Button } from "@/components/ui/button"
 import {
@@ -9,7 +9,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import type { IntroducedCard } from "./api"
+import type { IntroducedCard, IntroducedText } from "./api"
 
 /**
  * The session's new `cards` to read before studying, front and back side by
@@ -64,14 +64,75 @@ export function NewCardsPreview({
 }
 
 function CardRow({ card }: { card: IntroducedCard }) {
+  switch (card.type) {
+    case "SIMPLE":
+      return (
+        <Row
+          front={<Markdown>{card.frontText}</Markdown>}
+          back={<Markdown>{card.backText}</Markdown>}
+        />
+      )
+    case "VOCABULARY": {
+      const { word, hungarian, english, examples } = card
+      return (
+        <TextsRow
+          word={{ german: word, hungarian, english }}
+          sentences={examples}
+        />
+      )
+    }
+  }
+}
+
+/**
+ * The row of a card made of German texts: its word, standing out, and its
+ * sentences, facing the translations they have in the same order.
+ */
+function TextsRow({
+  word,
+  sentences,
+}: {
+  word: IntroducedText
+  sentences: IntroducedText[]
+}) {
+  return (
+    <Row
+      front={
+        <div className="flex flex-col gap-2">
+          <p lang="de" className="text-lg font-semibold">
+            {word.german}
+          </p>
+          {sentences.map(({ german }, index) => (
+            <p key={index} lang="de">
+              {german}
+            </p>
+          ))}
+        </div>
+      }
+      back={
+        <div className="flex flex-col gap-2">
+          {[word, ...sentences].map(({ hungarian, english }, index) => (
+            <Fragment key={index}>
+              {hungarian && <p lang="hu">{hungarian}</p>}
+              {english && (
+                <p lang="en" className="text-muted-foreground">
+                  {english}
+                </p>
+              )}
+            </Fragment>
+          ))}
+        </div>
+      }
+    />
+  )
+}
+
+/** A card's row: its two sides, long texts wrapping inside their column. */
+function Row({ front, back }: { front: ReactNode; back: ReactNode }) {
   return (
     <TableRow>
-      <TableCell className="align-top whitespace-normal">
-        <Markdown>{card.frontText}</Markdown>
-      </TableCell>
-      <TableCell className="align-top whitespace-normal">
-        <Markdown>{card.backText}</Markdown>
-      </TableCell>
+      <TableCell className="align-top whitespace-normal">{front}</TableCell>
+      <TableCell className="align-top whitespace-normal">{back}</TableCell>
     </TableRow>
   )
 }

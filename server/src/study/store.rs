@@ -295,10 +295,12 @@ pub struct GrammarData {
     pub hint: Option<String>,
 }
 
-/// A word's or sentence's translations; only the Hungarian one is studied.
+/// A word's or sentence's translations: the Hungarian one is studied, the
+/// English one only previewed.
 #[derive(Default, Deserialize)]
 pub struct Translations {
     pub hu: Option<String>,
+    pub en: Option<String>,
 }
 
 /// A sentence of a vocabulary, sentence or grammar card as stored.

@@ -51,8 +51,14 @@ export async function createSentenceCard({
   });
 }
 
-/** An example of a vocabulary card: its German sentence and Hungarian translation, and its pictures. */
-export type VocabularyExample = { german: string; hungarian?: string; chosen?: boolean; pictures?: ExamplePicture[] };
+/** An example of a vocabulary card: its German sentence with its translations, and its pictures. */
+export type VocabularyExample = {
+  german: string;
+  hungarian?: string;
+  english?: string;
+  chosen?: boolean;
+  pictures?: ExamplePicture[];
+};
 
 /** A word type as stored. */
 type WordType = "VERB" | "ADJECTIVE" | "NOUN";
@@ -79,7 +85,7 @@ export async function createVocabularyCard({
   id: string;
   sourceId?: string;
   word: string;
-  hungarian: string;
+  hungarian?: string;
   english?: string;
   swissGerman?: string;
   wordType?: WordType;
@@ -97,9 +103,9 @@ export async function createVocabularyCard({
       gender,
       forms,
       translation: { hu: hungarian, en: english, ch: swissGerman },
-      examples: examples.map(({ german, hungarian, chosen, pictures }) => ({
+      examples: examples.map(({ german, hungarian, english, chosen, pictures }) => ({
         de: german,
-        translation: hungarian === undefined ? {} : { hu: hungarian },
+        translation: { hu: hungarian, en: english },
         isSelected: chosen,
         images: pictures?.map(({ id, favourite }) => ({ id, isFavorite: favourite })),
       })),
