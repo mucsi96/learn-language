@@ -112,7 +112,7 @@ All four card types can be imported, studied and edited, and sources can be main
 - [x] **F31 `study-pomodoro` (extend)** - Pause, resume and reset the Pomodoro.
   - Scope: profile menu on study pages offers Pause or Resume and Reset Pomodoro; a paused timer keeps its remaining time across navigation, reloads and restarts; reset starts a fresh 25 minutes and never changes the session, card order, revealed answer or partner turn, also while a grade is being saved or when the save fails.
   - Notes: Depends on: F30.
-- [ ] **F32 `new-card-introduction` (new)** - Preview new cards: a source can show the day's new cards in a table before studying them.
+- [~] **F32 `new-card-introduction` (new)** - Preview new cards: a source can show the day's new cards in a table before studying them.
   - Scope: "New card introduction" (Start studying immediately / Preview new cards in a table) as the first study setting of the source dialog; "Today's new cards (N)" table with front and back of every card type, for exactly the session's new cards; no grading from the table; "Continue to study" starts studying and the Pomodoro; resuming shows the table again; sessions without new cards skip it.
   - Notes: Depends on: F20, F29.
 - [ ] **F33 `struggled-cards-export` (new)** - Print struggled cards: after a session the learner downloads a PDF of the cards graded wrong today.
