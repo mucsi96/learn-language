@@ -15,4 +15,4 @@ after every checkbox.
 ## 3. Review history
 
 - [x] 3.1 Filter by last review time. Server: `lastReview` in `CardSummary`. Client: `FilterSelect`, taken out of the "State" filter now that a second filter needs it, and the "Last review" filter after "State", counting the learner's days from the learner's midnight. Scenarios: Filters cards by last review time; Each period includes its earliest day; Today starts at the learner's midnight.
-- [ ] 3.2 Filter by review score, which completes the five filters. Client: the "Review score" filter between "Last review" and "ID". Scenarios: Filters cards by review score; Each band holds the scores within its ends; Filters narrow the table down together; A reload resets the filters; Filters on a phone-sized screen; Every filter clears the selection.
+- [x] 3.2 Filter by review score, which completes the five filters. Client: the "Review score" filter between "Last review" and "ID". Scenarios: Filters cards by review score; Each band holds the scores within its ends; Filters narrow the table down together; A reload resets the filters; Filters on a phone-sized screen; Every filter clears the selection.

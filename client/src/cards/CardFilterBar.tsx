@@ -13,6 +13,7 @@ import {
   lastReviewFilter,
   lastReviewOptions,
   readinessOptions,
+  reviewScoreOptions,
   stateOptions,
   type CardFilters,
 } from "./card-filters"
@@ -53,6 +54,13 @@ export function CardFilterBar({
             lastReview: lastReviewFilter(period, new Date()),
           })
         }
+      />
+      <FilterSelect
+        label="Review score"
+        name="Filter by review score"
+        options={reviewScoreOptions}
+        value={filters.reviewScore}
+        onChange={(reviewScore) => onChange({ ...filters, reviewScore })}
       />
       <IdFilterInput
         value={filters.id}

@@ -6,6 +6,7 @@ export type CardFilters = {
   readiness: Readiness[]
   state: StateFilter
   lastReview: LastReviewFilter
+  reviewScore: ReviewScoreFilter
   /** Any part of the identifier, as typed; blank text matches every card. */
   id: string
 }
@@ -24,6 +25,19 @@ export type LastReviewFilter = {
   period: LastReviewPeriod
   gradedSince: Date | null
 }
+
+/** Bands of scores in whole percent, both ends included, in the order they are offered. */
+const scoreBands = [
+  { value: "0-50", label: "0% - 50%", lowest: 0, highest: 50 },
+  { value: "51-75", label: "51% - 75%", lowest: 51, highest: 75 },
+  { value: "76-90", label: "76% - 90%", lowest: 76, highest: 90 },
+  { value: "91-95", label: "91% - 95%", lowest: 91, highest: 95 },
+  { value: "96-99", label: "96% - 99%", lowest: 96, highest: 99 },
+  { value: "100", label: "100%", lowest: 100, highest: 100 },
+] as const
+
+/** A band of scores, or "ALL" for cards with any score or none. */
+export type ReviewScoreFilter = "ALL" | (typeof scoreBands)[number]["value"]
 
 /** Each readiness as the Cards page shows it. */
 export const readinessLabels: Record<Readiness, string> = {
@@ -58,6 +72,10 @@ export const lastReviewOptions: { value: LastReviewPeriod; label: string }[] = [
   { value: 90, label: "Last 90 days" },
 ]
 
+/** The options of the review score filter, in the order they are offered. */
+export const reviewScoreOptions: { value: ReviewScoreFilter; label: string }[] =
+  [{ value: "ALL", label: "All" }, ...scoreBands]
+
 /** The filter for the period as chosen at `now`, starting at the learner's midnight. */
 export function lastReviewFilter(
   period: LastReviewPeriod,
@@ -79,6 +97,7 @@ export function startingFilters(view: CardView): CardFilters {
       view === "draft" ? ["DRAFT"] : ["READY", "IN_REVIEW", "REVIEWED"],
     state: "ALL",
     lastReview: { period: "ALL", gradedSince: null },
+    reviewScore: "ALL",
     id: "",
   }
 }
@@ -86,13 +105,34 @@ export function startingFilters(view: CardView): CardFilters {
 /** Whether the card matches every filter. */
 export function matchesFilters(
   card: CardSummary,
-  { readiness, state, lastReview: { gradedSince }, id }: CardFilters
+  {
+    readiness,
+    state,
+    lastReview: { gradedSince },
+    reviewScore,
+    id,
+  }: CardFilters
 ): boolean {
   return (
     (readiness.length === 0 || readiness.includes(card.readiness)) &&
     (state === "ALL" || card.state === state) &&
     (gradedSince === null ||
       (card.lastReview !== null && new Date(card.lastReview) >= gradedSince)) &&
+    (reviewScore === "ALL" || isInBand(card.score, reviewScore)) &&
     (id.trim() === "" || card.id.toLowerCase().includes(id.toLowerCase()))
+  )
+}
+
+/** Whether the score lies in the band; a card never graded has none. */
+function isInBand(
+  score: number | null,
+  band: Exclude<ReviewScoreFilter, "ALL">
+): boolean {
+  return (
+    score !== null &&
+    scoreBands.some(
+      ({ value, lowest, highest }) =>
+        value === band && lowest <= score && score <= highest
+    )
   )
 }

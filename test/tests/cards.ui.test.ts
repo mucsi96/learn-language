@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { expectNoSidewaysScrolling, tableData, timeZoneWhereItIs } from "../app.ts";
+import { edges, expectNoSidewaysScrolling, tableData, timeZoneWhereItIs } from "../app.ts";
 import { createVocabularyCard } from "../cards.ts";
 import {
   cardIds,
@@ -296,10 +296,10 @@ async function gradeOn(cardId: string, rating: number, review: Date, learningPar
   });
 }
 
-/** Adds a card in review to Goethe A1, graded with `ratings`, earliest first, one a day, the latest today. */
-async function createCardGradedDaily(id: string, ratings: number[]): Promise<void> {
+/** Adds a card in review to Goethe A1, graded with `ratings`, earliest first, one a day, the latest today; by default due now. */
+async function createCardGradedDaily(id: string, ratings: number[], due?: Date): Promise<void> {
   const now = Date.now();
-  await createReadyCard("goethe-a1", id, { state: "REVIEW", reps: ratings.length, lastReview: new Date(now) });
+  await createReadyCard("goethe-a1", id, { state: "REVIEW", reps: ratings.length, lastReview: new Date(now), due });
   for (const [i, rating] of ratings.entries()) {
     await gradeOn(id, rating, new Date(now - (ratings.length - 1 - i) * day));
   }
@@ -968,6 +968,7 @@ const filterSelect = (page: Page, name: string) =>
     .getByRole("combobox", { name, exact: true });
 const stateFilter = (page: Page) => filterSelect(page, "Filter by state");
 const lastReviewFilter = (page: Page) => filterSelect(page, "Filter by last review time");
+const reviewScoreFilter = (page: Page) => filterSelect(page, "Filter by review score");
 const readinessFilter = (page: Page) => filterSelect(page, "Filter by readiness");
 
 /** Chooses the option in a filter that takes a single choice. */
@@ -1269,6 +1270,37 @@ test.describe("where it is noon", () => {
       await expect.poll(() => rowIds(page)).toEqual(ids);
     }
   });
+
+  test("changing any filter clears the selection", async ({ page }) => {
+    const now = Date.now();
+    await createSource(goetheA1);
+    await createCardGradedDaily("hund", [good], new Date(now));
+    await createCardGradedDaily("katze", [good], new Date(now + minute));
+
+    await page.goto("/sources/goethe-a1/cards");
+
+    for (const changeFilter of [
+      () => chooseReadiness(page, "KNOWN"),
+      () => chooseOption(page, lastReviewFilter(page), "Today"),
+      () => chooseOption(page, reviewScoreFilter(page), "100%"),
+    ]) {
+      await selectAll(page, 2).click();
+      await expect(selectedCheckboxes(page)).toHaveCount(2);
+
+      await changeFilter();
+
+      await expect(selectedCheckboxes(page)).toHaveCount(0);
+      await expect.poll(() => rowIds(page)).toEqual(["hund", "katze"]);
+    }
+
+    await selectAll(page, 2).click();
+    await expect(selectedCheckboxes(page)).toHaveCount(2);
+
+    await idFilter(page).fill("hund");
+
+    await expect.poll(() => rowIds(page)).toEqual(["hund"]);
+    await expect(selectedCheckboxes(page)).toHaveCount(0);
+  });
 });
 
 test.describe("at noon in Europe/Budapest", () => {
@@ -1294,6 +1326,102 @@ test.describe("at noon in Europe/Budapest", () => {
 
     await expect.poll(() => rowIds(page)).toEqual(["fruh"]);
   });
+});
+
+test("filters the cards by review score", async ({ page }) => {
+  const now = Date.now();
+  await createSource(goetheA1);
+  await createVocabularyCard({
+    id: "high-score-card",
+    word: "gut",
+    wordType: "ADJECTIVE",
+    english: "good",
+    state: "REVIEW",
+    reps: 2,
+    lastReview: new Date(now),
+    due: new Date(now),
+  });
+  await gradeOn("high-score-card", good, new Date(now - day));
+  await gradeOn("high-score-card", easy, new Date(now));
+  await createVocabularyCard({
+    id: "low-score-card",
+    word: "schlecht",
+    wordType: "ADJECTIVE",
+    english: "bad",
+    state: "REVIEW",
+    reps: 2,
+    lastReview: new Date(now),
+    due: new Date(now + minute),
+  });
+  await gradeOn("low-score-card", again, new Date(now - day));
+  await gradeOn("low-score-card", again, new Date(now));
+
+  await page.goto("/sources/goethe-a1/cards");
+
+  await expect(reviewScoreFilter(page)).toHaveText("All");
+  await expect.poll(() => rowIds(page)).toEqual(["high-score-card", "low-score-card"]);
+
+  await reviewScoreFilter(page).click();
+  await expect(page.getByRole("option")).toHaveText([
+    "All",
+    "0% - 50%",
+    "51% - 75%",
+    "76% - 90%",
+    "91% - 95%",
+    "96% - 99%",
+    "100%",
+  ]);
+  await page.getByRole("option", { name: "100%", exact: true }).click();
+
+  await expect(reviewScoreFilter(page)).toHaveText("100%");
+  await expect.poll(() => rowIds(page)).toEqual(["high-score-card"]);
+});
+
+test("each review score band includes both its ends", async ({ page }) => {
+  const start = Date.now();
+  const goods = (count: number) => Array<number>(count).fill(good);
+  await createSource(goetheA1);
+  for (const [i, [id, ratings]] of Object.entries({
+    "score-0": [again],
+    "score-50": [good, again],
+    "score-75": [good, again, good],
+    "score-83": [good, good, again, good],
+    "score-95": [again, ...goods(9), good],
+    "score-98": [again, ...goods(24), good],
+    "score-100": [good],
+  }).entries()) {
+    await createCardGradedDaily(id, ratings, new Date(start + i * minute));
+  }
+  await createReadyCard("goethe-a1", "neu-karte", { due: new Date(start + day) });
+
+  await page.goto("/sources/goethe-a1/cards");
+
+  await expect
+    .poll(() => columns(page, ["ID", "Score"]))
+    .toEqual([
+      { ID: "score-0", Score: "0%" },
+      { ID: "score-50", Score: "50%" },
+      { ID: "score-75", Score: "75%" },
+      { ID: "score-83", Score: "83%" },
+      { ID: "score-95", Score: "95%" },
+      { ID: "score-98", Score: "98%" },
+      { ID: "score-100", Score: "100%" },
+      { ID: "neu-karte", Score: "" },
+    ]);
+
+  for (const [band, ids] of [
+    ["0% - 50%", ["score-0", "score-50"]],
+    ["51% - 75%", ["score-75"]],
+    ["76% - 90%", ["score-83"]],
+    ["91% - 95%", ["score-95"]],
+    ["96% - 99%", ["score-98"]],
+    ["100%", ["score-100"]],
+    ["All", ["score-0", "score-50", "score-75", "score-83", "score-95", "score-98", "score-100", "neu-karte"]],
+  ] as const) {
+    await chooseOption(page, reviewScoreFilter(page), band);
+
+    await expect.poll(() => rowIds(page)).toEqual(ids);
+  }
 });
 
 const idFilter = (page: Page) =>
@@ -1359,6 +1487,73 @@ test("only spaces in the ID filter show every card", async ({ page }) => {
 
   await expect(idFilter(page)).toHaveValue("  ");
   await expect.poll(() => rowIds(page)).toEqual(["hund", "katze"]);
+});
+
+test("narrows the table down with several filters together", async ({ page }) => {
+  const start = Date.now();
+  await createSource(goetheA1);
+  await createCardGradedDaily("haus-1", [good], new Date(start));
+  await createCardGradedDaily("haus-2", [again], new Date(start + minute));
+  await createCardGradedDaily("baum-1", [good], new Date(start + 2 * minute));
+
+  await page.goto("/sources/goethe-a1/cards");
+  await idFilter(page).fill("haus");
+  await chooseOption(page, reviewScoreFilter(page), "100%");
+
+  await expect.poll(() => rowIds(page)).toEqual(["haus-1"]);
+
+  await chooseOption(page, stateFilter(page), "NEW");
+
+  await expectEmptyTable(page);
+  await expect(selectAll(page, 0)).not.toBeChecked();
+});
+
+test("a reload resets the filters", async ({ page }) => {
+  const now = Date.now();
+  await createSource(goetheA1);
+  await createReadyCard("goethe-a1", "hund", { due: new Date(now) });
+  await createReadyCard("goethe-a1", "katze", { state: "REVIEW", reps: 1, due: new Date(now + day) });
+  await page.goto("/sources/goethe-a1/cards");
+  await chooseOption(page, stateFilter(page), "NEW");
+  await idFilter(page).fill("hund");
+  await expect.poll(() => rowIds(page)).toEqual(["hund"]);
+
+  await page.reload();
+
+  await expect(stateFilter(page)).toHaveText("All");
+  await expect(lastReviewFilter(page)).toHaveText("All");
+  await expect(reviewScoreFilter(page)).toHaveText("All");
+  await expect(idFilter(page)).toHaveValue("");
+  await expectChosenReadiness(page, ["READY", "IN REVIEW", "REVIEWED"]);
+  await expect.poll(() => rowIds(page)).toEqual(["hund", "katze"]);
+});
+
+test("the filters fit a phone screen", async ({ page }) => {
+  const now = Date.now();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await createSource(goetheA1);
+  await createReadyCard("goethe-a1", "hund", { due: new Date(now) });
+  await createReadyCard("goethe-a1", "katze", { due: new Date(now + minute) });
+
+  await page.goto("/sources/goethe-a1/cards");
+
+  for (const filter of [
+    readinessFilter(page),
+    stateFilter(page),
+    lastReviewFilter(page),
+    reviewScoreFilter(page),
+    idFilter(page),
+  ]) {
+    await expect(filter).toBeVisible();
+    const { left, right } = await edges(filter);
+    expect(left).toBeGreaterThanOrEqual(0);
+    expect(right).toBeLessThanOrEqual(390);
+  }
+  await expectNoSidewaysScrolling(page);
+
+  await idFilter(page).fill("katze");
+
+  await expect.poll(() => rowIds(page)).toEqual(["katze"]);
 });
 
 test("filtered cards keep their order", async ({ page }) => {
