@@ -81,6 +81,17 @@
   }
 }
 
+/* The full bar of a Pomodoro whose time is up fades and returns every second. */
+@theme {
+  --animate-pomodoro-blink: pomodoro-blink 1s ease-in-out infinite;
+
+  @keyframes pomodoro-blink {
+    50% {
+      opacity: 0.2;
+    }
+  }
+}
+
 /* Card text rendered from Markdown, with highlight.js tokens in theme colours. */
 @layer components {
   .markdown {
