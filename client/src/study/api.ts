@@ -234,6 +234,20 @@ function startSession(sourceId: string): Promise<StudySession> {
   })
 }
 
+/**
+ * Discards the study sessions of every source. Once done, what is known of any
+ * session and the due counts are forgotten, so no page shows them outdated,
+ * not even while it asks afresh.
+ */
+export function useDiscardSessions() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () =>
+      fetchApi<void>("/api/study/sessions", { method: "DELETE" }),
+    onSuccess: () => queryClient.resetQueries({ queryKey: ["study"] }),
+  })
+}
+
 /** The session's new cards to preview; none when it is studied directly. */
 function fetchIntroduction(sessionId: string): Promise<IntroducedCard[]> {
   const query = new URLSearchParams({

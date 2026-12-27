@@ -1,6 +1,7 @@
 import type { ReactNode } from "react"
 import { NavLink } from "@/components/nav-link"
 import { LearningPartnersPage } from "@/learning-partners/LearningPartnersPage"
+import { DailySessionsPage } from "@/study/DailySessionsPage"
 
 /** The settings pages, in the order the navigation lists them. */
 export const settingsPages: {
@@ -12,6 +13,11 @@ export const settingsPages: {
     path: "/settings/learning-partners",
     label: "Learning Partners",
     render: () => <LearningPartnersPage />,
+  },
+  {
+    path: "/settings/daily-sessions",
+    label: "Daily Sessions",
+    render: () => <DailySessionsPage />,
   },
 ]
 

@@ -459,6 +459,15 @@ export async function todaySessionCards(sourceId: string): Promise<string[]> {
   return (await todaySession(sourceId)).map(({ cardId }) => cardId);
 }
 
+/** How many study sessions of the source `sourceId` the product remembers, of any day. */
+export async function studySessionCount(sourceId: string): Promise<number> {
+  const { rows } = await pool.query<{ count: number }>(
+    `SELECT count(*)::int AS count FROM learn_language.study_sessions WHERE source_id = $1`,
+    [sourceId],
+  );
+  return rows[0].count;
+}
+
 /** Removes every study session of the source `sourceId`, so that its next one starts afresh. */
 export async function deleteStudySessions(sourceId: string): Promise<void> {
   await pool.query(`DELETE FROM learn_language.study_sessions WHERE source_id = $1`, [sourceId]);
