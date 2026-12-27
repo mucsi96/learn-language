@@ -40,14 +40,14 @@ fn card_results(
 ) -> BTreeMap<(Option<i32>, String), CardResult> {
     let mut results = BTreeMap::new();
     for (place, grading) in gradings.into_iter().enumerate() {
-        let below_good = matches!(grading.rating, Rating::Again | Rating::Hard);
+        let incorrect = !grading.rating.is_correct();
         results
             .entry((grading.person, grading.card_id))
-            .and_modify(|result: &mut CardResult| result.struggled |= below_good)
+            .and_modify(|result: &mut CardResult| result.struggled |= incorrect)
             .or_insert(CardResult {
                 place,
                 time_ms: grading.reveal_duration_ms.unwrap_or(0),
-                struggled: below_good,
+                struggled: incorrect,
             });
     }
     results

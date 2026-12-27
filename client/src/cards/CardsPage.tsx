@@ -215,7 +215,9 @@ function CardTable({
           <TableHead>Stability</TableHead>
           <TableHead>Reps</TableHead>
           <TableHead>Lapses</TableHead>
+          <TableHead>Streak</TableHead>
           <TableHead>Last review</TableHead>
+          <TableHead>Score</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -293,10 +295,12 @@ function CardRow({
       <TableCell>{Math.round(card.stability)}d</TableCell>
       <TableCell>{card.reps}</TableCell>
       <TableCell>{card.lapses}</TableCell>
+      <TableCell>{card.streak}</TableCell>
       <TableCell>
         {card.lastReviewDaysAgo !== null &&
           lastReviewText(card.lastReviewDaysAgo)}
       </TableCell>
+      <TableCell>{card.score !== null && `${card.score}%`}</TableCell>
     </TableRow>
   )
 }

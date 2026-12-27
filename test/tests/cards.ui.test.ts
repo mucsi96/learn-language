@@ -1,6 +1,15 @@
 import type { Page } from "@playwright/test";
 import { expectNoSidewaysScrolling, tableData } from "../app.ts";
-import { cardIds, createCard, createSource, deleteCard, getCard } from "../db.ts";
+import { createVocabularyCard } from "../cards.ts";
+import {
+  cardIds,
+  createCard,
+  createLearningPartner,
+  createReviewLog,
+  createSource,
+  deleteCard,
+  getCard,
+} from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 
 const cardsTable = (page: Page) => page.getByRole("table", { name: "Cards", exact: true });
@@ -12,8 +21,9 @@ const selectedCheckboxes = (page: Page) =>
 const selectAll = (page: Page, count: number) =>
   cardsTable(page).getByRole("checkbox", { name: `Select all ${count} cards`, exact: true });
 const title = "Cards | Learn language";
-const headers = ["ID", "Readiness", "State", "Stability", "Reps", "Lapses", "Last review"];
-const day = 24 * 60 * 60 * 1000;
+const headers = ["ID", "Readiness", "State", "Stability", "Reps", "Lapses", "Streak", "Last review", "Score"];
+const minute = 60 * 1000;
+const day = 24 * 60 * minute;
 
 const goetheA1 = { id: "goethe-a1", name: "Goethe A1", languageLevel: "A1" };
 
@@ -90,7 +100,9 @@ test("lists each card's id, readiness, state and repetitions", async ({ page }) 
         Stability: "0d",
         Reps: "0",
         Lapses: "0",
+        Streak: "",
         "Last review": "",
+        Score: "",
       },
       {
         ID: "test-card-2",
@@ -99,7 +111,9 @@ test("lists each card's id, readiness, state and repetitions", async ({ page }) 
         Stability: "0d",
         Reps: "5",
         Lapses: "0",
+        Streak: "",
         "Last review": "Today",
+        Score: "",
       },
     ]);
   await expect(rowCheckbox(page, "test-card-1")).not.toBeChecked();
@@ -148,7 +162,9 @@ test("shows each card's stability and lapses", async ({ page }) => {
         Stability: "12d",
         Reps: "6",
         Lapses: "2",
+        Streak: "",
         "Last review": "Yesterday",
+        Score: "",
       },
       {
         ID: "katze",
@@ -157,7 +173,9 @@ test("shows each card's stability and lapses", async ({ page }) => {
         Stability: "13d",
         Reps: "3",
         Lapses: "0",
+        Streak: "",
         "Last review": "Yesterday",
+        Score: "",
       },
       {
         ID: "maus",
@@ -166,9 +184,21 @@ test("shows each card's stability and lapses", async ({ page }) => {
         Stability: "0d",
         Reps: "1",
         Lapses: "0",
+        Streak: "",
         "Last review": "Yesterday",
+        Score: "",
       },
-      { ID: "vogel", Readiness: "READY", State: "NEW", Stability: "0d", Reps: "0", Lapses: "0", "Last review": "" },
+      {
+        ID: "vogel",
+        Readiness: "READY",
+        State: "NEW",
+        Stability: "0d",
+        Reps: "0",
+        Lapses: "0",
+        Streak: "",
+        "Last review": "",
+        Score: "",
+      },
     ]);
 });
 
@@ -238,6 +268,287 @@ test.describe("in the time zone Europe/Budapest", () => {
 
     await expect.poll(() => lastReviews(page)).toEqual({ spat: "Yesterday", fruh: "Today" });
   });
+});
+
+/** The numbers review logs store the ratings as. */
+const again = 1;
+const hard = 2;
+const good = 3;
+const easy = 4;
+
+/**
+ * Records a grading of the card at `review`, by default the learner's. The
+ * schedule after it is the same for all, since the page does not show it.
+ */
+async function gradeOn(cardId: string, rating: number, review: Date, learningPartnerId?: number): Promise<void> {
+  await createReviewLog({
+    cardId,
+    rating,
+    review,
+    learningPartnerId,
+    state: "REVIEW",
+    due: new Date(review.getTime() + 5 * day),
+    stability: 10,
+    difficulty: 5,
+    elapsedDays: 1,
+    scheduledDays: 5,
+  });
+}
+
+/** Adds a card in review to Goethe A1, graded with `ratings`, earliest first, one a day, the latest today. */
+async function createCardGradedDaily(id: string, ratings: number[]): Promise<void> {
+  const now = Date.now();
+  await createReadyCard("goethe-a1", id, { state: "REVIEW", reps: ratings.length, lastReview: new Date(now) });
+  for (const [i, rating] of ratings.entries()) {
+    await gradeOn(id, rating, new Date(now - (ratings.length - 1 - i) * day));
+  }
+}
+
+/** The table's rows, from top to bottom, with only the given columns. */
+async function columns(page: Page, names: string[]): Promise<Record<string, string>[]> {
+  const rows = await tableData(cardsTable(page));
+  return rows.map((row) => Object.fromEntries(names.map((name) => [name, row[name]])));
+}
+
+test("counts Hard as incorrect and Easy as correct", async ({ page }) => {
+  await createSource(goetheA1);
+  await createCardGradedDaily("leicht", [easy]);
+  await createCardGradedDaily("schwer", [hard]);
+
+  await page.goto("/sources/goethe-a1/cards");
+
+  await expect
+    .poll(() => columns(page, ["ID", "Streak", "Score"]))
+    .toEqual([
+      { ID: "leicht", Streak: "1", Score: "100%" },
+      { ID: "schwer", Streak: "0", Score: "0%" },
+    ]);
+});
+
+test("counts a learning partner's gradings too", async ({ page }) => {
+  const now = Date.now();
+  const alice = await createLearningPartner("Alice");
+  await createSource(goetheA1);
+  await createReadyCard("goethe-a1", "hund", { state: "REVIEW", reps: 2, lastReview: new Date(now - day) });
+  await gradeOn("hund", again, new Date(now - 2 * day));
+  await gradeOn("hund", good, new Date(now - day), alice);
+
+  await page.goto("/sources/goethe-a1/cards");
+
+  await expect
+    .poll(() => columns(page, ["ID", "Streak", "Score"]))
+    .toEqual([{ ID: "hund", Streak: "1", Score: "50%" }]);
+});
+
+test("shows the repetitions and streak of a reviewed card", async ({ page }) => {
+  const now = new Date();
+  await createSource(goetheA1);
+  await createVocabularyCard({
+    id: "reviewed-card",
+    sourcePageNumber: 9,
+    word: "lernen",
+    wordType: "VERB",
+    english: "to learn",
+    state: "REVIEW",
+    reps: 3,
+    lastReview: now,
+  });
+  await gradeOn("reviewed-card", good, now);
+
+  await page.goto("/sources/goethe-a1/cards");
+
+  await expect
+    .poll(() => columns(page, ["ID", "Reps", "Streak"]))
+    .toEqual([{ ID: "reviewed-card", Reps: "3", Streak: "1" }]);
+});
+
+test("shows a streak of 0 after an incorrect grading", async ({ page }) => {
+  const now = Date.now();
+  await createSource(goetheA1);
+  await createVocabularyCard({
+    id: "incorrect-streak-card",
+    sourcePageNumber: 9,
+    word: "schwer",
+    wordType: "ADJECTIVE",
+    english: "hard",
+    state: "REVIEW",
+    reps: 2,
+    lastReview: new Date(now),
+  });
+  await gradeOn("incorrect-streak-card", good, new Date(now - minute));
+  await gradeOn("incorrect-streak-card", again, new Date(now));
+
+  await page.goto("/sources/goethe-a1/cards");
+
+  await expect
+    .poll(() => columns(page, ["ID", "Streak"]))
+    .toEqual([{ ID: "incorrect-streak-card", Streak: "0" }]);
+});
+
+test("counts the latest correct gradings in a row", async ({ page }) => {
+  const now = Date.now();
+  await createSource(goetheA1);
+  await createVocabularyCard({
+    id: "multi-streak-card",
+    sourcePageNumber: 9,
+    word: "gut",
+    wordType: "ADJECTIVE",
+    english: "good",
+    state: "REVIEW",
+    reps: 4,
+    lastReview: new Date(now - minute),
+  });
+  await gradeOn("multi-streak-card", again, new Date(now - 4 * minute));
+  await gradeOn("multi-streak-card", good, new Date(now - 3 * minute));
+  await gradeOn("multi-streak-card", easy, new Date(now - 2 * minute));
+  await gradeOn("multi-streak-card", good, new Date(now - minute));
+
+  await page.goto("/sources/goethe-a1/cards");
+
+  await expect
+    .poll(() => columns(page, ["ID", "Streak"]))
+    .toEqual([{ ID: "multi-streak-card", Streak: "3" }]);
+});
+
+test("shows a score of 100% when every grading was correct", async ({ page }) => {
+  const now = Date.now();
+  await createSource(goetheA1);
+  await createVocabularyCard({
+    id: "score-card",
+    sourcePageNumber: 9,
+    word: "Punkt",
+    wordType: "NOUN",
+    english: "score",
+    state: "REVIEW",
+    reps: 3,
+    lastReview: new Date(now),
+  });
+  await gradeOn("score-card", good, new Date(now - 2 * day));
+  await gradeOn("score-card", easy, new Date(now - day));
+  await gradeOn("score-card", good, new Date(now));
+
+  await page.goto("/sources/goethe-a1/cards");
+
+  await expect.poll(() => columns(page, ["ID", "Score"])).toEqual([{ ID: "score-card", Score: "100%" }]);
+});
+
+test("weighs the latest grading as much as all earlier ones", async ({ page }) => {
+  const now = Date.now();
+  await createSource(goetheA1);
+  await createVocabularyCard({
+    id: "mixed-score-card",
+    sourcePageNumber: 9,
+    word: "gemischt",
+    wordType: "ADJECTIVE",
+    english: "mixed",
+    state: "REVIEW",
+    reps: 3,
+    lastReview: new Date(now),
+  });
+  await gradeOn("mixed-score-card", again, new Date(now - 2 * day));
+  await gradeOn("mixed-score-card", good, new Date(now - day));
+  await gradeOn("mixed-score-card", again, new Date(now));
+
+  await page.goto("/sources/goethe-a1/cards");
+
+  await expect.poll(() => columns(page, ["ID", "Score"])).toEqual([{ ID: "mixed-score-card", Score: "25%" }]);
+});
+
+test("scores a card graded once by that grading alone", async ({ page }) => {
+  await createSource(goetheA1);
+  await createCardGradedDaily("hund", [good]);
+  await createCardGradedDaily("katze", [again]);
+
+  await page.goto("/sources/goethe-a1/cards");
+
+  await expect
+    .poll(() => columns(page, ["ID", "Score"]))
+    .toEqual([
+      { ID: "hund", Score: "100%" },
+      { ID: "katze", Score: "0%" },
+    ]);
+});
+
+test("rounds scores to a whole percentage", async ({ page }) => {
+  await createSource(goetheA1);
+  await createCardGradedDaily("hund", [good, again, again, good]);
+  await createCardGradedDaily("katze", [good, again, again, again, good]);
+
+  await page.goto("/sources/goethe-a1/cards");
+
+  await expect
+    .poll(() => columns(page, ["ID", "Score"]))
+    .toEqual([
+      { ID: "hund", Score: "67%" },
+      { ID: "katze", Score: "63%" },
+    ]);
+});
+
+test("leaves the history of a card never graded empty", async ({ page }) => {
+  const history = ["ID", "Stability", "Reps", "Lapses", "Streak", "Last review", "Score"];
+  const neverGraded = { Stability: "0d", Reps: "0", Lapses: "0", Streak: "", "Last review": "", Score: "" };
+  await createSource(goetheA1);
+  await createReadyCard("goethe-a1", "neu-karte");
+  await createDraftCard("goethe-a1", "draft-card");
+
+  await page.goto("/sources/goethe-a1/cards");
+
+  await expect.poll(() => columns(page, history)).toEqual([{ ID: "neu-karte", ...neverGraded }]);
+
+  await page.goto("/sources/goethe-a1/cards?readiness=draft");
+
+  await expect.poll(() => columns(page, history)).toEqual([{ ID: "draft-card", ...neverGraded }]);
+});
+
+test("shows a grading in the table right away", async ({ page }) => {
+  const lastReview = new Date(Date.now() - 5 * day);
+  await createSource(goetheA1);
+  await createReadyCard("goethe-a1", "hund", { state: "REVIEW", reps: 3, lapses: 0, stability: 5, lastReview });
+  await gradeOn("hund", good, lastReview);
+  const history = ["ID", "State", "Reps", "Lapses", "Streak", "Last review", "Score"];
+
+  await page.goto("/sources/goethe-a1/cards");
+
+  await expect
+    .poll(() => columns(page, history))
+    .toEqual([
+      { ID: "hund", State: "REVIEW", Reps: "3", Lapses: "0", Streak: "1", "Last review": "5 days ago", Score: "100%" },
+    ]);
+
+  // Only links in the app from here on: a reload would forget the list just shown.
+  await page.getByRole("link", { name: "Learn language", exact: true }).click();
+  await page
+    .getByRole("list", { name: "Sources", exact: true })
+    .getByRole("link", { name: "Goethe A1", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Start study session", exact: true }).click();
+  await page.getByRole("region", { name: "Flashcard", exact: true }).click();
+  const incorrect = page.getByRole("button", { name: "Incorrect", exact: true });
+  await incorrect.click();
+  // The button stays until the grading is saved.
+  await expect(incorrect).toHaveCount(0);
+  let answer = () => {};
+  const answering = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/api/cards?*", async (route) => {
+    await answering;
+    await route.fallback();
+  });
+  await page.getByRole("button", { name: "Profile menu", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Sources", exact: true }).click();
+  await page.getByRole("button", { name: "Actions for Goethe A1", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Cards", exact: true }).click();
+
+  // Until the new history arrives, the outdated one is not shown.
+  await expect(page.getByRole("status", { name: "Loading cards", exact: true })).toBeVisible();
+  await expect(cardRow(page, "hund")).toHaveCount(0);
+
+  answer();
+
+  await expect
+    .poll(() => columns(page, history))
+    .toEqual([
+      { ID: "hund", State: "RELEARNING", Reps: "4", Lapses: "1", Streak: "0", "Last review": "Today", Score: "50%" },
+    ]);
 });
 
 test("lists only the source's own cards", async ({ page }) => {
@@ -356,7 +667,9 @@ test("the Cards page of a source with an empty identifier lists its cards", asyn
         Stability: "0d",
         Reps: "0",
         Lapses: "0",
+        Streak: "",
         "Last review": "",
+        Score: "",
       },
     ]);
 });
@@ -383,7 +696,9 @@ test("the draft view shows only draft cards", async ({ page }) => {
         Stability: "0d",
         Reps: "0",
         Lapses: "0",
+        Streak: "",
         "Last review": "",
+        Score: "",
       },
     ]);
 });
@@ -409,7 +724,17 @@ test("imported cards appear in the draft view", async ({ page }) => {
   await expect
     .poll(() => tableData(cardsTable(page)))
     .toEqual([
-      { ID: "ckad-pod", Readiness: "DRAFT", State: "NEW", Stability: "0d", Reps: "0", Lapses: "0", "Last review": "" },
+      {
+        ID: "ckad-pod",
+        Readiness: "DRAFT",
+        State: "NEW",
+        Stability: "0d",
+        Reps: "0",
+        Lapses: "0",
+        Streak: "",
+        "Last review": "",
+        Score: "",
+      },
     ]);
 
   await page.goto("/sources/ckad-prep/cards");
@@ -825,7 +1150,17 @@ test("completed cards leave the draft view and become ready", async ({ page }) =
   await expect
     .poll(() => tableData(cardsTable(page)))
     .toEqual([
-      { ID: "ckad-pod", Readiness: "READY", State: "NEW", Stability: "0d", Reps: "0", Lapses: "0", "Last review": "" },
+      {
+        ID: "ckad-pod",
+        Readiness: "READY",
+        State: "NEW",
+        Stability: "0d",
+        Reps: "0",
+        Lapses: "0",
+        Streak: "",
+        "Last review": "",
+        Score: "",
+      },
     ]);
   expect(await getCard("ckad-pod")).toEqual({
     ...imported,
@@ -864,7 +1199,9 @@ test("completes only the selected drafts", async ({ page }) => {
         Stability: "0d",
         Reps: "0",
         Lapses: "0",
+        Streak: "",
         "Last review": "",
+        Score: "",
       },
     ]);
   expect((await getCard("ckad-service"))?.readiness).toBe("DRAFT");

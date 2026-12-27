@@ -15,6 +15,7 @@ use crate::error::AppError;
 use crate::extract;
 
 mod due_counts;
+mod history;
 mod pdf;
 mod schedule;
 mod session_cards;
@@ -22,7 +23,9 @@ mod statistics;
 mod store;
 mod struggled_cards;
 
+pub(crate) use history::History;
 pub(crate) use schedule::calendar_days;
+pub(crate) use store::histories;
 
 pub fn routes() -> Router<AppState> {
     // The source identifier travels in the query or the body: an empty one is

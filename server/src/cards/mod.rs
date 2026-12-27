@@ -14,7 +14,7 @@ use crate::db::DbConn;
 use crate::error::AppError;
 use crate::extract;
 use crate::sources::{self, CardType};
-use crate::study::calendar_days;
+use crate::study::{History, calendar_days, histories};
 
 mod edit;
 pub mod store;
@@ -214,11 +214,17 @@ struct CardSummary {
     lapses: i32,
     /// UTC calendar days since the last grading; `null` when never graded.
     last_review_days_ago: Option<u32>,
+    /// How many of the latest gradings in a row were correct; `null` without
+    /// a remembered grading.
+    streak: Option<usize>,
+    /// How well the gradings went, the latest weighing as much as all earlier
+    /// ones, in whole percents; `null` without a remembered grading.
+    score: Option<usize>,
 }
 
 impl CardSummary {
-    /// The card as it is listed at `now`.
-    fn new(card: store::CardListing, now: DateTime<Utc>) -> Self {
+    /// The card as it is listed at `now`, with the history of its gradings.
+    fn new(card: store::CardListing, history: Option<History>, now: DateTime<Utc>) -> Self {
         Self {
             readiness: Readiness::of(&card.readiness),
             id: card.id,
@@ -229,6 +235,8 @@ impl CardSummary {
             last_review_days_ago: card
                 .last_review
                 .map(|moment| calendar_days(moment.and_utc(), now)),
+            streak: history.map(|history| history.streak),
+            score: history.map(|history| history.score),
         }
     }
 }
@@ -245,11 +253,17 @@ async fn list(
 ) -> Result<Json<Vec<CardSummary>>, AppError> {
     let mut cards = store::list(&mut conn, &source_id, readiness).await?;
     in_due_order(&mut cards);
+    let histories = histories(&mut conn, cards.iter().map(|card| card.id.as_str()))
+        .await
+        .map_err(AppError::internal)?;
     let now = Utc::now();
     Ok(Json(
         cards
             .into_iter()
-            .map(|card| CardSummary::new(card, now))
+            .map(|card| {
+                let history = histories.get(&card.id).copied();
+                CardSummary::new(card, history, now)
+            })
             .collect(),
     ))
 }

@@ -28,6 +28,13 @@ export type CardSummary = {
   lapses: number
   /** UTC calendar days since the last grading; `null` when never graded. */
   lastReviewDaysAgo: number | null
+  /** How many of the latest gradings in a row were correct; `null` without a remembered grading. */
+  streak: number | null
+  /**
+   * How well the gradings went, the latest weighing as much as all earlier
+   * ones, in whole percents; `null` without a remembered grading.
+   */
+  score: number | null
 }
 
 /** Which of a source's cards the Cards page shows: those ready to study, or the drafts. */
