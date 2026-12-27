@@ -22,21 +22,23 @@ export async function startSessionWith(page: Page, sourceId: string, starter: st
 }
 
 /**
- * Adds a session of the source `sourceId` started today, by default studied
- * alone, holding the graded cards, which exist already. The gradings are
- * remembered in the given order, all at the same moment, by default the
- * learner's. A rating of 1 is "Incorrect", 3 "Correct".
+ * Adds a session of the source `sourceId`, by default studied alone and started
+ * now, holding the graded cards, which exist already. The gradings are
+ * remembered in the given order, by default all at the moment the session
+ * started and the learner's. A rating of 1 is "Incorrect", 3 "Correct".
  */
 export async function createSessionOf(
-  session: { id: string; sourceId: string; studyMode?: string },
-  gradings: { cardId: string; rating: number; reviewDuration?: number; learningPartnerId?: number }[],
+  {
+    startedAt = new Date(),
+    ...session
+  }: { id: string; sourceId: string; studyMode?: string; startedAt?: Date },
+  gradings: { cardId: string; rating: number; review?: Date; reviewDuration?: number; learningPartnerId?: number }[],
 ): Promise<void> {
-  const now = new Date();
-  for (const grading of gradings) {
-    await createReviewLog({ ...grading, review: now, elapsedDays: 0, scheduledDays: 5, ...inReview(now) });
+  for (const { review = startedAt, ...grading } of gradings) {
+    await createReviewLog({ ...grading, review, elapsedDays: 0, scheduledDays: 5, ...inReview(review) });
   }
   const cardIds = [...new Set(gradings.map(({ cardId }) => cardId))];
-  await createStudySession({ ...session, createdAt: now, cardIds });
+  await createStudySession({ ...session, createdAt: startedAt, cardIds });
 }
 
 /** The schedule of a card in review, due 5 days after `now`. */

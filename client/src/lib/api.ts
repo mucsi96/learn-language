@@ -21,6 +21,23 @@ export async function fetchApi<T>(
   path: string,
   init?: RequestInit
 ): Promise<T> {
+  const response = await request(path, init)
+  return response.status === 204 ? (undefined as T) : response.json()
+}
+
+/**
+ * Calls the API and returns the file it answers, or `undefined` for 204 No
+ * Content. It fails as `fetchApi` does.
+ */
+export async function fetchFile(
+  path: string,
+  init?: RequestInit
+): Promise<Blob | undefined> {
+  const response = await request(path, init)
+  return response.status === 204 ? undefined : response.blob()
+}
+
+async function request(path: string, init?: RequestInit): Promise<Response> {
   const response = await fetch(path, init)
   if (!response.ok) {
     throw new ApiError(
@@ -29,7 +46,7 @@ export async function fetchApi<T>(
       response.headers.get("Retry-After")
     )
   }
-  return response.status === 204 ? (undefined as T) : response.json()
+  return response
 }
 
 /**
