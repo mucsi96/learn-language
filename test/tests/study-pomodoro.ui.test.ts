@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { edges, expectPageFillsScreen, keepScreenAreas } from "../app.ts";
 import { createVocabularyCard } from "../cards.ts";
-import { createSource } from "../db.ts";
+import { createSource, createStudySession } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 
 // The clock is moved ahead by up to half an hour and a session belongs to a
@@ -11,6 +11,7 @@ const hoursBehindUtc = new Date().getUTCHours() < 12 ? 0 : 12;
 test.use({ timezoneId: hoursBehindUtc === 12 ? "Etc/GMT+12" : "UTC" });
 
 const startButton = (page: Page) => page.getByRole("button", { name: "Start study session", exact: true });
+const continueButton = (page: Page) => page.getByRole("button", { name: "Continue study session", exact: true });
 const pomodoro = (page: Page) => page.getByRole("progressbar", { name: "Study Pomodoro", exact: true });
 const flashcard = (page: Page) => page.getByRole("region", { name: "Flashcard", exact: true });
 const incorrectButton = (page: Page) => page.getByRole("button", { name: "Incorrect", exact: true });
@@ -20,6 +21,9 @@ const dueCards = (page: Page) => page.getByRole("group", { name: "Due cards", ex
 const newDots = (page: Page) => dueCards(page).getByRole("listitem", { name: "State: New", exact: true });
 const homeLink = (page: Page) => page.getByRole("link", { name: "Learn language", exact: true });
 const profileMenu = (page: Page) => page.getByRole("button", { name: "Profile menu", exact: true });
+/** The home page's link to the study page of Goethe A1. */
+const goetheA1Tile = (page: Page) =>
+  page.getByRole("list", { name: "Sources", exact: true }).getByRole("link", { name: "Goethe A1" });
 
 const minute = 60 * 1000;
 const day = 24 * 60 * minute;
@@ -85,6 +89,23 @@ test("starting a study session starts the Pomodoro", async ({ page }) => {
   await expectProgress(page, 100);
 });
 
+test("continuing a study session starts the Pomodoro when none is running", async ({ page }) => {
+  await createLernen();
+  await createStudySession({
+    id: "today",
+    sourceId: "goethe-a1",
+    createdAt: new Date(),
+    cardIds: ["lernen-tanulni"],
+  });
+  await page.goto(studyPath);
+  await expect(continueButton(page)).toBeVisible();
+  await expect(pomodoro(page)).toHaveCount(0);
+
+  await continueButton(page).click();
+
+  await expectProgress(page, 0);
+});
+
 test("a failed study session start does not start the Pomodoro", async ({ page }) => {
   await createSource(goetheA1);
   await page.route("**/api/study/sessions", (route) =>
@@ -124,6 +145,47 @@ test("the bar fills evenly over 25 minutes", async ({ page }) => {
   }
 });
 
+test("the Pomodoro runs on across sources, sessions and pages", async ({ page }) => {
+  await createSource({ id: "other", name: "Other", languageLevel: "A1", cardTypes: "VOCABULARY" });
+  await studyLernen(page);
+  await page.clock.fastForward("01:00");
+  await expectProgress(page, 4);
+
+  await homeLink(page).click();
+  await goetheA1Tile(page).click();
+  await continueButton(page).click();
+
+  await expect(flashcard(page)).toContainText("tanulni");
+  await expectProgress(page, 4);
+  await expect(page.getByRole("button", { name: "Start new study session" })).toHaveCount(0);
+
+  await page.getByRole("banner").getByRole("button", { name: "Goethe A1", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Other", exact: true }).click();
+
+  await expect(startButton(page)).toBeVisible();
+  await expectProgress(page, 4);
+
+  await startButton(page).click();
+
+  await expect(page.getByText("All caught up!", { exact: true })).toBeVisible();
+  await expectProgress(page, 4);
+
+  await profileMenu(page).click();
+  await page.getByRole("menuitem", { name: "Sources", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Sources", exact: true })).toBeVisible();
+  await page.clock.fastForward("01:00");
+  await homeLink(page).click();
+  await goetheA1Tile(page).click();
+
+  await expect(continueButton(page)).toBeVisible();
+  await expectProgress(page, 8);
+
+  await continueButton(page).click();
+
+  await expect(flashcard(page)).toContainText("tanulni");
+  await expectProgress(page, 8);
+});
+
 test("time passes while the device sleeps", async ({ page }) => {
   await studyLernen(page);
   await expectProgress(page, 0);
@@ -145,10 +207,9 @@ test("a Pomodoro runs past midnight", async ({ page }) => {
   await expectProgress(page, 0);
 
   await homeLink(page).click();
-  const tile = page.getByRole("list", { name: "Sources", exact: true }).getByRole("link", { name: "Goethe A1" });
-  await expect(tile).toBeVisible();
+  await expect(goetheA1Tile(page)).toBeVisible();
   await page.clock.fastForward("15:00");
-  await tile.click();
+  await goetheA1Tile(page).click();
   await startButton(page).click();
 
   await expect(flashcard(page)).toContainText("tanulni");

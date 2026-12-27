@@ -32,7 +32,7 @@ import { useStudyKeys } from "./studyKeys"
  * A source's study page. Studying starts or continues the source's session
  * of the learner's day only when the learner asks for it, so every visit
  * first offers it; the address stays the same throughout. `onSessionOpen` is
- * called when a session the learner started opens.
+ * called when a session the learner started or continued opens.
  */
 export function StudyPage({
   sourceId,
@@ -44,6 +44,10 @@ export function StudyPage({
   const [sessionId, setSessionId] = useState<string | null>(null)
   const todaySession = useTodaySession(sourceId)
   const startSession = useStartSession(sourceId)
+  const openSession = (id: string) => {
+    setSessionId(id)
+    onSessionOpen()
+  }
 
   const content = () => {
     if (sessionId !== null) {
@@ -75,10 +79,7 @@ export function StudyPage({
           action="Start study session"
           onAction={() =>
             startSession.mutate(undefined, {
-              onSuccess: ({ id }) => {
-                setSessionId(id)
-                onSessionOpen()
-              },
+              onSuccess: ({ id }) => openSession(id),
             })
           }
         />
@@ -89,7 +90,7 @@ export function StudyPage({
         title="Welcome back!"
         text="You have an ongoing study session from today."
         action="Continue study session"
-        onAction={() => setSessionId(session.id)}
+        onAction={() => openSession(session.id)}
       />
     )
   }
