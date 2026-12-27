@@ -44,6 +44,8 @@ struct Discovery {
 
 #[derive(Deserialize)]
 struct Claims {
+    /// Who the token was issued for: the same for every sign-in of a user.
+    sub: String,
     #[serde(default)]
     scp: String,
     #[serde(default)]
@@ -89,8 +91,8 @@ impl Auth {
         })
     }
 
-    /// Succeeds only for a valid token that has the API scope and `role`.
-    async fn authorize(&self, token: &str, role: &str) -> Result<(), AppError> {
+    /// The user (`sub`) of a valid token that has the API scope and `role`.
+    async fn authorize(&self, token: &str, role: &str) -> Result<String, AppError> {
         let claims = JwtDecoder::<Claims>::decode(self.decoder.as_ref(), token)
             .await
             .map_err(|_| AppError::Unauthorized)?
@@ -98,17 +100,17 @@ impl Auth {
         let has_scope = claims.scp.split_whitespace().any(|scope| scope == SCOPE);
         let has_role = claims.roles.iter().any(|granted| granted == role);
         if has_scope && has_role {
-            Ok(())
+            Ok(claims.sub)
         } else {
             Err(AppError::Forbidden)
         }
     }
 }
 
-/// Checks the request's bearer token for the API scope and `role`. Each role
-/// is a unit extractor whose `from_request_parts` calls this, so a handler
-/// names the role it needs among its arguments.
-pub async fn require_role<S>(parts: &mut Parts, state: &S, role: &str) -> Result<(), AppError>
+/// Checks the request's bearer token for the API scope and `role` and returns
+/// its user. Each role is an extractor whose `from_request_parts` calls this,
+/// so a handler names the role it needs among its arguments.
+pub async fn require_role<S>(parts: &mut Parts, state: &S, role: &str) -> Result<String, AppError>
 where
     Auth: FromRef<S>,
     S: Send + Sync,
@@ -121,7 +123,10 @@ where
 }
 
 /// A signed-in learner with the `readDecks` role, the role every learner has.
-pub struct ReadDecks;
+pub struct ReadDecks {
+    /// The verified token's `sub`: whose data a request may reach.
+    pub user_id: String,
+}
 
 impl<S> FromRequestParts<S> for ReadDecks
 where
@@ -131,8 +136,8 @@ where
     type Rejection = AppError;
 
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
-        require_role(parts, state, "readDecks").await?;
-        Ok(Self)
+        let user_id = require_role(parts, state, "readDecks").await?;
+        Ok(Self { user_id })
     }
 }
 

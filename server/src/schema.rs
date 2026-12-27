@@ -48,6 +48,16 @@ pub mod learn_language {
     }
 
     diesel::table! {
+        learn_language.pomodoro_timers (user_id) {
+            #[max_length = 255]
+            user_id -> Varchar,
+            ends_at -> Nullable<Int8>,
+            remaining_ms -> Nullable<Int8>,
+            version -> Int8,
+        }
+    }
+
+    diesel::table! {
         learn_language.review_logs (id) {
             id -> Int4,
             rating -> Int4,
@@ -138,6 +148,7 @@ pub mod learn_language {
         cards,
         example_images,
         learning_partners,
+        pomodoro_timers,
         review_logs,
         sources,
         study_session_cards,
