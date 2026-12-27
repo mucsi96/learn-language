@@ -236,6 +236,8 @@ struct CardSummary {
     stability: f32,
     reps: i32,
     lapses: i32,
+    /// When it was last graded; `null` when never graded.
+    last_review: Option<DateTime<Utc>>,
     /// UTC calendar days since the last grading; `null` when never graded.
     last_review_days_ago: Option<u32>,
     /// How many of the latest gradings in a row were correct; `null` without
@@ -253,6 +255,7 @@ impl CardSummary {
         history: Option<History>,
         now: DateTime<Utc>,
     ) -> Result<Self, UnknownReadiness> {
+        let last_review = card.last_review.map(|moment| moment.and_utc());
         Ok(Self {
             readiness: Readiness::parse(&card.readiness).ok_or(UnknownReadiness(card.readiness))?,
             id: card.id,
@@ -260,9 +263,8 @@ impl CardSummary {
             stability: card.stability,
             reps: card.reps,
             lapses: card.lapses,
-            last_review_days_ago: card
-                .last_review
-                .map(|moment| calendar_days(moment.and_utc(), now)),
+            last_review,
+            last_review_days_ago: last_review.map(|moment| calendar_days(moment, now)),
             streak: history.map(|history| history.streak),
             score: history.map(|history| history.score),
         })
