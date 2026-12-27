@@ -1,0 +1,231 @@
+import type { Page } from "@playwright/test";
+import { edges, expectPageFillsScreen, keepScreenAreas } from "../app.ts";
+import { createVocabularyCard } from "../cards.ts";
+import { createSource } from "../db.ts";
+import { expect, test } from "../fixtures.ts";
+
+// The clock is moved ahead by up to half an hour and a session belongs to a
+// day, so the browser's day must have hours left: UTC, or twelve hours behind
+// it in the second half of the UTC day.
+const hoursBehindUtc = new Date().getUTCHours() < 12 ? 0 : 12;
+test.use({ timezoneId: hoursBehindUtc === 12 ? "Etc/GMT+12" : "UTC" });
+
+const startButton = (page: Page) => page.getByRole("button", { name: "Start study session", exact: true });
+const pomodoro = (page: Page) => page.getByRole("progressbar", { name: "Study Pomodoro", exact: true });
+const flashcard = (page: Page) => page.getByRole("region", { name: "Flashcard", exact: true });
+const incorrectButton = (page: Page) => page.getByRole("button", { name: "Incorrect", exact: true });
+const correctButton = (page: Page) => page.getByRole("button", { name: "Correct", exact: true });
+const cardActions = (page: Page) => page.getByRole("button", { name: "Card actions", exact: true });
+const dueCards = (page: Page) => page.getByRole("group", { name: "Due cards", exact: true });
+const newDots = (page: Page) => dueCards(page).getByRole("listitem", { name: "State: New", exact: true });
+const homeLink = (page: Page) => page.getByRole("link", { name: "Learn language", exact: true });
+const profileMenu = (page: Page) => page.getByRole("button", { name: "Profile menu", exact: true });
+
+const minute = 60 * 1000;
+const day = 24 * 60 * minute;
+
+const goetheA1 = { id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" };
+const studyPath = "/sources/goethe-a1/study";
+
+/** Adds Goethe A1 with the ready card lernen, translated as "tanulni", new and due now. */
+async function createLernen(): Promise<void> {
+  await createSource(goetheA1);
+  await createVocabularyCard({ id: "lernen-tanulni", word: "lernen", hungarian: "tanulni" });
+}
+
+/** Starts studying lernen, and with it a Pomodoro, on a clock the test can move ahead. */
+async function studyLernen(page: Page): Promise<void> {
+  await createLernen();
+  await page.clock.install();
+  await page.goto(studyPath);
+  await startButton(page).click();
+  await expect(flashcard(page)).toContainText("tanulni");
+}
+
+/** Checks that the bar is shown at `percent`. */
+async function expectProgress(page: Page, percent: number): Promise<void> {
+  await expect(pomodoro(page)).toBeVisible();
+  await expect(pomodoro(page)).toHaveAttribute("aria-valuenow", String(percent));
+}
+
+/** Checks that the page writes out no time: neither as minutes and seconds nor as a number of either. */
+async function expectNoTimeWrittenOut(page: Page): Promise<void> {
+  await expect(page.getByRole("document")).not.toContainText(/\d:\d\d|\d+\s*(min|sec|m\b|s\b)/i, {
+    useInnerText: true,
+  });
+}
+
+/** Checks that the bar spans the bottom edge of the screen, 6 pixels high. */
+async function expectAlongBottomEdge(page: Page, screen: { width: number; height: number }): Promise<void> {
+  await expect
+    .poll(() => pomodoro(page).boundingBox())
+    .toEqual({ x: 0, y: screen.height - 6, width: screen.width, height: 6 });
+}
+
+test("starting a study session starts the Pomodoro", async ({ page }) => {
+  await createSource(goetheA1);
+  await page.clock.install();
+  await page.goto(studyPath);
+  await expect(startButton(page)).toBeVisible();
+  await expect(pomodoro(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Start Pomodoro" })).toHaveCount(0);
+  await profileMenu(page).click();
+  await expect(page.getByRole("menuitem", { name: "Settings", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /pomodoro/i })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+
+  await startButton(page).click();
+
+  await expect(page.getByText("All caught up!", { exact: true })).toBeVisible();
+  await expectProgress(page, 0);
+
+  await page.clock.fastForward("25:00");
+
+  await expectProgress(page, 100);
+});
+
+test("a failed study session start does not start the Pomodoro", async ({ page }) => {
+  await createSource(goetheA1);
+  await page.route("**/api/study/sessions", (route) =>
+    route.fulfill({ status: 503, json: { error: "Service unavailable" } }),
+  );
+  await page.goto(studyPath);
+
+  await startButton(page).click();
+
+  await expect(page.getByRole("region", { name: /^Notifications/ }).getByRole("listitem")).toContainText(
+    "Service unavailable",
+  );
+  await expect(startButton(page)).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Start Pomodoro" })).toHaveCount(0);
+  await expect(pomodoro(page)).toHaveCount(0);
+
+  await page.unroute("**/api/study/sessions");
+  await startButton(page).click();
+
+  await expectProgress(page, 0);
+});
+
+test("the bar fills evenly over 25 minutes", async ({ page }) => {
+  await studyLernen(page);
+  await expectProgress(page, 0);
+  await expectNoTimeWrittenOut(page);
+
+  for (const { forward, percent } of [
+    { forward: "01:00", percent: 4 },
+    { forward: "11:30", percent: 50 },
+    { forward: "11:30", percent: 96 },
+  ]) {
+    await page.clock.fastForward(forward);
+
+    await expectProgress(page, percent);
+    await expectNoTimeWrittenOut(page);
+  }
+});
+
+test("time passes while the device sleeps", async ({ page }) => {
+  await studyLernen(page);
+  await expectProgress(page, 0);
+
+  // Fires each due timer once, as a device does when it wakes up.
+  await page.clock.fastForward("10:00");
+
+  await expect(pomodoro(page)).toHaveAttribute("aria-valuenow", "40", { timeout: 2000 });
+});
+
+test("a Pomodoro runs past midnight", async ({ page }) => {
+  await createLernen();
+  const offset = hoursBehindUtc * 60 * minute;
+  const midnight = Math.ceil((Date.now() - offset) / day) * day + offset;
+  await page.clock.install({ time: midnight - 10 * minute });
+  await page.goto(studyPath);
+  await startButton(page).click();
+  await expect(flashcard(page)).toContainText("tanulni");
+  await expectProgress(page, 0);
+
+  await homeLink(page).click();
+  const tile = page.getByRole("list", { name: "Sources", exact: true }).getByRole("link", { name: "Goethe A1" });
+  await expect(tile).toBeVisible();
+  await page.clock.fastForward("15:00");
+  await tile.click();
+  await startButton(page).click();
+
+  await expect(flashcard(page)).toContainText("tanulni");
+  await expectProgress(page, 60);
+});
+
+test("a study page address with extra parts shows the Pomodoro", async ({ page }) => {
+  await createSource(goetheA1);
+  await page.goto(`${studyPath}?view=cards#study`);
+
+  await startButton(page).click();
+
+  await expectProgress(page, 0);
+});
+
+for (const { width, height, top } of [
+  { width: 1024, height: 768, top: 24 },
+  { width: 768, height: 1024, top: 24 },
+  { width: 390, height: 844, top: 47 },
+]) {
+  test(`the header's controls stay inside the safe area: ${width} by ${height}`, async ({ page }) => {
+    await createSource(goetheA1);
+    const due = new Date(Date.now() - day);
+    for (let index = 1; index <= 30; index++) {
+      await createVocabularyCard({ id: `wort-${index}`, word: `Wort ${index}`, hungarian: `szó ${index}`, due });
+    }
+    await page.setViewportSize({ width, height });
+    await keepScreenAreas(page, { top });
+    await page.goto(studyPath);
+
+    await startButton(page).click();
+
+    await expect(flashcard(page)).toContainText("szó");
+    await expectAlongBottomEdge(page, { width, height });
+    await expectNoTimeWrittenOut(page);
+    for (const control of [homeLink(page), profileMenu(page)]) {
+      await expect(control).toBeInViewport({ ratio: 1 });
+      const place = await edges(control);
+      expect(place.top).toBeGreaterThanOrEqual(top);
+      expect(place.left).toBeGreaterThanOrEqual(0);
+      expect(place.right).toBeLessThanOrEqual(width);
+    }
+    await expectPageFillsScreen(page);
+    await expect(newDots(page)).toHaveCount(30);
+    await expect(dueCards(page)).toBeInViewport({ ratio: 1 });
+    expect((await edges(dueCards(page))).top).toBeGreaterThanOrEqual((await edges(flashcard(page))).bottom);
+    await expect(page.getByRole("banner").getByRole("listitem")).toHaveCount(0);
+
+    await profileMenu(page).click();
+
+    await expect(page.getByRole("menuitem", { name: "Settings", exact: true })).toBeVisible();
+  });
+}
+
+test("the bar lies below the grading controls", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await keepScreenAreas(page, { bottom: 20 });
+  await studyLernen(page);
+  await flashcard(page).click();
+  await expect(correctButton(page)).toBeVisible();
+
+  await expectAlongBottomEdge(page, { width: 390, height: 844 });
+  const controls = [incorrectButton(page), correctButton(page), cardActions(page), dueCards(page)];
+  const bar = await edges(pomodoro(page));
+  for (const control of controls) {
+    expect((await edges(control)).bottom).toBeLessThanOrEqual(bar.top);
+  }
+  // What a click in the middle of the bar reaches is not the bar.
+  const catchesClicks = await pomodoro(page).evaluate((element) => {
+    const { left, top, width, height } = element.getBoundingClientRect();
+    return element.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+  });
+  expect(catchesClicks).toBe(false);
+
+  const places = () => Promise.all([flashcard(page), ...controls].map(edges));
+  const withBar = await places();
+  await pomodoro(page).evaluate((element) => (element.style.display = "none"));
+  await expect(pomodoro(page)).toHaveCount(0);
+  expect(await places()).toEqual(withBar);
+});

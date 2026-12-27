@@ -17,8 +17,10 @@ import { ProfileMenu } from "@/profile/ProfileMenu"
 import { isSettingsPath, SettingsPage } from "@/settings/SettingsPage"
 import { JsonSourcePage } from "@/sources/JsonSourcePage"
 import { SourcesPage } from "@/sources/SourcesPage"
+import { usePomodoro } from "@/study/pomodoro"
 import { SourceSwitcher } from "@/study/SourceSwitcher"
 import { StudyPage } from "@/study/StudyPage"
+import { StudyPomodoro } from "@/study/StudyPomodoro"
 import { TurnSlotProvider } from "@/study/turn"
 import { useUsageTelemetry } from "@/usage/telemetry"
 
@@ -30,6 +32,7 @@ import { useUsageTelemetry } from "@/usage/telemetry"
 export function App() {
   const pathname = usePathname()
   const studyPageOf = sourceIdIn(pathname, "study")
+  const pomodoro = usePomodoro()
   useUsageTelemetry()
 
   return (
@@ -64,15 +67,26 @@ export function App() {
                 "relative min-h-0 flex-1 overflow-y-auto"
           }
         >
-          {page(pathname, studyPageOf)}
+          {page(pathname, studyPageOf, pomodoro.start)}
         </main>
+        <StudyPomodoro
+          startedAt={pomodoro.startedAt}
+          visible={studyPageOf !== null}
+        />
       </div>
     </TurnSlotProvider>
   )
 }
 
-/** The page at `pathname`; `studyPageOf` is the source whose study page it is, if any. */
-function page(pathname: string, studyPageOf: string | null): ReactNode {
+/**
+ * The page at `pathname`; `studyPageOf` is the source whose study page it is, if
+ * any, which calls `onSessionOpen` when a study session opens.
+ */
+function page(
+  pathname: string,
+  studyPageOf: string | null,
+  onSessionOpen: () => void
+): ReactNode {
   if (pathname === "/") {
     return <HomePage />
   }
@@ -102,7 +116,13 @@ function page(pathname: string, studyPageOf: string | null): ReactNode {
     )
   }
   if (studyPageOf !== null) {
-    return <StudyPage key={studyPageOf} sourceId={studyPageOf} />
+    return (
+      <StudyPage
+        key={studyPageOf}
+        sourceId={studyPageOf}
+        onSessionOpen={onSessionOpen}
+      />
+    )
   }
   return <NotFound />
 }
