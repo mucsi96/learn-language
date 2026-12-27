@@ -29,6 +29,7 @@ import {
   type CardSummary,
   type CardView,
 } from "./api"
+import { lastReviewText } from "./last-review"
 
 /**
  * A source's cards in a table: by default those ready to study, and with
@@ -214,6 +215,7 @@ function CardTable({
           <TableHead>Stability</TableHead>
           <TableHead>Reps</TableHead>
           <TableHead>Lapses</TableHead>
+          <TableHead>Last review</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -291,6 +293,10 @@ function CardRow({
       <TableCell>{Math.round(card.stability)}d</TableCell>
       <TableCell>{card.reps}</TableCell>
       <TableCell>{card.lapses}</TableCell>
+      <TableCell>
+        {card.lastReviewDaysAgo !== null &&
+          lastReviewText(card.lastReviewDaysAgo)}
+      </TableCell>
     </TableRow>
   )
 }

@@ -402,7 +402,15 @@ test("saving keeps the learning progress", async ({ page }) => {
   await expect
     .poll(() => tableData(page.getByRole("table", { name: "Cards", exact: true })))
     .toEqual([
-      { ID: "lernen-tanulni", Readiness: "READY", State: "REVIEW", Stability: "12d", Reps: "5", Lapses: "0" },
+      {
+        ID: "lernen-tanulni",
+        Readiness: "READY",
+        State: "REVIEW",
+        Stability: "12d",
+        Reps: "5",
+        Lapses: "0",
+        "Last review": "10 days ago",
+      },
     ]);
 });
 

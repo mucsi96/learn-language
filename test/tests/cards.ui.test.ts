@@ -12,7 +12,7 @@ const selectedCheckboxes = (page: Page) =>
 const selectAll = (page: Page, count: number) =>
   cardsTable(page).getByRole("checkbox", { name: `Select all ${count} cards`, exact: true });
 const title = "Cards | Learn language";
-const headers = ["ID", "Readiness", "State", "Stability", "Reps", "Lapses"];
+const headers = ["ID", "Readiness", "State", "Stability", "Reps", "Lapses", "Last review"];
 const day = 24 * 60 * 60 * 1000;
 
 const goetheA1 = { id: "goethe-a1", name: "Goethe A1", languageLevel: "A1" };
@@ -83,8 +83,24 @@ test("lists each card's id, readiness, state and repetitions", async ({ page }) 
   await expect
     .poll(() => tableData(cardsTable(page)))
     .toEqual([
-      { ID: "test-card-1", Readiness: "READY", State: "NEW", Stability: "0d", Reps: "0", Lapses: "0" },
-      { ID: "test-card-2", Readiness: "READY", State: "REVIEW", Stability: "0d", Reps: "5", Lapses: "0" },
+      {
+        ID: "test-card-1",
+        Readiness: "READY",
+        State: "NEW",
+        Stability: "0d",
+        Reps: "0",
+        Lapses: "0",
+        "Last review": "",
+      },
+      {
+        ID: "test-card-2",
+        Readiness: "READY",
+        State: "REVIEW",
+        Stability: "0d",
+        Reps: "5",
+        Lapses: "0",
+        "Last review": "Today",
+      },
     ]);
   await expect(rowCheckbox(page, "test-card-1")).not.toBeChecked();
   await expect(rowCheckbox(page, "test-card-2")).not.toBeChecked();
@@ -125,11 +141,103 @@ test("shows each card's stability and lapses", async ({ page }) => {
   await expect
     .poll(() => tableData(cardsTable(page)))
     .toEqual([
-      { ID: "hund", Readiness: "READY", State: "REVIEW", Stability: "12d", Reps: "6", Lapses: "2" },
-      { ID: "katze", Readiness: "READY", State: "REVIEW", Stability: "13d", Reps: "3", Lapses: "0" },
-      { ID: "maus", Readiness: "READY", State: "LEARNING", Stability: "0d", Reps: "1", Lapses: "0" },
-      { ID: "vogel", Readiness: "READY", State: "NEW", Stability: "0d", Reps: "0", Lapses: "0" },
+      {
+        ID: "hund",
+        Readiness: "READY",
+        State: "REVIEW",
+        Stability: "12d",
+        Reps: "6",
+        Lapses: "2",
+        "Last review": "Yesterday",
+      },
+      {
+        ID: "katze",
+        Readiness: "READY",
+        State: "REVIEW",
+        Stability: "13d",
+        Reps: "3",
+        Lapses: "0",
+        "Last review": "Yesterday",
+      },
+      {
+        ID: "maus",
+        Readiness: "READY",
+        State: "LEARNING",
+        Stability: "0d",
+        Reps: "1",
+        Lapses: "0",
+        "Last review": "Yesterday",
+      },
+      { ID: "vogel", Readiness: "READY", State: "NEW", Stability: "0d", Reps: "0", Lapses: "0", "Last review": "" },
     ]);
+});
+
+/** The words in the table's "Last review" column, by card identifier. */
+async function lastReviews(page: Page): Promise<Record<string, string>> {
+  const rows = await tableData(cardsTable(page));
+  return Object.fromEntries(rows.map((row) => [row.ID, row["Last review"]]));
+}
+
+/** Adds Goethe A1 with a card tag-N for each N of `daysAgo`, last graded that many days ago. */
+async function createCardsGradedDaysAgo(daysAgo: number[]): Promise<void> {
+  const now = Date.now();
+  await createSource(goetheA1);
+  for (const days of daysAgo) {
+    await createReadyCard("goethe-a1", `tag-${days}`, {
+      state: "REVIEW",
+      reps: 1,
+      lastReview: new Date(now - days * day),
+    });
+  }
+}
+
+test("tells recent reviews in days", async ({ page }) => {
+  await createCardsGradedDaysAgo([0, 1, 2, 29]);
+
+  await page.goto("/sources/goethe-a1/cards");
+
+  await expect
+    .poll(() => lastReviews(page))
+    .toEqual({ "tag-0": "Today", "tag-1": "Yesterday", "tag-2": "2 days ago", "tag-29": "29 days ago" });
+});
+
+test("tells older reviews in months and years", async ({ page }) => {
+  await createCardsGradedDaysAgo([30, 59, 60, 364, 365, 729, 730, 1095]);
+
+  await page.goto("/sources/goethe-a1/cards");
+
+  await expect
+    .poll(() => lastReviews(page))
+    .toEqual({
+      "tag-30": "1 month ago",
+      "tag-59": "1 month ago",
+      "tag-60": "2 months ago",
+      "tag-364": "12 months ago",
+      "tag-365": "1 year ago",
+      "tag-729": "1 year ago",
+      "tag-730": "2 years ago",
+      "tag-1095": "3 years ago",
+    });
+});
+
+test.describe("in the time zone Europe/Budapest", () => {
+  test.use({ timezoneId: "Europe/Budapest" });
+
+  test("counts the days since the last review in UTC", async ({ page }) => {
+    const midnight = new Date().setUTCHours(0, 0, 0, 0);
+    await createSource(goetheA1);
+    // 23:59 UTC is already the next day in Budapest.
+    await createReadyCard("goethe-a1", "spat", {
+      state: "REVIEW",
+      reps: 1,
+      lastReview: new Date(midnight - 60_000),
+    });
+    await createReadyCard("goethe-a1", "fruh", { state: "REVIEW", reps: 1, lastReview: new Date(midnight) });
+
+    await page.goto("/sources/goethe-a1/cards");
+
+    await expect.poll(() => lastReviews(page)).toEqual({ spat: "Yesterday", fruh: "Today" });
+  });
 });
 
 test("lists only the source's own cards", async ({ page }) => {
@@ -240,7 +348,17 @@ test("the Cards page of a source with an empty identifier lists its cards", asyn
   await expect(page).toHaveTitle(title);
   await expect
     .poll(() => tableData(cardsTable(page)))
-    .toEqual([{ ID: "empty-id-card", Readiness: "READY", State: "NEW", Stability: "0d", Reps: "0", Lapses: "0" }]);
+    .toEqual([
+      {
+        ID: "empty-id-card",
+        Readiness: "READY",
+        State: "NEW",
+        Stability: "0d",
+        Reps: "0",
+        Lapses: "0",
+        "Last review": "",
+      },
+    ]);
 });
 
 /** Adds a draft card to the source. */
@@ -257,7 +375,17 @@ test("the draft view shows only draft cards", async ({ page }) => {
 
   await expect
     .poll(() => tableData(cardsTable(page)))
-    .toEqual([{ ID: "draft-card", Readiness: "DRAFT", State: "NEW", Stability: "0d", Reps: "0", Lapses: "0" }]);
+    .toEqual([
+      {
+        ID: "draft-card",
+        Readiness: "DRAFT",
+        State: "NEW",
+        Stability: "0d",
+        Reps: "0",
+        Lapses: "0",
+        "Last review": "",
+      },
+    ]);
 });
 
 test("imported cards appear in the draft view", async ({ page }) => {
@@ -280,7 +408,9 @@ test("imported cards appear in the draft view", async ({ page }) => {
 
   await expect
     .poll(() => tableData(cardsTable(page)))
-    .toEqual([{ ID: "ckad-pod", Readiness: "DRAFT", State: "NEW", Stability: "0d", Reps: "0", Lapses: "0" }]);
+    .toEqual([
+      { ID: "ckad-pod", Readiness: "DRAFT", State: "NEW", Stability: "0d", Reps: "0", Lapses: "0", "Last review": "" },
+    ]);
 
   await page.goto("/sources/ckad-prep/cards");
 
@@ -694,7 +824,9 @@ test("completed cards leave the draft view and become ready", async ({ page }) =
 
   await expect
     .poll(() => tableData(cardsTable(page)))
-    .toEqual([{ ID: "ckad-pod", Readiness: "READY", State: "NEW", Stability: "0d", Reps: "0", Lapses: "0" }]);
+    .toEqual([
+      { ID: "ckad-pod", Readiness: "READY", State: "NEW", Stability: "0d", Reps: "0", Lapses: "0", "Last review": "" },
+    ]);
   expect(await getCard("ckad-pod")).toEqual({
     ...imported,
     readiness: "READY",
@@ -724,7 +856,17 @@ test("completes only the selected drafts", async ({ page }) => {
   await expect(notification(page, "1 card(s) completed")).toBeVisible();
   await expect
     .poll(() => tableData(cardsTable(page)))
-    .toEqual([{ ID: "ckad-service", Readiness: "DRAFT", State: "NEW", Stability: "0d", Reps: "0", Lapses: "0" }]);
+    .toEqual([
+      {
+        ID: "ckad-service",
+        Readiness: "DRAFT",
+        State: "NEW",
+        Stability: "0d",
+        Reps: "0",
+        Lapses: "0",
+        "Last review": "",
+      },
+    ]);
   expect((await getCard("ckad-service"))?.readiness).toBe("DRAFT");
 });
 

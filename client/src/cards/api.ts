@@ -26,6 +26,8 @@ export type CardSummary = {
   stability: number
   reps: number
   lapses: number
+  /** UTC calendar days since the last grading; `null` when never graded. */
+  lastReviewDaysAgo: number | null
 }
 
 /** Which of a source's cards the Cards page shows: those ready to study, or the drafts. */

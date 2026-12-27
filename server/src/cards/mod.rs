@@ -3,6 +3,7 @@
 use axum::http::StatusCode;
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
+use chrono::{DateTime, Utc};
 use diesel::result::{DatabaseErrorKind, Error as DieselError};
 use diesel_async::{AsyncConnection, AsyncPgConnection};
 use serde::{Deserialize, Serialize};
@@ -13,6 +14,7 @@ use crate::db::DbConn;
 use crate::error::AppError;
 use crate::extract;
 use crate::sources::{self, CardType};
+use crate::study::calendar_days;
 
 mod edit;
 pub mod store;
@@ -210,10 +212,13 @@ struct CardSummary {
     stability: f32,
     reps: i32,
     lapses: i32,
+    /// UTC calendar days since the last grading; `null` when never graded.
+    last_review_days_ago: Option<u32>,
 }
 
-impl From<store::CardListing> for CardSummary {
-    fn from(card: store::CardListing) -> Self {
+impl CardSummary {
+    /// The card as it is listed at `now`.
+    fn new(card: store::CardListing, now: DateTime<Utc>) -> Self {
         Self {
             readiness: Readiness::of(&card.readiness),
             id: card.id,
@@ -221,6 +226,9 @@ impl From<store::CardListing> for CardSummary {
             stability: card.stability,
             reps: card.reps,
             lapses: card.lapses,
+            last_review_days_ago: card
+                .last_review
+                .map(|moment| calendar_days(moment.and_utc(), now)),
         }
     }
 }
@@ -237,7 +245,13 @@ async fn list(
 ) -> Result<Json<Vec<CardSummary>>, AppError> {
     let mut cards = store::list(&mut conn, &source_id, readiness).await?;
     in_due_order(&mut cards);
-    Ok(Json(cards.into_iter().map(CardSummary::from).collect()))
+    let now = Utc::now();
+    Ok(Json(
+        cards
+            .into_iter()
+            .map(|card| CardSummary::new(card, now))
+            .collect(),
+    ))
 }
 
 /// Sorts by when each card is next due, then by identifier by code point, so
@@ -264,7 +278,7 @@ async fn create(
         Some(false) => return Err(AppError::BadRequest),
         Some(true) => {}
     }
-    let now = chrono::Utc::now().naive_utc();
+    let now = Utc::now().naive_utc();
     let saved = store::save(&mut conn, &card, now)
         .await
         .map_err(|error| match error {
