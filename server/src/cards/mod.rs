@@ -171,34 +171,58 @@ async fn remove(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Whether a card is offered for study.
-#[derive(Clone, Copy, Deserialize, Serialize)]
-#[serde(rename_all = "UPPERCASE")]
+/// Where a card is between being written and being studied.
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum Readiness {
-    /// Still being written.
+    /// Still being prepared.
     Draft,
     /// Ready to study.
     Ready,
+    /// Waiting for the learner's approval.
+    InReview,
+    /// Approved, but not ready to study yet.
+    Reviewed,
+    /// Marked as known, so no longer studied.
+    Known,
 }
 
 impl Readiness {
-    /// The readiness a stored value means: every card that is not a draft is
-    /// ready to study.
-    fn of(stored: &str) -> Self {
-        if stored == store::DRAFT {
-            Self::Draft
-        } else {
-            Self::Ready
+    /// The readiness as the database stores it.
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Draft => "DRAFT",
+            Self::Ready => "READY",
+            Self::InReview => "IN_REVIEW",
+            Self::Reviewed => "REVIEWED",
+            Self::Known => "KNOWN",
         }
     }
+
+    /// The readiness a stored value names, if any.
+    fn parse(stored: &str) -> Option<Self> {
+        [
+            Self::Draft,
+            Self::Ready,
+            Self::InReview,
+            Self::Reviewed,
+            Self::Known,
+        ]
+        .into_iter()
+        .find(|readiness| readiness.as_str() == stored)
+    }
 }
+
+/// A card's stored readiness is none the product knows.
+#[derive(Debug, thiserror::Error)]
+#[error("stored card readiness is unknown: {0}")]
+struct UnknownReadiness(String);
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct CardsQuery {
     /// The source's identifier, which may be empty.
     source_id: String,
-    readiness: Readiness,
 }
 
 /// A card as the Cards page lists it.
@@ -224,9 +248,13 @@ struct CardSummary {
 
 impl CardSummary {
     /// The card as it is listed at `now`, with the history of its gradings.
-    fn new(card: store::CardListing, history: Option<History>, now: DateTime<Utc>) -> Self {
-        Self {
-            readiness: Readiness::of(&card.readiness),
+    fn new(
+        card: store::CardListing,
+        history: Option<History>,
+        now: DateTime<Utc>,
+    ) -> Result<Self, UnknownReadiness> {
+        Ok(Self {
+            readiness: Readiness::parse(&card.readiness).ok_or(UnknownReadiness(card.readiness))?,
             id: card.id,
             state: card.state,
             stability: card.stability,
@@ -237,35 +265,32 @@ impl CardSummary {
                 .map(|moment| calendar_days(moment.and_utc(), now)),
             streak: history.map(|history| history.streak),
             score: history.map(|history| history.score),
-        }
+        })
     }
 }
 
-/// Every card of the source with the given readiness, earliest due first. An
-/// unknown source simply has none.
+/// Every card of the source, earliest due first. An unknown source simply has
+/// none.
 async fn list(
     _: ReadDecks,
     DbConn(mut conn): DbConn,
-    extract::Query(CardsQuery {
-        source_id,
-        readiness,
-    }): extract::Query<CardsQuery>,
+    extract::Query(CardsQuery { source_id }): extract::Query<CardsQuery>,
 ) -> Result<Json<Vec<CardSummary>>, AppError> {
-    let mut cards = store::list(&mut conn, &source_id, readiness).await?;
+    let mut cards = store::list(&mut conn, &source_id).await?;
     in_due_order(&mut cards);
     let histories = histories(&mut conn, cards.iter().map(|card| card.id.as_str()))
         .await
         .map_err(AppError::internal)?;
     let now = Utc::now();
-    Ok(Json(
-        cards
-            .into_iter()
-            .map(|card| {
-                let history = histories.get(&card.id).copied();
-                CardSummary::new(card, history, now)
-            })
-            .collect(),
-    ))
+    let summaries = cards
+        .into_iter()
+        .map(|card| {
+            let history = histories.get(&card.id).copied();
+            CardSummary::new(card, history, now)
+        })
+        .collect::<Result<_, _>>()
+        .map_err(AppError::internal)?;
+    Ok(Json(summaries))
 }
 
 /// Sorts by when each card is next due, then by identifier by code point, so

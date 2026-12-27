@@ -1,14 +1,6 @@
 import { useId, useState, type KeyboardEvent, type MouseEvent } from "react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Label } from "@/components/ui/label"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
 import {
   Table,
@@ -27,18 +19,24 @@ import { navigate, useSearch } from "@/lib/location"
 import { pageTitle } from "@/lib/title"
 import {
   cardPagePath,
-  cardStates,
   useCards,
   useCompleteCards,
-  type CardState,
   type CardSummary,
   type CardView,
 } from "./api"
+import { CardFilterBar } from "./CardFilterBar"
+import {
+  matchesFilters,
+  readinessLabels,
+  startingFilters,
+  type CardFilters,
+} from "./card-filters"
 import { lastReviewText } from "./last-review"
 
 /**
- * A source's cards in a table: by default those ready to study, and with
- * `?readiness=draft` only the drafts, so the draft view has its own address.
+ * A source's cards in a table, narrowed down by filters. With
+ * `?readiness=draft` it starts with only the drafts, so the draft view has its
+ * own address.
  */
 export function CardsPage({ sourceId }: { sourceId: string }) {
   const view: CardView =
@@ -56,7 +54,7 @@ export function CardsPage({ sourceId }: { sourceId: string }) {
       >
         Cards
       </h1>
-      {/* Keyed by the view, so switching views starts with nothing selected. */}
+      {/* Keyed by the view, so switching views starts its filters and selection afresh. */}
       <CardList
         key={view}
         sourceId={sourceId}
@@ -67,7 +65,7 @@ export function CardsPage({ sourceId }: { sourceId: string }) {
   )
 }
 
-/** The view's cards, and which of them the learner has selected. */
+/** The source's cards that match the filters, and which of them the learner has selected. */
 function CardList({
   sourceId,
   view,
@@ -77,14 +75,14 @@ function CardList({
   view: CardView
   labelledBy: string
 }) {
-  const { data: cards, isPending } = useCards(sourceId, view)
-  const [stateFilter, setStateFilter] = useState<StateFilter>("ALL")
+  const { data: cards, isPending } = useCards(sourceId)
+  const [filters, setFilters] = useState(() => startingFilters(view))
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const complete = useCompleteCards(sourceId)
 
   // The selection only ever holds cards the learner can see.
-  function filterBy(filter: StateFilter) {
-    setStateFilter(filter)
+  function filterBy(filters: CardFilters) {
+    setFilters(filters)
     setSelected(new Set())
   }
 
@@ -94,10 +92,7 @@ function CardList({
   // The failure is reported as a notification; an unread list is not an empty one.
   if (!cards) return null
 
-  const shown =
-    stateFilter === "ALL"
-      ? cards
-      : cards.filter((card) => card.state === stateFilter)
+  const shown = cards.filter((card) => matchesFilters(card, filters))
   const selectedCards = shown.filter((card) => selected.has(card.id))
   const selectedDrafts = selectedCards
     .filter((card) => card.readiness === "DRAFT")
@@ -105,8 +100,9 @@ function CardList({
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-3">
-        <StateFilterSelect value={stateFilter} onChange={filterBy} />
+      <CardFilterBar filters={filters} onChange={filterBy} />
+      {/* As high as its button even without one, so selecting a card never moves the table. */}
+      <div className="flex min-h-10 items-center">
         {selectedDrafts.length > 0 && (
           <Button
             aria-label="Complete draft cards"
@@ -129,46 +125,6 @@ function CardList({
         labelledBy={labelledBy}
       />
     </>
-  )
-}
-
-type StateFilter = "ALL" | CardState
-
-const stateFilters: { value: StateFilter; label: string }[] = [
-  { value: "ALL", label: "All" },
-  ...cardStates.map((state) => ({ value: state, label: state })),
-]
-
-function StateFilterSelect({
-  value,
-  onChange,
-}: {
-  value: StateFilter
-  onChange: (filter: StateFilter) => void
-}) {
-  const id = useId()
-  return (
-    <div className="flex items-center gap-2">
-      <Label htmlFor={id}>State</Label>
-      <Select
-        items={stateFilters}
-        value={value}
-        onValueChange={(filter) => {
-          if (filter) onChange(filter)
-        }}
-      >
-        <SelectTrigger id={id} aria-label="Filter by state" className="w-40">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {stateFilters.map((filter) => (
-            <SelectItem key={filter.value} value={filter.value}>
-              {filter.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
   )
 }
 
@@ -330,7 +286,7 @@ function CardRow({
       >
         {card.id}
       </TableCell>
-      <TableCell>{card.readiness}</TableCell>
+      <TableCell>{readinessLabels[card.readiness]}</TableCell>
       <TableCell>{card.state}</TableCell>
       <TableCell>{Math.round(card.stability)}d</TableCell>
       <TableCell>{card.reps}</TableCell>
