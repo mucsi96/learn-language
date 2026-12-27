@@ -112,8 +112,9 @@ const fetchPomodoro = () => fetchApi<Pomodoro | null>("/api/pomodoro")
  * learned of it. It is restored once each time the app is opened; `loadFailed`
  * says that this failed, and `retry` tries it again. `change` applies an action
  * to the remembered Pomodoro, also one from another window, and this window then
- * shows the outcome. When it cannot look up or save the Pomodoro, or a newer one
- * was saved meanwhile, the learner is told so and what is shown stays.
+ * shows the outcome; `saving` says that this is still under way. When it cannot
+ * look up or save the Pomodoro, or a newer one was saved meanwhile, the learner
+ * is told so and what is shown stays.
  */
 export function usePomodoro() {
   const queryClient = useQueryClient()
@@ -124,7 +125,7 @@ export function usePomodoro() {
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   })
-  const { mutate } = useMutation({
+  const { mutate, isPending } = useMutation({
     // One at a time, so a quick second change finds the first one's Pomodoro.
     scope: { id: "pomodoro" },
     mutationFn: async ({
@@ -162,5 +163,6 @@ export function usePomodoro() {
     retry: () => void refetch(),
     // An action counts from this moment, however long saving takes.
     change: (action: PomodoroAction) => mutate({ action, at: Date.now() }),
+    saving: isPending,
   }
 }

@@ -11,15 +11,18 @@ import {
 
 /**
  * The profile menu's entries about `pomodoro`, for the actions its state allows.
- * `knownAt` is when the app learned of this Pomodoro.
+ * `knownAt` is when the app learned of this Pomodoro. While `disabled`, the
+ * entries are shown but cannot be chosen.
  */
 export function PomodoroEntries({
   pomodoro,
   knownAt,
+  disabled,
   onChange,
 }: {
   pomodoro: Pomodoro
   knownAt: number
+  disabled: boolean
   onChange: (action: PomodoroAction) => void
 }) {
   const timeIsUp = usePomodoroProgress(pomodoro, knownAt) === 100
@@ -27,12 +30,15 @@ export function PomodoroEntries({
 
   return (
     <DropdownMenuGroup>
-      <DropdownMenuItem onClick={() => onChange("reset")}>
+      <DropdownMenuItem disabled={disabled} onClick={() => onChange("reset")}>
         Reset Pomodoro
       </DropdownMenuItem>
       {/* One entry for both, so it keeps the focus when its action changes. */}
       {!timeIsUp && (
-        <DropdownMenuItem onClick={() => onChange(paused ? "resume" : "pause")}>
+        <DropdownMenuItem
+          disabled={disabled}
+          onClick={() => onChange(paused ? "resume" : "pause")}
+        >
           {paused ? "Resume Pomodoro" : "Pause Pomodoro"}
         </DropdownMenuItem>
       )}
