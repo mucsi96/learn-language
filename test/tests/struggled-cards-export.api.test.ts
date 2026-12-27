@@ -1,7 +1,7 @@
 // The PDF of a session's struggled cards, asked for directly.
 import { describe, expect, test } from "vitest";
 import { getAccessToken, getAccessTokenWithoutRoles } from "../auth.ts";
-import { createVocabularyCard } from "../cards.ts";
+import { createGrammarCard, createSentenceCard, createVocabularyCard } from "../cards.ts";
 import { createCard, createSource } from "../db.ts";
 import { type PdfPage, readPdf } from "../pdf.ts";
 import { pod } from "../pod.ts";
@@ -12,6 +12,7 @@ const session = { id: "3e5d7c9b-1a2f-4b6c-8d0e-7f9a1b3c5d2e", sourceId: "goethe-
 const incorrect = 1;
 
 const vocabularyHeadings = [["Hungarian"], ["Hungarian Example"], ["German"], ["Forms"], ["German Example"]];
+const grammarHeadings = [["German (Front)"], ["English"], ["Answer"]];
 
 /** A start of the learner's day some hours ago, whatever the time is now. */
 const dayStart = () => new Date(Date.now() - 12 * 60 * 60 * 1000);
@@ -113,6 +114,77 @@ describe("exporting struggled cards", () => {
     for (const text of ["What is a", "The smallest unit.", "Pods", "Workloads"]) {
       expect(page.text).not.toContain(text);
     }
+  });
+
+  test("prints a sentence card", async () => {
+    await createSource({ id: "speech-a1", name: "Speech A1", languageLevel: "A1", cardTypes: "SPEECH" });
+    await createSentenceCard({
+      id: "buch",
+      german: "Ich lese ein Buch.",
+      hungarian: "Könyvet olvasok.",
+      english: "I am reading a book.",
+    });
+    await createSessionOf({ ...session, sourceId: "speech-a1" }, [{ cardId: "buch", rating: incorrect }]);
+
+    const pages = await exportPdf();
+
+    expect(pages).toHaveLength(1);
+    const [page] = pages;
+    expect(page.headings).toEqual([["Hungarian (Front)"], ["German (Back)"], ["English"]]);
+    expect(page.rows.map(cellTexts)).toEqual([["Könyvet olvasok.", "Ich lese ein Buch.", "I am reading a book."]]);
+  });
+
+  test("prints a grammar card with two gaps", async () => {
+    await createSource({ id: "grammar-a1", name: "Grammar A1", languageLevel: "A1", cardTypes: "GRAMMAR" });
+    await createGrammarCard({
+      id: "perfekt",
+      german: "Ich [habe] gestern Pizza [gegessen].",
+      hungarian: "Tegnap pizzát ettem.",
+      english: "I ate pizza yesterday.",
+    });
+    await createSessionOf({ ...session, sourceId: "grammar-a1" }, [{ cardId: "perfekt", rating: incorrect }]);
+
+    const pages = await exportPdf();
+
+    expect(pages).toHaveLength(1);
+    const [page] = pages;
+    expect(page.headings).toEqual(grammarHeadings);
+    expect(page.rows.map(cellTexts)).toEqual([
+      ["Ich ____ gestern Pizza ________.", "I ate pizza yesterday.", "habe, gegessen"],
+    ]);
+    expect(page.text).not.toContain("Tegnap");
+  });
+
+  test("each card type has its own table", async () => {
+    const sourceId = "mixed-deutsch";
+    await createSource({
+      id: sourceId,
+      name: "Mixed Deutsch",
+      languageLevel: "A1",
+      cardTypes: "VOCABULARY,GRAMMAR",
+    });
+    await createGrammarCard({ id: "jeden", sourceId, german: "Ich gehe [jeden] Tag in die Schule." });
+    await createVocabularyCard({ id: "haus", sourceId, word: "Haus" });
+    await createGrammarCard({ id: "fahren", sourceId, german: "Wir [fahren] nach Hause." });
+    await createSessionOf(
+      { ...session, sourceId },
+      ["jeden", "haus", "fahren"].map((cardId) => ({ cardId, rating: incorrect })),
+    );
+    const since = dayStart();
+
+    const pages = await exportPdf(since);
+
+    expect(pages).toHaveLength(2);
+    const title = `Mixed Deutsch - ${since.toISOString().slice(0, 10)}`;
+    expect(pages.map((page) => page.paragraphs.map(({ text }) => text))).toEqual([[title], [title]]);
+    const [grammar, vocabulary] = pages;
+    expect(grammar.headings).toEqual(grammarHeadings);
+    expect(grammar.rows.map(cellTexts)).toEqual([
+      ["Ich gehe _____ Tag in die Schule.", "", "jeden"],
+      ["Wir ______ nach Hause.", "", "fahren"],
+    ]);
+    expect(vocabulary.headings).toEqual(vocabularyHeadings);
+    expect(vocabulary.rows.map(cellTexts)).toEqual([["", "", "Haus", "", ""]]);
   });
 
   test("many struggled cards continue on further pages", async () => {

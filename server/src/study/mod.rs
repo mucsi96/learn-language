@@ -620,8 +620,7 @@ async fn export_struggled_cards(
     if cards.is_empty() {
         return Ok(StatusCode::NO_CONTENT.into_response());
     }
-    let sheet = struggled_cards::sheet(&source_name, day_start.date_naive(), cards)
-        .map_err(AppError::internal)?;
-    let pdf = pdf::render(&[sheet]).map_err(AppError::internal)?;
+    let sheets = struggled_cards::sheets(&source_name, day_start.date_naive(), cards);
+    let pdf = pdf::render(&sheets).map_err(AppError::internal)?;
     Ok(([(header::CONTENT_TYPE, "application/pdf")], pdf).into_response())
 }
