@@ -154,7 +154,7 @@ All four card types can be imported, studied and edited, and sources can be main
 - [x] **F44 `source-groups` (extend)** - Grouping sources: sources belong to a group and pages show them by group.
   - Scope: group (or none) in the source dialog; sources page and home page show one section per group and "Ungrouped" last, without headings when nothing is grouped; deleting a group leaves its sources ungrouped. Cards of the same group count as existing for each other where words are checked against cards (F85, F89, F91, F93, F97, F98, F103).
   - Notes: Depends on: F43, F08.
-- [~] **F45 `known-words` (new)** - Known words: the learner keeps a list of German words they already know.
+- [x] **F45 `known-words` (new)** - Known words: the learner keeps a list of German words they already know.
   - Scope: "Known Words" settings page; import "german, hungarian" lines (translation optional), lowercased, duplicates skipped, "N new words imported"; table with a dash for a missing translation; delete one or clear all with confirmation.
   - Notes: Depends on: F22.
 - [ ] **F46 `known-lemmas` (new)** - Known lemmas for other apps: an app in the same cluster can ask which German words the learner knows and which groups and card types it may ask about.
