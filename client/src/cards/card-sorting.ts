@@ -1,7 +1,8 @@
 import type { CardSummary } from "./api"
 
 /** A column the table can be sorted by. */
-export type SortColumn = "state" | "stability" | "reps" | "lapses"
+export type SortColumn =
+  "state" | "stability" | "reps" | "lapses" | "streak" | "lastReview" | "score"
 
 /** The column the table is sorted by, and which way; `null` while it is not sorted. */
 export type Sorting = {
@@ -9,12 +10,20 @@ export type Sorting = {
   direction: "ascending" | "descending"
 } | null
 
+/** `null` when the card has no value in the column. */
+type SortValue = number | string | null
+
 /** What each column sorts a card by. */
-const sortValues: Record<SortColumn, (card: CardSummary) => number | string> = {
+const sortValues: Record<SortColumn, (card: CardSummary) => SortValue> = {
   state: (card) => card.state,
   stability: (card) => card.stability,
   reps: (card) => card.reps,
   lapses: (card) => card.lapses,
+  streak: (card) => card.streak,
+  // As a number, because the texts have fractions of different lengths.
+  lastReview: (card) =>
+    card.lastReview === null ? null : Date.parse(card.lastReview),
+  score: (card) => card.score,
 }
 
 /**
@@ -36,7 +45,10 @@ export function sortCards(cards: CardSummary[], sorting: Sorting) {
   return cards.toSorted((a, b) => sign * compare(valueOf(a), valueOf(b)))
 }
 
-function compare(a: number | string, b: number | string): number {
+/** Ascending, with a missing value after every other. */
+function compare(a: SortValue, b: SortValue): number {
   if (a === b) return 0
+  if (a === null) return 1
+  if (b === null) return -1
   return a < b ? -1 : 1
 }
