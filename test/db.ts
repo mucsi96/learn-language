@@ -138,6 +138,42 @@ export async function knownWords(): Promise<KnownWordRow[]> {
   return rows;
 }
 
+/** An API token as the tests arrange it. */
+export type ApiTokenRow = {
+  name: string;
+  /** `DICTIONARY` or `KNOWN_CARDS_EXPORT`. */
+  scope: string;
+  /** When it was generated; now by default. */
+  createdAt?: Date;
+};
+
+/**
+ * Adds an API token no tool could use: a placeholder stands in for its
+ * encrypted token. Its identifier.
+ */
+export async function createApiToken({ name, scope, createdAt = new Date() }: ApiTokenRow): Promise<number> {
+  // The column holds UTC without a time zone.
+  const { rows } = await pool.query<{ id: number }>(
+    `INSERT INTO learn_language.api_tokens (name, scope, created_at, encrypted_token)
+     VALUES ($1, $2, $3::timestamptz AT TIME ZONE 'UTC', 'placeholder') RETURNING id`,
+    [name, scope, createdAt],
+  );
+  return rows[0].id;
+}
+
+/** What the product remembers about an API token. */
+export type StoredApiToken = { name: string; scope: string; createdAt: Date; encryptedToken: string };
+
+/** Every API token the product remembers, in the order they were generated. */
+export async function apiTokens(): Promise<StoredApiToken[]> {
+  const { rows } = await pool.query<StoredApiToken>(
+    `SELECT name, scope, created_at AT TIME ZONE 'UTC' AS "createdAt",
+            encrypted_token AS "encryptedToken"
+     FROM learn_language.api_tokens ORDER BY id`,
+  );
+  return rows;
+}
+
 /** What the product remembers about a source. */
 export type StoredSource = {
   id: string;
