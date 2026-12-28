@@ -151,8 +151,8 @@ All four card types can be imported, studied and edited, and sources can be main
 - [x] **F43 `source-groups` (new)** - Source groups: the learner manages named groups of related sources.
   - Scope: "Source Groups" settings page (empty state, add, list, delete); readable group identifier from the name that never overwrites an existing group; add disabled for an empty name.
   - Notes: Depends on: F22.
-- [ ] **F44 `source-groups` (extend)** - Grouping sources: sources belong to a group and pages show them by group.
-  - Scope: group (or none) in the source dialog; sources page and home page show one section per group and "Ungrouped" last, without headings when nothing is grouped; cards in sources of the same group count as existing for each other from now on.
+- [~] **F44 `source-groups` (extend)** - Grouping sources: sources belong to a group and pages show them by group.
+  - Scope: group (or none) in the source dialog; sources page and home page show one section per group and "Ungrouped" last, without headings when nothing is grouped; deleting a group leaves its sources ungrouped. Cards of the same group count as existing for each other where words are checked against cards (F85, F89, F91, F93, F97, F98, F103).
   - Notes: Depends on: F43, F08.
 - [ ] **F45 `known-words` (new)** - Known words: the learner keeps a list of German words they already know.
   - Scope: "Known Words" settings page; import "german, hungarian" lines (translation optional), lowercased, duplicates skipped, "N new words imported"; table with a dash for a missing translation; delete one or clear all with confirmation.
@@ -305,19 +305,19 @@ More control over images and audio, and hearing cards while studying.
   - Scope: regions used for cards are outlined on later visits, per document.
   - Notes: Depends on: F86, F82.
 - [ ] **F89 `page-card-extraction` (extend)** - Catch duplicate cards.
-  - Scope: words resembling an existing card are marked with a warning and can be removed; before creating, AI duplicate detection lists possible duplicates to skip; cancel aborts.
+  - Scope: words resembling an existing card of this source or its group are marked with a warning and can be removed; before creating, AI duplicate detection lists possible duplicates to skip; cancel aborts.
   - Notes: Depends on: F86.
 - [ ] **F90 `page-card-extraction` (extend)** - Choose the card type on a page.
   - Scope: sources with several card types require choosing one before selecting; it locks once extraction starts.
   - Notes: Depends on: F86.
 - [ ] **F91 `page-card-extraction` (extend)** - Sentence cards from a page.
-  - Scope: extracting sentences and creating sentence cards with their translations.
+  - Scope: extracting sentences and creating sentence cards with their translations; a sentence with a card in this source or its group counts as existing.
   - Notes: Depends on: F90.
 - [ ] **F92 `grammar-topics` (new)** - Grammar topics.
   - Scope: "Grammar Topics" settings page: empty state, add, edit, delete.
   - Notes: Depends on: F22.
 - [ ] **F93 `page-card-extraction` (extend)** - Grammar cards from a page.
-  - Scope: choose a grammar topic before creating; extracting sentences with gaps and creating grammar cards.
+  - Scope: choose a grammar topic before creating; extracting sentences with gaps and creating grammar cards; a sentence with a card in this source or its group counts as existing.
   - Notes: Depends on: F90, F92.
 - [ ] **F94 `source-pages` (extend)** - Switch sources on the page viewer.
   - Scope: source switcher in the header opening each source's own page (pages, JSON page, drafts …).
@@ -332,13 +332,13 @@ More control over images and audio, and hearing cards while studying.
   - Scope: for flowing text, extracted items appear as chips with "Add to known words" and "Ignore once".
   - Notes: Depends on: F95, F83.
 - [ ] **F97 `photo-grammar` (new)** - Grammar cards from a phone photo.
-  - Scope: "Capture photo" on grammar image sources; a pending photo kept for the learner for 24 hours; banner "Photo ready for grammar cards" with "How many cards?" (5–30, default 10), "Create grammar cards" and "Discard photo".
+  - Scope: "Capture photo" on grammar image sources; a pending photo kept for the learner for 24 hours; banner "Photo ready for grammar cards" with "How many cards?" (5–30, default 10), "Create grammar cards" and "Discard photo"; a sentence with a card in this source or its group counts as existing.
   - Notes: Depends on: F95, F93.
 
 ## Milestone 10 - Triage word lists
 
 - [ ] **F98 `word-triage` (new)** - Word list sources: the learner uploads a word frequency list and sees what needs deciding.
-  - Scope: Word Triage source type (vocabulary only); "Import Words" only there; schema validation; summary of words in file, to triage, already known, already with cards and duplicates.
+  - Scope: Word Triage source type (vocabulary only); "Import Words" only there; schema validation; summary of words in file, to triage, already known, already with cards in this source or its group and duplicates.
   - Notes: Depends on: F45, F44.
 - [ ] **F99 `word-triage` (extend)** - Decide word by word.
   - Scope: swipe deck showing lemma and example, flipping to article, gender colour, word type and count; "I know this" adds a known word, "Learn it" creates a draft card with a Hungarian translation; keyboard shortcuts; a failed save keeps the word.
@@ -356,7 +356,7 @@ More control over images and audio, and hearing cards while studying.
   - Scope: preparation runs once, survives restarts, retries without fetching the text again, accepts stories with nothing to learn, is shared by sources of the same collection.
   - Notes: Depends on: F101.
 - [ ] **F103 `story-listening` (extend)** - Vocabulary needed before listening.
-  - Scope: a story unlocks when every word is known or has a ready card reviewed twice; prerequisites grouped as Missing card, Card not ready, Needs two reviews, sorted alphabetically in German; "Mark as known".
+  - Scope: a story unlocks when every word is known or has a ready card in this source or its group reviewed twice; prerequisites grouped as Missing card, Card not ready, Needs two reviews, sorted alphabetically in German; "Mark as known".
   - Notes: Depends on: F102, F44.
 - [ ] **F104 `story-listening` (extend)** - Draft cards from a story.
   - Scope: "Create drafts" for missing words with the dictionary's examples at the source's level; nouns need an article; failures save nothing; cards of other groups are never overwritten.
