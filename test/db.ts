@@ -1,6 +1,6 @@
 // Node only: direct access to the test pod's PostgreSQL, for arranging and
 // resetting state.
-import { createDecipheriv, createHash } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import pg from "pg";
 import { pod } from "./pod.ts";
 
@@ -146,18 +146,22 @@ export type ApiTokenRow = {
   scope: string;
   /** When it was generated; now by default. */
   createdAt?: Date;
+  /** The token a tool sends. By default no tool can use it: a placeholder that cannot be decrypted is stored. */
+  token?: string;
 };
 
-/**
- * Adds an API token no tool could use: a placeholder stands in for its
- * encrypted token. Its identifier.
- */
-export async function createApiToken({ name, scope, createdAt = new Date() }: ApiTokenRow): Promise<number> {
+/** Adds an API token. Its identifier. */
+export async function createApiToken({
+  name,
+  scope,
+  createdAt = new Date(),
+  token,
+}: ApiTokenRow): Promise<number> {
   // The column holds UTC without a time zone.
   const { rows } = await pool.query<{ id: number }>(
     `INSERT INTO learn_language.api_tokens (name, scope, created_at, encrypted_token)
-     VALUES ($1, $2, $3::timestamptz AT TIME ZONE 'UTC', 'placeholder') RETURNING id`,
-    [name, scope, createdAt],
+     VALUES ($1, $2, $3::timestamptz AT TIME ZONE 'UTC', $4) RETURNING id`,
+    [name, scope, createdAt, token === undefined ? "placeholder" : encryptApiToken(token)],
   );
   return rows[0].id;
 }
@@ -175,8 +179,15 @@ export async function apiTokens(): Promise<StoredApiToken[]> {
   return rows;
 }
 
-/** `TOKEN_ENCRYPTION_KEY` in `test-pod.yaml`. */
-const tokenEncryptionKey = "test-token-encryption-key";
+/** The server's key: the SHA-256 hash of `TOKEN_ENCRYPTION_KEY` in `test-pod.yaml`. */
+const tokenEncryptionKey = createHash("sha256").update("test-token-encryption-key").digest();
+
+/** `token` as the server stores it: the counterpart of `decryptApiToken`. */
+function encryptApiToken(token: string): string {
+  const nonce = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", tokenEncryptionKey, nonce);
+  return Buffer.concat([nonce, cipher.update(token, "utf8"), cipher.final(), cipher.getAuthTag()]).toString("base64");
+}
 
 /**
  * The API token inside a stored `encryptedToken`: the Base64 of a 12-byte
@@ -185,8 +196,7 @@ const tokenEncryptionKey = "test-token-encryption-key";
  */
 export function decryptApiToken(encryptedToken: string): string {
   const stored = Buffer.from(encryptedToken, "base64");
-  const key = createHash("sha256").update(tokenEncryptionKey).digest();
-  const decipher = createDecipheriv("aes-256-gcm", key, stored.subarray(0, 12), { authTagLength: 16 });
+  const decipher = createDecipheriv("aes-256-gcm", tokenEncryptionKey, stored.subarray(0, 12), { authTagLength: 16 });
   decipher.setAuthTag(stored.subarray(-16));
   return decipher.update(stored.subarray(12, -16), undefined, "utf8") + decipher.final("utf8");
 }

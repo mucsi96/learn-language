@@ -107,6 +107,16 @@ impl Auth {
     }
 }
 
+/// The request's bearer token. A missing or empty one, or credentials of any
+/// other kind, are `Unauthorized`.
+pub async fn bearer_token(parts: &mut Parts) -> Result<Bearer, AppError> {
+    let TypedHeader(Authorization(bearer)) =
+        TypedHeader::<Authorization<Bearer>>::from_request_parts(parts, &())
+            .await
+            .map_err(|_| AppError::Unauthorized)?;
+    Ok(bearer)
+}
+
 /// Checks the request's bearer token for the API scope and `role` and returns
 /// its user. Each role is an extractor whose `from_request_parts` calls this,
 /// so a handler names the role it needs among its arguments.
@@ -115,10 +125,7 @@ where
     Auth: FromRef<S>,
     S: Send + Sync,
 {
-    let TypedHeader(Authorization(bearer)) =
-        TypedHeader::<Authorization<Bearer>>::from_request_parts(parts, state)
-            .await
-            .map_err(|_| AppError::Unauthorized)?;
+    let bearer = bearer_token(parts).await?;
     Auth::from_ref(state).authorize(bearer.token(), role).await
 }
 

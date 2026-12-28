@@ -16,6 +16,7 @@ pub mod extract;
 mod health;
 mod identifier;
 mod images;
+mod known_cards_export;
 mod known_lemmas;
 mod known_words;
 mod learning_partners;
@@ -39,12 +40,15 @@ pub fn app(state: AppState) -> Router {
     // Browsers send Fetch Metadata the page cannot forge, so requests another
     // site makes with the user's gateway session are rejected (CSRF). Requests
     // without it are rejected too: a browser that omits it can't be told apart
-    // from a sibling-origin form post. Feature routers are merged here, inside
-    // the layer.
+    // from a sibling-origin form post. The known cards export is exempt: tools
+    // send no Fetch Metadata, and its API token is sent explicitly, never by a
+    // browser on its own, so there is no request to forge. Feature routers are
+    // merged here, inside the layer.
     let api = Router::new()
         .merge(api_tokens::routes())
         .merge(cards::routes())
         .merge(images::routes())
+        .merge(known_cards_export::routes())
         .merge(known_words::routes())
         .merge(learning_partners::routes())
         .merge(pomodoro::routes())
@@ -52,9 +56,12 @@ pub fn app(state: AppState) -> Router {
         .merge(sources::routes())
         .merge(study::routes())
         .merge(telemetry::routes())
-        .layer(SecFetchLayer::new(|policy| {
-            policy.reject_missing_metadata();
-        }));
+        .layer(
+            SecFetchLayer::new(|policy| {
+                policy.reject_missing_metadata();
+            })
+            .allowing([known_cards_export::PATH]),
+        );
     Router::new()
         .merge(health::routes())
         .merge(known_lemmas::routes())

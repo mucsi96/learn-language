@@ -15,9 +15,11 @@ use crate::db::DbConn;
 use crate::error::AppError;
 use crate::extract;
 
+mod access;
 mod cipher;
 mod store;
 
+pub use access::KnownCardsExportToken;
 pub use cipher::TokenCipher;
 
 pub fn routes() -> Router<AppState> {
