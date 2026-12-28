@@ -22,10 +22,12 @@ pub mod store;
 pub fn routes() -> Router<AppState> {
     // The source identifier travels in the query: an empty one is allowed,
     // and a path segment could not carry it. A single card's route is
-    // singular, so no card identifier can collide with `/cards/complete`.
+    // singular, so no card identifier can collide with an action such as
+    // `/cards/complete`.
     Router::new()
         .route("/cards", get(list).post(create))
         .route("/cards/complete", post(complete))
+        .route("/cards/delete", post(delete_all))
         .route("/card", get(show).put(update).delete(remove))
         .route("/card/flag", put(set_flag))
 }
@@ -165,9 +167,32 @@ async fn remove(
     DbConn(mut conn): DbConn,
     extract::Query(CardQuery { source_id, id }): extract::Query<CardQuery>,
 ) -> Result<StatusCode, AppError> {
-    if !store::delete(&mut conn, &source_id, &id).await? {
-        return Err(AppError::NotFound);
-    }
+    conn.transaction(async |conn| {
+        store::find_for_update(conn, &source_id, &id)
+            .await?
+            .ok_or(AppError::NotFound)?;
+        store::delete(conn, &[id]).await?;
+        Ok::<_, AppError>(())
+    })
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// The cards a learner selected for an action.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SelectedCards {
+    ids: Vec<String>,
+}
+
+/// Deletes the selected cards for good, with their learning history, all or
+/// nothing. A card that no longer exists does not stop the others.
+async fn delete_all(
+    _: CreateDeck,
+    DbConn(mut conn): DbConn,
+    extract::Json(SelectedCards { ids }): extract::Json<SelectedCards>,
+) -> Result<StatusCode, AppError> {
+    store::delete(&mut conn, &ids).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

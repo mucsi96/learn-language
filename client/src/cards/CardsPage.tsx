@@ -2,7 +2,6 @@ import { useId, useState, type KeyboardEvent, type MouseEvent } from "react"
 import { ArrowDown01Icon, ArrowUp01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { cn } from "cn"
-import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Spinner } from "@/components/ui/spinner"
 import {
@@ -20,13 +19,7 @@ import {
 } from "@/components/ui/tooltip"
 import { navigate, useSearch } from "@/lib/location"
 import { pageTitle } from "@/lib/title"
-import {
-  cardPagePath,
-  useCards,
-  useCompleteCards,
-  type CardSummary,
-  type CardView,
-} from "./api"
+import { cardPagePath, useCards, type CardSummary, type CardView } from "./api"
 import { CardFilterBar } from "./CardFilterBar"
 import {
   matchesFilters,
@@ -41,6 +34,7 @@ import {
   type Sorting,
 } from "./card-sorting"
 import { lastReviewText } from "./last-review"
+import { SelectionActions } from "./SelectionActions"
 
 /**
  * A source's cards in a table, narrowed down by filters. With
@@ -87,7 +81,6 @@ function CardList({
   const { data: cards, isPending } = useCards(sourceId)
   const [filters, setFilters] = useState(() => startingFilters(view))
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
-  const complete = useCompleteCards(sourceId)
 
   // The selection only ever holds cards the learner can see.
   function filterBy(filters: CardFilters) {
@@ -102,30 +95,15 @@ function CardList({
   if (!cards) return null
 
   const shown = cards.filter((card) => matchesFilters(card, filters))
-  const selectedCards = shown.filter((card) => selected.has(card.id))
-  const selectedDrafts = selectedCards
-    .filter((card) => card.readiness === "DRAFT")
-    .map((card) => card.id)
 
   return (
     <>
       <CardFilterBar filters={filters} onChange={filterBy} />
-      {/* As high as its button even without one, so selecting a card never moves the table. */}
-      <div className="flex min-h-10 items-center">
-        {selectedDrafts.length > 0 && (
-          <Button
-            aria-label="Complete draft cards"
-            disabled={complete.isPending}
-            onClick={() =>
-              complete.mutate(selectedDrafts, {
-                onSettled: () => setSelected(new Set()),
-              })
-            }
-          >
-            Complete {selectedCards.length} cards
-          </Button>
-        )}
-      </div>
+      <SelectionActions
+        sourceId={sourceId}
+        cards={shown.filter((card) => selected.has(card.id))}
+        onDone={() => setSelected(new Set())}
+      />
       <CardTable
         sourceId={sourceId}
         cards={shown}
@@ -310,6 +288,13 @@ function SortableHead({
 }
 
 /**
+ * Scrolls a focused row or checkbox to below the actions for the selected
+ * cards, which stay at the top of the screen; as high as `SelectionActions`.
+ */
+const belowActions =
+  "scroll-mt-[calc(env(safe-area-inset-top)+--spacing(26))] sm:scroll-mt-[calc(env(safe-area-inset-top)+--spacing(14))]"
+
+/**
  * A card's row. A card that is not a draft opens its Edit Card page when its
  * row is clicked or, focused, Enter is pressed; its ID cell stays selectable
  * and its checkbox only selects it.
@@ -342,17 +327,18 @@ function CardRow({
     <TableRow
       data-state={selected ? "selected" : undefined}
       tabIndex={opens ? 0 : undefined}
-      className={
-        opens
-          ? "cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-          : undefined
-      }
+      className={cn(
+        belowActions,
+        opens &&
+          "cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+      )}
       onClick={opens ? open : undefined}
       onKeyDown={opens ? openOnEnter : undefined}
     >
       <TableCell onClick={stopPropagation}>
         <Checkbox
           aria-label="Select card"
+          className={belowActions}
           checked={selected}
           onCheckedChange={onSelect}
         />
