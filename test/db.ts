@@ -139,6 +139,27 @@ export async function knownWords(): Promise<KnownWordRow[]> {
   return rows;
 }
 
+/** A chat model enabled for an AI task, as stored: `gpt-5.6-sol` for `TRANSLATION`, for example. */
+export type EnabledModel = { model: string; task: string };
+
+/** Makes the product remember each model as enabled for its task. */
+export async function enableModels(choices: EnabledModel[]): Promise<void> {
+  await pool.query(
+    `INSERT INTO learn_language.chat_model_settings (model_name, operation_type, is_enabled)
+     SELECT model, task, true FROM unnest($1::text[], $2::text[]) AS t(model, task)`,
+    [choices.map(({ model }) => model), choices.map(({ task }) => task)],
+  );
+}
+
+/** Every model the product remembers as enabled for a task, in ascending order of model, then task. */
+export async function enabledModels(): Promise<EnabledModel[]> {
+  const { rows } = await pool.query<EnabledModel>(
+    `SELECT model_name AS model, operation_type AS task FROM learn_language.chat_model_settings
+     WHERE is_enabled ORDER BY model_name COLLATE "C", operation_type COLLATE "C"`,
+  );
+  return rows;
+}
+
 /** An API token as the tests arrange it. */
 export type ApiTokenRow = {
   name: string;

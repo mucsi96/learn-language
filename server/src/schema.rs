@@ -43,6 +43,18 @@ pub mod learn_language {
     }
 
     diesel::table! {
+        learn_language.chat_model_settings (id) {
+            id -> Int4,
+            #[max_length = 255]
+            model_name -> Varchar,
+            #[max_length = 255]
+            operation_type -> Varchar,
+            is_enabled -> Bool,
+            is_primary -> Bool,
+        }
+    }
+
+    diesel::table! {
         learn_language.example_images (id) {
             id -> Uuid,
             #[max_length = 100]
@@ -180,6 +192,7 @@ pub mod learn_language {
     diesel::allow_tables_to_appear_in_same_query!(
         api_tokens,
         cards,
+        chat_model_settings,
         example_images,
         known_words,
         learning_partners,
