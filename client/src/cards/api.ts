@@ -237,7 +237,8 @@ export function useUpdateCard(sourceId: string, cardId: string) {
         queryClient.invalidateQueries({
           queryKey: ["card", sourceId, cardId],
         }),
-        queryClient.invalidateQueries({ queryKey: ["cards", sourceId] }),
+        // Forgotten, so the Cards page never shows the outdated content first.
+        queryClient.resetQueries({ queryKey: ["cards", sourceId] }),
         // The flashcard shows the saved content.
         queryClient.invalidateQueries({ queryKey: ["study"] }),
       ])
@@ -270,7 +271,8 @@ export function useRemoveFlag(sourceId: string, cardId: string) {
         (card) => card && { ...card, flagged: false }
       )
       return Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["cards", sourceId] }),
+        // Forgotten, so the Cards page never shows the outdated content first.
+        queryClient.resetQueries({ queryKey: ["cards", sourceId] }),
         // The flashcard shows the saved content and the card's mark.
         queryClient.invalidateQueries({ queryKey: ["study"] }),
       ])
@@ -403,8 +405,8 @@ export function useImportCards(sourceId: string) {
     onSettled: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: ["sources", sourceId] }),
-        // A cached list would miss the imported cards.
-        queryClient.invalidateQueries({ queryKey: ["cards", sourceId] }),
+        // Forgotten, so the Cards page never shows a list without the imported content first.
+        queryClient.resetQueries({ queryKey: ["cards", sourceId] }),
       ]),
   })
 }

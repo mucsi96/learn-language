@@ -315,3 +315,120 @@ test("known cards stay in the unhealthy view, drafts and deleted cards leave it"
   await expectEmptyTable(page);
   await expect(page).toHaveURL("/sources/goethe-a1/cards?health=unhealthy");
 });
+
+const updateButton = (page: Page) => page.getByRole("button", { name: "Update", exact: true });
+
+/** Opens the Edit Card page of the card from its row in the table. */
+async function openFromRow(page: Page, id: string): Promise<void> {
+  await cardRow(page, id).getByRole("cell", { name: "READY", exact: true }).click();
+  await expect(page).toHaveTitle("Edit Card | Learn language");
+}
+
+/** Chooses the gender on the Edit Card page. */
+async function chooseGender(page: Page, gender: string): Promise<void> {
+  await page.getByRole("combobox", { name: "Gender", exact: true }).click();
+  await page.getByRole("option", { name: gender, exact: true }).click();
+}
+
+/** Goes to the address within the running app: loading it afresh would forget the list shown before. */
+async function goWithinApp(page: Page, path: string): Promise<void> {
+  await page.evaluate((path) => {
+    window.history.pushState(null, "", path);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  }, path);
+}
+
+/** Holds back the cards the page asks for from now on, until the returned function is called. */
+async function holdBackCards(page: Page): Promise<() => void> {
+  let answer = () => {};
+  const answering = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/api/cards?*", async (route) => {
+    await answering;
+    await route.fallback();
+  });
+  return answer;
+}
+
+/** Checks that the page waits for the held back cards instead of showing an outdated list. */
+async function expectNoOutdatedList(page: Page): Promise<void> {
+  await expect(page.getByRole("status", { name: "Loading cards", exact: true })).toBeVisible();
+  await expect(cardsTable(page)).toHaveCount(0);
+}
+
+test("a repaired card leaves the unhealthy view", async ({ page }) => {
+  await createGoetheA1({ id: "missing-gender", ...hausWithoutGender });
+  await openUnhealthyView(page);
+  await openFromRow(page, "missing-gender");
+
+  await chooseGender(page, "Neuter");
+  await updateButton(page).click();
+  await expect(notification(page, "Card updated successfully")).toBeVisible();
+  const answer = await holdBackCards(page);
+  await page.goBack();
+
+  await expect(page).toHaveURL("/sources/goethe-a1/cards?health=unhealthy");
+  await expectNoOutdatedList(page);
+
+  answer();
+
+  await expectEmptyTable(page);
+});
+
+test("a card that lost a translation enters the unhealthy view", async ({ page }) => {
+  await createGoetheA1({ id: "spielen-jatszani", ...spielen });
+  await page.goto("/sources/goethe-a1/cards");
+  await openFromRow(page, "spielen-jatszani");
+
+  await page.getByRole("textbox", { name: "English translation", exact: true }).fill("");
+  await updateButton(page).click();
+  await expect(notification(page, "Card updated successfully")).toBeVisible();
+  const answer = await holdBackCards(page);
+  await goWithinApp(page, "/sources/goethe-a1/cards?health=unhealthy");
+
+  await expectNoOutdatedList(page);
+
+  answer();
+
+  await expect.poll(() => rowIds(page)).toEqual(["spielen-jatszani"]);
+});
+
+test("a card repaired while removing its flag leaves the unhealthy view", async ({ page }) => {
+  await createGoetheA1({ id: "missing-gender", ...hausWithoutGender, flagged: true });
+  await openUnhealthyView(page);
+  await openFromRow(page, "missing-gender");
+
+  await chooseGender(page, "Neuter");
+  await page.getByRole("button", { name: "Remove flag", exact: true }).click();
+  await expect(notification(page, "Flag removed successfully")).toBeVisible();
+  const answer = await holdBackCards(page);
+  await page.goBack();
+
+  await expectNoOutdatedList(page);
+
+  answer();
+
+  await expectEmptyTable(page);
+});
+
+test("a card that an import left incomplete enters the unhealthy view", async ({ page }) => {
+  await createGoetheA1({ id: "spielen-jatszani", ...spielen });
+  await openUnhealthyView(page);
+  await expectEmptyTable(page);
+  await goWithinApp(page, "/sources/goethe-a1/json");
+
+  // The imported content replaces the card's, and it cannot hold a word type.
+  await page.getByRole("button", { name: "Import JSON", exact: true }).click();
+  await page
+    .getByRole("textbox", { name: "Cards JSON", exact: true })
+    .fill('[{"id":"spielen-jatszani","word":"spielen","hu":"játszani","en":"to play","ch":"spile"}]');
+  await page.getByRole("button", { name: "Import 1 card", exact: true }).click();
+  await expect(notification(page, "Imported 1 cards as drafts")).toBeVisible();
+  const answer = await holdBackCards(page);
+  await page.goBack();
+
+  await expectNoOutdatedList(page);
+
+  answer();
+
+  await expect.poll(() => rowIds(page)).toEqual(["spielen-jatszani"]);
+});
