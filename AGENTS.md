@@ -67,6 +67,14 @@ When filling in its templates, use these Learn Language values:
 - Owner (replaces `OWNER`): `mucsi96`
 - The optional `extension/` (Chrome MV3) component is not in scope.
 
+`.github/workflows/` differs from the skill's templates on purpose:
+
+- `pipeline.yml` skips changes to `openspec/` alone, and `specs.yml` checks those. Keep their path
+  filters complementary: the software factory rejects a pull request without any check.
+- `test-e2e` runs in 8 shards, each with its own pod.
+- Pushes to `main` and `rewrite` write the caches; pull requests only read them. Playwright's
+  browser isn't cached.
+
 Releases and deployment are switched off: every job that can publish or deploy is gated by
 `if: vars.DEPLOY_ENABLED == 'true'`, a repository variable only the owner sets.
 

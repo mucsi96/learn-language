@@ -9,7 +9,9 @@ export default defineConfig({
   testMatch: "*.ui.test.ts",
   // One pod, one database: tests run one at a time, and each test resets state.
   workers: 1,
-  fullyParallel: false,
+  // With one worker this runs nothing in parallel; it lets CI's shards, each with a pod of
+  // its own, split the suite by test instead of by file, so they take about as long.
+  fullyParallel: true,
   retries: ci ? 2 : 0,
   forbidOnly: ci,
   reporter: ci ? [["list"], ["html", { open: "never" }]] : "list",

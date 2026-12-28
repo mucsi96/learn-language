@@ -1,0 +1,27 @@
+name: Specs
+
+# The counterpart of pipeline.yml's `paths-ignore`: checks changes to the specifications.
+on:
+  pull_request:
+    paths:
+      - openspec/**
+
+permissions:
+  contents: read
+
+jobs:
+  validate-specs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Validate specifications
+        env:
+          OPENSPEC_TELEMETRY: "0"
+        run: npx --yes @fission-ai/openspec@2.3.0 validate --all --strict --no-interactive

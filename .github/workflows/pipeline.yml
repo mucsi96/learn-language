@@ -1,10 +1,21 @@
 name: Pipeline
 
+# Changes to openspec/ alone build nothing; specs.yml checks them. Together the two
+# workflows cover every path, so every pull request gets at least one check.
+#
+# Caches: a pull request can restore only its own caches and those of its base and the
+# default branch. So pushes to main and rewrite write the caches, and pull requests only
+# read them (entries they write can't be reused after the merge and evict the shared ones).
 on:
   push:
     branches:
       - main
+      - rewrite
+    paths-ignore:
+      - openspec/**
   pull_request:
+    paths-ignore:
+      - openspec/**
   workflow_dispatch:
 
 permissions:
@@ -28,6 +39,7 @@ jobs:
         with:
           rust-src-dir: server
           cache-workspaces: server
+          cache-save-if: ${{ github.event_name != 'pull_request' }}
           rustflags: ""
       - name: Check and test Rust
         working-directory: server
@@ -52,8 +64,6 @@ jobs:
           tags: localhost/learn-language-server:test
           outputs: type=docker,dest=/tmp/server-image.tar
           cache-from: type=gha,scope=server
-          # Pull requests read the main branch cache but do not write their own:
-          # PR-scoped entries can't be reused after merge and evict main's layers.
           cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,mode=max,scope=server' || '' }}
       - name: Upload server image
         uses: actions/upload-artifact@v7
@@ -92,10 +102,18 @@ jobs:
           retention-days: 7
 
   test-e2e:
+    name: test-e2e (${{ matrix.shard }}/${{ strategy.job-total }})
+    # A push to rewrite only refreshes the caches: its pull request already ran these tests.
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      # Every shard finishes, so one run shows every failing test.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     concurrency:
-      group: ${{ github.workflow }}-test-e2e-${{ github.ref }}
+      group: ${{ github.workflow }}-test-e2e-${{ matrix.shard }}-${{ github.ref }}
       cancel-in-progress: true
     needs: [check-server, build-server-image, build-client]
     steps:
@@ -103,26 +121,14 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: test/package-lock.json
       - name: Install dependencies
         working-directory: test
         run: npm ci
-      # Playwright Test drives Chromium for the `ui` tests.
-      - name: Restore Playwright browsers
-        id: playwright-cache
-        uses: actions/cache@v6
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('test/node_modules/playwright-core/package.json') }}
+      # Playwright Test drives Chromium for the `ui` tests. Not cached, as Playwright advises:
+      # restoring takes as long as downloading, and the Linux packages can't be cached.
       - name: Install Chromium and Linux dependencies
-        if: steps.playwright-cache.outputs.cache-hit != 'true'
         working-directory: test
         run: npx playwright install chromium --with-deps
-      - name: Install Linux dependencies for cached Chromium
-        if: steps.playwright-cache.outputs.cache-hit == 'true'
-        working-directory: test
-        run: npx playwright install-deps chromium
       # Only the image tarballs, not the build records Buildx uploads on its own.
       - name: Download images
         uses: actions/download-artifact@v8
@@ -147,13 +153,17 @@ jobs:
         run: scripts/pod_up.sh
       - name: Run end-to-end tests
         working-directory: test
-        run: npm test
+        env:
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+        run: |
+          npm run test:api -- --shard="$SHARD"
+          npm run test:ui -- --shard="$SHARD"
       # Playwright traces and failure screenshots, and the HTML report.
       - name: Upload test artifacts
         uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: test-results
+          name: test-results-${{ matrix.shard }}
           path: |
             test/test-results
             test/playwright-report
