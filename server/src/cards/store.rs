@@ -68,12 +68,12 @@ pub async fn count_ready(
         .await
 }
 
-/// How many cards a source holds, as the Sources page shows them.
+/// How many cards a source holds, as far as their columns alone tell.
 #[derive(Default, Queryable, Selectable, Serialize)]
 #[diesel(table_name = cards)]
 #[diesel(check_for_backend(diesel::pg::Pg))]
 #[serde(rename_all = "camelCase")]
-pub struct CardCounts {
+pub struct StoredCardCounts {
     /// Every card but the drafts.
     #[diesel(select_expression = count_past_draft())]
     pub total: i64,
@@ -164,10 +164,27 @@ fn count_ready_in(state: CardState) -> _ {
 /// identifier, in no particular order.
 pub async fn count_by_source(
     conn: &mut AsyncPgConnection,
-) -> diesel::QueryResult<Vec<(String, CardCounts)>> {
+) -> diesel::QueryResult<Vec<(String, StoredCardCounts)>> {
     cards::table
         .group_by(cards::source_id)
-        .select((cards::source_id, CardCounts::as_select()))
+        .select((cards::source_id, StoredCardCounts::as_select()))
+        .load(conn)
+        .await
+}
+
+/// The source, stored readiness, stored type and content of every card that is
+/// not a draft, in no particular order.
+pub async fn contents_past_draft(
+    conn: &mut AsyncPgConnection,
+) -> diesel::QueryResult<Vec<(String, String, String, serde_json::Value)>> {
+    cards::table
+        .filter(not_a_draft())
+        .select((
+            cards::source_id,
+            cards::readiness,
+            cards::type_,
+            cards::data,
+        ))
         .load(conn)
         .await
 }

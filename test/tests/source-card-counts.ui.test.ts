@@ -1,5 +1,5 @@
-import type { Locator, Page } from "@playwright/test";
-import { edges, tableColumns, themeColor } from "../app.ts";
+import type { Page } from "@playwright/test";
+import { expectLeftToRight, tableColumns, themeColor } from "../app.ts";
 import { createVocabularyCard } from "../cards.ts";
 import { createCard, createSource } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
@@ -35,14 +35,13 @@ async function expectStateCounts(page: Page, source: string, counts: [state: str
   }
 }
 
-/** Checks that `counts` are on one line, each to the right of the one before. */
-async function expectLeftToRight(counts: Locator): Promise<void> {
-  const places = await Promise.all((await counts.all()).map(edges));
-  for (const [i, place] of places.slice(1).entries()) {
-    expect(place.top).toBe(places[i].top);
-    expect(place.left).toBeGreaterThanOrEqual(places[i].right);
-  }
-}
+/** The draft count under "Attention" in the source's row. */
+const draftCount = (page: Page, source: string) =>
+  sourcesTable(page)
+    .getByRole("row", { name: source })
+    .getByRole("list", { name: "Reasons for attention", exact: true })
+    .getByRole("listitem")
+    .filter({ hasText: "draft" });
 
 /** Opens the JSON page of CKAD Prep from its actions on the Sources page and starts importing one card. */
 async function startImport(page: Page): Promise<void> {
@@ -96,8 +95,9 @@ test("counts drafts apart from the other cards", async ({ page }) => {
   await page.goto("/sources");
 
   await expect
-    .poll(() => tableColumns(sourcesTable(page), ["Name", "Cards", "Readiness", "Attention"]))
-    .toEqual([{ Name: "Goethe A1", Cards: "2", Readiness: "Ready 2", Attention: "1 draft" }]);
+    .poll(() => tableColumns(sourcesTable(page), ["Name", "Cards", "Readiness"]))
+    .toEqual([{ Name: "Goethe A1", Cards: "2", Readiness: "Ready 2" }]);
+  await expect(draftCount(page, "Goethe A1")).toHaveText("1 draft");
 });
 
 test("counts cards of every readiness except drafts", async ({ page }) => {
@@ -131,11 +131,13 @@ test("shows how many drafts a source holds", async ({ page }) => {
   await page.goto("/sources");
 
   await expect
-    .poll(() => tableColumns(sourcesTable(page), ["Name", "Cards", "Attention"]))
+    .poll(() => tableColumns(sourcesTable(page), ["Name", "Cards"]))
     .toEqual([
-      { Name: "Goethe A1", Cards: "0", Attention: "3 draft" },
-      { Name: "Goethe A2", Cards: "1", Attention: "" },
+      { Name: "Goethe A1", Cards: "0" },
+      { Name: "Goethe A2", Cards: "1" },
     ]);
+  await expect(draftCount(page, "Goethe A1")).toHaveText("3 draft");
+  await expect(draftCount(page, "Goethe A2")).toHaveCount(0);
 });
 
 test("shows only the readiness its cards have", async ({ page }) => {

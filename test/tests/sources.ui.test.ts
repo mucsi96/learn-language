@@ -232,7 +232,9 @@ test("every count of a source can be reached on a phone screen", async ({ page }
   const fromLeftToRight = [
     row.getByRole("cell", { name: "7", exact: true }),
     ...["New", "Learning", "Review", "Relearning"].map((name) => states.getByRole("listitem", { name, exact: true })),
-    ...["Ready 4", "Known 1", "In Review 1", "Reviewed 1", "1 draft"].map((text) => row.getByText(text, { exact: true })),
+    ...["Ready 4", "Known 1", "In Review 1", "Reviewed 1", "1 draft", "6 unhealthy"].map((text) =>
+      row.getByText(text, { exact: true }),
+    ),
     row.getByRole("button", { name: "Actions for Goethe A1", exact: true }),
   ];
   await row.hover({ position: { x: 20, y: 20 } });

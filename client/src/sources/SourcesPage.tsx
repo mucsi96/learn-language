@@ -215,7 +215,7 @@ function ReadinessBreakdown({ counts }: { counts: ReadinessCounts }) {
 
 /** Each reason a source needs attention, in the order it is shown, with the view listing its cards. */
 const attentionReasons: {
-  count: "flagged" | "drafts" | "suggestedKnown"
+  count: "flagged" | "drafts" | "suggestedKnown" | "unhealthy"
   words: string
   view: CardView
 }[] = [
@@ -226,6 +226,7 @@ const attentionReasons: {
     words: "suggested known",
     view: "suggested-known",
   },
+  { count: "unhealthy", words: "unhealthy", view: "unhealthy" },
 ]
 
 /** One count per reason that applies to any card, linked to the cards it counts. */

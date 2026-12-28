@@ -1,8 +1,6 @@
 //! The learner's learning sources: the textbooks, word lists and card sets
 //! their flashcards come from.
 
-use std::collections::HashMap;
-
 use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Json, Router};
@@ -52,7 +50,7 @@ impl From<store::Source> for SourceSummary {
 struct ListedSource {
     #[serde(flatten)]
     source: SourceSummary,
-    cards: cards::store::CardCounts,
+    cards: cards::CardCounts,
 }
 
 /// A source with what its own page shows.
@@ -144,10 +142,7 @@ async fn list(_: ReadDecks, DbConn(mut conn): DbConn) -> Result<Json<Vec<ListedS
     let mut sources = store::list(&mut conn).await?;
     // By code point, so the order never depends on the database's collation.
     sources.sort_by(|a, b| a.id.cmp(&b.id));
-    let mut counts: HashMap<_, _> = cards::store::count_by_source(&mut conn)
-        .await?
-        .into_iter()
-        .collect();
+    let mut counts = cards::count_by_source(&mut conn).await?;
     let listed = sources
         .into_iter()
         .map(|source| ListedSource {
