@@ -105,8 +105,9 @@ tells an AI task its enabled models: the first item that calls a model adds it.
   page. Reason: `DESIGN.md` prefers one centred loader. A failed load shows neither spinner nor table.
 - **Small screens**: the shared `Table` already scrolls inside its own container. The row headers are
   `sticky left-0` on an opaque theme background and above the cells, and the column headings may wrap.
-  The switches get a `scroll-margin-left` as wide as that column, so focusing one by keyboard never
-  leaves it underneath.
+  The scrolling container gets a `scroll-padding-left` as wide as that column, so focusing a switch
+  that lies underneath by keyboard scrolls it out. Alternative: a scroll margin on the switches,
+  rejected because Chromium counts it as part of the switch and so takes a covered one for visible.
 
 ### External services
 

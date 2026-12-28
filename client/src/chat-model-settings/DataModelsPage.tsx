@@ -44,6 +44,22 @@ const providers: Record<Provider, { name: string; logo: IconSvgElement }> = {
   GOOGLE: { name: "Google", logo: GoogleIcon },
 }
 
+/**
+ * The column of model names stays in view while the tasks scroll by underneath,
+ * so it is opaque, also in a row under the pointer.
+ */
+const modelColumn =
+  "sticky left-0 z-10 w-56 min-w-56 bg-background transition-colors group-hover/row:bg-muted"
+const matrixRow = "group/row hover:bg-muted"
+
+/**
+ * Leaves the width of the model column out of the area the table scrolls in, so
+ * a switch reached by keyboard scrolls out from under the names. A scroll margin
+ * on the switches would not do: it counts as part of a switch, so the browser
+ * takes a covered switch for a visible one.
+ */
+const besideModelColumn = "*:data-[slot=table-container]:scroll-pl-56"
+
 /** The settings page that chooses which chat models may be used for each AI task. */
 export function DataModelsPage() {
   return (
@@ -74,39 +90,43 @@ function ModelMatrix() {
   if (!models) return null
 
   return (
-    <Table aria-label="Chat model settings matrix">
-      <TableHeader>
-        <TableRow>
-          <TableHead>Model</TableHead>
-          {tasks.map(({ value, label }) => (
-            <TableHead key={value}>{label}</TableHead>
-          ))}
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {models.map(({ name, provider, enabledTasks }) => (
-          <TableRow key={name}>
-            <TableHead scope="row">
-              <span className="flex items-center gap-2">
-                <ProviderLogo provider={provider} />
-                <span>{name}</span>
-              </span>
-            </TableHead>
-            {tasks.map(({ value: task, label }) => (
-              <TableCell key={task}>
-                <Switch
-                  aria-label={`${name} for ${label}`}
-                  checked={enabledTasks.includes(task)}
-                  onCheckedChange={(enabled) =>
-                    saveChoice.mutate({ task, models: [name], enabled })
-                  }
-                />
-              </TableCell>
+    <div className={besideModelColumn}>
+      <Table aria-label="Chat model settings matrix">
+        <TableHeader>
+          <TableRow className={matrixRow}>
+            <TableHead className={modelColumn}>Model</TableHead>
+            {tasks.map(({ value, label }) => (
+              <TableHead key={value} className="whitespace-normal">
+                {label}
+              </TableHead>
             ))}
           </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+        </TableHeader>
+        <TableBody>
+          {models.map(({ name, provider, enabledTasks }) => (
+            <TableRow key={name} className={matrixRow}>
+              <TableHead scope="row" className={modelColumn}>
+                <span className="flex items-center gap-2">
+                  <ProviderLogo provider={provider} />
+                  <span>{name}</span>
+                </span>
+              </TableHead>
+              {tasks.map(({ value: task, label }) => (
+                <TableCell key={task}>
+                  <Switch
+                    aria-label={`${name} for ${label}`}
+                    checked={enabledTasks.includes(task)}
+                    onCheckedChange={(enabled) =>
+                      saveChoice.mutate({ task, models: [name], enabled })
+                    }
+                  />
+                </TableCell>
+              ))}
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
   )
 }
 

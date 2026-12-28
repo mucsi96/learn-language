@@ -110,6 +110,42 @@ test("the settings navigation links to API Tokens between Source Groups and Dail
   await expect(apiTokensLink).toHaveAttribute("aria-current", "page");
 });
 
+test("the Data Models page fits a phone screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  await page.goto("/settings/data-models");
+
+  const modelName = page.getByRole("rowheader").getByText("gpt-6.1-sol", { exact: true });
+  await expectWithinScreenWidth(page, [settingsNavigation(page), dataModelsHeading(page), modelName]);
+  await expectNoSidewaysScrolling(page);
+
+  await scrollMatrixToItsEnd(page);
+
+  const lastSwitch = modelSwitch(page, "gpt-6.1-sol for Card Generation");
+  await expectWithinScreenWidth(page, [lastSwitch, modelName]);
+  await expectBesideModelNames(page, lastSwitch);
+  await expectNoSidewaysScrolling(page);
+
+  await lastSwitch.click();
+
+  await expect(lastSwitch).toBeChecked();
+});
+
+test("moving back through the switches by keyboard keeps them beside the model names", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/settings/data-models");
+  await scrollMatrixToItsEnd(page);
+  await modelSwitch(page, "gpt-6.1-sol for Card Generation").focus();
+
+  for (const task of ["Lesson Description", "Answer Check", "Explanation", "Image Description", "Duplicate Detection"]) {
+    await page.keyboard.press("Shift+Tab");
+
+    const focused = modelSwitch(page, `gpt-6.1-sol for ${task}`);
+    await expect(focused).toBeFocused();
+    await expectBesideModelNames(page, focused);
+  }
+});
+
 test("the Known Words page fits a phone screen", async ({ page }) => {
   await createKnownWords([{ word: "haus", hungarianTranslation: "ház" }]);
   await page.setViewportSize({ width: 390, height: 844 });
@@ -187,6 +223,22 @@ async function expectWithinScreenWidth(page: Page, elements: Locator[]) {
   }
 }
 
+/** Scrolls the table of chat models sideways, as with a finger or a wheel, until its last column is in view. */
+async function scrollMatrixToItsEnd(page: Page) {
+  await modelSwitch(page, "gpt-6.1-sol for Translation").hover();
+  await page.mouse.wheel(5000, 0);
+  // Not a ratio of 1: at the end, the edge of a column with a fractional width can lie a fraction of a pixel outside.
+  await expect(page.getByRole("columnheader", { name: "Card Generation", exact: true })).toBeInViewport({ ratio: 0.99 });
+}
+
+/** Checks that `modelSwitch` is to the right of the column of model names, so the names don't cover it. */
+async function expectBesideModelNames(page: Page, modelSwitch: Locator) {
+  const names = page.getByRole("rowheader", { name: /gpt-6\.1-sol/ });
+  await expect
+    .poll(async () => (await edges(modelSwitch)).left - (await edges(names)).right)
+    .toBeGreaterThanOrEqual(0);
+}
+
 function settingsNavigation(page: Page) {
   return page.getByRole("navigation", { name: "Settings navigation", exact: true });
 }
@@ -197,6 +249,10 @@ function dataModelsLink(page: Page) {
 
 function dataModelsHeading(page: Page) {
   return page.getByRole("heading", { level: 1, name: "Data Models", exact: true });
+}
+
+function modelSwitch(page: Page, name: string) {
+  return page.getByRole("switch", { name, exact: true });
 }
 
 function knownWordsLink(page: Page) {
