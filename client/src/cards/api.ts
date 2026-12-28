@@ -292,6 +292,8 @@ export function useRemoveFlag(sourceId: string, cardId: string) {
       return Promise.all([
         // Forgotten, so the Cards page never shows the outdated content first.
         queryClient.resetQueries({ queryKey: ["cards", sourceId] }),
+        // The Sources page counts the flagged cards.
+        queryClient.invalidateQueries({ queryKey: ["sources"] }),
         // The flashcard shows the saved content and the card's mark.
         queryClient.invalidateQueries({ queryKey: ["study"] }),
       ])

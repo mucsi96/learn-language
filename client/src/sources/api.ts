@@ -16,6 +16,10 @@ export type CardCounts = {
   /** Every card but the drafts. */
   total: number
   drafts: number
+  /** The cards marked for a closer look, drafts included. */
+  flagged: number
+  /** The cards the learner seems to know by heart. */
+  suggestedKnown: number
   readiness: ReadinessCounts
   /** The ready cards only, whenever they are due. */
   states: StateCounts

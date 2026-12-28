@@ -80,6 +80,11 @@ pub struct CardCounts {
     #[diesel(select_expression = count_in(Readiness::Draft))]
     #[diesel(select_expression_type = count_in)]
     pub drafts: i64,
+    /// The cards marked for a closer look, drafts included.
+    #[diesel(select_expression = count_flagged())]
+    pub flagged: i64,
+    #[diesel(select_expression = count_suggested_as_known())]
+    pub suggested_known: i64,
     #[diesel(embed)]
     pub readiness: ReadinessCounts,
     #[diesel(embed)]
@@ -130,6 +135,16 @@ pub struct StateCounts {
 fn count_past_draft() -> _ {
     let past_draft: diesel::dsl::NotEq<cards::readiness, &'static str> = not_a_draft();
     count(cards::id).aggregate_filter(past_draft)
+}
+
+#[diesel::dsl::auto_type]
+fn count_flagged() -> _ {
+    count(cards::id).aggregate_filter(cards::flagged)
+}
+
+#[diesel::dsl::auto_type]
+fn count_suggested_as_known() -> _ {
+    count(cards::id).aggregate_filter(suggested_as_known())
 }
 
 #[diesel::dsl::auto_type]

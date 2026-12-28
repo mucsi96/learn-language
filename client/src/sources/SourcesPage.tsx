@@ -25,7 +25,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { cardsPagePath } from "@/cards/api"
+import { cardsPagePath, type CardView } from "@/cards/api"
 import { pageTitle } from "@/lib/title"
 import { StateCountBadges } from "@/study/StateCountBadges"
 import { AddSourceDialog } from "./AddSourceDialog"
@@ -174,7 +174,7 @@ function SourceTable({
               <ReadinessBreakdown counts={source.cards.readiness} />
             </TableCell>
             <TableCell>
-              {source.cards.drafts > 0 && `${source.cards.drafts} draft`}
+              <Attention source={source} />
             </TableCell>
             <TableCell>
               <SourceActions
@@ -208,6 +208,44 @@ function ReadinessBreakdown({ counts }: { counts: ReadinessCounts }) {
     <ul aria-label="Cards by readiness" className="flex gap-3">
       {shown.map(({ readiness, label }) => (
         <li key={readiness}>{`${label} ${counts[readiness]}`}</li>
+      ))}
+    </ul>
+  )
+}
+
+/** Each reason a source needs attention, in the order it is shown, with the view listing its cards. */
+const attentionReasons: {
+  count: "flagged" | "drafts" | "suggestedKnown"
+  words: string
+  view: CardView
+}[] = [
+  { count: "flagged", words: "flagged", view: "flagged" },
+  { count: "drafts", words: "draft", view: "draft" },
+  {
+    count: "suggestedKnown",
+    words: "suggested known",
+    view: "suggested-known",
+  },
+]
+
+/** One count per reason that applies to any card, linked to the cards it counts. */
+function Attention({ source: { id, name, cards } }: { source: Source }) {
+  const shown = attentionReasons.filter(({ count }) => cards[count] > 0)
+  if (!shown.length) {
+    return null
+  }
+  return (
+    <ul aria-label="Reasons for attention" className="flex gap-2">
+      {shown.map(({ count, words, view }) => (
+        <li key={count}>
+          <AppLink
+            href={cardsPagePath(id, view)}
+            aria-label={`${name}: ${cards[count]} ${words} cards`}
+            className="inline-flex h-8 items-center rounded-lg border px-2 text-sm font-medium text-muted-foreground transition-colors outline-none hover:border-ring hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            {`${cards[count]} ${words}`}
+          </AppLink>
+        </li>
       ))}
     </ul>
   )
