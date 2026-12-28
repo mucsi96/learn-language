@@ -95,6 +95,7 @@ const startingReadiness: Record<CardView, Readiness[]> = {
   ready: ["READY", "IN_REVIEW", "REVIEWED"],
   draft: ["DRAFT"],
   unhealthy: [],
+  flagged: [],
 }
 
 /** The filters the view starts with. */
@@ -105,6 +106,22 @@ export function startingFilters(view: CardView): CardFilters {
     lastReview: { period: "ALL", gradedSince: null },
     reviewScore: "ALL",
     id: "",
+  }
+}
+
+/**
+ * Whether the view can list the card at all, whatever the filters. The default
+ * and the draft view only start with a readiness chosen, so they can list any.
+ */
+export function isInView(view: CardView, card: CardSummary): boolean {
+  switch (view) {
+    case "ready":
+    case "draft":
+      return true
+    case "unhealthy":
+      return card.unhealthy
+    case "flagged":
+      return card.flagged
   }
 }
 

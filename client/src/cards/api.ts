@@ -38,23 +38,28 @@ export type CardSummary = {
    * ones, in whole percents; `null` without a remembered grading.
    */
   score: number | null
+  /** Whether the learner marked it for a closer look. */
+  flagged: boolean
   /** Whether it is ready, reviewed or known although it misses information its type needs. */
   unhealthy: boolean
 }
 
 /**
- * Which of a source's cards the Cards page starts with: those past their draft
- * but not known, the drafts, or the unhealthy ones, which are also the only
- * ones that view ever lists.
+ * What each view but the default one adds to the address of the Cards page. An
+ * address that names several views shows the first of them.
  */
-export type CardView = "ready" | "draft" | "unhealthy"
+const viewQueries = [
+  { view: "unhealthy", name: "health", value: "unhealthy" },
+  { view: "draft", name: "readiness", value: "draft" },
+  { view: "flagged", name: "flag", value: "flagged" },
+] as const
 
-/** What a view adds to the address of the Cards page. */
-const viewQueries: Record<CardView, string> = {
-  ready: "",
-  draft: "?readiness=draft",
-  unhealthy: "?health=unhealthy",
-}
+/**
+ * Which of a source's cards the Cards page shows. The default view, "ready",
+ * starts with those past their draft but not known, and "draft" with the
+ * drafts. The others only ever list the unhealthy or the flagged ones.
+ */
+export type CardView = "ready" | (typeof viewQueries)[number]["view"]
 
 /**
  * Every card of the source, earliest due first. The identifier goes in the
@@ -75,7 +80,17 @@ export function cardsPagePath(
   sourceId: string,
   view: CardView = "ready"
 ): string {
-  return `/sources/${encodeURIComponent(sourceId)}/cards${viewQueries[view]}`
+  const query = viewQueries.find((query) => query.view === view)
+  return `/sources/${encodeURIComponent(sourceId)}/cards${query ? `?${query.name}=${query.value}` : ""}`
+}
+
+/** The view the query of a Cards page's address asks for. */
+export function cardViewFrom(search: string): CardView {
+  const params = new URLSearchParams(search)
+  return (
+    viewQueries.find(({ name, value }) => params.get(name) === value)?.view ??
+    "ready"
+  )
 }
 
 /** The address of a card's Edit Card page. */

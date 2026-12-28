@@ -54,6 +54,31 @@ export function timeZoneWhereItIs(hour: number): { timezoneId: string; utcOffset
   return { timezoneId, utcOffsetHours };
 }
 
+/** Goes to the address within the running app: loading it afresh would forget the list shown before. */
+export async function goWithinApp(page: Page, path: string): Promise<void> {
+  await page.evaluate((path) => {
+    window.history.pushState(null, "", path);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  }, path);
+}
+
+/** Holds back the cards the Cards page asks for from now on, until the returned function is called. */
+export async function holdBackCards(page: Page): Promise<() => void> {
+  let answer = () => {};
+  const answering = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/api/cards?*", async (route) => {
+    await answering;
+    await route.fallback();
+  });
+  return answer;
+}
+
+/** Checks that the Cards page waits for the held back cards instead of showing an outdated list. */
+export async function expectNoOutdatedList(page: Page): Promise<void> {
+  await expect(page.getByRole("status", { name: "Loading cards", exact: true })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Cards", exact: true })).toHaveCount(0);
+}
+
 /** The UI Events key value of each coloured key of a remote control. */
 const remoteKeys = {
   Red: "ColorF0Red",

@@ -302,6 +302,8 @@ struct CardSummary {
     /// How well the gradings went, the latest weighing as much as all earlier
     /// ones, in whole percents; `null` without a remembered grading.
     score: Option<usize>,
+    /// Whether the learner marked it for a closer look.
+    flagged: bool,
     /// Whether it is in use although it misses information its type needs.
     unhealthy: bool,
 }
@@ -330,6 +332,7 @@ impl CardSummary {
             last_review_days_ago: last_review.map(|moment| calendar_days(moment, now)),
             streak: history.map(|history| history.streak),
             score: history.map(|history| history.score),
+            flagged: card.flagged,
             unhealthy: health::is_unhealthy(readiness, card_type, &card.data),
         })
     }

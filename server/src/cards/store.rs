@@ -63,6 +63,8 @@ pub struct CardListing {
     /// When it was last graded (UTC), if ever.
     pub last_review: Option<NaiveDateTime>,
     pub due: NaiveDateTime,
+    /// Whether the learner marked it for a closer look.
+    pub flagged: bool,
     /// As stored; see `CardType::parse`.
     pub type_: String,
     /// Its content, as its type stores it.
