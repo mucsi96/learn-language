@@ -212,6 +212,8 @@ impl TryFrom<StoredSentenceCard> for SentenceDetails {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct StoredExample {
+    /// Empty when the card misses it, so the card can be opened and repaired.
+    #[serde(default)]
     de: String,
     #[serde(default)]
     translation: Translations,
