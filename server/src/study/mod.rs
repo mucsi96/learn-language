@@ -24,7 +24,7 @@ mod store;
 mod struggled_cards;
 
 pub(crate) use history::History;
-pub(crate) use schedule::calendar_days;
+pub(crate) use schedule::{CardState, calendar_days};
 pub(crate) use store::histories;
 
 pub fn routes() -> Router<AppState> {

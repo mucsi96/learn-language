@@ -4,7 +4,7 @@ import { AppLink } from "@/components/nav-link"
 import { Spinner } from "@/components/ui/spinner"
 import { pageTitle } from "@/lib/title"
 import { studyPagePath } from "@/sources/api"
-import { DueCountBadges, hasDueCards } from "@/study/DueCountBadges"
+import { StateCountBadges, hasDueCards } from "@/study/StateCountBadges"
 import { useDueCounts, type SourceDueCounts } from "@/study/api"
 
 /** The learner's sources with what is due today in each. */
@@ -64,7 +64,7 @@ function SourceTile({ source }: { source: SourceDueCounts }) {
       >
         {source.name}
       </h2>
-      <DueCountBadges due={source.due} />
+      <StateCountBadges counts={source.due} label="Due cards" />
     </>
   )
   if (!hasDueCards(source.due)) {

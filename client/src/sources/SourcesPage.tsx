@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/table"
 import { cardsPagePath } from "@/cards/api"
 import { pageTitle } from "@/lib/title"
+import { StateCountBadges } from "@/study/StateCountBadges"
 import { AddSourceDialog } from "./AddSourceDialog"
 import {
   jsonPagePath,
@@ -144,6 +145,7 @@ function SourceTable({
           <TableHead>Name</TableHead>
           <TableHead className="w-0">Level</TableHead>
           <TableHead className="w-0">Cards</TableHead>
+          <TableHead className="w-0">States</TableHead>
           <TableHead className="w-0">Readiness</TableHead>
           <TableHead className="w-0">Attention</TableHead>
           <TableHead className="w-0">
@@ -159,6 +161,15 @@ function SourceTable({
             </TableCell>
             <TableCell>{source.languageLevel}</TableCell>
             <TableCell>{source.cards.total}</TableCell>
+            <TableCell>
+              {/* As wide as all badges, so they stay on one line. */}
+              <div className="w-max">
+                <StateCountBadges
+                  counts={source.cards.states}
+                  label="Ready cards by learning state"
+                />
+              </div>
+            </TableCell>
             <TableCell>
               <ReadinessBreakdown counts={source.cards.readiness} />
             </TableCell>

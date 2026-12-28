@@ -1,20 +1,29 @@
 import { cn } from "cn"
-import type { DueCounts } from "./api"
+import type { StateCounts } from "./api"
 import { learningStates } from "./learningStates"
 
 /** Whether any learning state has cards due. */
-export function hasDueCards(due: DueCounts): boolean {
+export function hasDueCards(due: StateCounts): boolean {
   return learningStates.some(({ state }) => due[state] > 0)
 }
 
-/** One badge per learning state with cards due, in the order of the states. */
-export function DueCountBadges({ due }: { due: DueCounts }) {
-  const shown = learningStates.filter(({ state }) => due[state] > 0)
+/**
+ * One badge per learning state that has cards, in the order of the states, as a
+ * list named `label`.
+ */
+export function StateCountBadges({
+  counts,
+  label: listLabel,
+}: {
+  counts: StateCounts
+  label: string
+}) {
+  const shown = learningStates.filter(({ state }) => counts[state] > 0)
   if (!shown.length) {
     return null
   }
   return (
-    <ul aria-label="Due cards" className="flex flex-wrap gap-2">
+    <ul aria-label={listLabel} className="flex flex-wrap gap-2">
       {shown.map(({ state, label, fill, text }) => (
         <li
           key={state}
@@ -26,7 +35,7 @@ export function DueCountBadges({ due }: { due: DueCounts }) {
           )}
           style={{ backgroundColor: fill }}
         >
-          {due[state]}
+          {counts[state]}
         </li>
       ))}
     </ul>

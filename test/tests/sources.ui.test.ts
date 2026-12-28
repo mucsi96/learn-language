@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { expectNoSidewaysScrolling, tableColumns } from "../app.ts";
 import { signInAsReader, signInWithoutRoles } from "../auth.ts";
+import { createVocabularyCard } from "../cards.ts";
 import {
   cardIds,
   createCard,
@@ -181,6 +182,74 @@ test("the Sources page fits a phone screen", async ({ page }) => {
       { Name: "Goethe A1", Level: "A1" },
       { Name: "Zahlen und Farben", Level: "C2" },
     ]);
+  await expectNoSidewaysScrolling(page);
+});
+
+test("the Sources table has its columns in order, with the actions last", async ({ page }) => {
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1" });
+
+  await page.goto("/sources");
+
+  await expect(sourcesTable(page).getByRole("columnheader")).toHaveText([
+    "Name",
+    "Level",
+    "Cards",
+    "States",
+    "Readiness",
+    "Attention",
+    "Actions",
+  ]);
+  await expect(
+    sourcesTable(page)
+      .getByRole("row", { name: "Goethe A1" })
+      .getByRole("cell")
+      .last()
+      .getByRole("button", { name: "Actions for Goethe A1", exact: true }),
+  ).toBeVisible();
+});
+
+test("every count of a source can be reached on a phone screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" });
+  await createVocabularyCard({ id: "hund", word: "Hund", state: "NEW" });
+  await createVocabularyCard({ id: "katze", word: "Katze", state: "LEARNING" });
+  await createVocabularyCard({ id: "maus", word: "Maus", state: "REVIEW" });
+  await createVocabularyCard({ id: "vogel", word: "Vogel", state: "RELEARNING" });
+  await createVocabularyCard({ id: "fisch", word: "Fisch", readiness: "KNOWN" });
+  await createVocabularyCard({ id: "pferd", word: "Pferd", readiness: "IN_REVIEW" });
+  await createVocabularyCard({ id: "kuh", word: "Kuh", readiness: "REVIEWED" });
+  await createVocabularyCard({ id: "entwurf", word: "Entwurf", readiness: "DRAFT" });
+
+  await page.goto("/sources");
+
+  const row = sourcesTable(page).getByRole("row", { name: "Goethe A1" });
+  await expect(row).toBeVisible();
+  await expectNoSidewaysScrolling(page);
+  await expect(heading(page)).toBeInViewport({ ratio: 1 });
+  await expect(addSourceButton(page)).toBeInViewport({ ratio: 1 });
+
+  const states = row.getByRole("list", { name: "Ready cards by learning state", exact: true });
+  const fromLeftToRight = [
+    row.getByRole("cell", { name: "7", exact: true }),
+    ...["New", "Learning", "Review", "Relearning"].map((name) => states.getByRole("listitem", { name, exact: true })),
+    ...["Ready 4", "Known 1", "In Review 1", "Reviewed 1", "1 draft"].map((text) => row.getByText(text, { exact: true })),
+    row.getByRole("button", { name: "Actions for Goethe A1", exact: true }),
+  ];
+  await row.hover({ position: { x: 20, y: 20 } });
+  for (const target of fromLeftToRight) {
+    // Scrolls as a learner does, so what the table cut off without scrolling would not be reached.
+    await expect(async () => {
+      try {
+        await expect(target).toBeInViewport({ ratio: 1, timeout: 200 });
+      } catch (outOfView) {
+        await page.mouse.wheel(60, 0);
+        throw outOfView;
+      }
+    }).toPass({ timeout: 10_000 });
+  }
+  for (const count of await states.getByRole("listitem").all()) {
+    await expect(count).toHaveText("1");
+  }
   await expectNoSidewaysScrolling(page);
 });
 
@@ -925,20 +994,6 @@ test("updating with an empty limit keeps the stored one", async ({ page }) => {
   await expect(editDialog(page)).toHaveCount(0);
   await expect.poll(() => getSource("goethe-a1")).toMatchObject({ cardLimit: 40, newCardLimit: 10 });
 });
-
-/** Adds the vocabulary card `id` for the noun `word`, ready to study, to the source `sourceId`. */
-async function createVocabularyCard(
-  { id, sourceId, word, due }: { id: string; sourceId: string; word: string; due?: Date },
-): Promise<void> {
-  await createCard({
-    id,
-    sourceId,
-    readiness: "READY",
-    type: "VOCABULARY",
-    data: { word, wordType: "NOUN", translation: { hu: word }, examples: [] },
-    due,
-  });
-}
 
 /** Opens the Confirmation dialog for deleting the source named `name` from the Sources page. */
 async function openDelete(page: Page, name: string): Promise<void> {
