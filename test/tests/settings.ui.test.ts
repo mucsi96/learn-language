@@ -41,6 +41,22 @@ test("the Learning Partners link opens its own address", async ({ page }) => {
   await expect(heading(page)).toBeVisible();
 });
 
+test("the settings navigation links to Source Groups between Learning Partners and Daily Sessions", async ({ page }) => {
+  await page.goto("/settings");
+
+  await expect(settingsNavigation(page).getByRole("link")).toHaveText([
+    "Learning Partners",
+    "Source Groups",
+    "Daily Sessions",
+  ]);
+  const sourceGroupsLink = settingsNavigation(page).getByRole("link", { name: "Source Groups", exact: true });
+
+  await sourceGroupsLink.click();
+
+  await expect(page.getByRole("heading", { level: 1, name: "Source Groups", exact: true })).toBeVisible();
+  await expect(sourceGroupsLink).toHaveAttribute("aria-current", "page");
+});
+
 test("the Learning Partners page fits a phone screen", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
 
