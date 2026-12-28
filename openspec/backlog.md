@@ -148,7 +148,7 @@ All four card types can be imported, studied and edited, and sources can be main
 - [x] **F42 `source-management` (extend)** - Sources that need attention.
   - Scope: flagged, draft, suggested known and unhealthy counts linking to the filtered cards page, "All clear" otherwise; "Needs attention only" switch with "No sources need attention."
   - Notes: Depends on: F41, F40.
-- [ ] **F43 `source-groups` (new)** - Source groups: the learner manages named groups of related sources.
+- [~] **F43 `source-groups` (new)** - Source groups: the learner manages named groups of related sources.
   - Scope: "Source Groups" settings page (empty state, add, list, delete); readable group identifier from the name that never overwrites an existing group; add disabled for an empty name.
   - Notes: Depends on: F22.
 - [ ] **F44 `source-groups` (extend)** - Grouping sources: sources belong to a group and pages show them by group.
