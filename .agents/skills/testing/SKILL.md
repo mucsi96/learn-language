@@ -100,17 +100,21 @@ database, so they never run at the same time.
   CSRF layer requires.
 - **Ports and addresses.** `scripts/pod_up.sh` renders `test/test-pod.yaml` with this checkout's pod
   name into `test/.pod.yaml` (gitignored) and plays it with `--publish 127.0.0.1::<containerPort>`
-  for Traefik (80), PostgreSQL (5432) and the mocks (8153 for OIDC, then one port per mock). Podman picks a free host
+  for Traefik (80), PostgreSQL (5432), the server (8080) and the mocks (8153 for OIDC, then one port per mock). Podman picks a free host
   port for each, bound to `127.0.0.1` only; the yaml has no `hostPort`. Inside the pod every
   container keeps its fixed port. PostgreSQL and the mocks are published only for the test helpers.
   `pod_up.sh` reads the chosen ports with `podman port` and writes `test/.pod.env` (gitignored):
-  `POD_NAME`, `BASE_URL` (Traefik, the only entry point to the app), `DB_PORT`, `OIDC_URL` and one
+  `POD_NAME`, `BASE_URL` (Traefik, the only entry point to the app, except for `/internal`), `DB_PORT`,
+  `OIDC_URL`, `SERVER_URL` (the server itself) and one
   `<SYSTEM>_URL` per further mock. `test/pod.ts` reads the file and exports `pod.name`,
-  `pod.baseUrl`, `pod.dbPort`, `pod.oidcUrl` and one `pod.<system>Url` per further mock. Every helper and test builds its URLs
+  `pod.baseUrl`, `pod.dbPort`, `pod.oidcUrl`, `pod.serverUrl` and one `pod.<system>Url` per further mock. Every helper and test builds its URLs
   from these; never write a port or the pod name into test code. The addresses change on every
   `pod_up.sh`, which prints the app's URL. Without the file the suite fails with "Start the test
   pod with scripts/pod_up.sh". `scripts/pod_down.sh` takes down only this checkout's pod
   (`podman kube down test/.pod.yaml`) and deletes the file.
+- **`/internal` routes.** Apps in the same cluster call them on the server, not through the gateway, so
+  their `api` tests call `${pod.serverUrl}/internal/...` without any headers. Use `pod.serverUrl` for
+  nothing else; everything under `/api` goes through `pod.baseUrl`.
 - **Tokens carry a fixed issuer.** The mock OIDC provider loads `test/mock-oidc.json`, whose
   `issuer_url` is `http://localhost:8153/default`, the only issuer the server accepts. It issues
   for that issuer on whatever host port Podman picks, so `getAccessToken()` calls it with plain
@@ -206,7 +210,7 @@ export const test = base.extend<{ resetState: void }>({
 
 `api` tests are plain Vitest tests in Node (`vitest.config.ts` with `environment: "node"`,
 `fileParallelism: false` and `setupFiles: ["./api-setup.ts"]`). They call
-`${pod.baseUrl}/api` with `fetch`. Expect only a handful per feature. Write one only when no
+`${pod.baseUrl}/api` with `fetch` (`/internal` routes: `pod.serverUrl`). Expect only a handful per feature. Write one only when no
 UI can show the behavior:
 
 - **The server's own security checks.** `ui` tests stand in for the gateway with a valid token, so
@@ -215,6 +219,7 @@ UI can show the behavior:
   tested here.
 - **What a response must not contain**, such as another record's private fields in a list.
 - **HTTP details the UI hides**, such as caching headers or a body size limit.
+- **Routes only other apps call**, under `/internal`.
 - **Requests no UI can send**, such as invalid payloads the SPA would never build.
 
 Ordering, search, filters, validation messages, empty states and everything else a user sees are

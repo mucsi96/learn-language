@@ -14,6 +14,7 @@ pub mod extract;
 mod health;
 mod identifier;
 mod images;
+mod known_lemmas;
 mod known_words;
 mod learning_partners;
 mod pomodoro;
@@ -52,6 +53,7 @@ pub fn app(state: AppState) -> Router {
         }));
     Router::new()
         .merge(health::routes())
+        .merge(known_lemmas::routes())
         .nest("/api", api)
         .with_state(state)
 }

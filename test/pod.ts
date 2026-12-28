@@ -28,10 +28,12 @@ const env = readPodEnv();
 
 export const pod = {
   name: required(env, "POD_NAME"),
-  /** Traefik, the app's only entry point; the API is under `/api`. */
+  /** Traefik, the app's entry point; the API is under `/api`. */
   baseUrl: required(env, "BASE_URL"),
   dbPort: Number(required(env, "DB_PORT")),
   oidcUrl: required(env, "OIDC_URL"),
+  /** The server itself, as apps in the same cluster reach it; only for its `/internal` routes. */
+  serverUrl: required(env, "SERVER_URL"),
 };
 
 /** `podman kube play` names each container `<pod>-<container>`. */
