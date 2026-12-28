@@ -157,7 +157,7 @@ All four card types can be imported, studied and edited, and sources can be main
 - [x] **F45 `known-words` (new)** - Known words: the learner keeps a list of German words they already know.
   - Scope: "Known Words" settings page; import "german, hungarian" lines (translation optional), lowercased, duplicates skipped, "N new words imported"; table with a dash for a missing translation; delete one or clear all with confirmation.
   - Notes: Depends on: F22.
-- [ ] **F46 `known-lemmas` (new)** - Known lemmas for other apps: an app in the same cluster can ask which German words the learner knows and which groups and card types it may ask about.
+- [~] **F46 `known-lemmas` (new)** - Known lemmas for other apps: an app in the same cluster can ask which German words the learner knows and which groups and card types it may ask about.
   - Scope: External interface - Film Tracker: the known lemmas of chosen source groups and one card type (known words plus the words of cards of that type in any readiness, as lowercase match keys without article and with reflexive variants) and the list of source groups and card types; reachable only inside the cluster without sign-in.
   - Notes: Depends on: F44, F45. The capability already had a specification in the product; keep its requirements and interface exactly.
 - [ ] **F47 `api-tokens` (new)** - API tokens: the learner creates personal tokens for an e-book reader or an export and revokes them.
