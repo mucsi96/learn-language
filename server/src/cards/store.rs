@@ -246,6 +246,33 @@ pub async fn mark_known(conn: &mut AsyncPgConnection, ids: &[String]) -> diesel:
     Ok(())
 }
 
+/// How many of the source's cards are suggested as known.
+pub async fn count_suggested_known(
+    conn: &mut AsyncPgConnection,
+    source_id: &str,
+) -> diesel::QueryResult<i64> {
+    cards::table
+        .filter(cards::source_id.eq(source_id))
+        .filter(suggested_as_known())
+        .count()
+        .get_result(conn)
+        .await
+}
+
+/// Makes every card of the source that is suggested as known at this moment
+/// known, touching nothing else of them. Returns how many there were.
+pub async fn mark_suggested_known(
+    conn: &mut AsyncPgConnection,
+    source_id: &str,
+) -> diesel::QueryResult<usize> {
+    diesel::update(cards::table)
+        .filter(cards::source_id.eq(source_id))
+        .filter(suggested_as_known())
+        .set(cards::readiness.eq(KNOWN))
+        .execute(conn)
+        .await
+}
+
 /// Turns the cards `ids` back into drafts as if never studied, due at `now`
 /// (UTC), and forgets their gradings. Their content and flag stay. Identifiers
 /// without a card are ignored.

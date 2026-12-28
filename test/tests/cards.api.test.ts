@@ -6,17 +6,20 @@ import { getAccessTokenWithoutRoles, getReaderAccessToken } from "../auth.ts";
 import { createCard, createReviewLog, createSource, getCard, getReviewLogs } from "../db.ts";
 import { pod } from "../pod.ts";
 
+/** The headers of a request from the app's own site, signed in with `token`. */
+const appHeaders = (token: string) => ({
+  authorization: `Bearer ${token}`,
+  "sec-fetch-site": "same-origin",
+  "sec-fetch-mode": "cors",
+  "sec-fetch-dest": "empty",
+  origin: pod.baseUrl,
+});
+
 /** Asks for a source's cards as the app does, from its own site, signed in with `token`. */
 function listCards(sourceId: string, token: string): Promise<Response> {
   const query = new URLSearchParams({ sourceId });
   return fetch(`${pod.baseUrl}/api/cards?${query}`, {
-    headers: {
-      authorization: `Bearer ${token}`,
-      "sec-fetch-site": "same-origin",
-      "sec-fetch-mode": "cors",
-      "sec-fetch-dest": "empty",
-      origin: pod.baseUrl,
-    },
+    headers: appHeaders(token),
   });
 }
 
@@ -38,11 +41,7 @@ function completeCard(id: string, token: string): Promise<Response> {
     method: "POST",
     headers: {
       "content-type": "application/json",
-      authorization: `Bearer ${token}`,
-      "sec-fetch-site": "same-origin",
-      "sec-fetch-mode": "cors",
-      "sec-fetch-dest": "empty",
-      origin: pod.baseUrl,
+      ...appHeaders(token),
     },
     body: JSON.stringify({ id }),
   });
@@ -77,11 +76,7 @@ function changeCards(
     method: "POST",
     headers: {
       "content-type": "application/json",
-      authorization: `Bearer ${token}`,
-      "sec-fetch-site": "same-origin",
-      "sec-fetch-mode": "cors",
-      "sec-fetch-dest": "empty",
-      origin: pod.baseUrl,
+      ...appHeaders(token),
     },
     body: JSON.stringify({ ids }),
   });
@@ -146,5 +141,48 @@ describe("changing the selected cards", () => {
     expect(await response.json()).toEqual({ error: "Forbidden" });
     expect(await getCard("hund")).toMatchObject({ readiness: "READY", state: "REVIEW", reps: 3 });
     expect(await getReviewLogs("hund")).toMatchObject([{ rating: 3 }]);
+  });
+});
+
+describe("the cards suggested as known", () => {
+  /** Adds Goethe A1 with the ready card hund, which is suggested as known. */
+  async function createSuggestedHund(): Promise<void> {
+    await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1" });
+    await createCard({
+      id: "hund",
+      sourceId: "goethe-a1",
+      readiness: "READY",
+      frontText: "Q",
+      backText: "A",
+      state: "REVIEW",
+      stability: 50,
+      reps: 8,
+      lapses: 0,
+    });
+  }
+
+  test("refuses to count suggested cards without permission to read decks", async () => {
+    await createSuggestedHund();
+
+    const response = await fetch(`${pod.baseUrl}/api/cards/suggested-known?sourceId=goethe-a1`, {
+      headers: appHeaders(await getAccessTokenWithoutRoles()),
+    });
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "Forbidden" });
+  });
+
+  test("refuses to mark suggested cards as known without permission to create decks", async () => {
+    await createSuggestedHund();
+
+    const response = await fetch(`${pod.baseUrl}/api/cards/mark-suggested-known`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...appHeaders(await getReaderAccessToken()) },
+      body: JSON.stringify({ sourceId: "goethe-a1" }),
+    });
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "Forbidden" });
+    expect((await getCard("hund"))?.readiness).toBe("READY");
   });
 });

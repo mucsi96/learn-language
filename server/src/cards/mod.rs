@@ -30,7 +30,9 @@ pub fn routes() -> Router<AppState> {
         .route("/cards/complete", post(complete))
         .route("/cards/delete", post(delete_all))
         .route("/cards/mark-known", post(mark_known))
+        .route("/cards/mark-suggested-known", post(mark_suggested_known))
         .route("/cards/move-to-draft", post(move_to_draft))
+        .route("/cards/suggested-known", get(count_suggested_known))
         .route("/card", get(show).put(update).delete(remove))
         .route("/card/flag", put(set_flag))
 }
@@ -364,6 +366,47 @@ async fn list(
         .collect::<Result<_, _>>()
         .map_err(AppError::internal)?;
     Ok(Json(summaries))
+}
+
+#[derive(Serialize)]
+struct SuggestedKnownCount {
+    count: i64,
+}
+
+/// How many of the source's cards are suggested as known. An unknown source
+/// simply has none.
+async fn count_suggested_known(
+    _: ReadDecks,
+    DbConn(mut conn): DbConn,
+    extract::Query(CardsQuery { source_id }): extract::Query<CardsQuery>,
+) -> Result<Json<SuggestedKnownCount>, AppError> {
+    let count = store::count_suggested_known(&mut conn, &source_id).await?;
+    Ok(Json(SuggestedKnownCount { count }))
+}
+
+/// The source whose suggested cards a learner asks to mark as known.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct SuggestedKnownCards {
+    /// The source's identifier, which may be empty.
+    source_id: String,
+}
+
+#[derive(Serialize)]
+struct MarkedCards {
+    marked: usize,
+}
+
+/// Marks every card of the source that is suggested as known at this moment as
+/// known, also one suggested since the learner was told their number, all or
+/// nothing. Answers how many were marked.
+async fn mark_suggested_known(
+    _: CreateDeck,
+    DbConn(mut conn): DbConn,
+    extract::Json(SuggestedKnownCards { source_id }): extract::Json<SuggestedKnownCards>,
+) -> Result<Json<MarkedCards>, AppError> {
+    let marked = store::mark_suggested_known(&mut conn, &source_id).await?;
+    Ok(Json(MarkedCards { marked }))
 }
 
 /// Sorts by when each card is next due, then by identifier by code point, so
