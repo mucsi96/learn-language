@@ -3,8 +3,10 @@ import {
   ClaudeIcon,
   GoogleIcon,
   GrokIcon,
+  TickDouble02Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
+import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import {
@@ -15,6 +17,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import { pageTitle } from "@/lib/title"
 import {
   useChatModels,
@@ -96,8 +103,23 @@ function ModelMatrix() {
           <TableRow className={matrixRow}>
             <TableHead className={modelColumn}>Model</TableHead>
             {tasks.map(({ value, label }) => (
-              <TableHead key={value} className="whitespace-normal">
+              // Named after the task alone, without the button it holds.
+              <TableHead
+                key={value}
+                aria-label={label}
+                className="pt-3 pb-1 align-bottom whitespace-normal"
+              >
                 {label}
+                <EnableAllButton
+                  taskLabel={label}
+                  onClick={() =>
+                    saveChoice.mutate({
+                      task: value,
+                      models: models.map(({ name }) => name),
+                      enabled: true,
+                    })
+                  }
+                />
               </TableHead>
             ))}
           </TableRow>
@@ -127,6 +149,37 @@ function ModelMatrix() {
         </TableBody>
       </Table>
     </div>
+  )
+}
+
+/**
+ * Its icon lines up with the switches below it. The hint opens below as well,
+ * to leave the task's name readable, and closes on the way to the switch it covers.
+ */
+function EnableAllButton({
+  taskLabel,
+  onClick,
+}: {
+  taskLabel: string
+  onClick: () => void
+}) {
+  return (
+    <Tooltip disableHoverablePopup>
+      <TooltipTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={`Enable all models for ${taskLabel}`}
+            className="-ml-2.5 flex"
+            onClick={onClick}
+          >
+            <HugeiconsIcon icon={TickDouble02Icon} strokeWidth={2} />
+          </Button>
+        }
+      />
+      <TooltipContent side="bottom">Enable all models</TooltipContent>
+    </Tooltip>
   )
 }
 
