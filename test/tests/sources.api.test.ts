@@ -69,7 +69,7 @@ describe("listing sources", () => {
 
     const signedIn = await listSources({ authorization: `Bearer ${await getAccessToken()}` });
     expect(signedIn.status).toBe(200);
-    expect(await signedIn.json()).toEqual([{ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1" }]);
+    expect(await signedIn.json()).toMatchObject([{ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1" }]);
   });
 
   test("refuses to list sources without permission to read decks", async () => {

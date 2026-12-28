@@ -1,6 +1,8 @@
 //! The learner's learning sources: the textbooks, word lists and card sets
 //! their flashcards come from.
 
+use std::collections::HashMap;
+
 use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Json, Router};
@@ -26,7 +28,7 @@ pub fn routes() -> Router<AppState> {
         .route("/source", get(show).put(update).delete(remove))
 }
 
-/// A source as the Sources page lists it.
+/// A source's identifier, name and level.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SourceSummary {
@@ -43,6 +45,14 @@ impl From<store::Source> for SourceSummary {
             language_level: source.language_level.unwrap_or_default(),
         }
     }
+}
+
+/// A source as the Sources page lists it.
+#[derive(Serialize)]
+struct ListedSource {
+    #[serde(flatten)]
+    source: SourceSummary,
+    cards: cards::store::CardCounts,
 }
 
 /// A source with what its own page shows.
@@ -130,14 +140,23 @@ async fn remove(
     }
 }
 
-async fn list(
-    _: ReadDecks,
-    DbConn(mut conn): DbConn,
-) -> Result<Json<Vec<SourceSummary>>, AppError> {
+async fn list(_: ReadDecks, DbConn(mut conn): DbConn) -> Result<Json<Vec<ListedSource>>, AppError> {
     let mut sources = store::list(&mut conn).await?;
     // By code point, so the order never depends on the database's collation.
     sources.sort_by(|a, b| a.id.cmp(&b.id));
-    Ok(Json(sources.into_iter().map(SourceSummary::from).collect()))
+    let mut counts: HashMap<_, _> = cards::store::count_by_source(&mut conn)
+        .await?
+        .into_iter()
+        .collect();
+    let listed = sources
+        .into_iter()
+        .map(|source| ListedSource {
+            // A source without cards is not among the counts.
+            cards: counts.remove(&source.id).unwrap_or_default(),
+            source: source.into(),
+        })
+        .collect();
+    Ok(Json(listed))
 }
 
 /// Adds the source, or replaces the one that already has its identifier.

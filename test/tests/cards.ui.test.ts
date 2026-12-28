@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { edges, expectNoSidewaysScrolling, goWithinApp, tableData, timeZoneWhereItIs } from "../app.ts";
+import { edges, expectNoSidewaysScrolling, goWithinApp, tableColumns, tableData, timeZoneWhereItIs } from "../app.ts";
 import { createVocabularyCard } from "../cards.ts";
 import {
   cardIds,
@@ -312,12 +312,6 @@ async function createCardGradedDaily(id: string, ratings: number[], due?: Date):
   }
 }
 
-/** The table's rows, from top to bottom, with only the given columns. */
-async function columns(page: Page, names: string[]): Promise<Record<string, string>[]> {
-  const rows = await tableData(cardsTable(page));
-  return rows.map((row) => Object.fromEntries(names.map((name) => [name, row[name]])));
-}
-
 test("counts Hard as incorrect and Easy as correct", async ({ page }) => {
   await createSource(goetheA1);
   await createCardGradedDaily("leicht", [easy]);
@@ -326,7 +320,7 @@ test("counts Hard as incorrect and Easy as correct", async ({ page }) => {
   await page.goto("/sources/goethe-a1/cards");
 
   await expect
-    .poll(() => columns(page, ["ID", "Streak", "Score"]))
+    .poll(() => tableColumns(cardsTable(page), ["ID", "Streak", "Score"]))
     .toEqual([
       { ID: "leicht", Streak: "1", Score: "100%" },
       { ID: "schwer", Streak: "0", Score: "0%" },
@@ -344,7 +338,7 @@ test("counts a learning partner's gradings too", async ({ page }) => {
   await page.goto("/sources/goethe-a1/cards");
 
   await expect
-    .poll(() => columns(page, ["ID", "Streak", "Score"]))
+    .poll(() => tableColumns(cardsTable(page), ["ID", "Streak", "Score"]))
     .toEqual([{ ID: "hund", Streak: "1", Score: "50%" }]);
 });
 
@@ -366,7 +360,7 @@ test("shows the repetitions and streak of a reviewed card", async ({ page }) => 
   await page.goto("/sources/goethe-a1/cards");
 
   await expect
-    .poll(() => columns(page, ["ID", "Reps", "Streak"]))
+    .poll(() => tableColumns(cardsTable(page), ["ID", "Reps", "Streak"]))
     .toEqual([{ ID: "reviewed-card", Reps: "3", Streak: "1" }]);
 });
 
@@ -389,7 +383,7 @@ test("shows a streak of 0 after an incorrect grading", async ({ page }) => {
   await page.goto("/sources/goethe-a1/cards");
 
   await expect
-    .poll(() => columns(page, ["ID", "Streak"]))
+    .poll(() => tableColumns(cardsTable(page), ["ID", "Streak"]))
     .toEqual([{ ID: "incorrect-streak-card", Streak: "0" }]);
 });
 
@@ -414,7 +408,7 @@ test("counts the latest correct gradings in a row", async ({ page }) => {
   await page.goto("/sources/goethe-a1/cards");
 
   await expect
-    .poll(() => columns(page, ["ID", "Streak"]))
+    .poll(() => tableColumns(cardsTable(page), ["ID", "Streak"]))
     .toEqual([{ ID: "multi-streak-card", Streak: "3" }]);
 });
 
@@ -437,7 +431,9 @@ test("shows a score of 100% when every grading was correct", async ({ page }) =>
 
   await page.goto("/sources/goethe-a1/cards");
 
-  await expect.poll(() => columns(page, ["ID", "Score"])).toEqual([{ ID: "score-card", Score: "100%" }]);
+  await expect
+    .poll(() => tableColumns(cardsTable(page), ["ID", "Score"]))
+    .toEqual([{ ID: "score-card", Score: "100%" }]);
 });
 
 test("weighs the latest grading as much as all earlier ones", async ({ page }) => {
@@ -459,7 +455,9 @@ test("weighs the latest grading as much as all earlier ones", async ({ page }) =
 
   await page.goto("/sources/goethe-a1/cards");
 
-  await expect.poll(() => columns(page, ["ID", "Score"])).toEqual([{ ID: "mixed-score-card", Score: "25%" }]);
+  await expect
+    .poll(() => tableColumns(cardsTable(page), ["ID", "Score"]))
+    .toEqual([{ ID: "mixed-score-card", Score: "25%" }]);
 });
 
 test("scores a card graded once by that grading alone", async ({ page }) => {
@@ -470,7 +468,7 @@ test("scores a card graded once by that grading alone", async ({ page }) => {
   await page.goto("/sources/goethe-a1/cards");
 
   await expect
-    .poll(() => columns(page, ["ID", "Score"]))
+    .poll(() => tableColumns(cardsTable(page), ["ID", "Score"]))
     .toEqual([
       { ID: "hund", Score: "100%" },
       { ID: "katze", Score: "0%" },
@@ -485,7 +483,7 @@ test("rounds scores to a whole percentage", async ({ page }) => {
   await page.goto("/sources/goethe-a1/cards");
 
   await expect
-    .poll(() => columns(page, ["ID", "Score"]))
+    .poll(() => tableColumns(cardsTable(page), ["ID", "Score"]))
     .toEqual([
       { ID: "hund", Score: "67%" },
       { ID: "katze", Score: "63%" },
@@ -501,11 +499,11 @@ test("leaves the history of a card never graded empty", async ({ page }) => {
 
   await page.goto("/sources/goethe-a1/cards");
 
-  await expect.poll(() => columns(page, history)).toEqual([{ ID: "neu-karte", ...neverGraded }]);
+  await expect.poll(() => tableColumns(cardsTable(page), history)).toEqual([{ ID: "neu-karte", ...neverGraded }]);
 
   await page.goto("/sources/goethe-a1/cards?readiness=draft");
 
-  await expect.poll(() => columns(page, history)).toEqual([{ ID: "draft-card", ...neverGraded }]);
+  await expect.poll(() => tableColumns(cardsTable(page), history)).toEqual([{ ID: "draft-card", ...neverGraded }]);
 });
 
 test("shows a grading in the table right away", async ({ page }) => {
@@ -518,7 +516,7 @@ test("shows a grading in the table right away", async ({ page }) => {
   await page.goto("/sources/goethe-a1/cards");
 
   await expect
-    .poll(() => columns(page, history))
+    .poll(() => tableColumns(cardsTable(page), history))
     .toEqual([
       { ID: "hund", State: "REVIEW", Reps: "3", Lapses: "0", Streak: "1", "Last review": "5 days ago", Score: "100%" },
     ]);
@@ -553,7 +551,7 @@ test("shows a grading in the table right away", async ({ page }) => {
   answer();
 
   await expect
-    .poll(() => columns(page, history))
+    .poll(() => tableColumns(cardsTable(page), history))
     .toEqual([
       { ID: "hund", State: "RELEARNING", Reps: "4", Lapses: "1", Streak: "0", "Last review": "Today", Score: "50%" },
     ]);
@@ -1112,7 +1110,7 @@ test("shows each card's own readiness", async ({ page }) => {
   await chooseReadiness(page, "KNOWN");
 
   await expect
-    .poll(() => columns(page, ["ID", "Readiness"]))
+    .poll(() => tableColumns(cardsTable(page), ["ID", "Readiness"]))
     .toEqual([
       { ID: "hund", Readiness: "READY" },
       { ID: "katze", Readiness: "IN REVIEW" },
@@ -1183,7 +1181,7 @@ test("filters the cards by readiness", async ({ page }) => {
   await chooseReadiness(page, "KNOWN");
 
   await expect
-    .poll(() => columns(page, ["ID", "Readiness"]))
+    .poll(() => tableColumns(cardsTable(page), ["ID", "Readiness"]))
     .toEqual([
       { ID: "ready-card", Readiness: "READY" },
       { ID: "known-card", Readiness: "KNOWN" },
@@ -1196,7 +1194,9 @@ test("narrows the cards down to one readiness", async ({ page }) => {
   await page.goto("/sources/goethe-a1/cards");
   await chooseReadiness(page, "READY", "REVIEWED");
 
-  await expect.poll(() => columns(page, ["ID", "Readiness"])).toEqual([{ ID: "katze", Readiness: "IN REVIEW" }]);
+  await expect
+    .poll(() => tableColumns(cardsTable(page), ["ID", "Readiness"]))
+    .toEqual([{ ID: "katze", Readiness: "IN REVIEW" }]);
 });
 
 test("shows every card with no or every readiness chosen", async ({ page }) => {
@@ -1417,7 +1417,7 @@ test("each review score band includes both its ends", async ({ page }) => {
   await page.goto("/sources/goethe-a1/cards");
 
   await expect
-    .poll(() => columns(page, ["ID", "Score"]))
+    .poll(() => tableColumns(cardsTable(page), ["ID", "Score"]))
     .toEqual([
       { ID: "score-0", Score: "0%" },
       { ID: "score-50", Score: "50%" },
@@ -1993,7 +1993,7 @@ test("completes a draft shown among other cards", async ({ page }) => {
 
   await expect(notification(page, "1 card(s) completed")).toBeVisible();
   await expect
-    .poll(() => columns(page, ["ID", "Readiness"]))
+    .poll(() => tableColumns(cardsTable(page), ["ID", "Readiness"]))
     .toEqual([
       { ID: "ckad-pod", Readiness: "READY" },
       { ID: "ckad-service", Readiness: "READY" },
@@ -2221,7 +2221,7 @@ test("sorts all four states alphabetically", async ({ page }) => {
   await sortBy(page, "State");
 
   await expect
-    .poll(() => columns(page, ["ID", "State"]))
+    .poll(() => tableColumns(cardsTable(page), ["ID", "State"]))
     .toEqual([
       { ID: "katze", State: "LEARNING" },
       { ID: "hund", State: "NEW" },
@@ -2283,7 +2283,7 @@ test("sorts cards graded on the same day by the moment", async ({ page }) => {
   await sortBy(page, "Last review");
 
   await expect
-    .poll(() => columns(page, ["ID", "Last review"]))
+    .poll(() => tableColumns(cardsTable(page), ["ID", "Last review"]))
     .toEqual([
       { ID: "katze", "Last review": "5 days ago" },
       { ID: "hund", "Last review": "5 days ago" },
@@ -2355,7 +2355,7 @@ test("sorts the cards by stability, lapses and streak", async ({ page }) => {
   await sortBy(page, "Stability");
 
   await expect
-    .poll(() => columns(page, ["ID", "Stability"]))
+    .poll(() => tableColumns(cardsTable(page), ["ID", "Stability"]))
     .toEqual([
       { ID: "katze", Stability: "3d" },
       { ID: "hund", Stability: "12d" },
@@ -2366,7 +2366,7 @@ test("sorts the cards by stability, lapses and streak", async ({ page }) => {
 
   // The rows stay in place, so the header tells when the new sorting is shown.
   await expect.poll(() => sortDirections(page)).toEqual({ Lapses: "ascending" });
-  expect(await columns(page, ["ID", "Lapses"])).toEqual([
+  expect(await tableColumns(cardsTable(page), ["ID", "Lapses"])).toEqual([
     { ID: "katze", Lapses: "0" },
     { ID: "hund", Lapses: "2" },
     { ID: "maus", Lapses: "10" },
@@ -2375,7 +2375,7 @@ test("sorts the cards by stability, lapses and streak", async ({ page }) => {
   await sortBy(page, "Streak");
 
   await expect
-    .poll(() => columns(page, ["ID", "Streak"]))
+    .poll(() => tableColumns(cardsTable(page), ["ID", "Streak"]))
     .toEqual([
       { ID: "hund", Streak: "0" },
       { ID: "maus", Streak: "1" },
@@ -2500,7 +2500,7 @@ test("sorts every card of a large source without scrolling", async ({ page }) =>
   await sortBy(page, "Reps");
 
   await expect
-    .poll(async () => (await columns(page, ["ID", "Reps"])).slice(0, 2))
+    .poll(async () => (await tableColumns(cardsTable(page), ["ID", "Reps"])).slice(0, 2))
     .toEqual([
       { ID: "big-250", Reps: "250" },
       { ID: "big-249", Reps: "249" },
@@ -2814,7 +2814,7 @@ test("marks the selected cards as known", async ({ page }) => {
   await chooseReadiness(page, "KNOWN");
 
   await expect
-    .poll(() => columns(page, ["ID", "Readiness"]))
+    .poll(() => tableColumns(cardsTable(page), ["ID", "Readiness"]))
     .toEqual([{ ID: "mark-known-card", Readiness: "KNOWN" }]);
 });
 
@@ -2973,7 +2973,7 @@ test("a failed marking as known changes nothing", async ({ page }) => {
   await expect(notification(page, "An error occurred.")).toHaveText(/^An error occurred\.\s*Service unavailable$/);
   await expect(notification(page, "card(s) marked as known")).toHaveCount(0);
   await expect
-    .poll(() => columns(page, ["ID", "Readiness"]))
+    .poll(() => tableColumns(cardsTable(page), ["ID", "Readiness"]))
     .toEqual([
       { ID: "hund", Readiness: "READY" },
       { ID: "katze", Readiness: "READY" },
@@ -3128,7 +3128,7 @@ test("declining to move a card to draft changes nothing", async ({ page }) => {
   await expect(confirmation(page)).toHaveCount(0);
   await expect(rowCheckbox(page, "hund")).toBeChecked();
   await expect
-    .poll(() => columns(page, ["ID", "Readiness", "State", "Reps"]))
+    .poll(() => tableColumns(cardsTable(page), ["ID", "Readiness", "State", "Reps"]))
     .toEqual([{ ID: "hund", Readiness: "READY", State: "REVIEW", Reps: "5" }]);
 
   await draftButton(page, 1).click();
@@ -3154,7 +3154,7 @@ test("moves a known card back to draft", async ({ page }) => {
 
   await openDraftView(page, "goethe-a1", ["vogel"]);
 
-  expect(await columns(page, ["ID", "Readiness"])).toEqual([{ ID: "vogel", Readiness: "DRAFT" }]);
+  expect(await tableColumns(cardsTable(page), ["ID", "Readiness"])).toEqual([{ ID: "vogel", Readiness: "DRAFT" }]);
 });
 
 const homeLink = (page: Page) => page.getByRole("link", { name: "Learn language", exact: true });
@@ -3303,7 +3303,7 @@ test("a failed move to draft changes nothing", async ({ page }) => {
   await expect(notification(page, "An error occurred.")).toHaveText(/^An error occurred\.\s*Service unavailable$/);
   await expect(notification(page, "card(s) moved to draft")).toHaveCount(0);
   await expect
-    .poll(() => columns(page, ["ID", "Readiness"]))
+    .poll(() => tableColumns(cardsTable(page), ["ID", "Readiness"]))
     .toEqual([
       { ID: "hund", Readiness: "READY" },
       { ID: "katze", Readiness: "READY" },

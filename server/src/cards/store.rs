@@ -1,8 +1,9 @@
 use chrono::NaiveDateTime;
+use diesel::dsl::count;
 use diesel::upsert::excluded;
 use diesel::{
-    AsChangeset, BoolExpressionMethods, ExpressionMethods, Insertable, OptionalExtension, QueryDsl,
-    Queryable, Selectable, SelectableHelper,
+    AggregateExpressionMethods, AsChangeset, BoolExpressionMethods, ExpressionMethods, Insertable,
+    OptionalExtension, QueryDsl, Queryable, Selectable, SelectableHelper,
 };
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 use serde::Serialize;
@@ -63,6 +64,43 @@ pub async fn count_ready(
         .filter(not_a_draft())
         .count()
         .get_result(conn)
+        .await
+}
+
+/// How many cards a source holds, as the Sources page shows them.
+#[derive(Default, Queryable, Selectable, Serialize)]
+#[diesel(table_name = cards)]
+#[diesel(check_for_backend(diesel::pg::Pg))]
+#[serde(rename_all = "camelCase")]
+pub struct CardCounts {
+    /// Every card but the drafts.
+    #[diesel(select_expression = count_past_draft())]
+    pub total: i64,
+    #[diesel(select_expression = count_drafts())]
+    pub drafts: i64,
+}
+
+#[diesel::dsl::auto_type]
+fn count_past_draft() -> _ {
+    let past_draft: diesel::dsl::NotEq<cards::readiness, &'static str> = not_a_draft();
+    count(cards::id).aggregate_filter(past_draft)
+}
+
+#[diesel::dsl::auto_type]
+fn count_drafts() -> _ {
+    let draft: &'static str = DRAFT;
+    count(cards::id).aggregate_filter(cards::readiness.eq(draft))
+}
+
+/// The card counts of every source that holds cards, by the source's
+/// identifier, in no particular order.
+pub async fn count_by_source(
+    conn: &mut AsyncPgConnection,
+) -> diesel::QueryResult<Vec<(String, CardCounts)>> {
+    cards::table
+        .group_by(cards::source_id)
+        .select((cards::source_id, CardCounts::as_select()))
+        .load(conn)
         .await
 }
 
