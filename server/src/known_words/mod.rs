@@ -15,7 +15,7 @@ use crate::error::AppError;
 use crate::extract;
 use crate::schema::learn_language::known_words;
 
-mod store;
+pub(crate) mod store;
 
 pub fn routes() -> Router<AppState> {
     Router::new()

@@ -9,16 +9,27 @@ use crate::schema::learn_language::known_words;
 const INSERT_CHUNK: usize = 10_000;
 
 /// Every known word, in no particular order.
-pub async fn list(conn: &mut AsyncPgConnection) -> diesel::QueryResult<Vec<KnownWord>> {
+pub(super) async fn list(conn: &mut AsyncPgConnection) -> diesel::QueryResult<Vec<KnownWord>> {
     known_words::table
         .select(KnownWord::as_select())
         .load(conn)
         .await
 }
 
+/// The German word of every known word, in no particular order.
+pub async fn words(conn: &mut AsyncPgConnection) -> diesel::QueryResult<Vec<String>> {
+    known_words::table
+        .select(known_words::word)
+        .load(conn)
+        .await
+}
+
 /// Adds the words that are not known yet, all or none of them, and returns how
 /// many that were. A word already known keeps its translation.
-pub async fn add(conn: &mut AsyncPgConnection, words: &[NewWord]) -> diesel::QueryResult<usize> {
+pub(super) async fn add(
+    conn: &mut AsyncPgConnection,
+    words: &[NewWord],
+) -> diesel::QueryResult<usize> {
     conn.transaction(async |conn| {
         let mut added = 0;
         for chunk in words.chunks(INSERT_CHUNK) {

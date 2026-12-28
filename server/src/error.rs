@@ -1,9 +1,10 @@
 use std::borrow::Cow;
 
 use axum::Json;
-use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
+use axum::extract::rejection::{JsonRejection, PathRejection};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use axum_extra::extract::QueryRejection;
 use diesel_async::pooled_connection::bb8::RunError;
 use serde::Serialize;
 use tokio::task::JoinError;
