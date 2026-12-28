@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/tooltip"
 import { pageTitle } from "@/lib/title"
 import {
+  chatTaskNames,
   useChatModels,
   useSaveModelChoice,
   type ChatTask,
@@ -32,16 +33,16 @@ import {
 } from "./api"
 
 /** The tasks in the order of their columns. */
-const tasks: { value: ChatTask; label: string }[] = [
-  { value: "TRANSLATION", label: "Translation" },
-  { value: "EXTRACTION", label: "Extraction" },
-  { value: "CLASSIFICATION", label: "Classification" },
-  { value: "DUPLICATE_DETECTION", label: "Duplicate Detection" },
-  { value: "IMAGE_DESCRIPTION", label: "Image Description" },
-  { value: "EXPLANATION", label: "Explanation" },
-  { value: "ANSWER_CHECK", label: "Answer Check" },
-  { value: "LESSON_DESCRIPTION", label: "Lesson Description" },
-  { value: "CARD_GENERATION", label: "Card Generation" },
+const tasks: ChatTask[] = [
+  "TRANSLATION",
+  "EXTRACTION",
+  "CLASSIFICATION",
+  "DUPLICATE_DETECTION",
+  "IMAGE_DESCRIPTION",
+  "EXPLANATION",
+  "ANSWER_CHECK",
+  "LESSON_DESCRIPTION",
+  "CARD_GENERATION",
 ]
 
 /** Each provider's name and logo; Anthropic and xAI go by the mark of their chat model. */
@@ -106,19 +107,19 @@ function ModelMatrix() {
         <TableHeader>
           <TableRow className={matrixRow}>
             <TableHead className={modelColumn}>Model</TableHead>
-            {tasks.map(({ value, label }) => (
+            {tasks.map((task) => (
               // Named after the task alone, without the button it holds.
               <TableHead
-                key={value}
-                aria-label={label}
+                key={task}
+                aria-label={chatTaskNames[task]}
                 className="pt-3 pb-1 align-bottom whitespace-normal"
               >
-                {label}
+                {chatTaskNames[task]}
                 <EnableAllButton
-                  taskLabel={label}
+                  taskLabel={chatTaskNames[task]}
                   onClick={() =>
                     saveChoice.mutate({
-                      task: value,
+                      task,
                       models: models.map(({ name }) => name),
                       enabled: true,
                     })
@@ -137,19 +138,19 @@ function ModelMatrix() {
                   <span>{name}</span>
                 </span>
               </TableHead>
-              {tasks.map(({ value: task, label }) => (
+              {tasks.map((task) => (
                 <TableCell key={task}>
                   {/* The gap is as wide as the switch's click area reaches beyond it. */}
                   <div className="flex items-center gap-3">
                     <Switch
-                      aria-label={`${name} for ${label}`}
+                      aria-label={`${name} for ${chatTaskNames[task]}`}
                       checked={enabledTasks.includes(task)}
                       onCheckedChange={(enabled) =>
                         saveChoice.mutate({ task, models: [name], enabled })
                       }
                     />
                     <PrimaryChoice
-                      label={`Set ${name} as primary for ${label}`}
+                      label={`Set ${name} as primary for ${chatTaskNames[task]}`}
                       task={task}
                       checked={primaryTasks.includes(task)}
                       disabled={!enabledTasks.includes(task)}
