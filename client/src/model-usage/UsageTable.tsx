@@ -1,9 +1,11 @@
+import { useState } from "react"
 import {
   BubbleChatIcon,
   Image01Icon,
   VolumeHighIcon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
+import { SortableHead } from "@/components/sortable-head"
 import { Spinner } from "@/components/ui/spinner"
 import {
   Table,
@@ -13,6 +15,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import {
+  nextSorting,
+  sortRows,
+  type Sorting,
+  type SortValues,
+} from "@/lib/sorting"
 import { useCalls, type Call, type CallType } from "./api"
 import { taskName } from "./tasks"
 
@@ -22,15 +30,33 @@ const typeSymbols: Record<CallType, IconSvgElement> = {
   AUDIO: VolumeHighIcon,
 }
 
+/** A column the log can be sorted by. */
+type SortColumn = "time" | "type" | "model" | "operation" | "seconds"
+
+/** What each column sorts a call by. */
+const sortValues: SortValues<Call, SortColumn> = {
+  time: (call) => Date.parse(call.createdAt),
+  type: (call) => call.type,
+  model: (call) => call.model,
+  // By the name shown, not the stored one.
+  operation: (call) => taskName(call.task),
+  seconds: (call) => call.processingTimeMs,
+}
+
 /** When a call was made, in the learner's time zone, as "3/5/26, 2:30 PM". */
 const callTime = new Intl.DateTimeFormat("en-US", {
   dateStyle: "short",
   timeStyle: "short",
 })
 
-/** The remembered calls, newest first. */
+/** The remembered calls, newest first until the learner sorts them by a column. */
 export function UsageTable() {
   const { data: calls, isPending } = useCalls()
+  const [sorting, setSorting] = useState<Sorting<SortColumn>>(null)
+
+  function sortBy(column: SortColumn) {
+    setSorting(nextSorting(sorting, column))
+  }
 
   if (isPending) {
     return (
@@ -42,18 +68,43 @@ export function UsageTable() {
     <Table aria-label="Usage Logs">
       <TableHeader>
         <TableRow>
-          <TableHead>Time</TableHead>
-          <TableHead>Type</TableHead>
-          <TableHead>Model</TableHead>
-          <TableHead>Operation</TableHead>
+          <SortableHead
+            name="Time"
+            column="time"
+            sorting={sorting}
+            onSort={sortBy}
+          />
+          <SortableHead
+            name="Type"
+            column="type"
+            sorting={sorting}
+            onSort={sortBy}
+          />
+          <SortableHead
+            name="Model"
+            column="model"
+            sorting={sorting}
+            onSort={sortBy}
+          />
+          <SortableHead
+            name="Operation"
+            column="operation"
+            sorting={sorting}
+            onSort={sortBy}
+          />
           <TableHead>Usage</TableHead>
           <TableHead>Per $1</TableHead>
-          <TableHead>Seconds</TableHead>
+          <SortableHead
+            name="Seconds"
+            column="seconds"
+            sorting={sorting}
+            onSort={sortBy}
+          />
         </TableRow>
       </TableHeader>
       <TableBody>
         {/* Without rows when loading failed, which is reported as a notification. */}
-        {calls?.map((call) => (
+        {sortRows(calls ?? [], sorting, sortValues).map((call) => (
           <CallRow key={call.id} call={call} />
         ))}
       </TableBody>

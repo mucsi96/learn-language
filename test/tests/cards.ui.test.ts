@@ -1,5 +1,13 @@
 import type { Locator, Page } from "@playwright/test";
-import { edges, expectNoSidewaysScrolling, goWithinApp, tableColumns, tableData, timeZoneWhereItIs } from "../app.ts";
+import {
+  edges,
+  expectNoSidewaysScrolling,
+  goWithinApp,
+  sortDirections,
+  tableColumns,
+  tableData,
+  timeZoneWhereItIs,
+} from "../app.ts";
 import { createVocabularyCard } from "../cards.ts";
 import {
   cardIds,
@@ -2036,16 +2044,6 @@ async function sortBy(page: Page, header: string): Promise<void> {
   await sortButton(page, header).click();
 }
 
-/** The direction of every header that shows one, by the header's name. */
-async function sortDirections(page: Page): Promise<Record<string, string>> {
-  const directions = await cardsTable(page)
-    .getByRole("columnheader")
-    .evaluateAll((headers) =>
-      headers.map((header) => [header.textContent.trim(), header.getAttribute("aria-sort")] as const),
-    );
-  return Object.fromEntries(directions.flatMap(([name, direction]) => (direction ? [[name, direction]] : [])));
-}
-
 /** Opens the Cards page of Goethe A1 and waits for its rows. */
 async function openGoetheA1(page: Page, ids: string[]): Promise<void> {
   await page.goto("/sources/goethe-a1/cards");
@@ -2105,7 +2103,7 @@ test("a third click on a header brings back the order by due date", async ({ pag
   await sortBy(page, "Reps");
 
   await expect.poll(() => rowIds(page)).toEqual(["hund", "katze", "maus"]);
-  expect(await sortDirections(page)).toEqual({});
+  expect(await sortDirections(cardsTable(page))).toEqual({});
 });
 
 test("another header takes over the sorting", async ({ page }) => {
@@ -2125,12 +2123,12 @@ test("another header takes over the sorting", async ({ page }) => {
   await sortBy(page, "Reps");
 
   await expect.poll(() => rowIds(page)).toEqual(["katze", "hund", "maus"]);
-  expect(await sortDirections(page)).toEqual({ Reps: "descending" });
+  expect(await sortDirections(cardsTable(page))).toEqual({ Reps: "descending" });
 
   await sortBy(page, "Lapses");
 
   // The rows stay in place, so the header tells when the new sorting is shown.
-  await expect.poll(() => sortDirections(page)).toEqual({ Lapses: "ascending" });
+  await expect.poll(() => sortDirections(cardsTable(page))).toEqual({ Lapses: "ascending" });
   expect(await rowIds(page)).toEqual(["katze", "hund", "maus"]);
 
   await sortBy(page, "Lapses");
@@ -2173,7 +2171,7 @@ test("the readiness header does not sort", async ({ page }) => {
 
   await expect(readiness.getByRole("button")).toHaveCount(0);
   expect(await rowIds(page)).toEqual(["hund", "katze", "maus"]);
-  expect(await sortDirections(page)).toEqual({});
+  expect(await sortDirections(cardsTable(page))).toEqual({});
 });
 
 test("sorts the cards by state", async ({ page }) => {
@@ -2365,7 +2363,7 @@ test("sorts the cards by stability, lapses and streak", async ({ page }) => {
   await sortBy(page, "Lapses");
 
   // The rows stay in place, so the header tells when the new sorting is shown.
-  await expect.poll(() => sortDirections(page)).toEqual({ Lapses: "ascending" });
+  await expect.poll(() => sortDirections(cardsTable(page))).toEqual({ Lapses: "ascending" });
   expect(await tableColumns(cardsTable(page), ["ID", "Lapses"])).toEqual([
     { ID: "katze", Lapses: "0" },
     { ID: "hund", Lapses: "2" },
@@ -2394,13 +2392,13 @@ test("sorting by ID orders the cards by due date", async ({ page }) => {
   await sortBy(page, "ID");
 
   // The rows stay in place, so the header tells when the sorting is shown.
-  await expect.poll(() => sortDirections(page)).toEqual({ ID: "ascending" });
+  await expect.poll(() => sortDirections(cardsTable(page))).toEqual({ ID: "ascending" });
   expect(await rowIds(page)).toEqual(["maus", "hund", "katze"]);
 
   await sortBy(page, "ID");
 
   await expect.poll(() => rowIds(page)).toEqual(["katze", "hund", "maus"]);
-  expect(await sortDirections(page)).toEqual({ ID: "descending" });
+  expect(await sortDirections(cardsTable(page))).toEqual({ ID: "descending" });
 });
 
 test("never graded cards come last ascending and first descending", async ({ page }) => {
@@ -2432,21 +2430,21 @@ test("never graded cards come last ascending and first descending", async ({ pag
 test("the sorted header shows the direction", async ({ page }) => {
   await openHundAndKatze(page);
 
-  expect(await sortDirections(page)).toEqual({});
+  expect(await sortDirections(cardsTable(page))).toEqual({});
 
   await sortBy(page, "Reps");
 
-  await expect.poll(() => sortDirections(page)).toEqual({ Reps: "ascending" });
+  await expect.poll(() => sortDirections(cardsTable(page))).toEqual({ Reps: "ascending" });
   await cardsTable(page).getByRole("columnheader", { name: "Reps", exact: true }).hover();
   await expect(page.getByText("Total number of successful reviews for this card.", { exact: true })).toBeVisible();
 
   await sortBy(page, "Reps");
 
-  await expect.poll(() => sortDirections(page)).toEqual({ Reps: "descending" });
+  await expect.poll(() => sortDirections(cardsTable(page))).toEqual({ Reps: "descending" });
 
   await sortBy(page, "Score");
 
-  await expect.poll(() => sortDirections(page)).toEqual({ Score: "ascending" });
+  await expect.poll(() => sortDirections(cardsTable(page))).toEqual({ Score: "ascending" });
 });
 
 test("cards with equal repetitions keep their order by due date", async ({ page }) => {
@@ -2478,7 +2476,7 @@ test("cards due at the same moment keep their order when sorted by ID", async ({
   await sortBy(page, "ID");
 
   // The rows stay in place, so the header tells when the sorting is shown.
-  await expect.poll(() => sortDirections(page)).toEqual({ ID: "ascending" });
+  await expect.poll(() => sortDirections(cardsTable(page))).toEqual({ ID: "ascending" });
   expect(await rowIds(page)).toEqual(["card-a", "card-b", "card-c"]);
 
   await sortBy(page, "ID");
@@ -2526,7 +2524,7 @@ test("changing a filter keeps the sorting", async ({ page }) => {
   await idFilter(page).fill("haus");
 
   await expect.poll(() => rowIds(page)).toEqual(["haus-2", "haus-1"]);
-  expect(await sortDirections(page)).toEqual({ Reps: "descending" });
+  expect(await sortDirections(cardsTable(page))).toEqual({ Reps: "descending" });
 
   await sortBy(page, "Lapses");
 
@@ -2587,7 +2585,7 @@ test("a reload ends the sorting", async ({ page }) => {
   await page.reload();
 
   await expect.poll(() => rowIds(page)).toEqual(["hund", "katze"]);
-  expect(await sortDirections(page)).toEqual({});
+  expect(await sortDirections(cardsTable(page))).toEqual({});
 });
 
 test("coming back from a card ends the sorting", async ({ page }) => {
@@ -2600,7 +2598,7 @@ test("coming back from a card ends the sorting", async ({ page }) => {
   await page.goBack();
 
   await expect.poll(() => rowIds(page)).toEqual(["hund", "katze"]);
-  expect(await sortDirections(page)).toEqual({});
+  expect(await sortDirections(cardsTable(page))).toEqual({});
 });
 
 const deleteButton = (page: Page, count: number) =>
@@ -2955,7 +2953,7 @@ test("an action keeps the filters and the sorting", async ({ page }) => {
   await expect(notification(page, "1 card(s) marked as known")).toBeVisible();
   await expect.poll(() => rowIds(page)).toEqual(["haus-3", "haus-1"]);
   await expect(idFilter(page)).toHaveValue("haus");
-  expect(await sortDirections(page)).toEqual({ Reps: "descending" });
+  expect(await sortDirections(cardsTable(page))).toEqual({ Reps: "descending" });
   await expect(selectAll(page, 2)).toBeChecked({ checked: false });
   await expect(selectedCheckboxes(page)).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Delete/ })).toHaveCount(0);
