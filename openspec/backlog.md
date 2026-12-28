@@ -139,7 +139,7 @@ All four card types can be imported, studied and edited, and sources can be main
 - [x] **F39 `card-health` (new)** - Find incomplete cards: an "unhealthy" view lists ready, reviewed or known cards that miss information.
   - Scope: rules per card type (vocabulary: a translation, word type, or noun gender missing; sentence: German, Hungarian or English missing; grammar: Hungarian missing; simple: front or back missing).
   - Notes: Depends on: F36.
-- [ ] **F40 `card-management` (extend)** - Quick filters and suggested known words.
+- [~] **F40 `card-management` (extend)** - Quick filters and suggested known words.
   - Scope: quick filters flagged, draft, unhealthy and suggested known (ready review cards with stability of 30 days or more, 5 or more repetitions and at most 1 lapse), kept on reload; on the celebration page "Mark N words as known" marks every suggested card known, its button easy to tap on every screen size, also next to "Export struggled cards" after a session with a partner.
   - Notes: Depends on: F39, F27, F38.
 - [ ] **F41 `source-management` (extend)** - Card counts on the sources page.
