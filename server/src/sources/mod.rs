@@ -219,6 +219,13 @@ impl CardType {
             Self::Simple => "SIMPLE",
         }
     }
+
+    /// The card type a stored value names, if any.
+    pub(crate) fn parse(stored: &str) -> Option<Self> {
+        [Self::Vocabulary, Self::Speech, Self::Grammar, Self::Simple]
+            .into_iter()
+            .find(|card_type| card_type.as_str() == stored)
+    }
 }
 
 /// The CEFR level of a source's language.

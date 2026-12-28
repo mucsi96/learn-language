@@ -1535,6 +1535,38 @@ test("a reload resets the filters", async ({ page }) => {
   await expect.poll(() => rowIds(page)).toEqual(["hund", "katze"]);
 });
 
+test("a reload resets the filters of the unhealthy view", async ({ page }) => {
+  const start = Date.now() - day;
+  await createSource(goetheA1);
+  await createVocabularyCard({
+    id: "hund",
+    word: "Hund",
+    wordType: "NOUN",
+    hungarian: "kutya",
+    english: "dog",
+    swissGerman: "Hund",
+    due: new Date(start),
+  });
+  await createVocabularyCard({
+    id: "vogel",
+    readiness: "KNOWN",
+    word: "Vogel",
+    wordType: "NOUN",
+    hungarian: "madár",
+    english: "bird",
+    swissGerman: "Vogel",
+    due: new Date(start + minute),
+  });
+  await page.goto("/sources/goethe-a1/cards?health=unhealthy");
+  await chooseReadiness(page, "KNOWN");
+  await expect.poll(() => rowIds(page)).toEqual(["vogel"]);
+
+  await page.reload();
+
+  await expectChosenReadiness(page, []);
+  await expect.poll(() => rowIds(page)).toEqual(["hund", "vogel"]);
+});
+
 test("the filters fit a phone screen", async ({ page }) => {
   const now = Date.now();
   await page.setViewportSize({ width: 390, height: 844 });
@@ -1657,6 +1689,38 @@ test("changing the state filter clears the selection", async ({ page }) => {
   await expect(selectedCheckboxes(page)).toHaveCount(0);
   await expect(rowCheckbox(page, "reset-select-1")).not.toBeChecked();
   await expect(selectAll(page, 1)).not.toBeChecked();
+});
+
+test("switching the view clears the selection", async ({ page }) => {
+  await createSource(goetheA1);
+  await createVocabularyCard({
+    id: "haus-luecke",
+    word: "Haus",
+    wordType: "NOUN",
+    hungarian: "ház",
+    english: "house",
+    swissGerman: "Huus",
+  });
+  await page.goto("/sources/goethe-a1/cards");
+  await expect.poll(() => rowIds(page)).toEqual(["haus-luecke"]);
+  // Switches within the running app, so going back doesn't load the page
+  // afresh, which would clear any selection.
+  await page.evaluate(() => {
+    window.history.pushState(null, "", "/sources/goethe-a1/cards?health=unhealthy");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
+  await expectChosenReadiness(page, []);
+
+  await rowCheckbox(page, "haus-luecke").click();
+
+  await expect(selectedCheckboxes(page)).toHaveCount(1);
+
+  await page.goBack();
+
+  await expect(page).toHaveURL("/sources/goethe-a1/cards");
+  await expectChosenReadiness(page, ["READY", "IN REVIEW", "REVIEWED"]);
+  await expect.poll(() => rowIds(page)).toEqual(["haus-luecke"]);
+  await expect(selectedCheckboxes(page)).toHaveCount(0);
 });
 
 const completeButton = (page: Page) => page.getByRole("button", { name: "Complete draft cards", exact: true });

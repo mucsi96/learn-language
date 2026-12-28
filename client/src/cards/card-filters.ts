@@ -90,11 +90,17 @@ export function lastReviewFilter(
   }
 }
 
+/** The readinesses each view starts with. */
+const startingReadiness: Record<CardView, Readiness[]> = {
+  ready: ["READY", "IN_REVIEW", "REVIEWED"],
+  draft: ["DRAFT"],
+  unhealthy: [],
+}
+
 /** The filters the view starts with. */
 export function startingFilters(view: CardView): CardFilters {
   return {
-    readiness:
-      view === "draft" ? ["DRAFT"] : ["READY", "IN_REVIEW", "REVIEWED"],
+    readiness: startingReadiness[view],
     state: "ALL",
     lastReview: { period: "ALL", gradedSince: null },
     reviewScore: "ALL",
