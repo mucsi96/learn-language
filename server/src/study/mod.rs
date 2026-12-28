@@ -13,6 +13,7 @@ use crate::cards::{Gender, WordType};
 use crate::db::DbConn;
 use crate::error::AppError;
 use crate::extract;
+use crate::source_groups::SourceGroup;
 
 mod due_counts;
 mod history;
@@ -68,6 +69,8 @@ struct DueCountsQuery {
 struct SourceDueCounts {
     id: String,
     name: String,
+    /// The source group it belongs to, if any.
+    group: Option<SourceGroup>,
     due: due_counts::DueCounts,
 }
 
@@ -87,6 +90,7 @@ async fn due_counts(
             .map(|source| SourceDueCounts {
                 id: source.id,
                 name: source.name.unwrap_or_default(),
+                group: source.group,
                 due: source.due,
             })
             .collect(),

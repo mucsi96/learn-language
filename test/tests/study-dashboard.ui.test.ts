@@ -1,6 +1,13 @@
 import type { Page } from "@playwright/test";
-import { themeColor, timeZoneWhereItIs } from "../app.ts";
-import { createCard, createSource, createStudySession, setReadiness, type CardRow } from "../db.ts";
+import { edges, expectNoSidewaysScrolling, themeColor, timeZoneWhereItIs } from "../app.ts";
+import {
+  createCard,
+  createSource,
+  createSourceGroup,
+  createStudySession,
+  setReadiness,
+  type CardRow,
+} from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 
 // Ten in the morning in the browser: yesterday and tomorrow at this hour are
@@ -21,7 +28,10 @@ function localTime(days: number, hours: number, minutes = 0): Date {
   return new Date(utcClock - utcOffsetHours * hour);
 }
 
+const goethe = { id: "goethe", name: "Goethe" };
 const goetheA1 = { id: "goethe-a1", name: "Goethe A1", languageLevel: "A1" };
+const goetheA2 = { id: "goethe-a2", name: "Goethe A2", languageLevel: "A2" };
+const goetheB1 = { id: "goethe-b1", name: "Goethe B1", languageLevel: "B1" };
 
 /** Adds a simple card to Goethe A1, by default ready, new and due now. */
 async function createGoetheCard(card: { id: string } & Partial<CardRow>): Promise<void> {
@@ -44,6 +54,14 @@ const tile = (page: Page, name: string) => sourceList(page).getByRole("link", { 
 /** The tile's count labelled with the learning state `state`. */
 const count = (page: Page, source: string, state: string) =>
   tile(page, source).getByRole("listitem", { name: state, exact: true });
+/** The tiles of one source group, or of the sources without one. */
+const section = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
+const sectionTileHeadings = (page: Page, name: string) => section(page, name).getByRole("heading", { level: 3 });
+const sectionTile = (page: Page, name: string, source: string) =>
+  section(page, name).getByRole("link", { name: source, exact: true });
+/** The group headings, or the tiles' own headings while no source is grouped. */
+const secondLevelHeadings = (page: Page) => page.getByRole("main").getByRole("heading", { level: 2 });
+const groupHeading = (page: Page, name: string) => page.getByRole("heading", { level: 2, name, exact: true });
 
 test("welcomes the learner", async ({ page }) => {
   await page.goto("/");
@@ -84,8 +102,8 @@ test("shows a loading indicator while the overview loads", async ({ page }) => {
 
 test("lists every source as a tile", async ({ page }) => {
   await createSource(goetheA1);
-  await createSource({ id: "goethe-a2", name: "Goethe A2", languageLevel: "A2" });
-  await createSource({ id: "goethe-b1", name: "Goethe B1", languageLevel: "B1" });
+  await createSource(goetheA2);
+  await createSource(goetheB1);
 
   await page.goto("/");
 
@@ -109,6 +127,101 @@ test("orders the tiles by source identifier", async ({ page }) => {
   await page.goto("/");
 
   await expect(tileHeadings(page)).toHaveText(["Alltag Deutsch", "Beruf", "Zahlen und Farben"]);
+});
+
+test("shows a section per source group", async ({ page }) => {
+  await createSourceGroup(goethe);
+  await createSource({ ...goetheA1, groupId: "goethe" });
+  await createSource({ ...goetheA2, groupId: "goethe" });
+  await createSource(goetheB1);
+
+  await page.goto("/");
+
+  await expect(groupHeading(page, "Goethe")).toBeVisible();
+  await expect(sectionTileHeadings(page, "Goethe sources")).toHaveText(["Goethe A1", "Goethe A2"]);
+  await expect(section(page, "Goethe sources").getByRole("link")).toHaveCount(2);
+  for (const name of ["Goethe A1", "Goethe A2"]) {
+    await expect(sectionTile(page, "Goethe sources", name)).toBeVisible();
+  }
+});
+
+test("shows ungrouped sources in a section below the groups", async ({ page }) => {
+  await createSourceGroup(goethe);
+  await createSource({ ...goetheA1, groupId: "goethe" });
+  await createSource(goetheA2);
+  await createSource(goetheB1);
+
+  await page.goto("/");
+
+  await expect(sectionTileHeadings(page, "Ungrouped sources")).toHaveText(["Goethe A2", "Goethe B1"]);
+  await expect(section(page, "Ungrouped sources").getByRole("link")).toHaveCount(2);
+  await expect(groupHeading(page, "Ungrouped")).toBeVisible();
+  const goetheSection = await edges(section(page, "Goethe sources"));
+  const ungrouped = await edges(groupHeading(page, "Ungrouped"));
+  expect(ungrouped.top).toBeGreaterThanOrEqual(goetheSection.bottom);
+});
+
+test("orders the group sections by name with Ungrouped last", async ({ page }) => {
+  await createSourceGroup({ id: "zertifikat", name: "Zertifikat" });
+  await createSourceGroup({ id: "menschen", name: "Menschen" });
+  await createSourceGroup({ id: "deutsch-aktuell", name: "deutsch aktuell" });
+  await createSourceGroup({ id: "leer", name: "Leer" });
+  await createSource({ id: "alltag", name: "Alltag", languageLevel: "A1", groupId: "zertifikat" });
+  await createSource({ id: "beruf", name: "Beruf", languageLevel: "A1", groupId: "menschen" });
+  await createSource({ id: "chor", name: "Chor", languageLevel: "A1", groupId: "deutsch-aktuell" });
+  await createSource({ id: "dialoge", name: "Dialoge", languageLevel: "A1" });
+
+  await page.goto("/");
+
+  // The whole list, so the group "Leer" without a source has no heading.
+  await expect(secondLevelHeadings(page)).toHaveText(["deutsch aktuell", "Menschen", "Zertifikat", "Ungrouped"]);
+});
+
+test("shows no Ungrouped section when every source is grouped", async ({ page }) => {
+  await createSourceGroup(goethe);
+  await createSource({ ...goetheA1, groupId: "goethe" });
+
+  await page.goto("/");
+
+  await expect(sectionTile(page, "Goethe sources", "Goethe A1")).toBeVisible();
+  await expect(secondLevelHeadings(page)).toHaveText(["Goethe"]);
+  await expect(section(page, "Ungrouped sources")).toHaveCount(0);
+});
+
+test("grouped tiles fit a phone screen", async ({ page }) => {
+  const name = "Goethe-Zertifikat Prüfungsvorbereitung und Wortschatz";
+  await page.setViewportSize({ width: 390, height: 844 });
+  await createSourceGroup({ id: "goethe-zertifikat", name });
+  await createSource({ ...goetheA1, groupId: "goethe-zertifikat" });
+  await createSource(goetheB1);
+
+  await page.goto("/");
+
+  await expect(secondLevelHeadings(page)).toHaveText([name, "Ungrouped"]);
+  await expectNoSidewaysScrolling(page);
+  for (const shown of [
+    groupHeading(page, name),
+    sectionTile(page, `${name} sources`, "Goethe A1"),
+    groupHeading(page, "Ungrouped"),
+    sectionTile(page, "Ungrouped sources", "Goethe B1"),
+  ]) {
+    await expect(shown).toBeInViewport({ ratio: 1 });
+  }
+});
+
+test("shows no group headings when no source is grouped", async ({ page }) => {
+  await createSourceGroup({ id: "menschen", name: "Menschen" });
+  await createSource(goetheA1);
+  await createSource(goetheA2);
+  await createSource(goetheB1);
+
+  await page.goto("/");
+
+  // The whole list, so neither "Ungrouped" nor "Menschen" is a heading.
+  await expect(secondLevelHeadings(page)).toHaveText(["Goethe A1", "Goethe A2", "Goethe B1"]);
+  for (const name of ["Goethe A1", "Goethe A2", "Goethe B1"]) {
+    await expect(tile(page, name).getByRole("heading", { name, exact: true })).toBeVisible();
+  }
 });
 
 test("counts the due cards by learning state", async ({ page }) => {
@@ -288,10 +401,24 @@ test("a tile with due cards opens the study page", async ({ page }) => {
   await expect(startButton(page)).toBeVisible();
 });
 
+test("a grouped source is studied from its tile", async ({ page }) => {
+  await createSourceGroup(goethe);
+  await createSource({ ...goetheA1, groupId: "goethe" });
+  await createGoetheCard({ id: "new-1", state: "NEW", due: yesterday() });
+  await page.goto("/");
+  const goetheA1Tile = sectionTile(page, "Goethe sources", "Goethe A1");
+  await expect(goetheA1Tile.getByRole("listitem", { name: "New", exact: true })).toHaveText("1");
+
+  await goetheA1Tile.click();
+
+  await expect(page).toHaveURL("/sources/goethe-a1/study");
+  await expect(readyToStudy(page)).toBeVisible();
+});
+
 test("a tile with nothing due is dimmed and cannot be opened", async ({ page }) => {
   await createSource(goetheA1);
   await createGoetheCard({ id: "new-1", state: "NEW", due: yesterday() });
-  await createSource({ id: "goethe-b1", name: "Goethe B1", languageLevel: "B1" });
+  await createSource(goetheB1);
   await createCard({
     id: "review-1",
     sourceId: "goethe-b1",
@@ -304,24 +431,24 @@ test("a tile with nothing due is dimmed and cannot be opened", async ({ page }) 
 
   await page.goto("/");
 
-  const goetheB1 = tile(page, "Goethe B1");
-  await expect(goetheB1).toBeVisible();
-  await expect(goetheB1).toHaveCSS("opacity", "0.5");
-  await expect(goetheB1.getByRole("listitem")).toHaveCount(0);
-  await expect(goetheB1).toBeDisabled();
-  await expect(goetheB1).not.toHaveAttribute("href");
-  await goetheB1.focus();
-  await expect(goetheB1).not.toBeFocused();
+  const goetheB1Tile = tile(page, "Goethe B1");
+  await expect(goetheB1Tile).toBeVisible();
+  await expect(goetheB1Tile).toHaveCSS("opacity", "0.5");
+  await expect(goetheB1Tile.getByRole("listitem")).toHaveCount(0);
+  await expect(goetheB1Tile).toBeDisabled();
+  await expect(goetheB1Tile).not.toHaveAttribute("href");
+  await goetheB1Tile.focus();
+  await expect(goetheB1Tile).not.toBeFocused();
   const goetheA1Tile = tile(page, "Goethe A1");
   await expect(goetheA1Tile).toBeEnabled();
   await expect(goetheA1Tile).toHaveAttribute("href", "/sources/goethe-a1/study");
 
   // A disabled link takes no click of its own, so the click is forced onto it.
-  await goetheB1.click({ force: true });
+  await goetheB1Tile.click({ force: true });
 
   await expect(page).toHaveURL("/");
   await expect(welcome(page)).toBeVisible();
-  await expect(goetheB1).toBeVisible();
+  await expect(goetheB1Tile).toBeVisible();
 });
 
 test("counts are current when returning home after studying", async ({ page }) => {
@@ -353,7 +480,7 @@ test("counts are current when returning home after studying", async ({ page }) =
 
 test("counts today's session of one source without changing another's", async ({ page }) => {
   await createSource(goetheA1);
-  await createSource({ id: "goethe-a2", name: "Goethe A2", languageLevel: "A2" });
+  await createSource(goetheA2);
   for (const id of ["a1-new-1", "a1-new-2", "a1-new-3"]) {
     await createGoetheCard({ id, state: "NEW", due: yesterday() });
   }
