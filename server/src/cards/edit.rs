@@ -108,11 +108,14 @@ pub struct SentenceDetails {
 
 /// A simple card's front and back, written in Markdown, and the topic and
 /// category it has. Read straight from the stored content, whose shape it
-/// shares.
+/// shares. A front or back the card misses is empty, so the card can be opened
+/// and repaired.
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SimpleDetails {
+    #[serde(default)]
     front_text: String,
+    #[serde(default)]
     back_text: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     topic: Option<String>,

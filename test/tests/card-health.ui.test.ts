@@ -26,6 +26,7 @@ const day = 24 * 60 * minute;
 const goetheA1 = { id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" };
 const speechA1 = { id: "speech-a1", name: "Speech A1", languageLevel: "A1", cardTypes: "SPEECH" };
 const grammarA1 = { id: "grammar-a1", name: "Grammar A1", languageLevel: "A1", cardTypes: "GRAMMAR" };
+const ckadPrep = { id: "ckad-prep", name: "CKAD Prep", languageLevel: "A1", cardTypes: "SIMPLE" };
 
 /** What the learner knows about "aber": a complete vocabulary card, since a conjunction needs no gender. */
 const aber = {
@@ -92,6 +93,23 @@ async function createSpeechA1(
       type: "SPEECH",
       due: new Date(start + i * minute),
       data: { examples, translation },
+    });
+  }
+}
+
+/** Adds CKAD Prep with ready simple cards without topic and category, due a minute apart in the given order. */
+async function createCkadPrep(
+  ...cards: { id: string; frontText?: string; backText?: string }[]
+): Promise<void> {
+  const start = Date.now() - day;
+  await createSource(ckadPrep);
+  for (const [i, card] of cards.entries()) {
+    await createCard({
+      sourceId: "ckad-prep",
+      readiness: "READY",
+      type: "SIMPLE",
+      due: new Date(start + i * minute),
+      ...card,
     });
   }
 }
@@ -363,6 +381,18 @@ test("the first sentence decides whether a card is listed", async ({ page }) => 
   await expect.poll(() => rowIds(page)).toEqual(["erste-luecke"]);
 });
 
+test("lists simple cards without a front or a back", async ({ page }) => {
+  await createCkadPrep(
+    { id: "ckad-pod", frontText: "What is a Pod?", backText: "The smallest deployable unit." },
+    { id: "ckad-front", frontText: "", backText: "A stable endpoint for a set of pods." },
+    { id: "ckad-back", frontText: "What is a Node?" },
+  );
+
+  await openUnhealthyView(page, "ckad-prep");
+
+  await expect.poll(() => rowIds(page)).toEqual(["ckad-front", "ckad-back"]);
+});
+
 test("filters and sorting work within the unhealthy cards", async ({ page }) => {
   await createGoetheA1(
     { id: "haus-1", ...hausWithoutGender, reps: 2 },
@@ -518,6 +548,24 @@ test("a sentence card without its German sentence can be repaired", async ({ pag
   await page.goBack();
 
   await expect(page).toHaveURL("/sources/speech-a1/cards?health=unhealthy");
+  await expectEmptyTable(page);
+});
+
+test("a simple card without a back can be repaired", async ({ page }) => {
+  await createCkadPrep({ id: "ckad-back", frontText: "What is a Node?" });
+  await openUnhealthyView(page, "ckad-prep");
+  await openFromRow(page, "ckad-back");
+
+  const back = page.getByRole("textbox", { name: "Back text", exact: true });
+  await expect(page.getByRole("textbox", { name: "Front text", exact: true })).toHaveValue("What is a Node?");
+  await expect(back).toHaveValue("");
+
+  await back.fill("A machine that runs pods.");
+  await updateButton(page).click();
+  await expect(notification(page, "Card updated successfully")).toBeVisible();
+  await page.goBack();
+
+  await expect(page).toHaveURL("/sources/ckad-prep/cards?health=unhealthy");
   await expectEmptyTable(page);
 });
 
