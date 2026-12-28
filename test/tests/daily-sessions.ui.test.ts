@@ -147,6 +147,7 @@ test("the settings lead to Daily Sessions, which survives a reload", async ({ pa
     "Known Words",
     "Learning Partners",
     "Source Groups",
+    "API Tokens",
     "Daily Sessions",
   ]);
   const learningPartnersLink = settingsNavigation(page).getByRole("link", { name: "Learning Partners", exact: true });

@@ -68,6 +68,7 @@ test("the settings navigation links to Source Groups between Learning Partners a
     "Known Words",
     "Learning Partners",
     "Source Groups",
+    "API Tokens",
     "Daily Sessions",
   ]);
   const sourceGroupsLink = settingsNavigation(page).getByRole("link", { name: "Source Groups", exact: true });
@@ -76,6 +77,22 @@ test("the settings navigation links to Source Groups between Learning Partners a
 
   await expect(page.getByRole("heading", { level: 1, name: "Source Groups", exact: true })).toBeVisible();
   await expect(sourceGroupsLink).toHaveAttribute("aria-current", "page");
+});
+
+test("the settings navigation links to API Tokens between Source Groups and Daily Sessions", async ({ page }) => {
+  await page.goto("/settings");
+
+  const settingsLink = (name: string) => settingsNavigation(page).getByRole("link", { name, exact: true });
+  const apiTokensLink = settingsLink("API Tokens");
+  await expect(apiTokensLink).toBeVisible();
+  const { top, bottom } = await edges(apiTokensLink);
+  expect(top).toBeGreaterThanOrEqual((await edges(settingsLink("Source Groups"))).bottom);
+  expect(bottom).toBeLessThanOrEqual((await edges(settingsLink("Daily Sessions"))).top);
+
+  await apiTokensLink.click();
+
+  await expect(page.getByRole("heading", { level: 1, name: "API Tokens", exact: true })).toBeVisible();
+  await expect(apiTokensLink).toHaveAttribute("aria-current", "page");
 });
 
 test("the Known Words page fits a phone screen", async ({ page }) => {

@@ -1,5 +1,6 @@
 // Node only: direct access to the test pod's PostgreSQL, for arranging and
 // resetting state.
+import { createDecipheriv, createHash } from "node:crypto";
 import pg from "pg";
 import { pod } from "./pod.ts";
 
@@ -172,6 +173,22 @@ export async function apiTokens(): Promise<StoredApiToken[]> {
      FROM learn_language.api_tokens ORDER BY id`,
   );
   return rows;
+}
+
+/** `TOKEN_ENCRYPTION_KEY` in `test-pod.yaml`. */
+const tokenEncryptionKey = "test-token-encryption-key";
+
+/**
+ * The API token inside a stored `encryptedToken`: the Base64 of a 12-byte
+ * nonce, the AES-256-GCM ciphertext and its 16-byte tag. It throws when the
+ * value was not encrypted with the server's key.
+ */
+export function decryptApiToken(encryptedToken: string): string {
+  const stored = Buffer.from(encryptedToken, "base64");
+  const key = createHash("sha256").update(tokenEncryptionKey).digest();
+  const decipher = createDecipheriv("aes-256-gcm", key, stored.subarray(0, 12), { authTagLength: 16 });
+  decipher.setAuthTag(stored.subarray(-16));
+  return decipher.update(stored.subarray(12, -16), undefined, "utf8") + decipher.final("utf8");
 }
 
 /** What the product remembers about a source. */
