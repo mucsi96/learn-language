@@ -174,8 +174,8 @@ AI completes draft cards, and the learner illustrates, approves and voices them,
 - [x] **F49 `ai-model-settings` (new)** - Choose AI models per task: the learner enables which chat models may be used for each AI task.
   - Scope: "Data Models" settings page with a matrix of chat models by provider and tasks (translation, extraction, classification, duplicate detection, image description, explanation, answer check, lesson description, card generation); toggles update at once; "Enable all models" per task.
   - Notes: Depends on: F22.
-- [ ] **F50 `ai-model-settings` (extend)** - Primary model per task: one enabled model per task is primary and its answer is used.
-  - Scope: primary choice only for enabled models, shown with an indicator; every enabled model answers each request and the primary's answer is used, another successful one when the primary fails.
+- [~] **F50 `ai-model-settings` (extend)** - Primary model per task: the learner chooses which enabled model of a task is primary, the one whose answer counts.
+  - Scope: primary choice only for enabled models, shown with an indicator; at most one primary model per task, none after it is disabled. Asking the models comes with the first AI tasks (F53, F56).
   - Notes: Depends on: F49. Also decides which of the starting choices of F49 is primary.
 - [ ] **F51 `ai-usage-tracking` (new)** - AI usage log: the learner sees every AI call with its cost and time.
   - Scope: "Model usage" in the profile menu; log of chat, image and audio calls with model, task, usage, cost, "per $1" and seconds, filters by date, type and task, an expandable response, clearing a day's logs; model summary per task with calls, ratings and total cost.
@@ -185,7 +185,7 @@ AI completes draft cards, and the learner illustrates, approves and voices them,
   - Notes: Depends on: F22.
 - [ ] **F53 `card-images` (extend)** - Illustrate examples: the learner generates images for an example and picks favourites.
   - Scope: "Add image" per example generates images with every enabled model; each image shows its model; favourite toggle; the card is saved after generating; image calls appear in the usage log; favourite images show on study cards.
-  - Notes: Depends on: F52, F15, F51.
+  - Notes: Depends on: F52, F15, F51, F50. The scenes to draw are described by the primary Image Description model alone.
 - [ ] **F54 `card-audio` (new)** - Voices: the learner picks text-to-speech voices per language.
   - Scope: "Voice Settings" (from the profile menu's Settings) with voices grouped by German and Hungarian, name, category, model and enabled toggle; add a voice with a required Male or Female gender (a voice without a gender is never used), language, model (Eleven v4 by default) and display name; delete; loading skeleton; empty state.
   - Notes: Depends on: F22.
@@ -193,8 +193,8 @@ AI completes draft cards, and the learner illustrates, approves and voices them,
   - Scope: Gemini text-to-speech voices; preview panel with up to ten vocabulary cards (recently reviewed first) read in each voice's language, previous/next; Play disabled without text; an explained empty preview.
   - Notes: Depends on: F54.
 - [ ] **F56 `draft-completion` (new)** - AI completion of drafts: completing vocabulary, sentence and grammar drafts fills in what is missing and sends them to review.
-  - Scope: completion fills word type, noun gender and missing translations (Hungarian, English, Swiss German, sentence translations) and keeps translations already present; a progress dialog shows each card; completed cards wait in review, where F57 lets the learner approve them; completion calls appear in the usage log.
-  - Notes: Depends on: F50, F05, F10, F51.
+  - Scope: completion fills word type, noun gender and missing translations (Hungarian, English, Swiss German, sentence translations) and keeps translations already present; a progress dialog shows each card; completed cards wait in review, where F57 lets the learner approve them; completion calls appear in the usage log. Every model enabled for the task (Classification or Translation) answers each request at the same time and the primary model's answer is used; when the primary fails, the first successful answer in the order of the Data Models page; when all fail, or the task has no enabled primary model, the card's completion fails with the reason.
+  - Notes: Depends on: F50, F05, F10, F51. Later items that extract words or sentences or detect duplicates ask their models by the same rule.
 - [ ] **F57 `card-approval` (new)** - Review new cards: the learner checks cards waiting in review and approves them.
   - Scope: "Review cards" in the profile menu; "Cards In Review" page with an edit form per card, empty state; "Mark as reviewed" only when the chosen example has a favourite image, saving edits; reviewed cards stay highlighted; delete.
   - Notes: Depends on: F53, F56. A favourite image stays required even when the learner has set every image model to zero: they enable a model again on the Image Models page to illustrate the example.
