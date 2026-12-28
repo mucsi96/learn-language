@@ -1,0 +1,255 @@
+import type { Page } from "@playwright/test";
+import { createSourceGroup, sourceGroups } from "../db.ts";
+import { expect, test } from "../fixtures.ts";
+
+const address = "/settings/source-groups";
+const description =
+  "Group sources together to share known words. A word added to any source in a group is treated as already known across every source in the same group.";
+
+test("opening the Source Groups page by its address shows its title, heading and description", async ({ page }) => {
+  await page.goto(address);
+
+  await expect(heading(page)).toBeVisible();
+  await expect(page).toHaveTitle("Source Groups | Learn language");
+  await expect(page.getByText(description, { exact: true })).toBeVisible();
+
+  await page.reload();
+
+  await expect(heading(page)).toBeVisible();
+});
+
+test("three placeholder rows stand in while the groups load", async ({ page }) => {
+  await createSourceGroup({ id: "goethe", name: "Goethe" });
+  let answer = () => {};
+  const answering = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/api/source-groups", async (route) => {
+    await answering;
+    await route.fallback();
+  });
+
+  await page.goto(address);
+
+  await expect(placeholders(page).getByRole("listitem")).toHaveCount(3);
+  await expect(page.getByText("Goethe", { exact: true })).toHaveCount(0);
+  await expect(emptyState(page)).toHaveCount(0);
+
+  answer();
+
+  await expect(groupList(page).getByText("Goethe", { exact: true })).toBeVisible();
+  await expect(placeholders(page)).toHaveCount(0);
+});
+
+test("shows the empty state without source groups", async ({ page }) => {
+  await page.goto(address);
+
+  await expect(heading(page)).toBeVisible();
+  await expect(emptyState(page)).toBeVisible();
+  await expect(page.getByText("Add a group to share known words between sources", { exact: true })).toBeVisible();
+  await expect(groupList(page)).toHaveCount(0);
+});
+
+test("lists groups by name regardless of case", async ({ page }) => {
+  await createSourceGroup({ id: "menschen", name: "Menschen" });
+  await createSourceGroup({ id: "goethe", name: "Goethe" });
+  await createSourceGroup({ id: "deutsch-aktuell", name: "deutsch aktuell" });
+
+  await page.goto(address);
+
+  await expect(groupEntries(page)).toHaveText(["deutsch aktuell", "Goethe", "Menschen"]);
+  await expect(emptyState(page)).toHaveCount(0);
+});
+
+test("adds a source group", async ({ page }) => {
+  await page.goto(address);
+  await expect(emptyState(page)).toBeVisible();
+  await expect(nameField(page)).toHaveAttribute("placeholder", "Enter group name");
+  await expect(addButton(page)).toHaveText("Add");
+
+  await addGroup(page, "Goethe");
+
+  await expect(groupEntries(page)).toHaveText(["Goethe"]);
+  await expect(emptyState(page)).toHaveCount(0);
+  await expect(nameField(page)).toHaveValue("");
+  expect(await sourceGroups()).toEqual([{ id: "goethe", name: "Goethe" }]);
+});
+
+test("adds several source groups", async ({ page }) => {
+  await page.goto(address);
+
+  await addGroup(page, "Goethe");
+  await expect(groupEntries(page)).toHaveText(["Goethe"]);
+  await expect(nameField(page)).toHaveValue("");
+
+  await addGroup(page, "Menschen");
+
+  await expect(groupEntries(page)).toHaveText(["Goethe", "Menschen"]);
+  expect(await sourceGroups()).toEqual([
+    { id: "goethe", name: "Goethe" },
+    { id: "menschen", name: "Menschen" },
+  ]);
+});
+
+test("Enter adds the trimmed name and empties the field", async ({ page }) => {
+  await page.goto(address);
+
+  await nameField(page).fill("  Menschen  ");
+  await nameField(page).press("Enter");
+
+  await expect(groupEntries(page)).toHaveText(["Menschen"]);
+  await expect(nameField(page)).toHaveValue("");
+  expect(await sourceGroups()).toEqual([{ id: "menschen", name: "Menschen" }]);
+});
+
+test("Add group is enabled only with a name", async ({ page }) => {
+  await page.goto(address);
+
+  await expect(addButton(page)).toBeDisabled();
+
+  await nameField(page).fill("   ");
+  await expect(addButton(page)).toBeDisabled();
+
+  await nameField(page).fill("Goethe");
+  await expect(addButton(page)).toBeEnabled();
+});
+
+test("Enter with a blank name adds nothing", async ({ page }) => {
+  await page.goto(address);
+  await expect(emptyState(page)).toBeVisible();
+
+  await nameField(page).fill("   ");
+  await nameField(page).press("Enter");
+
+  await expect(emptyState(page)).toBeVisible();
+  await expect(errors(page)).toHaveCount(0);
+  expect(await sourceGroups()).toEqual([]);
+});
+
+test("a group gets a readable identifier from its name", async ({ page }) => {
+  await page.goto(address);
+
+  await addGroup(page, "Goethe Zertifikat");
+
+  await expect(groupEntries(page)).toHaveText(["Goethe Zertifikat"]);
+  expect(await sourceGroups()).toEqual([{ id: "goethe-zertifikat", name: "Goethe Zertifikat" }]);
+});
+
+test("umlauts, ß and punctuation become a plain identifier", async ({ page }) => {
+  await page.goto(address);
+
+  await addGroup(page, "Größe & Übung: A1!");
+
+  await expect(groupEntries(page)).toHaveText(["Größe & Übung: A1!"]);
+  expect(await sourceGroups()).toEqual([{ id: "grosse-ubung-a1", name: "Größe & Übung: A1!" }]);
+});
+
+test("a long name gives a shortened identifier", async ({ page }) => {
+  const name = "Deutsch lernen mit Spaß und Freude im Alltag und Beruf Teil 1";
+  await page.goto(address);
+
+  await addGroup(page, name);
+
+  await expect(groupEntries(page)).toHaveText([name]);
+  expect(await sourceGroups()).toEqual([{ id: "deutsch-lernen-mit-spass-und-freude-im-alltag-und", name }]);
+});
+
+test("a name without letters or digits is refused", async ({ page }) => {
+  await page.goto(address);
+
+  await addGroup(page, "!?");
+
+  await expect(errors(page)).toHaveText(/^An error occurred\./);
+  await expect(emptyState(page)).toBeVisible();
+  expect(await sourceGroups()).toEqual([]);
+});
+
+test("another name with a taken identifier does not overwrite the group", async ({ page }) => {
+  await page.goto(address);
+  await addGroup(page, "Goethe A1");
+  await expect(groupEntries(page)).toHaveText(["Goethe A1"]);
+  await expect(nameField(page)).toHaveValue("");
+
+  await addGroup(page, "Goethe A1!");
+
+  await expect(errors(page)).toHaveText(/^An error occurred\.\s*Source group already exists: goethe-a1$/);
+  await expect(groupEntries(page)).toHaveText(["Goethe A1"]);
+  expect(await sourceGroups()).toEqual([{ id: "goethe-a1", name: "Goethe A1" }]);
+});
+
+test("the same name cannot be added twice", async ({ page }) => {
+  await createSourceGroup({ id: "goethe", name: "Goethe" });
+  await page.goto(address);
+
+  await addGroup(page, "Goethe");
+
+  await expect(errors(page)).toHaveText(/^An error occurred\.\s*Source group already exists: goethe$/);
+  expect(await sourceGroups()).toEqual([{ id: "goethe", name: "Goethe" }]);
+});
+
+test("a failed addition keeps the name for another try", async ({ page }) => {
+  let refuse = () => {};
+  const refusing = new Promise<void>((resolve) => (refuse = resolve));
+  let additions = 0;
+  await page.route("**/api/source-groups", async (route) => {
+    if (route.request().method() !== "POST" || ++additions > 1) {
+      return route.fallback();
+    }
+    await refusing;
+    await route.fulfill({ status: 503, json: { error: "Service unavailable" } });
+  });
+  await page.goto(address);
+
+  await addGroup(page, "Goethe");
+  await expect(addButton(page)).toBeDisabled();
+  refuse();
+
+  await expect(errors(page)).toHaveText(/^An error occurred\.\s*Service unavailable$/);
+  await expect(nameField(page)).toHaveValue("Goethe");
+  await expect(addButton(page)).toBeEnabled();
+  await expect(emptyState(page)).toBeVisible();
+
+  await addButton(page).click();
+
+  await expect(groupEntries(page)).toHaveText(["Goethe"]);
+  await expect(nameField(page)).toHaveValue("");
+});
+
+async function addGroup(page: Page, name: string) {
+  await nameField(page).fill(name);
+  await addButton(page).click();
+}
+
+function heading(page: Page) {
+  return page.getByRole("heading", { level: 1, name: "Source Groups", exact: true });
+}
+
+function placeholders(page: Page) {
+  return page.getByRole("list", { name: "Loading source groups", exact: true });
+}
+
+function groupList(page: Page) {
+  return page.getByRole("list", { name: "Source groups", exact: true });
+}
+
+function groupEntries(page: Page) {
+  return groupList(page).getByRole("listitem");
+}
+
+function emptyState(page: Page) {
+  return page.getByText("No source groups yet", { exact: true });
+}
+
+function nameField(page: Page) {
+  return page.getByRole("textbox", { name: "Group name", exact: true });
+}
+
+function addButton(page: Page) {
+  return page.getByRole("button", { name: "Add group", exact: true });
+}
+
+/** The app's error notifications. */
+function errors(page: Page) {
+  return page
+    .getByRole("region", { name: /^Notifications/ })
+    .getByRole("listitem")
+    .filter({ hasText: "An error occurred." });
+}

@@ -143,7 +143,11 @@ async function editGoetheA1(page: Page, change: (dialog: Locator) => Promise<voi
 test("the settings lead to Daily Sessions, which survives a reload", async ({ page }) => {
   await page.goto("/settings");
 
-  await expect(settingsNavigation(page).getByRole("link")).toHaveText(["Learning Partners", "Daily Sessions"]);
+  await expect(settingsNavigation(page).getByRole("link")).toHaveText([
+    "Learning Partners",
+    "Source Groups",
+    "Daily Sessions",
+  ]);
   const learningPartnersLink = settingsNavigation(page).getByRole("link", { name: "Learning Partners", exact: true });
   expect((await edges(dailySessionsLink(page))).top).toBeGreaterThanOrEqual((await edges(learningPartnersLink)).bottom);
 
