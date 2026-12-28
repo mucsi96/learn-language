@@ -1,5 +1,6 @@
-import type { Page } from "@playwright/test";
-import { expectNoSidewaysScrolling } from "../app.ts";
+import type { Locator, Page } from "@playwright/test";
+import { edges, expectNoSidewaysScrolling } from "../app.ts";
+import { createSourceGroup } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 
 test("the profile menu leads to the Settings area", async ({ page }) => {
@@ -62,19 +63,40 @@ test("the Learning Partners page fits a phone screen", async ({ page }) => {
 
   await page.goto("/settings/learning-partners");
 
-  for (const element of [
+  await expectWithinScreenWidth(page, [
     settingsNavigation(page),
     heading(page),
     page.getByRole("textbox", { name: "Partner name", exact: true }),
     page.getByRole("button", { name: "Add", exact: true }),
-  ]) {
-    await expect(element).toBeVisible();
-    const box = (await element.boundingBox())!;
-    expect(box.x).toBeGreaterThanOrEqual(0);
-    expect(box.x + box.width).toBeLessThanOrEqual(390);
-  }
+  ]);
   await expectNoSidewaysScrolling(page);
 });
+
+test("the Source Groups page fits a phone screen", async ({ page }) => {
+  await createSourceGroup({ id: "goethe", name: "Goethe" });
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  await page.goto("/settings/source-groups");
+
+  await expectWithinScreenWidth(page, [
+    settingsNavigation(page),
+    page.getByRole("heading", { level: 1, name: "Source Groups", exact: true }),
+    page.getByRole("textbox", { name: "Group name", exact: true }),
+    page.getByRole("button", { name: "Add group", exact: true }),
+    page.getByRole("button", { name: "Delete Goethe", exact: true }),
+  ]);
+  await expectNoSidewaysScrolling(page);
+});
+
+/** Checks that each of `elements` is shown between the left and right edges of the screen. */
+async function expectWithinScreenWidth(page: Page, elements: Locator[]) {
+  for (const element of elements) {
+    await expect(element).toBeVisible();
+    const { left, right } = await edges(element);
+    expect(left).toBeGreaterThanOrEqual(0);
+    expect(right).toBeLessThanOrEqual(page.viewportSize()!.width);
+  }
+}
 
 function settingsNavigation(page: Page) {
   return page.getByRole("navigation", { name: "Settings navigation", exact: true });

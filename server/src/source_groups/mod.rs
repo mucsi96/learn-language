@@ -1,7 +1,7 @@
 //! The learner's named groups of related sources.
 
 use axum::http::StatusCode;
-use axum::routing::get;
+use axum::routing::{delete, get};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 
@@ -15,7 +15,9 @@ use crate::identifier::readable_id;
 mod store;
 
 pub fn routes() -> Router<AppState> {
-    Router::new().route("/source-groups", get(list).post(create))
+    Router::new()
+        .route("/source-groups", get(list).post(create))
+        .route("/source-groups/{id}", delete(remove))
 }
 
 /// A source group as the Source Groups page shows it.
@@ -58,6 +60,17 @@ async fn create(
         .await?
         .ok_or_else(|| AppError::Conflict(format!("Source group already exists: {id}").into()))?;
     Ok((StatusCode::CREATED, Json(added.into())))
+}
+
+/// Deletes a group for good; the database leaves its sources without a group.
+/// A group that is already gone is what the learner asked for, not an error.
+async fn remove(
+    _: CreateDeck,
+    DbConn(mut conn): DbConn,
+    extract::Path(id): extract::Path<String>,
+) -> Result<StatusCode, AppError> {
+    store::delete(&mut conn, &id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Longest group name, in characters, as the database stores it.

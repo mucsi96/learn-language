@@ -36,3 +36,11 @@ pub async fn add(
         .await
         .optional()
 }
+
+/// Deletes the group `id`, if there is one.
+pub async fn delete(conn: &mut AsyncPgConnection, id: &str) -> diesel::QueryResult<()> {
+    diesel::delete(source_groups::table.find(id))
+        .execute(conn)
+        .await?;
+    Ok(())
+}

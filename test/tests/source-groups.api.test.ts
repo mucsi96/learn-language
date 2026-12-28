@@ -53,6 +53,21 @@ describe("adding a source group", () => {
   });
 });
 
+describe("deleting a source group", () => {
+  test("refuses to delete a group without permission to create decks", async () => {
+    await createSourceGroup({ id: "goethe", name: "Goethe" });
+
+    const response = await fetch(`${groupsUrl}/goethe`, {
+      method: "DELETE",
+      headers: fromApp(await getReaderAccessToken()),
+    });
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "Forbidden" });
+    expect(await sourceGroups()).toEqual([{ id: "goethe", name: "Goethe" }]);
+  });
+});
+
 describe("listing source groups", () => {
   test("refuses to list groups without permission to read decks", async () => {
     await createSourceGroup({ id: "goethe", name: "Goethe" });
