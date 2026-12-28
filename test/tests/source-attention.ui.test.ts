@@ -19,6 +19,14 @@ const attentionCounts = (page: Page, source: string) =>
     .getByRole("list", { name: "Reasons for attention", exact: true })
     .getByRole("listitem");
 
+/** Checks that the source's "Attention" cell says only "All clear", as plain text. */
+async function expectAllClear(page: Page, source: string): Promise<void> {
+  const row = sourcesTable(page).getByRole("row", { name: source });
+  await expect(row.getByRole("cell", { name: "All clear", exact: true })).toHaveText("All clear");
+  await expect(attentionCounts(page, source)).toHaveCount(0);
+  await expect(row.getByRole("link")).toHaveCount(0);
+}
+
 /** The link of the count `reason`, such as "2 flagged", in the source's row. */
 const attentionLink = (page: Page, source: string, reason: string) =>
   sourcesTable(page)
@@ -191,6 +199,61 @@ test("every count opens its own view", async ({ page }) => {
 
     await page.goBack();
   }
+});
+
+test("a source without cards is all clear", async ({ page }) => {
+  await createSource(goetheA1);
+
+  await page.goto("/sources");
+
+  await expectAllClear(page, "Goethe A1");
+});
+
+test("cards that need nothing leave a source all clear", async ({ page }) => {
+  await createSource(ckadPrep);
+  const card = { sourceId: "ckad-prep", ...pod };
+  await createCard({ id: "ckad-pod", ...card, readiness: "READY", state: "NEW" });
+  await createCard({ id: "ckad-node", ...card, readiness: "KNOWN", ...knownByHeart });
+  await createCard({ id: "ckad-volume", ...card, readiness: "IN_REVIEW", backText: undefined });
+
+  await page.goto("/sources");
+
+  await expect
+    .poll(() => tableColumns(sourcesTable(page), ["Name", "Cards", "Attention"]))
+    .toEqual([{ Name: "CKAD Prep", Cards: "3", Attention: "All clear" }]);
+  await expectAllClear(page, "CKAD Prep");
+});
+
+test("removing the last flag makes a source all clear", async ({ page }) => {
+  await createSource(goetheA1);
+  await createVocabularyCard({ ...hund, flagged: true });
+  await page.goto("/sources");
+
+  await attentionLink(page, "Goethe A1", "1 flagged").click();
+  await cardsTable(page).getByRole("row").filter({ hasText: "hund-kutya" }).click();
+  await page.getByRole("button", { name: "Remove flag", exact: true }).click();
+  await expect(page.getByText("Flag removed successfully", { exact: true })).toBeVisible();
+  await goToSources(page);
+
+  await expectAllClear(page, "Goethe A1");
+});
+
+test("marking the suggested cards as known makes a source all clear", async ({ page }) => {
+  await createSource(ckadPrep);
+  const card = { sourceId: "ckad-prep", readiness: "READY", ...pod, ...knownByHeart };
+  await createCard({ id: "ckad-pod", ...card });
+  await createCard({ id: "ckad-node", ...card });
+  await page.goto("/sources");
+
+  await attentionLink(page, "CKAD Prep", "2 suggested known").click();
+  await cardsTable(page).getByRole("checkbox", { name: "Select all 2 cards", exact: true }).click();
+  await page.getByRole("button", { name: "Mark 2 as known", exact: true }).click();
+  await goToSources(page);
+
+  await expect
+    .poll(() => tableColumns(sourcesTable(page), ["Name", "Readiness", "Attention"]))
+    .toEqual([{ Name: "CKAD Prep", Readiness: "Known 2", Attention: "All clear" }]);
+  await expectAllClear(page, "CKAD Prep");
 });
 
 test("repairing a card lowers the unhealthy count", async ({ page }) => {
