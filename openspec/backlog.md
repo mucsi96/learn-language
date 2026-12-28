@@ -171,7 +171,7 @@ All four card types can be imported, studied and edited, and sources can be main
 
 AI completes draft cards, and the learner illustrates, approves and voices them, so completed cards reach study without waiting on later increments.
 
-- [~] **F49 `ai-model-settings` (new)** - Choose AI models per task: the learner enables which chat models may be used for each AI task.
+- [x] **F49 `ai-model-settings` (new)** - Choose AI models per task: the learner enables which chat models may be used for each AI task.
   - Scope: "Data Models" settings page with a matrix of chat models by provider and tasks (translation, extraction, classification, duplicate detection, image description, explanation, answer check, lesson description, card generation); toggles update at once; "Enable all models" per task.
   - Notes: Depends on: F22.
 - [ ] **F50 `ai-model-settings` (extend)** - Primary model per task: one enabled model per task is primary and its answer is used.
