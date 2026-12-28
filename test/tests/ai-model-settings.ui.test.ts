@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
-import { enabledModels, enableModels } from "../db.ts";
+import { enabledModels, enableModels, forgetStartingModelChoices } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
+import { restart } from "../pod.ts";
 
 const address = "/settings/data-models";
 
@@ -30,6 +31,13 @@ const tasks = [
   "Answer Check",
   "Lesson Description",
   "Card Generation",
+];
+
+/** The switches that are on in a newly set up product. */
+const startingChoices = [
+  "claude-opus-4-8 for Card Generation",
+  "gpt-5.5 for Card Generation",
+  "claude-haiku-4-5 for Answer Check",
 ];
 
 const heading = (page: Page) => page.getByRole("heading", { level: 1, name: "Data Models", exact: true });
@@ -351,4 +359,40 @@ test("enabling all models goes back when saving fails", async ({ page }) => {
   await expect(errorNotification(page)).toHaveText(/An error occurred\.\s*Service unavailable/);
   await expectOnlyOn(page, ["gpt-5.6-sol for Translation"]);
   expect(await enabledModels()).toEqual([{ model: "gpt-5.6-sol", task: "TRANSLATION" }]);
+});
+
+test("a newly set up product starts with three choices", async ({ page }) => {
+  await forgetStartingModelChoices();
+  await restart("server");
+
+  await page.goto(address);
+
+  await expectOnlyOn(page, startingChoices);
+});
+
+test("disabled starting choices stay disabled after a restart", async ({ page }) => {
+  await forgetStartingModelChoices();
+  await restart("server");
+  const saved = savedChoices(page);
+  await page.goto(address);
+  await expectOnlyOn(page, startingChoices);
+  for (const name of startingChoices) {
+    await modelSwitch(page, name).click();
+  }
+  await expect.poll(() => saved).toEqual([204, 204, 204]);
+
+  await restart("server");
+  await page.goto(address);
+
+  await expectOnlyOn(page, []);
+});
+
+test("setting up keeps the choices already stored", async ({ page }) => {
+  await enableModels([{ model: "grok-4.6", task: "TRANSLATION" }]);
+  await forgetStartingModelChoices();
+  await restart("server");
+
+  await page.goto(address);
+
+  await expectOnlyOn(page, ["grok-4.6 for Translation"]);
 });

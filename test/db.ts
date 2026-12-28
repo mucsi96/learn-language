@@ -160,6 +160,19 @@ export async function enabledModels(): Promise<EnabledModel[]> {
   return rows;
 }
 
+/** The version Diesel records for the migration `add_starting_chat_model_settings`. */
+const startingModelChoicesVersion = "202612282134000000";
+
+/**
+ * Makes the product forget that it has given its starting model choices, so the
+ * next start of the server sets it up with them as if for the first time.
+ */
+export async function forgetStartingModelChoices(): Promise<void> {
+  await pool.query(`DELETE FROM learn_language.__diesel_schema_migrations WHERE version = $1`, [
+    startingModelChoicesVersion,
+  ]);
+}
+
 /** An API token as the tests arrange it. */
 export type ApiTokenRow = {
   name: string;
