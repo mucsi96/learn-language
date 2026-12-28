@@ -2,7 +2,7 @@
 
 ## 1. Remember known words
 
-- [ ] 1.1 Server: list, import, delete and clear known words. Add the migration `create_known_words` (table from `schema.sql`) and regenerate `schema.rs`. Add `server/src/known_words/` with `GET`, `POST` and `DELETE /api/known-words` and `DELETE /api/known-words/{id}`, all behind `CreateDeck`: `read_words` turns the text into words or an `AppError::Invalid`, `store::add` inserts them in one transaction, skipping known ones, and the list is sorted by word in code point order. Adjust the doc comment of `CreateDeck`. Add `createKnownWords` and `knownWords` to `test/db.ts`. Verify in the new `known-words.api.test.ts` with "refuses a blank import" and "refuses learners without permission to create decks". Scenarios: A blank import is refused; Known words require permission to create decks.
+- [x] 1.1 Server: list, import, delete and clear known words. Add the migration `create_known_words` (table from `schema.sql`) and regenerate `schema.rs`. Add `server/src/known_words/` with `GET`, `POST` and `DELETE /api/known-words` and `DELETE /api/known-words/{id}`, all behind `CreateDeck`: `read_words` turns the text into words or an `AppError::Invalid`, `store::add` inserts them in one transaction, skipping known ones, and the list is sorted by word in code point order. Adjust the doc comment of `CreateDeck`. Add `createKnownWords` and `knownWords` to `test/db.ts`. Verify in the new `known-words.api.test.ts` with "refuses a blank import" and "refuses learners without permission to create decks". Scenarios: A blank import is refused; Known words require permission to create decks.
 
 ## 2. Import and list known words on their settings page
 
