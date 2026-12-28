@@ -9,6 +9,7 @@ use crate::db::DbPool;
 pub mod api_tokens;
 pub mod auth;
 mod cards;
+mod chat_model_settings;
 pub mod config;
 pub mod db;
 pub mod error;
@@ -47,6 +48,7 @@ pub fn app(state: AppState) -> Router {
     let api = Router::new()
         .merge(api_tokens::routes())
         .merge(cards::routes())
+        .merge(chat_model_settings::routes())
         .merge(images::routes())
         .merge(known_cards_export::routes())
         .merge(known_words::routes())

@@ -5,7 +5,7 @@
 
 ## 1. Remember model choices
 
-- [ ] 1.1 Server: read and change the model choices. Add the migration `create_chat_model_settings` (table from `schema.sql`) and regenerate `schema.rs`. Add `server/src/chat_model_settings/` with the 19 models and their providers, the nine tasks, and `GET` and `PUT /api/chat-model-settings`, both behind `CreateDeck`: the list names every offered model with its enabled tasks, and a change upserts a set of models for one task in one statement. Adjust the doc comment of `CreateDeck`. Add `enableModels` and `enabledModels` to `test/db.ts`. Verify in `api` with "refuses unknown models and tasks" and "refuses learners without permission to create decks". Scenarios: Unknown models and tasks are refused; Model choices require permission to create decks.
+- [x] 1.1 Server: read and change the model choices. Add the migration `create_chat_model_settings` (table from `schema.sql`) and regenerate `schema.rs`. Add `server/src/chat_model_settings/` with the 19 models and their providers, the nine tasks, and `GET` and `PUT /api/chat-model-settings`, both behind `CreateDeck`: the list names every offered model with its enabled tasks, and a change upserts a set of models for one task in one statement. Adjust the doc comment of `CreateDeck`. Add `enableModels` and `enabledModels` to `test/db.ts`. Verify in `api` with "refuses unknown models and tasks" and "refuses learners without permission to create decks". Scenarios: Unknown models and tasks are refused; Model choices require permission to create decks.
 
 ## 2. Choose models on the Data Models page
 
