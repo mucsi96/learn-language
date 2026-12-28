@@ -2274,6 +2274,26 @@ test("sorts the cards by stability, lapses and streak", async ({ page }) => {
     ]);
 });
 
+test("sorting by ID orders the cards by due date", async ({ page }) => {
+  const now = Date.now();
+  await createSource(goetheA1);
+  await createReadyCard("goethe-a1", "maus", { due: new Date(now - day) });
+  await createReadyCard("goethe-a1", "hund", { due: new Date(now) });
+  await createReadyCard("goethe-a1", "katze", { due: new Date(now + day) });
+  await openGoetheA1(page, ["maus", "hund", "katze"]);
+
+  await sortBy(page, "ID");
+
+  // The rows stay in place, so the header tells when the sorting is shown.
+  await expect.poll(() => sortDirections(page)).toEqual({ ID: "ascending" });
+  expect(await rowIds(page)).toEqual(["maus", "hund", "katze"]);
+
+  await sortBy(page, "ID");
+
+  await expect.poll(() => rowIds(page)).toEqual(["katze", "hund", "maus"]);
+  expect(await sortDirections(page)).toEqual({ ID: "descending" });
+});
+
 test("never graded cards come last ascending and first descending", async ({ page }) => {
   const now = Date.now();
   await createSource(goetheA1);
@@ -2337,6 +2357,26 @@ test("cards with equal repetitions keep their order by due date", async ({ page 
   await expect.poll(() => rowIds(page)).toEqual(["katze", "hund", "maus"]);
 });
 
+test("cards due at the same moment keep their order when sorted by ID", async ({ page }) => {
+  const now = Date.now();
+  const yesterday = new Date(now - day);
+  await createSource(goetheA1);
+  await createReadyCard("goethe-a1", "card-b", { due: yesterday });
+  await createReadyCard("goethe-a1", "card-a", { due: yesterday });
+  await createReadyCard("goethe-a1", "card-c", { due: new Date(now) });
+  await openGoetheA1(page, ["card-a", "card-b", "card-c"]);
+
+  await sortBy(page, "ID");
+
+  // The rows stay in place, so the header tells when the sorting is shown.
+  await expect.poll(() => sortDirections(page)).toEqual({ ID: "ascending" });
+  expect(await rowIds(page)).toEqual(["card-a", "card-b", "card-c"]);
+
+  await sortBy(page, "ID");
+
+  await expect.poll(() => rowIds(page)).toEqual(["card-c", "card-a", "card-b"]);
+});
+
 test("sorts every card of a large source without scrolling", async ({ page }) => {
   await createSource({ id: "big-deck", name: "Big Deck", languageLevel: "A1" });
   const ids = Array.from({ length: 250 }, (_, i) => `big-${String(i + 1).padStart(3, "0")}`);
@@ -2396,6 +2436,38 @@ test("sorting keeps the selection", async ({ page }) => {
   await expect(rowCheckbox(page, "hund")).toBeChecked();
   await expect(rowCheckbox(page, "katze")).not.toBeChecked();
   await expect(selectAll(page, 2)).toBeChecked({ indeterminate: true });
+});
+
+test("completing drafts keeps the sorting", async ({ page }) => {
+  const now = Date.now();
+  await createSource(ckadPrep);
+  for (const [id, due] of [
+    ["ckad-a", now - day],
+    ["ckad-b", now],
+    ["ckad-c", now + day],
+  ] as const) {
+    await createCard({
+      id,
+      sourceId: "ckad-prep",
+      readiness: "DRAFT",
+      frontText: "Q",
+      backText: "A",
+      due: new Date(due),
+    });
+  }
+  await openDraftView(page, "ckad-prep", ["ckad-a", "ckad-b", "ckad-c"]);
+
+  await sortBy(page, "ID");
+  await sortBy(page, "ID");
+
+  await expect.poll(() => rowIds(page)).toEqual(["ckad-c", "ckad-b", "ckad-a"]);
+
+  await rowCheckbox(page, "ckad-b").click();
+  await expect(completeButton(page)).toHaveText("Complete 1 cards");
+  await completeButton(page).click();
+
+  await expect(notification(page, "1 card(s) completed")).toBeVisible();
+  await expect.poll(() => rowIds(page)).toEqual(["ckad-c", "ckad-a"]);
 });
 
 test("a reload ends the sorting", async ({ page }) => {

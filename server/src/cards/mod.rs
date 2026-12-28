@@ -236,6 +236,8 @@ struct CardSummary {
     stability: f32,
     reps: i32,
     lapses: i32,
+    /// When it is next due.
+    due: DateTime<Utc>,
     /// When it was last graded; `null` when never graded.
     last_review: Option<DateTime<Utc>>,
     /// UTC calendar days since the last grading; `null` when never graded.
@@ -263,6 +265,7 @@ impl CardSummary {
             stability: card.stability,
             reps: card.reps,
             lapses: card.lapses,
+            due: card.due.and_utc(),
             last_review,
             last_review_days_ago: last_review.map(|moment| calendar_days(moment, now)),
             streak: history.map(|history| history.streak),
