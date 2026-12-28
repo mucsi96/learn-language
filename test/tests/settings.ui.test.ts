@@ -16,7 +16,8 @@ test("the profile menu leads to the Settings area", async ({ page }) => {
   await settingsEntry.click();
 
   await expect(settingsNavigation(page)).toBeVisible();
-  await expect(heading(page)).toBeVisible();
+  await expect(knownWordsLink(page)).toHaveAttribute("aria-current", "page");
+  await expect(importKnownWordsHeading(page)).toBeVisible();
 });
 
 test("the settings navigation links to Learning Partners and survives a reload", async ({ page }) => {
@@ -24,6 +25,10 @@ test("the settings navigation links to Learning Partners and survives a reload",
 
   await expect(settingsNavigation(page)).toBeVisible();
   await expect(learningPartnersLink(page)).toBeVisible();
+
+  await learningPartnersLink(page).click();
+
+  await expect(heading(page)).toBeVisible();
   await expect(learningPartnersLink(page)).toHaveAttribute("aria-current", "page");
 
   await page.reload();
@@ -42,10 +47,25 @@ test("the Learning Partners link opens its own address", async ({ page }) => {
   await expect(heading(page)).toBeVisible();
 });
 
+test("the settings navigation links to Known Words above Learning Partners", async ({ page }) => {
+  await page.goto("/settings");
+
+  await expect(settingsNavigation(page)).toBeVisible();
+  await expect(knownWordsLink(page)).toBeVisible();
+  expect((await edges(knownWordsLink(page))).bottom).toBeLessThanOrEqual((await edges(learningPartnersLink(page))).top);
+
+  await knownWordsLink(page).click();
+
+  await expect(page).toHaveURL("/settings/known-words");
+  await expect(importKnownWordsHeading(page)).toBeVisible();
+  await expect(knownWordsLink(page)).toHaveAttribute("aria-current", "page");
+});
+
 test("the settings navigation links to Source Groups between Learning Partners and Daily Sessions", async ({ page }) => {
   await page.goto("/settings");
 
   await expect(settingsNavigation(page).getByRole("link")).toHaveText([
+    "Known Words",
     "Learning Partners",
     "Source Groups",
     "Daily Sessions",
@@ -100,6 +120,14 @@ async function expectWithinScreenWidth(page: Page, elements: Locator[]) {
 
 function settingsNavigation(page: Page) {
   return page.getByRole("navigation", { name: "Settings navigation", exact: true });
+}
+
+function knownWordsLink(page: Page) {
+  return settingsNavigation(page).getByRole("link", { name: "Known Words", exact: true });
+}
+
+function importKnownWordsHeading(page: Page) {
+  return page.getByRole("heading", { level: 2, name: "Import Known Words", exact: true });
 }
 
 function learningPartnersLink(page: Page) {

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react"
 import { NavLink } from "@/components/nav-link"
+import { KnownWordsPage } from "@/known-words/KnownWordsPage"
 import { LearningPartnersPage } from "@/learning-partners/LearningPartnersPage"
 import { SourceGroupsPage } from "@/source-groups/SourceGroupsPage"
 import { DailySessionsPage } from "@/study/DailySessionsPage"
@@ -10,6 +11,11 @@ export const settingsPages: {
   label: string
   render: () => ReactNode
 }[] = [
+  {
+    path: "/settings/known-words",
+    label: "Known Words",
+    render: () => <KnownWordsPage />,
+  },
   {
     path: "/settings/learning-partners",
     label: "Learning Partners",
