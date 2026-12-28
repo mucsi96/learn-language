@@ -1,0 +1,10 @@
+# Tasks
+
+Tests have the titles and files from design.md "Scenario coverage". Each checkbox is done when its tests and the existing suites
+pass.
+
+## 1. Card counts in the Sources table
+
+- [ ] 1.1 Show the columns "Cards" and "Attention" with counts that are always fresh. Server: `count_by_source` with `CardCounts` (`total`, `drafts`) in `cards/store.rs`, answered as `cards` by `GET /api/sources`. Client: `cards` in `Source`, the two columns, the minimum width of the name, `gcTime: 0` in `useSources`, and `["sources"]` invalidated by every hook that changes or grades cards (test "the counts follow an import that finishes on the Sources page"). Tests: `tableColumns` in `test/app.ts`, used by the existing tests that compare whole rows, and `toMatchObject` in `sources.api.test.ts`. Scenarios: Cards of every readiness except drafts are counted; Several drafts; Counts follow an import; and, by their existing tests: Sources are listed; Sources are listed in order of their identifiers.
+- [ ] 1.2 Show the column "Readiness" between "Cards" and "Attention". Server: `ReadinessCounts` in `CardCounts`. Client: the list "Cards by readiness" with its labels and order. Scenarios: Displays card count for sources; Displays card counts excluding drafts; Displays readiness breakdown for sources; All four kinds of readiness in order.
+- [ ] 1.3 Show the column "States" between "Cards" and "Readiness". Server: `StateCounts` in `CardCounts`. Client: `DueCountBadges` becomes `StateCountBadges` with `counts` and `label`, used by the home page, the source switcher and the table, and the type `DueCounts` becomes `StateCounts`. Also the test "the counts follow a grading". Scenarios: Displays card state counts only for ready cards; State counts appear in the order of the learning states; Due dates and session limits make no difference; No ready cards, no state counts; A source without cards has no breakdown; Counts follow cards marked as known; Columns of the table; Sources table on a phone-sized screen.
