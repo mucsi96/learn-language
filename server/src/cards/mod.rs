@@ -488,7 +488,9 @@ async fn create(
             error => error.into(),
         })?;
     if !saved {
-        return Err(AppError::Conflict("A card with this id already exists"));
+        return Err(AppError::Conflict(
+            "A card with this id already exists".into(),
+        ));
     }
     Ok((StatusCode::CREATED, Json(CreatedCard { id: card.id })))
 }

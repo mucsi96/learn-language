@@ -79,6 +79,15 @@ pub mod learn_language {
     }
 
     diesel::table! {
+        learn_language.source_groups (id) {
+            #[max_length = 255]
+            id -> Varchar,
+            #[max_length = 255]
+            name -> Varchar,
+        }
+    }
+
+    diesel::table! {
         learn_language.sources (id) {
             #[max_length = 255]
             id -> Varchar,
@@ -139,6 +148,7 @@ pub mod learn_language {
     diesel::joinable!(review_logs -> cards (card_id));
     diesel::joinable!(review_logs -> learning_partners (learning_partner_id));
     diesel::joinable!(sources -> learning_partners (learning_partner_id));
+    diesel::joinable!(sources -> source_groups (group_id));
     diesel::joinable!(study_session_cards -> cards (card_id));
     diesel::joinable!(study_session_cards -> learning_partners (learning_partner_id));
     diesel::joinable!(study_session_cards -> study_sessions (session_id));
@@ -150,6 +160,7 @@ pub mod learn_language {
         learning_partners,
         pomodoro_timers,
         review_logs,
+        source_groups,
         sources,
         study_session_cards,
         study_sessions,

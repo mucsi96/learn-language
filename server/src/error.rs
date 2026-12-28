@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use axum::Json;
 use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
 use axum::http::{StatusCode, header};
@@ -24,7 +26,7 @@ pub enum AppError {
     NotFound,
     /// A request the current state does not allow, with a message for the caller.
     #[error("conflict: {0}")]
-    Conflict(&'static str),
+    Conflict(Cow<'static, str>),
     #[error("request body too large")]
     PayloadTooLarge,
     #[error("a dependency is unavailable: {0}")]
@@ -84,8 +86,8 @@ impl From<JsonRejection> for AppError {
 }
 
 #[derive(Serialize)]
-struct ErrorBody {
-    error: &'static str,
+struct ErrorBody<'a> {
+    error: &'a str,
 }
 
 impl IntoResponse for AppError {
@@ -96,7 +98,7 @@ impl IntoResponse for AppError {
             Self::Unauthorized => (StatusCode::UNAUTHORIZED, "Unauthorized"),
             Self::Forbidden => (StatusCode::FORBIDDEN, "Forbidden"),
             Self::NotFound => (StatusCode::NOT_FOUND, "Not found"),
-            Self::Conflict(message) => (StatusCode::CONFLICT, *message),
+            Self::Conflict(message) => (StatusCode::CONFLICT, message.as_ref()),
             Self::PayloadTooLarge => (StatusCode::PAYLOAD_TOO_LARGE, "Request body too large"),
             Self::Unavailable(_) => {
                 tracing::warn!(error = %self);
