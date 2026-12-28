@@ -133,7 +133,7 @@ All four card types can be imported, studied and edited, and sources can be main
 - [x] **F37 `card-management` (extend)** - Sort cards by repetitions, state, last review and review score.
   - Scope: sortable columns.
   - Notes: Depends on: F35.
-- [ ] **F38 `card-management` (extend)** - Delete, mark known, move back to draft.
+- [~] **F38 `card-management` (extend)** - Delete, mark known, move back to draft.
   - Scope: bulk delete with confirmation (and cancel); "Mark N as known"; "Move N to draft" resets scheduling and forgets the grading history; draft selections offer only completion and delete.
   - Notes: Depends on: F05.
 - [ ] **F39 `card-health` (new)** - Find incomplete cards: an "unhealthy" view lists ready, reviewed or known cards that miss information.
