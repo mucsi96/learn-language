@@ -8,6 +8,7 @@ import {
   createLearningPartner,
   createReviewLog,
   createSource,
+  createSourceGroup,
   createStudySession,
   deleteSource,
   getCard,
@@ -61,6 +62,8 @@ const editIntroductionSelect = (page: Page) =>
 const partnerSelect = (page: Page) => dialog(page).getByRole("combobox", { name: "Learning Partner", exact: true });
 const editPartnerSelect = (page: Page) =>
   editDialog(page).getByRole("combobox", { name: "Learning Partner", exact: true });
+const groupSelect = (page: Page) => dialog(page).getByRole("combobox", { name: "Group", exact: true });
+const editGroupSelect = (page: Page) => editDialog(page).getByRole("combobox", { name: "Group", exact: true });
 const updateButton = (page: Page) => editDialog(page).getByRole("button", { name: "Update" });
 const editCancelButton = (page: Page) => editDialog(page).getByRole("button", { name: "Cancel" });
 const confirmation = (page: Page) => page.getByRole("dialog", { name: "Confirmation" });
@@ -879,12 +882,13 @@ test("creates a source with its own limits", async ({ page }) => {
   await expect(newCardLimitInput(page)).toHaveValue("50");
   // Under "Study Settings", in this order.
   const studyFields = studySettings(page).getByRole("spinbutton").or(studySettings(page).getByRole("combobox"));
-  await expect(studyFields).toHaveCount(5);
+  await expect(studyFields).toHaveCount(6);
   await expect(studyFields.nth(0)).toHaveAccessibleName("New card introduction");
   await expect(studyFields.nth(1)).toHaveAccessibleName("Card Limit");
   await expect(studyFields.nth(2)).toHaveAccessibleName("New Card Limit");
   await expect(studyFields.nth(3)).toHaveAccessibleName("Learning Partner");
-  await expect(studyFields.nth(4)).toHaveAccessibleName("AI Interaction Language");
+  await expect(studyFields.nth(4)).toHaveAccessibleName("Group");
+  await expect(studyFields.nth(5)).toHaveAccessibleName("AI Interaction Language");
 
   await nameInput(page).fill("CKAD Prep");
   await jsonRadio(page).check();
@@ -1161,11 +1165,11 @@ test("header link returns home from the Sources page", async ({ page }) => {
   await expect(heading(page)).toHaveCount(0);
 });
 
-/** Chooses `partner` in the open "Learning Partner" choice `select`. */
-async function choosePartner(page: Page, select: Locator, partner: string): Promise<void> {
+/** Chooses `option` in the choice `select` of an open source dialog. */
+async function chooseOption(page: Page, select: Locator, option: string): Promise<void> {
   await select.click();
-  await page.getByRole("option", { name: partner, exact: true }).click();
-  await expect(select).toHaveText(partner);
+  await page.getByRole("option", { name: option, exact: true }).click();
+  await expect(select).toHaveText(option);
 }
 
 test("assigns a learning partner to a source", async ({ page }) => {
@@ -1174,7 +1178,7 @@ test("assigns a learning partner to a source", async ({ page }) => {
   await openSourcesPage(page);
 
   await openEdit(page, "Goethe A1");
-  await choosePartner(page, editPartnerSelect(page), "Alice");
+  await chooseOption(page, editPartnerSelect(page), "Alice");
   await updateButton(page).click();
 
   await expect(editDialog(page)).toHaveCount(0);
@@ -1187,7 +1191,7 @@ test("removes a source's learning partner with None", async ({ page }) => {
   await openSourcesPage(page);
 
   await openEdit(page, "Goethe A1");
-  await choosePartner(page, editPartnerSelect(page), "Alice");
+  await chooseOption(page, editPartnerSelect(page), "Alice");
   await updateButton(page).click();
 
   await expect(editDialog(page)).toHaveCount(0);
@@ -1196,7 +1200,7 @@ test("removes a source's learning partner with None", async ({ page }) => {
   await openSourcesPage(page);
   await openEdit(page, "Goethe A1");
   await expect(editPartnerSelect(page)).toHaveText("Alice");
-  await choosePartner(page, editPartnerSelect(page), "None");
+  await chooseOption(page, editPartnerSelect(page), "None");
   await updateButton(page).click();
 
   await expect(editDialog(page)).toHaveCount(0);
@@ -1212,12 +1216,13 @@ test("the Learning Partner choice offers None and every partner in order", async
   await openEdit(page, "Goethe A1");
 
   await expect(editPartnerSelect(page)).toHaveText("Alice");
-  // Under "Study Settings", after "New Card Limit" and before "AI Interaction Language".
+  // Under "Study Settings", after "New Card Limit" and before "Group".
   const studySettingsGroup = editDialog(page).getByRole("group", { name: "Study Settings", exact: true });
   const studyFields = studySettingsGroup.getByRole("spinbutton").or(studySettingsGroup.getByRole("combobox"));
   await expect(studyFields.nth(2)).toHaveAccessibleName("New Card Limit");
   await expect(studyFields.nth(3)).toHaveAccessibleName("Learning Partner");
-  await expect(studyFields.nth(4)).toHaveAccessibleName("AI Interaction Language");
+  await expect(studyFields.nth(4)).toHaveAccessibleName("Group");
+  await expect(studyFields.nth(5)).toHaveAccessibleName("AI Interaction Language");
 
   await editPartnerSelect(page).click();
 
@@ -1235,7 +1240,7 @@ test("creates a source with a learning partner", async ({ page }) => {
   await jsonRadio(page).check();
   await simpleCheckbox(page).check();
   await chooseLevel(page, "A1 - Beginner");
-  await choosePartner(page, partnerSelect(page), "Alice");
+  await chooseOption(page, partnerSelect(page), "Alice");
   await createButton(page).click();
 
   await expect(dialog(page)).toHaveCount(0);
@@ -1266,15 +1271,168 @@ test("saving other changes keeps the learning partner", async ({ page }) => {
     .toMatchObject({ id: "goethe-a1", name: "Goethe A1 Updated", learningPartnerId: alice });
 });
 
+test("the Group choice offers None and every group by name", async ({ page }) => {
+  await createSourceGroup({ id: "menschen", name: "Menschen" });
+  await createSourceGroup({ id: "goethe", name: "Goethe" });
+  await createSourceGroup({ id: "deutsch-aktuell", name: "deutsch aktuell" });
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", groupId: "goethe" });
+  await openSourcesPage(page);
+
+  await openEdit(page, "Goethe A1");
+
+  await expect(editGroupSelect(page)).toHaveText("Goethe");
+  const studyChoices = editDialog(page)
+    .getByRole("group", { name: "Study Settings", exact: true })
+    .getByRole("combobox");
+  await expect(studyChoices).toHaveCount(4);
+  await expect(studyChoices.nth(1)).toHaveAccessibleName("Learning Partner");
+  await expect(studyChoices.nth(2)).toHaveAccessibleName("Group");
+  await expect(studyChoices.nth(3)).toHaveAccessibleName("AI Interaction Language");
+
+  await editGroupSelect(page).click();
+
+  await expect(page.getByRole("option")).toHaveText(["None", "deutsch aktuell", "Goethe", "Menschen"]);
+});
+
+test("the Group choice offers only None without groups", async ({ page }) => {
+  await openSourcesPage(page);
+  await addSourceButton(page).click();
+
+  await expect(groupSelect(page)).toHaveText("");
+
+  await groupSelect(page).click();
+
+  await expect(page.getByRole("option")).toHaveText(["None"]);
+});
+
+test("assigns a source to a group", async ({ page }) => {
+  await createSourceGroup({ id: "goethe", name: "Goethe" });
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1" });
+  await openSourcesPage(page);
+
+  await openEdit(page, "Goethe A1");
+  await expect(editGroupSelect(page)).toHaveText("");
+  await chooseOption(page, editGroupSelect(page), "Goethe");
+  await updateButton(page).click();
+
+  await expect(editDialog(page)).toHaveCount(0);
+  await expect.poll(() => getSource("goethe-a1")).toMatchObject({ id: "goethe-a1", groupId: "goethe" });
+});
+
+test("removes a source from its group with None", async ({ page }) => {
+  await createSourceGroup({ id: "goethe", name: "Goethe" });
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", groupId: "goethe" });
+  await openSourcesPage(page);
+
+  await openEdit(page, "Goethe A1");
+  await chooseOption(page, editGroupSelect(page), "None");
+  await updateButton(page).click();
+
+  await expect(editDialog(page)).toHaveCount(0);
+  await expect.poll(() => getSource("goethe-a1")).toMatchObject({ id: "goethe-a1", groupId: null });
+});
+
+test("creates a source in a group", async ({ page }) => {
+  await createSourceGroup({ id: "kubernetes", name: "Kubernetes" });
+  await openSourcesPage(page);
+
+  await fillInSource(page, { name: "CKAD Prep", level: "A1 - Beginner" });
+  await chooseOption(page, groupSelect(page), "Kubernetes");
+  await createButton(page).click();
+
+  await expect(dialog(page)).toHaveCount(0);
+  await expect.poll(() => getSource("ckad-prep")).toMatchObject({ id: "ckad-prep", groupId: "kubernetes" });
+});
+
+test("a group named None can be chosen", async ({ page }) => {
+  await createSourceGroup({ id: "none", name: "None" });
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1" });
+  await openSourcesPage(page);
+
+  await openEdit(page, "Goethe A1");
+  await editGroupSelect(page).click();
+  await expect(page.getByRole("option")).toHaveText(["None", "None"]);
+  // The first one leaves the source without a group.
+  await page.getByRole("option").last().click();
+  await expect(editGroupSelect(page)).toHaveText("None");
+  await updateButton(page).click();
+
+  await expect(editDialog(page)).toHaveCount(0);
+  await expect.poll(() => getSource("goethe-a1")).toMatchObject({ id: "goethe-a1", groupId: "none" });
+});
+
+test("a long group name fits the Edit Source dialog on a phone screen", async ({ page }) => {
+  const name = "Goethe-Zertifikat Prüfungsvorbereitung und Wortschatz";
+  await page.setViewportSize({ width: 390, height: 844 });
+  await createSourceGroup({ id: "goethe-zertifikat", name });
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", groupId: "goethe-zertifikat" });
+  await openSourcesPage(page);
+
+  await openEdit(page, "Goethe A1");
+  await editGroupSelect(page).scrollIntoViewIfNeeded();
+
+  await expect(editGroupSelect(page)).toHaveText(name);
+  await expect(editGroupSelect(page)).toBeInViewport({ ratio: 1 });
+
+  await editGroupSelect(page).click();
+
+  await expect(page.getByRole("option").getByText(name, { exact: true })).toBeInViewport({ ratio: 1 });
+});
+
+test("a new source has no group unless chosen", async ({ page }) => {
+  await createSourceGroup({ id: "goethe", name: "Goethe" });
+  await openSourcesPage(page);
+
+  await addSource(page, { name: "Magyar Talk", level: "A2 - Elementary" });
+
+  await expect.poll(() => getSource("magyar-talk")).toMatchObject({ id: "magyar-talk", groupId: null });
+});
+
+test("saving other changes keeps the group and the cards", async ({ page }) => {
+  await createSourceGroup({ id: "goethe", name: "Goethe" });
+  await createSource({
+    id: "goethe-a1",
+    name: "Goethe A1",
+    languageLevel: "A1",
+    cardTypes: "VOCABULARY",
+    groupId: "goethe",
+  });
+  await createVocabularyCard({ id: "lernen-tanulni", sourceId: "goethe-a1", word: "lernen" });
+  await openSourcesPage(page);
+
+  await openEdit(page, "Goethe A1");
+  await editNameInput(page).fill("Goethe A1 Updated");
+  await updateButton(page).click();
+
+  await expect(editDialog(page)).toHaveCount(0);
+  await expect
+    .poll(() => getSource("goethe-a1"))
+    .toMatchObject({ id: "goethe-a1", name: "Goethe A1 Updated", groupId: "goethe" });
+  expect(await cardIds("goethe-a1")).toEqual(["lernen-tanulni"]);
+});
+
+test("a source is not changed when its chosen group was deleted in another tab", async ({ page, context }) => {
+  await createSourceGroup({ id: "goethe", name: "Goethe" });
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1" });
+  await openSourcesPage(page);
+  await openEdit(page, "Goethe A1");
+  await chooseOption(page, editGroupSelect(page), "Goethe");
+
+  const otherTab = await context.newPage();
+  await otherTab.goto("/settings/source-groups");
+  await otherTab.getByRole("button", { name: "Delete Goethe", exact: true }).click();
+  await yesButton(otherTab).click();
+  await expect(otherTab.getByText("No source groups yet", { exact: true })).toBeVisible();
+
+  await editNameInput(page).fill("Goethe A1 Updated");
+  await updateButton(page).click();
+
+  await expect(notifications(page).getByRole("listitem")).toHaveText(/^An error occurred\.\s*Not found$/);
+  expect(await getSource("goethe-a1")).toMatchObject({ id: "goethe-a1", name: "Goethe A1", groupId: null });
+});
+
 const startImmediately = "Start studying immediately";
 const previewInTable = "Preview new cards in a table";
-
-/** Chooses `introduction` in the "New card introduction" choice `select`. */
-async function chooseIntroduction(page: Page, select: Locator, introduction: string): Promise<void> {
-  await select.click();
-  await page.getByRole("option", { name: introduction, exact: true }).click();
-  await expect(select).toHaveText(introduction);
-}
 
 for (const screen of [
   { width: 1280, height: 1000 },
@@ -1329,7 +1487,7 @@ for (const screen of [
     await expect(editIntroductionSelect(page)).toBeInViewport({ ratio: 1 });
     await expect(editIntroductionSelect(page)).toHaveText(previewInTable);
 
-    await chooseIntroduction(page, editIntroductionSelect(page), startImmediately);
+    await chooseOption(page, editIntroductionSelect(page), startImmediately);
     await updateButton(page).click();
 
     await expect(editDialog(page)).toHaveCount(0);
@@ -1362,7 +1520,7 @@ test("the preview setting persists", async ({ page }) => {
 
   await expect(editIntroductionSelect(page)).toHaveText(startImmediately);
 
-  await chooseIntroduction(page, editIntroductionSelect(page), previewInTable);
+  await chooseOption(page, editIntroductionSelect(page), previewInTable);
   await editNewCardLimitInput(page).fill("1");
   await updateButton(page).click();
 
@@ -1386,7 +1544,7 @@ test("creates a source that previews its new cards", async ({ page }) => {
   await jsonRadio(page).check();
   await cardTypeCheckbox(page, "Vocabulary").check();
   await chooseLevel(page, "A1 - Beginner");
-  await chooseIntroduction(page, introductionSelect(page), previewInTable);
+  await chooseOption(page, introductionSelect(page), previewInTable);
   await createButton(page).click();
 
   await expect(dialog(page)).toHaveCount(0);
@@ -1416,7 +1574,7 @@ test("cancelling keeps the introduction", async ({ page }) => {
   await openSourcesPage(page);
 
   await openEdit(page, "Goethe A1");
-  await chooseIntroduction(page, editIntroductionSelect(page), previewInTable);
+  await chooseOption(page, editIntroductionSelect(page), previewInTable);
   await editCancelButton(page).click();
 
   await expect(editDialog(page)).toHaveCount(0);

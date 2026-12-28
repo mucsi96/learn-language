@@ -62,6 +62,8 @@ export type NewSource = {
   typingPractice: boolean
   /** The partner the learner studies the source with; `null` for none. */
   learningPartnerId: number | null
+  /** The source group it belongs to; `null` for none. */
+  groupId: string | null
 }
 
 const sourcesKey = ["sources"]
@@ -148,6 +150,8 @@ export type SourceDetails = {
   cardCount: number
   /** `null` when the source has no learning partner. */
   learningPartnerId: number | null
+  /** `null` when the source belongs to no group. */
+  groupId: string | null
 }
 
 /**

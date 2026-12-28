@@ -7,6 +7,7 @@ import {
 import { Spinner } from "@/components/ui/spinner"
 import { cardTypeOrder } from "@/cards/card-import"
 import { useLearningPartners } from "@/learning-partners/api"
+import { useSourceGroups } from "@/source-groups/api"
 import { useSource, type SourceChanges, type SourceDetails } from "./api"
 import { defaultLimit, SourceForm, type SourceFormValues } from "./SourceForm"
 
@@ -61,15 +62,21 @@ function EditSourceForm({
   // Fill the form only from settings read since the dialog opened: the
   // cached ones may predate the last update, and saving them would undo it.
   const { data: source, status, isFetchedAfterMount } = useSource(sourceId)
-  // The partners name the chosen one; without them its id would show.
+  // These name the chosen partner and group; without them their ids would show.
   const partners = useLearningPartners()
-  if (status === "error" || partners.status === "error") {
+  const groups = useSourceGroups()
+  if (
+    status === "error" ||
+    partners.status === "error" ||
+    groups.status === "error"
+  ) {
     return <p>The source could not be loaded.</p>
   }
   if (
     !isFetchedAfterMount ||
     source === undefined ||
-    partners.status === "pending"
+    partners.status === "pending" ||
+    groups.status === "pending"
   ) {
     return (
       <Spinner aria-label="Loading source" className="size-6 self-center" />
@@ -94,6 +101,7 @@ function EditSourceForm({
           aiLanguage: source.aiLanguage,
           typingPractice: source.typingPractice,
           learningPartnerId: source.learningPartnerId,
+          groupId: source.groupId,
         })
       }
     />
@@ -112,5 +120,6 @@ function formValues(source: SourceDetails): SourceFormValues {
     aiLanguage: source.aiLanguage,
     typingPractice: source.typingPractice,
     learningPartnerId: source.learningPartnerId,
+    groupId: source.groupId,
   }
 }

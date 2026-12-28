@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/select"
 import { cardTypeOrder, cardTypes, type CardType } from "@/cards/card-import"
 import { useLearningPartners } from "@/learning-partners/api"
+import { useSourceGroups } from "@/source-groups/api"
 import type {
   AiLanguage,
   LanguageLevel,
@@ -62,10 +63,15 @@ export type SourceFormValues = {
   typingPractice: boolean
   /** `null` when no partner is chosen. */
   learningPartnerId: number | null
+  /** `null` when no group is chosen. */
+  groupId: string | null
 }
 
-/** The "Learning Partner" choice that leaves a source without a partner. */
-const noPartner = "none"
+/**
+ * The value of "None" among the learning partners and the groups. The
+ * parentheses keep it apart from every identifier: a group may be named "None".
+ */
+const noChoice = "(none)"
 
 /** The session limit a source is offered with, and shown with when it has none. */
 export const defaultLimit = 50
@@ -85,6 +91,7 @@ export const emptySourceForm: SourceFormValues = {
   aiLanguage: "HUNGARIAN",
   typingPractice: false,
   learningPartnerId: null,
+  groupId: null,
 }
 
 /**
@@ -120,7 +127,7 @@ export function SourceForm({
   const [newCardIntroduction, setNewCardIntroduction] = useState(
     initial.newCardIntroduction
   )
-  // The chosen item's value: "none", a partner's id, or `null` while unset.
+  // The chosen item's value: `noChoice`, a partner's id, or `null` while unset.
   const [learningPartner, setLearningPartner] = useState(
     initial.learningPartnerId === null
       ? null
@@ -128,11 +135,18 @@ export function SourceForm({
   )
   const { data: partners = [] } = useLearningPartners()
   const partnerItems = [
-    { value: noPartner, label: "None" },
+    { value: noChoice, label: "None" },
     ...partners.map((partner) => ({
       value: String(partner.id),
       label: partner.name,
     })),
+  ]
+  // The chosen item's value: `noChoice`, a group's id, or `null` while unset.
+  const [group, setGroup] = useState(initial.groupId)
+  const { data: groups = [] } = useSourceGroups()
+  const groupItems = [
+    { value: noChoice, label: "None" },
+    ...groups.map(({ id, name }) => ({ value: id, label: name })),
   ]
   const cardLimit = parseLimit(cardLimitText)
   const newCardLimit = parseLimit(newCardLimitText)
@@ -173,9 +187,10 @@ export function SourceForm({
       aiLanguage,
       typingPractice,
       learningPartnerId:
-        learningPartner === null || learningPartner === noPartner
+        learningPartner === null || learningPartner === noChoice
           ? null
           : Number(learningPartner),
+      groupId: group === noChoice ? null : group,
     })
   }
 
@@ -339,6 +354,21 @@ export function SourceForm({
                 {partnerItems.map((partner) => (
                   <SelectItem key={partner.value} value={partner.value}>
                     {partner.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field>
+            <FieldLabel htmlFor={`${id}-group`}>Group</FieldLabel>
+            <Select items={groupItems} value={group} onValueChange={setGroup}>
+              <SelectTrigger id={`${id}-group`} className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {groupItems.map((group) => (
+                  <SelectItem key={group.value} value={group.value}>
+                    {group.label}
                   </SelectItem>
                 ))}
               </SelectContent>
