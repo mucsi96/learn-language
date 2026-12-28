@@ -1,4 +1,7 @@
 import { useId, useState, type KeyboardEvent, type MouseEvent } from "react"
+import { ArrowDown01Icon, ArrowUp01Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
+import { cn } from "cn"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Spinner } from "@/components/ui/spinner"
@@ -31,6 +34,12 @@ import {
   startingFilters,
   type CardFilters,
 } from "./card-filters"
+import {
+  nextSorting,
+  sortCards,
+  type SortColumn,
+  type Sorting,
+} from "./card-sorting"
 import { lastReviewText } from "./last-review"
 
 /**
@@ -128,6 +137,7 @@ function CardList({
   )
 }
 
+/** The cards in the order given, until the learner sorts them by a column. */
 function CardTable({
   sourceId,
   cards,
@@ -141,8 +151,13 @@ function CardTable({
   onSelect: (selected: ReadonlySet<string>) => void
   labelledBy: string
 }) {
+  const [sorting, setSorting] = useState<Sorting>(null)
   const selectedCount = cards.filter((card) => selected.has(card.id)).length
   const allSelected = cards.length > 0 && selectedCount === cards.length
+
+  function sortBy(column: SortColumn) {
+    setSorting(nextSorting(sorting, column))
+  }
 
   function toggleAll() {
     onSelect(
@@ -172,17 +187,31 @@ function CardTable({
           </TableHead>
           <TableHead>ID</TableHead>
           <TableHead>Readiness</TableHead>
-          <TableHead>State</TableHead>
-          <ExplainedHead
+          <SortableHead
+            name="State"
+            column="state"
+            sorting={sorting}
+            onSort={sortBy}
+          />
+          <SortableHead
             name="Stability"
+            column="stability"
+            sorting={sorting}
+            onSort={sortBy}
             explanation="Memory stability in days — how long until the recall probability drops to 90%. Higher means stronger memory."
           />
-          <ExplainedHead
+          <SortableHead
             name="Reps"
+            column="reps"
+            sorting={sorting}
+            onSort={sortBy}
             explanation="Total number of successful reviews for this card."
           />
-          <ExplainedHead
+          <SortableHead
             name="Lapses"
+            column="lapses"
+            sorting={sorting}
+            onSort={sortBy}
             explanation="Number of times this card was forgotten after previously being learned. High lapses indicate a leech card."
           />
           <TableHead>Streak</TableHead>
@@ -191,7 +220,7 @@ function CardTable({
         </TableRow>
       </TableHeader>
       <TableBody>
-        {cards.map((card) => (
+        {sortCards(cards, sorting).map((card) => (
           <CardRow
             key={card.id}
             card={card}
@@ -206,27 +235,56 @@ function CardTable({
 }
 
 /**
- * A column header that explains itself when pointed at or focused. The tooltip
- * is only visual, so the button carries the explanation for assistive technology.
+ * A column header that sorts the table when clicked. With an explanation it
+ * also explains itself when pointed at or focused. The tooltip is only visual,
+ * so the button carries the explanation for assistive technology.
  */
-function ExplainedHead({
+function SortableHead({
   name,
+  column,
+  sorting,
+  onSort,
   explanation,
 }: {
   name: string
-  explanation: string
+  column: SortColumn
+  sorting: Sorting
+  onSort: (column: SortColumn) => void
+  explanation?: string
 }) {
+  const direction = sorting?.column === column ? sorting.direction : undefined
+  const button = (
+    <button
+      type="button"
+      className="flex h-12 w-full cursor-pointer items-center gap-1 px-3 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+      onClick={() => onSort(column)}
+    >
+      {name}
+      {/* Takes its space even while hidden, so sorting never changes the column widths. */}
+      <HugeiconsIcon
+        icon={direction === "descending" ? ArrowDown01Icon : ArrowUp01Icon}
+        strokeWidth={2}
+        aria-hidden
+        className={cn("size-4 shrink-0", !direction && "invisible")}
+      />
+    </button>
+  )
+
   return (
-    <TableHead className="p-0">
-      <Tooltip>
-        <TooltipTrigger
-          aria-description={explanation}
-          className="h-12 w-full cursor-help px-3 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-        >
-          {name}
-        </TooltipTrigger>
-        <TooltipContent>{explanation}</TooltipContent>
-      </Tooltip>
+    <TableHead className="p-0" aria-sort={direction}>
+      {explanation ? (
+        <Tooltip>
+          {/* Stays open on a click, while the learner goes through the directions. */}
+          <TooltipTrigger
+            closeOnClick={false}
+            aria-description={explanation}
+            render={button}
+          />
+          <TooltipContent>{explanation}</TooltipContent>
+        </Tooltip>
+      ) : (
+        button
+      )}
     </TableHead>
   )
 }
