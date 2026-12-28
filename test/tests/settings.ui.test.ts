@@ -16,8 +16,22 @@ test("the profile menu leads to the Settings area", async ({ page }) => {
   await settingsEntry.click();
 
   await expect(settingsNavigation(page)).toBeVisible();
-  await expect(knownWordsLink(page)).toHaveAttribute("aria-current", "page");
-  await expect(importKnownWordsHeading(page)).toBeVisible();
+  await expect(dataModelsLink(page)).toHaveAttribute("aria-current", "page");
+  await expect(dataModelsHeading(page)).toBeVisible();
+});
+
+test("the settings navigation links to Data Models above Known Words", async ({ page }) => {
+  await page.goto("/settings");
+
+  await expect(settingsNavigation(page)).toBeVisible();
+  await expect(dataModelsLink(page)).toBeVisible();
+  expect((await edges(dataModelsLink(page))).bottom).toBeLessThanOrEqual((await edges(knownWordsLink(page))).top);
+
+  await dataModelsLink(page).click();
+
+  await expect(page).toHaveURL("/settings/data-models");
+  await expect(dataModelsHeading(page)).toBeVisible();
+  await expect(dataModelsLink(page)).toHaveAttribute("aria-current", "page");
 });
 
 test("the settings navigation links to Learning Partners and survives a reload", async ({ page }) => {
@@ -65,6 +79,7 @@ test("the settings navigation links to Source Groups between Learning Partners a
   await page.goto("/settings");
 
   await expect(settingsNavigation(page).getByRole("link")).toHaveText([
+    "Data Models",
     "Known Words",
     "Learning Partners",
     "Source Groups",
@@ -174,6 +189,14 @@ async function expectWithinScreenWidth(page: Page, elements: Locator[]) {
 
 function settingsNavigation(page: Page) {
   return page.getByRole("navigation", { name: "Settings navigation", exact: true });
+}
+
+function dataModelsLink(page: Page) {
+  return settingsNavigation(page).getByRole("link", { name: "Data Models", exact: true });
+}
+
+function dataModelsHeading(page: Page) {
+  return page.getByRole("heading", { level: 1, name: "Data Models", exact: true });
 }
 
 function knownWordsLink(page: Page) {
