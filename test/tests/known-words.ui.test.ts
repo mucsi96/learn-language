@@ -57,6 +57,7 @@ test("ten placeholder rows stand in while the words load", async ({ page }) => {
   await expect(placeholders(page).getByRole("row").filter({ has: page.getByRole("cell") })).toHaveCount(10);
   await expect(page.getByText("haus", { exact: true })).toHaveCount(0);
   await expect(emptyState(page)).toHaveCount(0);
+  await expect(clearButton(page)).toHaveCount(0);
 
   answer();
 
@@ -73,6 +74,7 @@ test("shows the empty state without known words", async ({ page }) => {
     page.getByText("Import words from other applications to skip them during card creation", { exact: true }),
   ).toBeVisible();
   await expect(page.getByRole("table")).toHaveCount(0);
+  await expect(clearButton(page)).toHaveCount(0);
 });
 
 test("the form explains what to paste", async ({ page }) => {
@@ -349,6 +351,82 @@ test("deleting a word that another tab already deleted shows no error", async ({
   await expect(errors(secondTab)).toHaveCount(0);
 });
 
+test("clears all words after confirmation", async ({ page }) => {
+  await createKnownWords([
+    { word: "one", hungarianTranslation: "egy" },
+    { word: "two", hungarianTranslation: "kettő" },
+    { word: "three", hungarianTranslation: "három" },
+  ]);
+  await page.goto(address);
+  await expect(listHeading(page, 3)).toBeVisible();
+
+  await clearButton(page).click();
+
+  await expect(confirmation(page).getByText("Delete all 3 known words?", { exact: true })).toBeVisible();
+
+  await answerConfirmation(page, "Yes");
+
+  await expect(confirmation(page)).toHaveCount(0);
+  await expect(listHeading(page, 0)).toBeVisible();
+  await expect(emptyState(page)).toBeVisible();
+  expect(await knownWords()).toEqual([]);
+});
+
+test("clearing removes the message of the last import", async ({ page }) => {
+  await page.goto(address);
+  await importLines(page, ["Haus, ház"]);
+  await expect(importMessage(page)).toHaveText("1 new words imported");
+
+  await clearButton(page).click();
+  await answerConfirmation(page, "Yes");
+
+  await expect(emptyState(page)).toBeVisible();
+  await expect(importMessage(page)).toHaveText("");
+});
+
+test("answering No or pressing Escape keeps the words", async ({ page }) => {
+  await createKnownWords([{ word: "haus" }, { word: "baum" }]);
+  await page.goto(address);
+
+  await clearButton(page).click();
+  await answerConfirmation(page, "No");
+
+  await expect(confirmation(page)).toHaveCount(0);
+  await expect(listHeading(page, 2)).toBeVisible();
+
+  await clearButton(page).click();
+  await expect(confirmation(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await expect(confirmation(page)).toHaveCount(0);
+  await expect(listHeading(page, 2)).toBeVisible();
+  expect(await knownWords()).toEqual([
+    { word: "baum", hungarianTranslation: null },
+    { word: "haus", hungarianTranslation: null },
+  ]);
+});
+
+test("the words cannot be cleared while an import is running", async ({ page }) => {
+  await createKnownWords([{ word: "baum" }]);
+  let answer = () => {};
+  const answering = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/api/known-words", async (route) => {
+    if (route.request().method() === "POST") await answering;
+    await route.fallback();
+  });
+  await page.goto(address);
+  await expect(clearButton(page)).toBeEnabled();
+
+  await importLines(page, ["Haus, ház"]);
+
+  await expect(clearButton(page)).toBeDisabled();
+
+  answer();
+
+  await expect(importMessage(page)).toHaveText("1 new words imported");
+  await expect(clearButton(page)).toBeEnabled();
+});
+
 /** Enters `lines` as the words to import and clicks "Import". */
 async function importLines(page: Page, lines: string[]) {
   await wordsField(page).fill(lines.join("\n"));
@@ -396,6 +474,18 @@ function wordRow(page: Page, word: string) {
 
 function deleteButton(page: Page, word: string) {
   return wordRow(page, word).getByRole("button", { name: "Delete word", exact: true });
+}
+
+function clearButton(page: Page) {
+  return page.getByRole("button", { name: "Clear all known words", exact: true });
+}
+
+function confirmation(page: Page) {
+  return page.getByRole("dialog", { name: "Confirmation", exact: true });
+}
+
+async function answerConfirmation(page: Page, choice: "No" | "Yes") {
+  await confirmation(page).getByRole("button", { name: choice, exact: true }).click();
 }
 
 /** The German words of the table, from top to bottom. */
