@@ -331,10 +331,11 @@ becomes the card's last grading.
 
 ### Requirement: Record of every grading
 
-Every grading SHALL be remembered permanently as its own record: which card, the grade, the moment,
-how long the learner took to reveal the answer, and the resulting learning state, next due moment,
-memory stability, difficulty, elapsed days, scheduled days and learning step. A grading by the
-learner on their own is recorded without a study partner.
+Every grading SHALL be remembered as its own record, for as long as its card is neither deleted nor
+moved back to draft: which card, the grade, the moment, how long the learner took to reveal the
+answer, and the resulting learning state, next due moment, memory stability, difficulty, elapsed
+days, scheduled days and learning step. A grading by the learner on their own is recorded without a
+study partner.
 
 #### Scenario: Grading a card creates a record of the grading
 
