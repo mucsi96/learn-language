@@ -136,7 +136,7 @@ All four card types can be imported, studied and edited, and sources can be main
 - [x] **F38 `card-management` (extend)** - Delete, mark known, move back to draft.
   - Scope: bulk delete with confirmation (and cancel); "Mark N as known"; "Move N to draft" resets scheduling and forgets the grading history; draft selections offer only completion and delete.
   - Notes: Depends on: F05.
-- [~] **F39 `card-health` (new)** - Find incomplete cards: an "unhealthy" view lists ready, reviewed or known cards that miss information.
+- [x] **F39 `card-health` (new)** - Find incomplete cards: an "unhealthy" view lists ready, reviewed or known cards that miss information.
   - Scope: rules per card type (vocabulary: a translation, word type, or noun gender missing; sentence: German, Hungarian or English missing; grammar: Hungarian missing; simple: front or back missing).
   - Notes: Depends on: F36.
 - [ ] **F40 `card-management` (extend)** - Quick filters and suggested known words.
