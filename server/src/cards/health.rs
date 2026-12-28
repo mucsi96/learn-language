@@ -19,7 +19,7 @@ pub(super) fn is_unhealthy(readiness: Readiness, card_type: CardType, data: &Val
 
 /// The texts a card of the type needs, as JSON pointers into its content. The
 /// content is read as it is stored, since a card with gaps is what is looked
-/// for here.
+/// for here. Of several sentences the first one decides, whichever is chosen.
 fn needed_texts(card_type: CardType, data: &Value) -> &'static [&'static str] {
     match card_type {
         CardType::Vocabulary if data["wordType"] == "NOUN" => &[
@@ -35,8 +35,14 @@ fn needed_texts(card_type: CardType, data: &Value) -> &'static [&'static str] {
             "/translation/ch",
             "/wordType",
         ],
+        CardType::Speech => &[
+            "/examples/0/de",
+            "/examples/0/translation/hu",
+            "/examples/0/translation/en",
+        ],
+        CardType::Grammar => &["/examples/0/translation/hu"],
         // Not checked for missing information.
-        CardType::Speech | CardType::Grammar | CardType::Simple => &[],
+        CardType::Simple => &[],
     }
 }
 
