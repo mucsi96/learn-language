@@ -43,6 +43,12 @@ const startingChoices = [
   "claude-haiku-4-5 for Answer Check",
 ];
 
+/** The primary choices that are selected in a newly set up product. */
+const startingPrimaryChoices = [
+  "claude-opus-4-8 as primary for Card Generation",
+  "claude-haiku-4-5 as primary for Answer Check",
+];
+
 const heading = (page: Page) => page.getByRole("heading", { level: 1, name: "Data Models", exact: true });
 const matrix = (page: Page) => page.getByRole("table", { name: "Chat model settings matrix", exact: true });
 const modelNames = (page: Page) => matrix(page).getByRole("rowheader");
@@ -672,6 +678,7 @@ test("a newly set up product starts with three choices", async ({ page }) => {
   await page.goto(address);
 
   await expectOnlyOn(page, startingChoices);
+  await expectOnlyPrimary(page, startingPrimaryChoices);
 });
 
 test("disabled starting choices stay disabled after a restart", async ({ page }) => {
@@ -689,14 +696,38 @@ test("disabled starting choices stay disabled after a restart", async ({ page })
   await page.goto(address);
 
   await expectOnlyOn(page, []);
+  await expectOnlyPrimary(page, []);
+});
+
+test("a changed starting primary model stays changed after a restart", async ({ page }) => {
+  await forgetStartingModelChoices();
+  await restart("server");
+  const saved = savedChoices(page);
+  await page.goto(address);
+  await expectOnlyPrimary(page, startingPrimaryChoices);
+  await primaryChoice(page, "gpt-5.5 as primary for Card Generation").click();
+  await expect.poll(() => saved).toEqual([204]);
+
+  await restart("server");
+  await page.goto(address);
+
+  await expectOnlyPrimary(page, [
+    "gpt-5.5 as primary for Card Generation",
+    "claude-haiku-4-5 as primary for Answer Check",
+  ]);
+  await expectOnlyOn(page, startingChoices);
 });
 
 test("setting up keeps the choices already stored", async ({ page }) => {
-  await enableModels([{ model: "grok-4.6", task: "TRANSLATION" }]);
+  await enableModels([
+    { model: "grok-4.6", task: "TRANSLATION", primary: true },
+    { model: "claude-sonnet-5", task: "EXTRACTION" },
+  ]);
   await forgetStartingModelChoices();
   await restart("server");
 
   await page.goto(address);
 
-  await expectOnlyOn(page, ["grok-4.6 for Translation"]);
+  await expectOnlyOn(page, ["grok-4.6 for Translation", "claude-sonnet-5 for Extraction"]);
+  await expectOnlyPrimary(page, ["grok-4.6 as primary for Translation"]);
 });
