@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import {
+  chooseOption,
   edges,
   expectNoSidewaysScrolling,
   goWithinApp,
@@ -983,12 +984,6 @@ const stateFilter = (page: Page) => filterSelect(page, "Filter by state");
 const lastReviewFilter = (page: Page) => filterSelect(page, "Filter by last review time");
 const reviewScoreFilter = (page: Page) => filterSelect(page, "Filter by review score");
 const readinessFilter = (page: Page) => filterSelect(page, "Filter by readiness");
-
-/** Chooses the option in a filter that takes a single choice. */
-async function chooseOption(page: Page, filter: Locator, option: string): Promise<void> {
-  await filter.click();
-  await page.getByRole("option", { name: option, exact: true }).click();
-}
 
 test("filters the cards by learning state", async ({ page }) => {
   const now = Date.now();

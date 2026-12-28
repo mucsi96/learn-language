@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import { fetchApi } from "@/lib/api"
+import type { Task } from "./tasks"
 
 /** The kind of model a call was made to. */
 export type CallType = "CHAT" | "IMAGE" | "AUDIO"
@@ -22,10 +23,30 @@ export type Call = {
   processingTimeMs: number | null
 }
 
-/** Every remembered call, newest first. */
-export function useCalls() {
+/** Which calls are meant: those that match everything that is not `null`. */
+export type CallFilter = {
+  /** From the start of the day up to, but not including, its end. */
+  day: { dayStart: Date; dayEnd: Date } | null
+  type: CallType | null
+  task: Task | null
+}
+
+/** The remembered calls that match the filter, newest first. */
+export function useCalls(filter: CallFilter) {
   return useQuery({
-    queryKey: ["model-usage", "calls"],
-    queryFn: () => fetchApi<Call[]>("/api/model-usage-logs"),
+    queryKey: ["model-usage", "calls", filter],
+    queryFn: () =>
+      fetchApi<Call[]>(`/api/model-usage-logs?${filterQuery(filter)}`),
+  })
+}
+
+function filterQuery({ day, type, task }: CallFilter): URLSearchParams {
+  return new URLSearchParams({
+    ...(day && {
+      dayStart: day.dayStart.toISOString(),
+      dayEnd: day.dayEnd.toISOString(),
+    }),
+    ...(type && { type }),
+    ...(task && { task }),
   })
 }
