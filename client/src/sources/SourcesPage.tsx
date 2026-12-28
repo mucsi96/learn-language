@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react"
+import { useId, useState, type ReactNode } from "react"
 import { MoreHorizontalIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { AppLink } from "@/components/nav-link"
@@ -16,7 +16,9 @@ import {
   EmptyHeader,
   EmptyTitle,
 } from "@/components/ui/empty"
+import { Label } from "@/components/ui/label"
 import { Spinner } from "@/components/ui/spinner"
+import { Switch } from "@/components/ui/switch"
 import {
   Table,
   TableBody,
@@ -43,6 +45,7 @@ import { EditSourceDialog } from "./EditSourceDialog"
 
 export function SourcesPage() {
   const { data: sources, isPending, isError } = useSources()
+  const [attentionOnly, setAttentionOnly] = useState(false)
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<Source | null>(null)
@@ -65,12 +68,24 @@ export function SourcesPage() {
           <p className="text-muted-foreground">Manage your learning sources</p>
         </div>
         {/* Without sources the empty state offers the button instead. */}
-        {!isPending && !empty && addSourceButton}
+        {!isPending && !empty && (
+          <div className="flex flex-wrap items-center gap-4">
+            {/* A list that could not be read may have no source to filter. */}
+            {!isError && sources && (
+              <AttentionSwitch
+                checked={attentionOnly}
+                onCheckedChange={setAttentionOnly}
+              />
+            )}
+            {addSourceButton}
+          </div>
+        )}
       </header>
       <SourceList
         sources={sources}
         isPending={isPending}
         isError={isError}
+        attentionOnly={attentionOnly}
         addSourceButton={addSourceButton}
         onEdit={setEditing}
         onDelete={setDeleting}
@@ -90,10 +105,27 @@ export function SourcesPage() {
   )
 }
 
+function AttentionSwitch({
+  checked,
+  onCheckedChange,
+}: {
+  checked: boolean
+  onCheckedChange: (checked: boolean) => void
+}) {
+  const id = useId()
+  return (
+    <div className="flex items-center gap-2">
+      <Switch id={id} checked={checked} onCheckedChange={onCheckedChange} />
+      <Label htmlFor={id}>Needs attention only</Label>
+    </div>
+  )
+}
+
 function SourceList({
   sources,
   isPending,
   isError,
+  attentionOnly,
   addSourceButton,
   onEdit,
   onDelete,
@@ -101,6 +133,7 @@ function SourceList({
   sources: Source[] | undefined
   isPending: boolean
   isError: boolean
+  attentionOnly: boolean
   addSourceButton: ReactNode
   onEdit: (id: string) => void
   onDelete: (source: Source) => void
@@ -127,7 +160,13 @@ function SourceList({
       </Empty>
     )
   }
-  return <SourceTable sources={sources} onEdit={onEdit} onDelete={onDelete} />
+  const shown = attentionOnly
+    ? sources.filter(({ cards }) => needsAttention(cards))
+    : sources
+  if (!shown.length) {
+    return <p>No sources need attention.</p>
+  }
+  return <SourceTable sources={shown} onEdit={onEdit} onDelete={onDelete} />
 }
 
 function SourceTable({

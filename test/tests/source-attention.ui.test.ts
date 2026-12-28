@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expectLeftToRight, tableColumns } from "../app.ts";
+import { expectLeftToRight, expectNoSidewaysScrolling, tableColumns } from "../app.ts";
 import { createVocabularyCard } from "../cards.ts";
 import { createCard, createSource } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
@@ -7,10 +7,19 @@ import { expect, test } from "../fixtures.ts";
 const sourcesTable = (page: Page) => page.getByRole("table", { name: "Sources", exact: true });
 const cardsTable = (page: Page) => page.getByRole("table", { name: "Cards", exact: true });
 const updateButton = (page: Page) => page.getByRole("button", { name: "Update", exact: true });
+const attentionSwitch = (page: Page) => page.getByRole("switch", { name: "Needs attention only", exact: true });
+const addSourceButton = (page: Page) => page.getByRole("button", { name: "Add Source", exact: true });
+const noSourcesYet = (page: Page) => page.getByRole("heading", { name: "No sources yet", exact: true });
+const noneNeedAttention = (page: Page) => page.getByText("No sources need attention.", { exact: true });
 const goetheA1 = { id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" };
+const goetheA2 = { id: "goethe-a2", name: "Goethe A2", languageLevel: "A2", cardTypes: "VOCABULARY" };
 const ckadPrep = { id: "ckad-prep", name: "CKAD Prep", languageLevel: "A1", cardTypes: "SIMPLE" };
 const dockerBasics = { id: "docker-basics", name: "Docker Basics", languageLevel: "A1", cardTypes: "SIMPLE" };
 const day = 24 * 60 * 60 * 1000;
+
+/** The names in the Sources table, from top to bottom. */
+const listedNames = async (page: Page) =>
+  (await tableColumns(sourcesTable(page), ["Name"])).map(({ Name }) => Name);
 
 /** The counts under "Attention" in the source's row, from left to right. */
 const attentionCounts = (page: Page, source: string) =>
@@ -322,4 +331,157 @@ test("the flagged count follows a card flagged late while studying", async ({ pa
   save();
 
   await expect(attentionCounts(page, "Goethe A1")).toHaveText(["2 flagged"]);
+});
+
+test("the switch hides the sources that are all clear", async ({ page }) => {
+  await createSource(goetheA1);
+  await createSource(goetheA2);
+  await createVocabularyCard({
+    id: "attention-only-card",
+    sourcePageNumber: 9,
+    word: "Hund",
+    wordType: "NOUN",
+    english: "dog",
+    flagged: true,
+  });
+
+  await page.goto("/sources");
+
+  await expect(attentionSwitch(page)).not.toBeChecked();
+  await expect.poll(() => listedNames(page)).toEqual(["Goethe A1", "Goethe A2"]);
+
+  await attentionSwitch(page).click();
+
+  await expect(attentionSwitch(page)).toBeChecked();
+  await expect.poll(() => listedNames(page)).toEqual(["Goethe A1"]);
+
+  await attentionSwitch(page).click();
+
+  await expect(attentionSwitch(page)).not.toBeChecked();
+  await expect.poll(() => listedNames(page)).toEqual(["Goethe A1", "Goethe A2"]);
+});
+
+test("any reason keeps a source listed", async ({ page }) => {
+  const card = { readiness: "READY", state: "NEW", ...pod };
+  for (const { letter, content } of [
+    { letter: "a", content: { ...card, flagged: true } },
+    { letter: "b", content: { ...card, readiness: "DRAFT" } },
+    { letter: "c", content: { ...card, ...knownByHeart } },
+    { letter: "d", content: { ...card, backText: undefined } },
+    { letter: "e", content: card },
+  ]) {
+    const id = `quelle-${letter}`;
+    await createSource({ ...ckadPrep, id, name: `Quelle ${letter.toUpperCase()}` });
+    await createCard({ id: `karte-${letter}`, sourceId: id, ...content });
+  }
+  await page.goto("/sources");
+
+  await attentionSwitch(page).click();
+
+  await expect.poll(() => listedNames(page)).toEqual(["Quelle A", "Quelle B", "Quelle C", "Quelle D"]);
+});
+
+test("the switch is off after a reload and on the next visit", async ({ page }) => {
+  await createSource(goetheA1);
+  await createSource(goetheA2);
+  await createVocabularyCard({ ...hund, flagged: true });
+  await page.goto("/sources");
+  await attentionSwitch(page).click();
+  await expect.poll(() => listedNames(page)).toEqual(["Goethe A1"]);
+
+  await page.reload();
+
+  await expect(attentionSwitch(page)).not.toBeChecked();
+  await expect.poll(() => listedNames(page)).toEqual(["Goethe A1", "Goethe A2"]);
+
+  await attentionSwitch(page).click();
+  await expect.poll(() => listedNames(page)).toEqual(["Goethe A1"]);
+  await attentionLink(page, "Goethe A1", "1 flagged").click();
+  await expect(cardsTable(page)).toBeVisible();
+  await goToSources(page);
+
+  await expect(attentionSwitch(page)).not.toBeChecked();
+  await expect.poll(() => listedNames(page)).toEqual(["Goethe A1", "Goethe A2"]);
+});
+
+test("offers no switch without sources", async ({ page }) => {
+  await page.goto("/sources");
+
+  await expect(noSourcesYet(page)).toBeVisible();
+  await expect(attentionSwitch(page)).toHaveCount(0);
+});
+
+test("the switch fits a phone screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await createSource(goetheA1);
+  await createVocabularyCard({ ...hund, flagged: true });
+
+  await page.goto("/sources");
+
+  await expect(attentionSwitch(page)).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText("Needs attention only", { exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(addSourceButton(page)).toBeInViewport({ ratio: 1 });
+  await expectNoSidewaysScrolling(page);
+});
+
+test("says so when no source needs attention", async ({ page }) => {
+  await createSource(goetheA1);
+  await page.goto("/sources");
+  await expect.poll(() => listedNames(page)).toEqual(["Goethe A1"]);
+
+  await attentionSwitch(page).click();
+
+  await expect(noneNeedAttention(page)).toBeVisible();
+  await expect(sourcesTable(page)).toHaveCount(0);
+  await expect(page.getByText("Goethe A1", { exact: true })).toHaveCount(0);
+  await expect(noSourcesYet(page)).toHaveCount(0);
+  await expect(attentionSwitch(page)).toBeVisible();
+  await expect(addSourceButton(page)).toBeVisible();
+
+  await attentionSwitch(page).click();
+
+  await expect.poll(() => listedNames(page)).toEqual(["Goethe A1"]);
+  await expect(noneNeedAttention(page)).toHaveCount(0);
+});
+
+test("a source added while the switch is on stays hidden", async ({ page }) => {
+  await createSource(goetheA1);
+  await page.goto("/sources");
+  await attentionSwitch(page).click();
+  await expect(noneNeedAttention(page)).toBeVisible();
+
+  await addSourceButton(page).click();
+  const dialog = page.getByRole("dialog", { name: "Add New Source", exact: true });
+  await dialog.getByRole("textbox", { name: "Name", exact: true }).fill("CKAD Prep");
+  await dialog.getByRole("radio", { name: "JSON", exact: true }).check();
+  await dialog.getByRole("checkbox", { name: "Simple", exact: true }).check();
+  await dialog.getByRole("combobox", { name: "Language Level", exact: true }).click();
+  await page.getByRole("option", { name: "A1 - Beginner", exact: true }).click();
+  await dialog.getByRole("button", { name: "Create", exact: true }).click();
+
+  await expect(dialog).toHaveCount(0);
+  await expect(noneNeedAttention(page)).toBeVisible();
+
+  await attentionSwitch(page).click();
+
+  await expect.poll(() => listedNames(page)).toEqual(["CKAD Prep", "Goethe A1"]);
+});
+
+test("deleting the last source that needs attention leaves the message", async ({ page }) => {
+  await createSource(goetheA1);
+  await createSource({ ...goetheA1, id: "goethe-b1", name: "Goethe B1", languageLevel: "B1" });
+  await createVocabularyCard({ ...hund, sourceId: "goethe-b1", readiness: "DRAFT" });
+  await page.goto("/sources");
+  await attentionSwitch(page).click();
+  await expect.poll(() => listedNames(page)).toEqual(["Goethe B1"]);
+
+  await sourcesTable(page).getByRole("button", { name: "Actions for Goethe B1", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Confirmation", exact: true })
+    .getByRole("button", { name: "Yes", exact: true })
+    .click();
+
+  await expect(page.getByText("Goethe B1", { exact: true })).toHaveCount(0);
+  await expect(noneNeedAttention(page)).toBeVisible();
 });
