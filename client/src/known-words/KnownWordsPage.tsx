@@ -1,6 +1,7 @@
 import { Delete02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useId, useState, type FormEvent, type ReactNode } from "react"
+import { ConfirmationDialog } from "@/components/confirmation-dialog"
 import { Button } from "@/components/ui/button"
 import {
   Empty,
@@ -20,6 +21,7 @@ import {
 import { Textarea } from "@/components/ui/textarea"
 import { pageTitle } from "@/lib/title"
 import {
+  useClearKnownWords,
   useDeleteKnownWord,
   useImportKnownWords,
   useKnownWords,
@@ -28,6 +30,7 @@ import {
 
 /** The settings page that imports and lists the words the learner already knows. */
 export function KnownWordsPage() {
+  // Held here for both parts: clearing the list also removes the import's message.
   const importWords = useImportKnownWords()
 
   return (
@@ -35,7 +38,7 @@ export function KnownWordsPage() {
       <title>{pageTitle("Known Words")}</title>
       <h1 className="sr-only">Known Words</h1>
       <ImportForm importWords={importWords} />
-      <KnownWordList />
+      <KnownWordList importWords={importWords} />
     </div>
   )
 }
@@ -99,17 +102,41 @@ function ImportForm({
   )
 }
 
-/** The known words and, once they are read, how many there are. */
-function KnownWordList() {
+/** The known words and, once they are read, how many there are and a way to clear them. */
+function KnownWordList({
+  importWords,
+}: {
+  importWords: ReturnType<typeof useImportKnownWords>
+}) {
   const { data: words, isPending } = useKnownWords()
+  const [confirming, setConfirming] = useState(false)
   // Held here, not in the table, which goes away with the last word.
   const deleteWord = useDeleteKnownWord()
+  const clearWords = useClearKnownWords()
+
+  function clear() {
+    importWords.reset()
+    clearWords.mutate()
+  }
 
   return (
     <section className="flex min-w-0 flex-col gap-4">
-      <PartHeading>
-        {words ? `Known Words (${words.length})` : "Known Words"}
-      </PartHeading>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <PartHeading>
+          {words ? `Known Words (${words.length})` : "Known Words"}
+        </PartHeading>
+        {words && words.length > 0 && (
+          // Clearing resets the import, which would lose the result of a running one.
+          <Button
+            variant="destructive"
+            size="sm"
+            disabled={importWords.isPending}
+            onClick={() => setConfirming(true)}
+          >
+            Clear all known words
+          </Button>
+        )}
+      </div>
       {isPending && <LoadingWords />}
       {/* A failure is reported as a notification; an unread list is not an empty one. */}
       {words &&
@@ -118,6 +145,13 @@ function KnownWordList() {
         ) : (
           <NoWords />
         ))}
+      <ConfirmationDialog
+        open={confirming}
+        onClose={() => setConfirming(false)}
+        onConfirm={clear}
+      >
+        Delete all {words?.length} known words?
+      </ConfirmationDialog>
     </section>
   )
 }

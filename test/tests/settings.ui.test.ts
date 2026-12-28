@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { edges, expectNoSidewaysScrolling } from "../app.ts";
-import { createSourceGroup } from "../db.ts";
+import { createKnownWords, createSourceGroup } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 
 test("the profile menu leads to the Settings area", async ({ page }) => {
@@ -76,6 +76,26 @@ test("the settings navigation links to Source Groups between Learning Partners a
 
   await expect(page.getByRole("heading", { level: 1, name: "Source Groups", exact: true })).toBeVisible();
   await expect(sourceGroupsLink).toHaveAttribute("aria-current", "page");
+});
+
+test("the Known Words page fits a phone screen", async ({ page }) => {
+  await createKnownWords([{ word: "haus", hungarianTranslation: "ház" }]);
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  await page.goto("/settings/known-words");
+
+  const importButton = page.getByRole("button", { name: "Import words", exact: true });
+  const listHeading = page.getByRole("heading", { level: 2, name: "Known Words (1)", exact: true });
+  await expectWithinScreenWidth(page, [
+    settingsNavigation(page),
+    page.getByRole("textbox", { name: "Words to import", exact: true }),
+    importButton,
+    listHeading,
+    page.getByRole("button", { name: "Clear all known words", exact: true }),
+    page.getByRole("button", { name: "Delete word", exact: true }),
+  ]);
+  expect((await edges(listHeading)).top).toBeGreaterThanOrEqual((await edges(importButton)).bottom);
+  await expectNoSidewaysScrolling(page);
 });
 
 test("the Learning Partners page fits a phone screen", async ({ page }) => {
