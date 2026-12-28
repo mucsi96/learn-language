@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { toast } from "sonner"
 import { fetchApi, fetchFile, fetchFound } from "@/lib/api"
+import { notice } from "@/lib/notice"
 import { saveFile } from "@/lib/save-file"
 
 /** A source's study session of one learner day. */
@@ -340,6 +342,60 @@ export function useExportStruggledCards(sessionId: string) {
       if (pdf !== undefined) saveFile(pdf, "struggled-cards.pdf")
     },
   })
+}
+
+/**
+ * How many of the source's cards are suggested as known. Asked afresh on every
+ * mount, never shown from an earlier visit, and again whenever the source's
+ * cards change.
+ */
+export function useSuggestedKnownCount(sourceId: string) {
+  return useQuery({
+    queryKey: ["cards", sourceId, "suggested-known"],
+    queryFn: async () => {
+      const query = new URLSearchParams({ sourceId })
+      const { count } = await fetchApi<{ count: number }>(
+        `/api/cards/suggested-known?${query}`
+      )
+      return count
+    },
+    gcTime: 0,
+  })
+}
+
+/**
+ * Marks every card of the source that is suggested as known at that moment as
+ * known, and tells the learner how many there were, if any. Once done, the
+ * number of suggested cards is forgotten and asked afresh. A failure is reported
+ * by the app's notification and changes nothing.
+ */
+export function useMarkSuggestedKnown(sourceId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () =>
+      fetchApi<{ marked: number }>("/api/cards/mark-suggested-known", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sourceId }),
+      }),
+    onSuccess: ({ marked }) => {
+      if (marked > 0) {
+        toast.success(`${countWords(marked)} marked as known`, notice)
+      }
+      return Promise.all([
+        queryClient.resetQueries({ queryKey: ["cards", sourceId] }),
+        // The source's card count counts cards ready to study.
+        queryClient.invalidateQueries({ queryKey: ["sources", sourceId] }),
+        // Known cards are no longer counted as due.
+        queryClient.invalidateQueries({ queryKey: dueCountsKey }),
+      ])
+    },
+  })
+}
+
+/** A number of words, such as "1 word" or "2 words". */
+export function countWords(count: number): string {
+  return `${count} ${count === 1 ? "word" : "words"}`
 }
 
 /** How the learner remembered a card: they did not know it, or they did. */

@@ -389,6 +389,11 @@ export async function setReadiness(cardId: string, readiness: string): Promise<v
   await pool.query(`UPDATE learn_language.cards SET readiness = $2 WHERE id = $1`, [cardId, readiness]);
 }
 
+/** Sets how many times the card `cardId` was graded, as when it is graded on another device meanwhile. */
+export async function setReps(cardId: string, reps: number): Promise<void> {
+  await pool.query(`UPDATE learn_language.cards SET reps = $2 WHERE id = $1`, [cardId, reps]);
+}
+
 /** Makes the card `cardId` next due at `due`, as when it is rescheduled elsewhere while it is studied. */
 export async function setDue(cardId: string, due: Date): Promise<void> {
   // The column holds UTC without a time zone.
