@@ -23,9 +23,29 @@ const KNOWN: &str = Readiness::Known.as_str();
 /// The learning state of a card that has never been studied.
 const NEW: &str = "NEW";
 
+/// The learning state of a card the learner has learned and reviews at growing
+/// intervals.
+const REVIEW: &str = "REVIEW";
+
 /// Cards ready to study, leaving out drafts and cards still waiting in review.
 pub(crate) fn ready_to_study() -> diesel::dsl::Eq<cards::readiness, &'static str> {
     cards::readiness.eq(READY)
+}
+
+/// Cards the learner seems to know by heart, which are suggested to be marked as
+/// known: ready to study, in review with a memory lasting 30 days or more,
+/// graded often enough to tell and hardly ever forgotten.
+#[diesel::dsl::auto_type]
+fn suggested_as_known() -> _ {
+    // `auto_type` cannot tell the types of these by itself.
+    let ready: diesel::dsl::Eq<cards::readiness, &'static str> = ready_to_study();
+    let review: &'static str = REVIEW;
+    let lasting_days: f32 = 30.0;
+    ready
+        .and(cards::state.eq(review))
+        .and(cards::stability.ge(lasting_days))
+        .and(cards::reps.ge(5_i32))
+        .and(cards::lapses.le(1_i32))
 }
 
 /// Cards that are not drafts: every stored readiness other than a draft's.
@@ -65,6 +85,9 @@ pub struct CardListing {
     pub due: NaiveDateTime,
     /// Whether the learner marked it for a closer look.
     pub flagged: bool,
+    /// Whether the learner seems to know it by heart.
+    #[diesel(select_expression = suggested_as_known())]
+    pub suggested_known: bool,
     /// As stored; see `CardType::parse`.
     pub type_: String,
     /// Its content, as its type stores it.

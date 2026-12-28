@@ -304,6 +304,9 @@ struct CardSummary {
     score: Option<usize>,
     /// Whether the learner marked it for a closer look.
     flagged: bool,
+    /// Whether the learner seems to know it by heart, so it is suggested to be
+    /// marked as known.
+    suggested_known: bool,
     /// Whether it is in use although it misses information its type needs.
     unhealthy: bool,
 }
@@ -333,6 +336,7 @@ impl CardSummary {
             streak: history.map(|history| history.streak),
             score: history.map(|history| history.score),
             flagged: card.flagged,
+            suggested_known: card.suggested_known,
             unhealthy: health::is_unhealthy(readiness, card_type, &card.data),
         })
     }
