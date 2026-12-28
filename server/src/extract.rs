@@ -5,8 +5,9 @@ use axum::extract::{FromRequest, FromRequestParts};
 
 use crate::error::AppError;
 
+/// The query string. A parameter given several times can be read into a `Vec`.
 #[derive(FromRequestParts)]
-#[from_request(via(axum::extract::Query), rejection(AppError))]
+#[from_request(via(axum_extra::extract::Query), rejection(AppError))]
 pub struct Query<T>(pub T);
 
 #[derive(FromRequestParts)]

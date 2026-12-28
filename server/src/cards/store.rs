@@ -2,14 +2,15 @@ use chrono::NaiveDateTime;
 use diesel::dsl::count;
 use diesel::upsert::excluded;
 use diesel::{
-    AggregateExpressionMethods, AsChangeset, BoolExpressionMethods, ExpressionMethods, Insertable,
-    OptionalExtension, QueryDsl, Queryable, Selectable, SelectableHelper,
+    AggregateExpressionMethods, AnyJsonExpressionMethods, AsChangeset, BoolExpressionMethods,
+    ExpressionMethods, Insertable, OptionalExtension, QueryDsl, Queryable, Selectable,
+    SelectableHelper,
 };
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 use serde::Serialize;
 
 use super::{CardContent, NewCard, Readiness, Translation};
-use crate::schema::learn_language::{cards, review_logs};
+use crate::schema::learn_language::{cards, review_logs, sources};
 use crate::sources::CardType;
 use crate::study::CardState;
 
@@ -185,6 +186,24 @@ pub async fn contents_past_draft(
             cards::type_,
             cards::data,
         ))
+        .load(conn)
+        .await
+}
+
+/// The German word of every vocabulary card whose source belongs to one of the
+/// groups `group_ids`, whatever the card's readiness, in no particular order.
+/// Only the word is read, since a card's content can be large.
+pub async fn words_in_groups(
+    conn: &mut AsyncPgConnection,
+    group_ids: &[String],
+) -> diesel::QueryResult<Vec<String>> {
+    let word = cards::data.retrieve_as_text("word");
+    cards::table
+        .inner_join(sources::table)
+        .filter(sources::group_id.eq_any(group_ids))
+        .filter(cards::type_.eq(CardType::Vocabulary.as_str()))
+        .filter(word.is_not_null())
+        .select(word)
         .load(conn)
         .await
 }
