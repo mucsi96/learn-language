@@ -33,6 +33,7 @@ import {
   useDeleteSource,
   useSources,
   useUpdateSource,
+  type ReadinessCounts,
   type Source,
 } from "./api"
 import { DeleteSourceDialog } from "./DeleteSourceDialog"
@@ -143,6 +144,7 @@ function SourceTable({
           <TableHead>Name</TableHead>
           <TableHead className="w-0">Level</TableHead>
           <TableHead className="w-0">Cards</TableHead>
+          <TableHead className="w-0">Readiness</TableHead>
           <TableHead className="w-0">Attention</TableHead>
           <TableHead className="w-0">
             <span className="sr-only">Actions</span>
@@ -158,6 +160,9 @@ function SourceTable({
             <TableCell>{source.languageLevel}</TableCell>
             <TableCell>{source.cards.total}</TableCell>
             <TableCell>
+              <ReadinessBreakdown counts={source.cards.readiness} />
+            </TableCell>
+            <TableCell>
               {source.cards.drafts > 0 && `${source.cards.drafts} draft`}
             </TableCell>
             <TableCell>
@@ -171,6 +176,29 @@ function SourceTable({
         ))}
       </TableBody>
     </Table>
+  )
+}
+
+/** Each readiness the table counts, in the order it is shown. */
+const readinessLabels: { readiness: keyof ReadinessCounts; label: string }[] = [
+  { readiness: "ready", label: "Ready" },
+  { readiness: "known", label: "Known" },
+  { readiness: "inReview", label: "In Review" },
+  { readiness: "reviewed", label: "Reviewed" },
+]
+
+/** One count per readiness that any card has. */
+function ReadinessBreakdown({ counts }: { counts: ReadinessCounts }) {
+  const shown = readinessLabels.filter(({ readiness }) => counts[readiness] > 0)
+  if (!shown.length) {
+    return null
+  }
+  return (
+    <ul aria-label="Cards by readiness" className="flex gap-3">
+      {shown.map(({ readiness, label }) => (
+        <li key={readiness}>{`${label} ${counts[readiness]}`}</li>
+      ))}
+    </ul>
   )
 }
 
