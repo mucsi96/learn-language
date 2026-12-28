@@ -76,8 +76,31 @@ pub struct CardCounts {
     /// Every card but the drafts.
     #[diesel(select_expression = count_past_draft())]
     pub total: i64,
-    #[diesel(select_expression = count_drafts())]
+    #[diesel(select_expression = count_in(Readiness::Draft))]
+    #[diesel(select_expression_type = count_in)]
     pub drafts: i64,
+    #[diesel(embed)]
+    pub readiness: ReadinessCounts,
+}
+
+/// How many cards have each readiness, apart from the drafts.
+#[derive(Default, Queryable, Selectable, Serialize)]
+#[diesel(table_name = cards)]
+#[diesel(check_for_backend(diesel::pg::Pg))]
+#[serde(rename_all = "camelCase")]
+pub struct ReadinessCounts {
+    #[diesel(select_expression = count_in(Readiness::Ready))]
+    #[diesel(select_expression_type = count_in)]
+    pub ready: i64,
+    #[diesel(select_expression = count_in(Readiness::Known))]
+    #[diesel(select_expression_type = count_in)]
+    pub known: i64,
+    #[diesel(select_expression = count_in(Readiness::InReview))]
+    #[diesel(select_expression_type = count_in)]
+    pub in_review: i64,
+    #[diesel(select_expression = count_in(Readiness::Reviewed))]
+    #[diesel(select_expression_type = count_in)]
+    pub reviewed: i64,
 }
 
 #[diesel::dsl::auto_type]
@@ -87,9 +110,9 @@ fn count_past_draft() -> _ {
 }
 
 #[diesel::dsl::auto_type]
-fn count_drafts() -> _ {
-    let draft: &'static str = DRAFT;
-    count(cards::id).aggregate_filter(cards::readiness.eq(draft))
+fn count_in(readiness: Readiness) -> _ {
+    let stored: &'static str = readiness.as_str();
+    count(cards::id).aggregate_filter(cards::readiness.eq(stored))
 }
 
 /// The card counts of every source that holds cards, by the source's
