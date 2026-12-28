@@ -1,9 +1,12 @@
 import type { Page } from "@playwright/test";
-import { enabledModels, enableModels, forgetStartingModelChoices } from "../db.ts";
+import { enabledModels, enableModels, forgetStartingModelChoices, primaryModels } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { restart } from "../pod.ts";
 
 const address = "/settings/data-models";
+
+/** Where the app reads the choices and saves those of its switches, and where it saves its primary choices. */
+const choicesAddress = /\/api\/chat-model-settings(\/primary)?$/;
 
 /** Every offered model, from top to bottom, under the provider whose logo it shows. */
 const modelsByProvider = {
@@ -50,6 +53,12 @@ const modelRow = (page: Page, model: string) =>
 const switches = (page: Page) => page.getByRole("switch");
 /** The switch named `name`, such as "gpt-5.6-sol for Translation". */
 const modelSwitch = (page: Page, name: string) => page.getByRole("switch", { name, exact: true });
+const primaryChoices = (page: Page) => page.getByRole("radio");
+/** The primary choice of `name`, such as "gpt-5.6-sol as primary for Translation". */
+const primaryChoice = (page: Page, name: string) => page.getByRole("radio", { name: `Set ${name}`, exact: true });
+/** The primary choices in the column of `task`, such as "Translation". */
+const primaryChoicesFor = (page: Page, task: string) =>
+  page.getByRole("radio", { name: new RegExp(`^Set .+ as primary for ${task}$`) });
 /** The heading of the column of `task`, such as "Translation". */
 const taskHeading = (page: Page, task: string) =>
   matrix(page).getByRole("columnheader", { name: task, exact: true });
@@ -71,11 +80,23 @@ async function expectOnlyOn(page: Page, names: string[]) {
   await expect(page.getByRole("switch", { checked: true })).toHaveCount(names.length);
 }
 
+/**
+ * Checks that the primary choices of `names`, such as "gpt-5.6-sol as primary for Translation", are selected and
+ * every other one of the matrix is not.
+ */
+async function expectOnlyPrimary(page: Page, names: string[]) {
+  await expect(primaryChoices(page)).toHaveCount(models.length * tasks.length);
+  for (const name of names) {
+    await expect(primaryChoice(page, name)).toBeChecked();
+  }
+  await expect(page.getByRole("radio", { checked: true })).toHaveCount(names.length);
+}
+
 /** Holds back the app's `method` requests for the choices until the returned function is called. */
 async function holdBack(page: Page, method: "GET" | "PUT"): Promise<() => void> {
   let answer = () => {};
   const answering = new Promise<void>((resolve) => (answer = resolve));
-  await page.route("**/api/chat-model-settings", async (route) => {
+  await page.route(choicesAddress, async (route) => {
     if (route.request().method() === method) await answering;
     await route.fallback();
   });
@@ -84,7 +105,7 @@ async function holdBack(page: Page, method: "GET" | "PUT"): Promise<() => void> 
 
 /** Makes the app's `method` requests for the choices fail with the reason "Service unavailable". */
 async function failRequests(page: Page, method: "GET" | "PUT") {
-  await page.route("**/api/chat-model-settings", (route) =>
+  await page.route(choicesAddress, (route) =>
     route.request().method() === method
       ? route.fulfill({ status: 503, json: { error: "Service unavailable" } })
       : route.fallback(),
@@ -95,7 +116,7 @@ async function failRequests(page: Page, method: "GET" | "PUT") {
 function savedChoices(page: Page): number[] {
   const statuses: number[] = [];
   page.on("response", (response) => {
-    if (response.request().method() === "PUT" && response.url().endsWith("/api/chat-model-settings")) {
+    if (response.request().method() === "PUT" && choicesAddress.test(response.url())) {
       statuses.push(response.status());
     }
   });
@@ -151,6 +172,18 @@ test("every model has a switch per task", async ({ page }) => {
   }
 });
 
+test("every model has a primary choice per task", async ({ page }) => {
+  await page.goto(address);
+
+  for (const model of models) {
+    const rowChoices = modelRow(page, model).getByRole("cell").getByRole("radio");
+    await expect(rowChoices).toHaveCount(9);
+    for (const [column, task] of tasks.entries()) {
+      await expect(rowChoices.nth(column)).toHaveAccessibleName(`Set ${model} as primary for ${task}`);
+    }
+  }
+});
+
 test("shows the models enabled before", async ({ page }) => {
   await enableModels([
     { model: "gpt-5.6-sol", task: "TRANSLATION" },
@@ -162,9 +195,33 @@ test("shows the models enabled before", async ({ page }) => {
   await expectOnlyOn(page, ["gpt-5.6-sol for Translation", "gpt-5.6-luna for Classification"]);
 });
 
+test("shows the primary model of a task", async ({ page }) => {
+  await enableModels([
+    { model: "gpt-5.6-sol", task: "TRANSLATION", primary: true },
+    { model: "grok-4.6", task: "TRANSLATION" },
+    { model: "gpt-5.6-sol", task: "EXTRACTION" },
+  ]);
+
+  await page.goto(address);
+
+  await expectOnlyPrimary(page, ["gpt-5.6-sol as primary for Translation"]);
+});
+
+test("only enabled models can be made primary", async ({ page }) => {
+  await enableModels([{ model: "grok-4.6", task: "TRANSLATION" }]);
+
+  await page.goto(address);
+
+  await expect(primaryChoice(page, "gpt-5.6-sol as primary for Translation")).toBeDisabled();
+  await expect(primaryChoice(page, "gpt-5.6-sol as primary for Translation")).not.toBeChecked();
+  await expect(primaryChoice(page, "grok-4.6 as primary for Translation")).toBeEnabled();
+  await expect(primaryChoice(page, "grok-4.6 as primary for Translation")).not.toBeChecked();
+  await expect(primaryChoice(page, "grok-4.6 as primary for Extraction")).toBeDisabled();
+});
+
 test("a model that is no longer offered is not shown", async ({ page }) => {
   await enableModels([
-    { model: "gpt-5-nano", task: "ANSWER_CHECK" },
+    { model: "gpt-5-nano", task: "ANSWER_CHECK", primary: true },
     { model: "gpt-5.6-sol", task: "ANSWER_CHECK" },
   ]);
 
@@ -172,6 +229,11 @@ test("a model that is no longer offered is not shown", async ({ page }) => {
 
   await expectOnlyOn(page, ["gpt-5.6-sol for Answer Check"]);
   await expect(modelNames(page).filter({ hasText: "gpt-5-nano" })).toHaveCount(0);
+  await expectOnlyPrimary(page, []);
+
+  await primaryChoice(page, "gpt-5.6-sol as primary for Answer Check").click();
+
+  await expect.poll(primaryModels).toEqual([{ model: "gpt-5.6-sol", task: "ANSWER_CHECK" }]);
 });
 
 test("a placeholder stands in while the choices load", async ({ page }) => {
@@ -337,6 +399,210 @@ test("every task can enable all models", async ({ page }) => {
   }
 });
 
+for (const model of ["gpt-6-astra", "gpt-6-sol", "gpt-6.1-sol", "claude-opus-5-5"]) {
+  test(`enables ${model} as the primary translation model`, async ({ page }) => {
+    const saved = savedChoices(page);
+    await page.goto(address);
+
+    await modelSwitch(page, `${model} for Translation`).click();
+    await primaryChoice(page, `${model} as primary for Translation`).click();
+
+    await expectOnlyOn(page, [`${model} for Translation`]);
+    await expectOnlyPrimary(page, [`${model} as primary for Translation`]);
+    await expect.poll(() => saved).toEqual([204, 204]);
+    expect(await enabledModels()).toEqual([{ model, task: "TRANSLATION" }]);
+    expect(await primaryModels()).toEqual([{ model, task: "TRANSLATION" }]);
+
+    await page.reload();
+
+    await expectOnlyOn(page, [`${model} for Translation`]);
+    await expectOnlyPrimary(page, [`${model} as primary for Translation`]);
+  });
+}
+
+test("replaces the primary model of one task", async ({ page }) => {
+  await enableModels([
+    { model: "gpt-5.6-sol", task: "TRANSLATION" },
+    { model: "gpt-5.6-sol", task: "EXTRACTION" },
+    { model: "gemini-3.1-pro-preview", task: "TRANSLATION", primary: true },
+    { model: "gemini-3.1-pro-preview", task: "EXTRACTION", primary: true },
+  ]);
+  const saved = savedChoices(page);
+  await page.goto(address);
+  await expectOnlyPrimary(page, [
+    "gemini-3.1-pro-preview as primary for Translation",
+    "gemini-3.1-pro-preview as primary for Extraction",
+  ]);
+
+  await primaryChoice(page, "gpt-5.6-sol as primary for Translation").click();
+
+  await expectOnlyPrimary(page, [
+    "gpt-5.6-sol as primary for Translation",
+    "gemini-3.1-pro-preview as primary for Extraction",
+  ]);
+  await expect.poll(() => saved).toEqual([204]);
+  expect(await primaryModels()).toEqual([
+    { model: "gemini-3.1-pro-preview", task: "EXTRACTION" },
+    { model: "gpt-5.6-sol", task: "TRANSLATION" },
+  ]);
+  await expectOnlyOn(page, [
+    "gpt-5.6-sol for Translation",
+    "gpt-5.6-sol for Extraction",
+    "gemini-3.1-pro-preview for Translation",
+    "gemini-3.1-pro-preview for Extraction",
+  ]);
+  expect(await enabledModels()).toEqual([
+    { model: "gemini-3.1-pro-preview", task: "EXTRACTION" },
+    { model: "gemini-3.1-pro-preview", task: "TRANSLATION" },
+    { model: "gpt-5.6-sol", task: "EXTRACTION" },
+    { model: "gpt-5.6-sol", task: "TRANSLATION" },
+  ]);
+});
+
+test("a primary choice changes before it is saved", async ({ page }) => {
+  await enableModels([
+    { model: "gpt-5.6-sol", task: "TRANSLATION" },
+    { model: "grok-4.6", task: "TRANSLATION", primary: true },
+  ]);
+  const answer = await holdBack(page, "PUT");
+  const saved = savedChoices(page);
+  await page.goto(address);
+  await expectOnlyPrimary(page, ["grok-4.6 as primary for Translation"]);
+
+  await primaryChoice(page, "gpt-5.6-sol as primary for Translation").click();
+
+  await expectOnlyPrimary(page, ["gpt-5.6-sol as primary for Translation"]);
+  expect(await primaryModels()).toEqual([{ model: "grok-4.6", task: "TRANSLATION" }]);
+
+  answer();
+
+  await expect.poll(() => saved).toEqual([204]);
+  await expectOnlyPrimary(page, ["gpt-5.6-sol as primary for Translation"]);
+  expect(await primaryModels()).toEqual([{ model: "gpt-5.6-sol", task: "TRANSLATION" }]);
+});
+
+test("the last of several quick primary choices counts", async ({ page }) => {
+  const answer = await holdBack(page, "PUT");
+  const saved = savedChoices(page);
+  await page.goto(address);
+
+  await modelSwitch(page, "gpt-5.6-sol for Translation").click();
+  await primaryChoice(page, "gpt-5.6-sol as primary for Translation").click();
+  await modelSwitch(page, "grok-4.6 for Translation").click();
+  await primaryChoice(page, "grok-4.6 as primary for Translation").click();
+
+  const switchedOn = ["gpt-5.6-sol for Translation", "grok-4.6 for Translation"];
+  await expectOnlyOn(page, switchedOn);
+  await expectOnlyPrimary(page, ["grok-4.6 as primary for Translation"]);
+
+  answer();
+  await expect.poll(() => saved).toEqual([204, 204, 204, 204]);
+  await page.reload();
+
+  await expectOnlyOn(page, switchedOn);
+  await expectOnlyPrimary(page, ["grok-4.6 as primary for Translation"]);
+});
+
+test("making a model primary enables it again after another tab disabled it", async ({ context, page }) => {
+  await enableModels([{ model: "gpt-5.6-sol", task: "TRANSLATION" }]);
+  const secondTab = await context.newPage();
+  const savedInSecondTab = savedChoices(secondTab);
+  await page.goto(address);
+  await secondTab.goto(address);
+  await expectOnlyOn(secondTab, ["gpt-5.6-sol for Translation"]);
+  await modelSwitch(page, "gpt-5.6-sol for Translation").click();
+  await expect.poll(enabledModels).toEqual([]);
+  await expect(modelSwitch(secondTab, "gpt-5.6-sol for Translation")).toBeChecked();
+
+  await primaryChoice(secondTab, "gpt-5.6-sol as primary for Translation").click();
+
+  await expect.poll(() => savedInSecondTab).toEqual([204]);
+  await expectOnlyPrimary(secondTab, ["gpt-5.6-sol as primary for Translation"]);
+  await expect(errorNotification(secondTab)).toHaveCount(0);
+  expect(await enabledModels()).toEqual([{ model: "gpt-5.6-sol", task: "TRANSLATION" }]);
+  expect(await primaryModels()).toEqual([{ model: "gpt-5.6-sol", task: "TRANSLATION" }]);
+});
+
+test("enabling a model does not make it primary", async ({ page }) => {
+  const saved = savedChoices(page);
+  await page.goto(address);
+
+  await modelSwitch(page, "gpt-5.6-sol for Translation").click();
+
+  await expect(modelSwitch(page, "gpt-5.6-sol for Translation")).toBeChecked();
+  await expect(primaryChoice(page, "gpt-5.6-sol as primary for Translation")).toBeEnabled();
+  await expectOnlyPrimary(page, []);
+  await expect.poll(() => saved).toEqual([204]);
+  expect(await primaryModels()).toEqual([]);
+});
+
+test("disabling the primary model leaves the task without one", async ({ page }) => {
+  await enableModels([
+    { model: "gpt-5.6-sol", task: "TRANSLATION", primary: true },
+    { model: "grok-4.6", task: "TRANSLATION" },
+  ]);
+  const saved = savedChoices(page);
+  await page.goto(address);
+  await expectOnlyPrimary(page, ["gpt-5.6-sol as primary for Translation"]);
+
+  await modelSwitch(page, "gpt-5.6-sol for Translation").click();
+
+  await expect(primaryChoice(page, "gpt-5.6-sol as primary for Translation")).toBeDisabled();
+  await expect(primaryChoice(page, "grok-4.6 as primary for Translation")).toBeEnabled();
+  await expectOnlyPrimary(page, []);
+  await expect.poll(() => saved).toEqual([204]);
+  expect(await primaryModels()).toEqual([]);
+
+  await modelSwitch(page, "gpt-5.6-sol for Translation").click();
+
+  await expect(modelSwitch(page, "gpt-5.6-sol for Translation")).toBeChecked();
+  await expectOnlyPrimary(page, []);
+  await expect.poll(() => saved).toEqual([204, 204]);
+
+  await page.reload();
+
+  await expectOnlyOn(page, ["gpt-5.6-sol for Translation", "grok-4.6 for Translation"]);
+  await expectOnlyPrimary(page, []);
+});
+
+test("disabling another model keeps the primary model", async ({ page }) => {
+  await enableModels([
+    { model: "gpt-5.6-sol", task: "TRANSLATION", primary: true },
+    { model: "grok-4.6", task: "TRANSLATION" },
+  ]);
+  const saved = savedChoices(page);
+  await page.goto(address);
+
+  await modelSwitch(page, "grok-4.6 for Translation").click();
+
+  await expect(modelSwitch(page, "grok-4.6 for Translation")).not.toBeChecked();
+  await expectOnlyPrimary(page, ["gpt-5.6-sol as primary for Translation"]);
+  await expect.poll(() => saved).toEqual([204]);
+  expect(await primaryModels()).toEqual([{ model: "gpt-5.6-sol", task: "TRANSLATION" }]);
+});
+
+test("enabling all models keeps the primary model", async ({ page }) => {
+  await enableModels([{ model: "gpt-5.6-sol", task: "TRANSLATION", primary: true }]);
+  const saved = savedChoices(page);
+  await page.goto(address);
+
+  await enableAllButton(page, "Translation").click();
+  await enableAllButton(page, "Extraction").click();
+
+  for (const task of ["Translation", "Extraction"]) {
+    await expect(primaryChoicesFor(page, task)).toHaveCount(19);
+    for (const choice of await primaryChoicesFor(page, task).all()) {
+      await expect(choice).toBeEnabled();
+    }
+  }
+  await expectOnlyPrimary(page, ["gpt-5.6-sol as primary for Translation"]);
+
+  await expect.poll(() => saved).toEqual([204, 204]);
+  await page.reload();
+
+  await expectOnlyPrimary(page, ["gpt-5.6-sol as primary for Translation"]);
+});
+
 test("a switch goes back when saving fails", async ({ page }) => {
   await failRequests(page, "PUT");
   await page.goto(address);
@@ -359,6 +625,44 @@ test("enabling all models goes back when saving fails", async ({ page }) => {
   await expect(errorNotification(page)).toHaveText(/An error occurred\.\s*Service unavailable/);
   await expectOnlyOn(page, ["gpt-5.6-sol for Translation"]);
   expect(await enabledModels()).toEqual([{ model: "gpt-5.6-sol", task: "TRANSLATION" }]);
+});
+
+test("a primary choice goes back when saving fails", async ({ page }) => {
+  await enableModels([
+    { model: "gpt-5.6-sol", task: "TRANSLATION" },
+    { model: "grok-4.6", task: "TRANSLATION", primary: true },
+  ]);
+  await failRequests(page, "PUT");
+  await page.goto(address);
+
+  await primaryChoice(page, "gpt-5.6-sol as primary for Translation").click();
+
+  await expect(errorNotification(page)).toHaveText(/An error occurred\.\s*Service unavailable/);
+  await expectOnlyPrimary(page, ["grok-4.6 as primary for Translation"]);
+  expect(await primaryModels()).toEqual([{ model: "grok-4.6", task: "TRANSLATION" }]);
+});
+
+test("a first primary choice goes back when saving fails", async ({ page }) => {
+  await enableModels([{ model: "gpt-5.6-sol", task: "TRANSLATION" }]);
+  await failRequests(page, "PUT");
+  await page.goto(address);
+
+  await primaryChoice(page, "gpt-5.6-sol as primary for Translation").click();
+
+  await expect(errorNotification(page)).toHaveText(/An error occurred\.\s*Service unavailable/);
+  await expectOnlyPrimary(page, []);
+});
+
+test("disabling the primary model goes back when saving fails", async ({ page }) => {
+  await enableModels([{ model: "gpt-5.6-sol", task: "TRANSLATION", primary: true }]);
+  await failRequests(page, "PUT");
+  await page.goto(address);
+
+  await modelSwitch(page, "gpt-5.6-sol for Translation").click();
+
+  await expect(errorNotification(page)).toHaveText(/An error occurred\.\s*Service unavailable/);
+  await expectOnlyOn(page, ["gpt-5.6-sol for Translation"]);
+  await expectOnlyPrimary(page, ["gpt-5.6-sol as primary for Translation"]);
 });
 
 test("a newly set up product starts with three choices", async ({ page }) => {

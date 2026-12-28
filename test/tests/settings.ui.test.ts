@@ -122,13 +122,20 @@ test("the Data Models page fits a phone screen", async ({ page }) => {
   await scrollMatrixToItsEnd(page);
 
   const lastSwitch = modelSwitch(page, "gpt-6.1-sol for Card Generation");
-  await expectWithinScreenWidth(page, [lastSwitch, modelName]);
+  const lastPrimaryChoice = page.getByRole("radio", {
+    name: "Set gpt-6.1-sol as primary for Card Generation",
+    exact: true,
+  });
+  await expectWithinScreenWidth(page, [lastSwitch, lastPrimaryChoice, modelName]);
   await expectBesideModelNames(page, lastSwitch);
+  expect((await edges(lastPrimaryChoice)).left).toBeGreaterThanOrEqual((await edges(lastSwitch)).right);
   await expectNoSidewaysScrolling(page);
 
   await lastSwitch.click();
+  await lastPrimaryChoice.click();
 
   await expect(lastSwitch).toBeChecked();
+  await expect(lastPrimaryChoice).toBeChecked();
 });
 
 test("moving back through the switches by keyboard keeps them beside the model names", async ({ page }) => {

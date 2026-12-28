@@ -3,6 +3,7 @@ import {
   ClaudeIcon,
   GoogleIcon,
   GrokIcon,
+  StarIcon,
   TickDouble02Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
@@ -61,13 +62,16 @@ const matrixRow = "group/row hover:bg-muted"
 
 /**
  * Leaves the width of the model column out of the area the table scrolls in, so
- * a switch reached by keyboard scrolls out from under the names. A scroll margin
- * on the switches would not do: it counts as part of a switch, so the browser
- * takes a covered switch for a visible one.
+ * a control reached by keyboard scrolls out from under the names. A scroll margin
+ * on the controls would not do: it counts as part of a control, so the browser
+ * takes a covered control for a visible one.
  */
 const besideModelColumn = "*:data-[slot=table-container]:scroll-pl-56"
 
-/** The settings page that chooses which chat models may be used for each AI task. */
+/**
+ * The settings page that chooses which chat models may be used for each AI task,
+ * and which one is primary.
+ */
 export function DataModelsPage() {
   return (
     <section className="flex min-w-0 flex-col gap-6">
@@ -80,7 +84,7 @@ export function DataModelsPage() {
   )
 }
 
-/** A row per model and a column per task, with a switch where they meet. */
+/** A row per model and a column per task, with a switch and a primary choice where they meet. */
 function ModelMatrix() {
   const { models, isPending } = useChatModels()
   const saveChoice = useSaveModelChoice()
@@ -125,7 +129,7 @@ function ModelMatrix() {
           </TableRow>
         </TableHeader>
         <TableBody>
-          {models.map(({ name, provider, enabledTasks }) => (
+          {models.map(({ name, provider, enabledTasks, primaryTasks }) => (
             <TableRow key={name} className={matrixRow}>
               <TableHead scope="row" className={modelColumn}>
                 <span className="flex items-center gap-2">
@@ -135,13 +139,23 @@ function ModelMatrix() {
               </TableHead>
               {tasks.map(({ value: task, label }) => (
                 <TableCell key={task}>
-                  <Switch
-                    aria-label={`${name} for ${label}`}
-                    checked={enabledTasks.includes(task)}
-                    onCheckedChange={(enabled) =>
-                      saveChoice.mutate({ task, models: [name], enabled })
-                    }
-                  />
+                  {/* The gap is as wide as the switch's click area reaches beyond it. */}
+                  <div className="flex items-center gap-3">
+                    <Switch
+                      aria-label={`${name} for ${label}`}
+                      checked={enabledTasks.includes(task)}
+                      onCheckedChange={(enabled) =>
+                        saveChoice.mutate({ task, models: [name], enabled })
+                      }
+                    />
+                    <PrimaryChoice
+                      label={`Set ${name} as primary for ${label}`}
+                      task={task}
+                      checked={primaryTasks.includes(task)}
+                      disabled={!enabledTasks.includes(task)}
+                      onChoose={() => saveChoice.mutate({ task, model: name })}
+                    />
+                  </div>
                 </TableCell>
               ))}
             </TableRow>
@@ -180,6 +194,44 @@ function EnableAllButton({
       />
       <TooltipContent side="bottom">Enable all models</TooltipContent>
     </Tooltip>
+  )
+}
+
+/**
+ * A radio button that looks like a star, filled when chosen. It is a native one,
+ * because the browser groups those by name, here down the column of `task`.
+ */
+function PrimaryChoice({
+  label,
+  task,
+  checked,
+  disabled,
+  onChoose,
+}: {
+  label: string
+  task: ChatTask
+  checked: boolean
+  disabled: boolean
+  onChoose: () => void
+}) {
+  return (
+    <span className="relative flex size-6 shrink-0 items-center justify-center">
+      <input
+        type="radio"
+        name={`primary-${task}`}
+        aria-label={label}
+        checked={checked}
+        disabled={disabled}
+        onChange={onChoose}
+        className="peer absolute inset-0 size-full appearance-none rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed"
+      />
+      <HugeiconsIcon
+        icon={StarIcon}
+        strokeWidth={2}
+        aria-hidden="true"
+        className="pointer-events-none size-5 text-muted-foreground peer-checked:fill-current peer-checked:text-primary peer-disabled:opacity-50"
+      />
+    </span>
   )
 }
 
