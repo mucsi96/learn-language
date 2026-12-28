@@ -12,10 +12,12 @@ pub mod db;
 pub mod error;
 pub mod extract;
 mod health;
+mod identifier;
 mod images;
 mod learning_partners;
 mod pomodoro;
 mod schema;
+mod source_groups;
 mod sources;
 mod study;
 mod telemetry;
@@ -39,6 +41,7 @@ pub fn app(state: AppState) -> Router {
         .merge(images::routes())
         .merge(learning_partners::routes())
         .merge(pomodoro::routes())
+        .merge(source_groups::routes())
         .merge(sources::routes())
         .merge(study::routes())
         .merge(telemetry::routes())

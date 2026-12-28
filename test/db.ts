@@ -93,6 +93,22 @@ export async function learningPartners(): Promise<{ id: number; name: string }[]
   return rows;
 }
 
+/** A named group of related sources, with its readable identifier. */
+export type SourceGroupRow = { id: string; name: string };
+
+/** Adds a source group. */
+export async function createSourceGroup({ id, name }: SourceGroupRow): Promise<void> {
+  await pool.query(`INSERT INTO learn_language.source_groups (id, name) VALUES ($1, $2)`, [id, name]);
+}
+
+/** Every source group the product remembers, in ascending order of identifier. */
+export async function sourceGroups(): Promise<SourceGroupRow[]> {
+  const { rows } = await pool.query<SourceGroupRow>(
+    `SELECT id, name FROM learn_language.source_groups ORDER BY id COLLATE "C"`,
+  );
+  return rows;
+}
+
 /** What the product remembers about a source. */
 export type StoredSource = {
   id: string;

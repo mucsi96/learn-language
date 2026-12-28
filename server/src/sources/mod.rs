@@ -14,8 +14,8 @@ use crate::cards;
 use crate::db::DbConn;
 use crate::error::AppError;
 use crate::extract;
+use crate::identifier::readable_id;
 
-mod identifier;
 mod store;
 
 pub fn routes() -> Router<AppState> {
@@ -133,7 +133,7 @@ async fn remove(
         store::Deletion::Deleted => Ok(StatusCode::NO_CONTENT),
         store::Deletion::NotFound => Err(AppError::NotFound),
         store::Deletion::Graded => Err(AppError::Conflict(
-            "A source with graded cards cannot be deleted",
+            "A source with graded cards cannot be deleted".into(),
         )),
     }
 }
@@ -350,7 +350,7 @@ impl TryFrom<NewSourceInput> for NewSource {
     fn try_from(input: NewSourceInput) -> Result<Self, Self::Error> {
         let (name, card_types) = validated_name_and_card_types(input.name, input.card_types)?;
         Ok(Self {
-            id: identifier::source_id(&name),
+            id: readable_id(&name),
             name,
             source_type: input.source_type,
             card_types,

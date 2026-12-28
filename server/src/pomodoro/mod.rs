@@ -104,9 +104,9 @@ async fn save(
             store::replace(&mut conn, &learner.user_id, version, new.timer).await?
         }
     };
-    saved
-        .map(Json)
-        .ok_or(AppError::Conflict("The Pomodoro has changed meanwhile"))
+    saved.map(Json).ok_or(AppError::Conflict(
+        "The Pomodoro has changed meanwhile".into(),
+    ))
 }
 
 /// A version a remembered Pomodoro can have.
