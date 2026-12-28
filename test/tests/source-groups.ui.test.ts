@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
-import { createSourceGroup, sourceGroups } from "../db.ts";
+import { tableColumns } from "../app.ts";
+import { cardIds, createCard, createSource, createSourceGroup, sourceGroups } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 
 const address = "/settings/source-groups";
@@ -56,6 +57,11 @@ test("lists groups by name regardless of case", async ({ page }) => {
   await page.goto(address);
 
   await expect(groupEntries(page)).toHaveText(["deutsch aktuell", "Goethe", "Menschen"]);
+  for (const name of ["deutsch aktuell", "Goethe", "Menschen"]) {
+    await expect(groupEntries(page).filter({ hasText: name }).getByRole("button")).toHaveAccessibleName(
+      `Delete ${name}`,
+    );
+  }
   await expect(emptyState(page)).toHaveCount(0);
 });
 
@@ -213,6 +219,119 @@ test("a failed addition keeps the name for another try", async ({ page }) => {
   await expect(nameField(page)).toHaveValue("");
 });
 
+test("deletes a source group after confirmation", async ({ page }) => {
+  await createSourceGroup({ id: "goethe", name: "Goethe" });
+
+  await page.goto(address);
+  await expect(groupEntries(page)).toHaveText(["Goethe"]);
+
+  await deleteButton(page, "Goethe").click();
+
+  await expect(confirmation(page)).toBeVisible();
+  await expect(confirmation(page).getByText('Delete source group "Goethe"?', { exact: true })).toBeVisible();
+
+  await answer(page, "Yes");
+
+  await expect(confirmation(page)).toHaveCount(0);
+  await expect(emptyState(page)).toBeVisible();
+  await expect(page.getByText("Goethe", { exact: true })).toHaveCount(0);
+  expect(await sourceGroups()).toEqual([]);
+});
+
+test("deletes only the chosen group", async ({ page }) => {
+  await createSourceGroup({ id: "goethe", name: "Goethe" });
+  await createSourceGroup({ id: "menschen", name: "Menschen" });
+  await page.goto(address);
+
+  await deleteButton(page, "Goethe").click();
+  await answer(page, "Yes");
+
+  await expect(groupEntries(page)).toHaveText(["Menschen"]);
+  expect(await sourceGroups()).toEqual([{ id: "menschen", name: "Menschen" }]);
+});
+
+test("answering No or pressing Escape keeps the group", async ({ page }) => {
+  await createSourceGroup({ id: "goethe", name: "Goethe" });
+  await page.goto(address);
+
+  await deleteButton(page, "Goethe").click();
+  await answer(page, "No");
+
+  await expect(confirmation(page)).toHaveCount(0);
+  await expect(groupEntries(page)).toHaveText(["Goethe"]);
+
+  await deleteButton(page, "Goethe").click();
+  await expect(confirmation(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await expect(confirmation(page)).toHaveCount(0);
+  await expect(groupEntries(page)).toHaveText(["Goethe"]);
+  expect(await sourceGroups()).toEqual([{ id: "goethe", name: "Goethe" }]);
+});
+
+test("the name of a deleted group can be used again", async ({ page }) => {
+  await createSourceGroup({ id: "goethe", name: "Goethe" });
+  await page.goto(address);
+
+  await deleteButton(page, "Goethe").click();
+  await answer(page, "Yes");
+  await expect(emptyState(page)).toBeVisible();
+  await addGroup(page, "Goethe");
+
+  await expect(groupEntries(page)).toHaveText(["Goethe"]);
+  expect(await sourceGroups()).toEqual([{ id: "goethe", name: "Goethe" }]);
+});
+
+test("deleting a group keeps sources and their cards", async ({ page }) => {
+  await createSourceGroup({ id: "goethe", name: "Goethe" });
+  await createSource({
+    id: "goethe-a1",
+    name: "Goethe A1",
+    languageLevel: "A1",
+    cardTypes: "VOCABULARY",
+    groupId: "goethe",
+  });
+  await createCard({
+    id: "lernen-tanulni",
+    sourceId: "goethe-a1",
+    readiness: "READY",
+    type: "VOCABULARY",
+    data: { word: "lernen", wordType: "VERB", translation: { hu: "tanulni" }, examples: [] },
+  });
+  await page.goto(address);
+
+  await deleteButton(page, "Goethe").click();
+  await answer(page, "Yes");
+  await expect(emptyState(page)).toBeVisible();
+
+  await page.goto("/sources");
+  await expect
+    .poll(() => tableColumns(page.getByRole("table"), ["Name", "Level"]))
+    .toEqual([{ Name: "Goethe A1", Level: "A1" }]);
+  expect(await cardIds("goethe-a1")).toEqual(["lernen-tanulni"]);
+});
+
+test("deleting a group that another tab already deleted shows no error", async ({ page: firstTab, context }) => {
+  await createSourceGroup({ id: "goethe", name: "Goethe" });
+  await createSourceGroup({ id: "menschen", name: "Menschen" });
+  const secondTab = await context.newPage();
+  for (const tab of [firstTab, secondTab]) {
+    await tab.goto(address);
+    await expect(groupEntries(tab)).toHaveText(["Goethe", "Menschen"]);
+  }
+  await deleteButton(firstTab, "Goethe").click();
+  await answer(firstTab, "Yes");
+  await expect(groupEntries(firstTab)).toHaveText(["Menschen"]);
+  await expect(groupEntries(secondTab)).toHaveText(["Goethe", "Menschen"]);
+
+  await deleteButton(secondTab, "Goethe").click();
+  await answer(secondTab, "Yes");
+
+  await expect(groupEntries(secondTab)).toHaveText(["Menschen"]);
+  await expect(errors(secondTab)).toHaveCount(0);
+  expect(await sourceGroups()).toEqual([{ id: "menschen", name: "Menschen" }]);
+});
+
 async function addGroup(page: Page, name: string) {
   await nameField(page).fill(name);
   await addButton(page).click();
@@ -244,6 +363,19 @@ function nameField(page: Page) {
 
 function addButton(page: Page) {
   return page.getByRole("button", { name: "Add group", exact: true });
+}
+
+function deleteButton(page: Page, name: string) {
+  return groupList(page).getByRole("button", { name: `Delete ${name}`, exact: true });
+}
+
+function confirmation(page: Page) {
+  return page.getByRole("dialog", { name: "Confirmation", exact: true });
+}
+
+/** Answers the open confirmation dialog. */
+async function answer(page: Page, choice: "Yes" | "No") {
+  await confirmation(page).getByRole("button", { name: choice, exact: true }).click();
 }
 
 /** The app's error notifications. */

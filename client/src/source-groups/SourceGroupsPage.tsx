@@ -1,4 +1,7 @@
+import { Delete02Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { useId, useState, type FormEvent } from "react"
+import { ConfirmationDialog } from "@/components/confirmation-dialog"
 import { Button } from "@/components/ui/button"
 import {
   Empty,
@@ -9,9 +12,18 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { pageTitle } from "@/lib/title"
-import { useAddSourceGroup, useSourceGroups } from "./api"
+import {
+  useAddSourceGroup,
+  useDeleteSourceGroup,
+  useSourceGroups,
+  type SourceGroup,
+} from "./api"
 
 export function SourceGroupsPage() {
+  const [deleting, setDeleting] = useState<SourceGroup | null>(null)
+  // Held here, not in the dialog, which closes before the request finishes.
+  const deleteGroup = useDeleteSourceGroup()
+
   return (
     <section className="flex min-w-0 flex-col gap-6">
       <title>{pageTitle("Source Groups")}</title>
@@ -26,7 +38,14 @@ export function SourceGroupsPage() {
         </p>
       </header>
       <AddGroupForm />
-      <GroupList />
+      <GroupList onDelete={setDeleting} />
+      <ConfirmationDialog
+        open={deleting !== null}
+        onClose={() => setDeleting(null)}
+        onConfirm={() => deleting && deleteGroup.mutate(deleting.id)}
+      >
+        Delete source group "{deleting?.name}"?
+      </ConfirmationDialog>
     </section>
   )
 }
@@ -69,7 +88,7 @@ function AddGroupForm() {
   )
 }
 
-function GroupList() {
+function GroupList({ onDelete }: { onDelete: (group: SourceGroup) => void }) {
   const { data: groups, isPending } = useSourceGroups()
 
   if (isPending) {
@@ -104,8 +123,16 @@ function GroupList() {
   return (
     <ul aria-label="Source groups" className="flex flex-col divide-y">
       {groups.map((group) => (
-        <li key={group.id} className="py-2.5 break-words">
-          {group.name}
+        <li key={group.id} className="flex items-center gap-2 py-1">
+          <span className="min-w-0 flex-1 break-words">{group.name}</span>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={`Delete ${group.name}`}
+            onClick={() => onDelete(group)}
+          >
+            <HugeiconsIcon icon={Delete02Icon} strokeWidth={2} aria-hidden />
+          </Button>
         </li>
       ))}
     </ul>

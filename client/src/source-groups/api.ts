@@ -39,3 +39,17 @@ export function useAddSourceGroup() {
       queryClient.invalidateQueries({ queryKey: sourceGroupsKey }),
   })
 }
+
+/**
+ * Deletes a source group for good. The groups are refreshed whether or not
+ * deleting succeeds.
+ */
+export function useDeleteSourceGroup() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) =>
+      fetchApi<void>(`/api/source-groups/${id}`, { method: "DELETE" }),
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: sourceGroupsKey }),
+  })
+}
