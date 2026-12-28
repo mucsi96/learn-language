@@ -151,7 +151,7 @@ All four card types can be imported, studied and edited, and sources can be main
 - [x] **F43 `source-groups` (new)** - Source groups: the learner manages named groups of related sources.
   - Scope: "Source Groups" settings page (empty state, add, list, delete); readable group identifier from the name that never overwrites an existing group; add disabled for an empty name.
   - Notes: Depends on: F22.
-- [~] **F44 `source-groups` (extend)** - Grouping sources: sources belong to a group and pages show them by group.
+- [x] **F44 `source-groups` (extend)** - Grouping sources: sources belong to a group and pages show them by group.
   - Scope: group (or none) in the source dialog; sources page and home page show one section per group and "Ungrouped" last, without headings when nothing is grouped; deleting a group leaves its sources ungrouped. Cards of the same group count as existing for each other where words are checked against cards (F85, F89, F91, F93, F97, F98, F103).
   - Notes: Depends on: F43, F08.
 - [ ] **F45 `known-words` (new)** - Known words: the learner keeps a list of German words they already know.
