@@ -31,9 +31,9 @@ SHALL show a loading indicator.
 
 The "Cards" table SHALL have, in this order, a selection column (see "Selecting cards") and the
 columns "ID", "Readiness", "State", "Stability", "Reps", "Lapses", "Streak", "Last review" and
-"Score", with one row per card that matches every filter. "Readiness" shows the card's readiness
-(see "Readiness of a card"), "State" "NEW", "LEARNING", "REVIEW" or "RELEARNING", and "Reps" how
-many times the card has been graded ("0" when never). With no cards the table SHALL show its
+"Score", with one row per card of the view matching every filter. "Readiness" shows the card's
+readiness (see "Readiness of a card"), "State" "NEW", "LEARNING", "REVIEW" or "RELEARNING", and
+"Reps" how many times the card has been graded ("0" when never). With no cards it SHALL show its
 headers and no rows.
 
 #### Scenario: Displays cards in table
@@ -110,10 +110,10 @@ of their identifiers.
 
 ### Requirement: Default view
 
-Opened by its plain address (not the draft view's address), the Cards page SHALL start with "READY",
-"IN REVIEW" and "REVIEWED" chosen in the "Readiness" filter. It SHALL show the source's cards that
-are ready to study, waiting in review or reviewed, and SHALL NOT show draft cards or known cards
-until the learner changes that filter.
+Opened by its plain address (not the address of the draft view or the unhealthy view, see
+`card-health`), the Cards page SHALL start with "READY", "IN REVIEW" and "REVIEWED" chosen in the
+"Readiness" filter. It SHALL show the source's cards that are ready to study, waiting in review or
+reviewed, and SHALL NOT show draft cards or known cards until the learner changes that filter.
 
 #### Scenario: Draft cards are hidden by default
 
@@ -233,10 +233,10 @@ while the learner scrolls the table. The selection SHALL start empty when the Ca
 ### Requirement: Select all
 
 The header of the selection column SHALL hold a checkbox named "Select all N cards", where N counts
-the source's cards that match every filter, including those not scrolled into the table yet
-("Select all 1 cards" for one). It SHALL be checked when all N (N above 0) are selected, partly
-checked when some are, and unchecked when none is. Clicking it when checked or partly checked SHALL
-deselect every card; otherwise it SHALL select all N cards.
+the view's cards that match every filter, including those not scrolled into the table yet ("Select
+all 1 cards" for one). It SHALL be checked when all N (N above 0) are selected, partly checked when
+some are, and unchecked when none is. Clicking it when checked or partly checked SHALL deselect
+every card; otherwise it SHALL select all N cards.
 
 #### Scenario: Selects all filtered cards with header checkbox
 
@@ -329,8 +329,8 @@ view and the draft view.
 ### Requirement: Selection is cleared when the cards shown change
 
 Changing any filter ("Readiness", "State", "Last review", "Review score" or "ID"), or switching
-between the default view and the draft view, SHALL clear the selection, so the selection only ever
-holds cards that match the filters.
+between the default view, the draft view and the unhealthy view (see `card-health`), SHALL clear the
+selection, so the selection only ever holds cards that match the filters.
 
 #### Scenario: Changing filter resets selection
 
@@ -360,6 +360,14 @@ holds cards that match the filters.
 - **THEN** the table still has the rows hund and katze and no card is selected
 - **WHEN** the learner clicks the header checkbox and types "hund" in the "ID" filter
 - **THEN** the table has exactly one row, with ID "hund", and no card is selected
+
+#### Scenario: Switching the view clears the selection
+
+- **GIVEN** a signed-in learner with the source "Goethe A1" (identifier goethe-a1) holding the ready vocabulary card haus-luecke, for the noun "Haus" without a gender, who opened first the Cards page of goethe-a1 by its plain address and then its unhealthy view
+- **WHEN** the learner clicks the checkbox of the row haus-luecke
+- **THEN** 1 card is selected
+- **WHEN** the learner goes back in the browser to the default view
+- **THEN** the table has the row haus-luecke and no card is selected
 
 ### Requirement: Complete draft cards button
 
@@ -659,9 +667,9 @@ the table SHALL show its headers and no rows.
 
 ### Requirement: Filters start afresh
 
-Whenever the Cards page is opened, reloaded or returned to from another page, "State", "Last
-review" and "Review score" SHALL start at "All", "ID" SHALL start empty, and "Readiness" SHALL start
-at the choice of the view (see "Default view" and "Draft view").
+Whenever the Cards page is opened, reloaded or returned to from another page, "State", "Last review"
+and "Review score" SHALL start at "All", "ID" SHALL start empty, and "Readiness" SHALL start at the
+choice of the view (see "Default view", "Draft view" and, for the unhealthy view, `card-health`).
 
 #### Scenario: A reload resets the filters
 
@@ -679,6 +687,14 @@ at the choice of the view (see "Default view" and "Draft view").
 - **WHEN** the learner opens the Cards page of goethe-a1, chooses "NEW" in the "State" filter, clicks the row hund and, on its Edit Card page, goes back in the browser
 - **THEN** the "State" filter shows "All"
 - **AND** the table has the rows hund and katze
+
+#### Scenario: A reload resets the filters of the unhealthy view
+
+- **GIVEN** a signed-in learner with the source "Goethe A1" (identifier goethe-a1) holding two vocabulary cards for nouns without a gender: hund ready to study and vogel marked as known
+- **WHEN** the learner opens the unhealthy view of the Cards page of goethe-a1 and chooses "KNOWN" in the "Readiness" filter
+- **THEN** the table has exactly one row, with ID "vogel"
+- **WHEN** the learner reloads the page
+- **THEN** nothing is chosen in the "Readiness" filter and the table has the rows hund and vogel
 
 ### Requirement: Filters on a phone
 
@@ -711,7 +727,7 @@ study yet, and "KNOWN" for one marked as known, which is no longer studied.
 The "Readiness" filter, named "Filter by readiness" for assistive technology, SHALL offer "DRAFT",
 "READY", "IN REVIEW", "REVIEWED" and "KNOWN", in that order. Any number of them can be chosen at
 once, each switched on or off on its own, and the table SHALL show the cards with any chosen
-readiness. With none chosen, as with all five, it SHALL show the cards of every readiness.
+readiness. With none chosen, as with all five, it SHALL show the view's cards of every readiness.
 
 #### Scenario: Filters cards by readiness
 
