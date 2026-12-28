@@ -28,6 +28,7 @@ pub fn routes() -> Router<AppState> {
         .route("/cards", get(list).post(create))
         .route("/cards/complete", post(complete))
         .route("/cards/delete", post(delete_all))
+        .route("/cards/mark-known", post(mark_known))
         .route("/card", get(show).put(update).delete(remove))
         .route("/card/flag", put(set_flag))
 }
@@ -193,6 +194,17 @@ async fn delete_all(
     extract::Json(SelectedCards { ids }): extract::Json<SelectedCards>,
 ) -> Result<StatusCode, AppError> {
     store::delete(&mut conn, &ids).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Marks the selected cards as known, so they are no longer studied, all or
+/// nothing. A card that no longer exists does not stop the others.
+async fn mark_known(
+    _: CreateDeck,
+    DbConn(mut conn): DbConn,
+    extract::Json(SelectedCards { ids }): extract::Json<SelectedCards>,
+) -> Result<StatusCode, AppError> {
+    store::mark_known(&mut conn, &ids).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
