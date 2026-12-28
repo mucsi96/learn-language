@@ -3,6 +3,7 @@ import { toast } from "sonner"
 import { fetchApi, fetchFile, fetchFound } from "@/lib/api"
 import { notice } from "@/lib/notice"
 import { saveFile } from "@/lib/save-file"
+import type { SourceGroup } from "@/source-groups/api"
 
 /** A source's study session of one learner day. */
 export type StudySession = { id: string }
@@ -125,7 +126,13 @@ export type LearningState = "new" | "learning" | "review" | "relearning"
 export type StateCounts = Record<LearningState, number>
 
 /** A source with how many of its cards are due today. */
-export type SourceDueCounts = { id: string; name: string; due: StateCounts }
+export type SourceDueCounts = {
+  id: string
+  name: string
+  /** `null` when the source belongs to no group. */
+  group: SourceGroup | null
+  due: StateCounts
+}
 
 const dueCountsKey = ["study", "due-counts"]
 

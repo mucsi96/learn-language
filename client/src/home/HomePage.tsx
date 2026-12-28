@@ -3,6 +3,7 @@ import { cn } from "cn"
 import { AppLink } from "@/components/nav-link"
 import { Spinner } from "@/components/ui/spinner"
 import { pageTitle } from "@/lib/title"
+import { sourceSections } from "@/source-groups/sections"
 import { studyPagePath } from "@/sources/api"
 import { StateCountBadges, hasDueCards } from "@/study/StateCountBadges"
 import { useDueCounts, type SourceDueCounts } from "@/study/api"
@@ -31,19 +32,55 @@ export function HomePage() {
           Select a source to start learning:
         </p>
       </header>
-      {sources && sources.length > 0 && (
-        <ul
-          aria-label="Sources"
-          className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
-        >
-          {sources.map((source) => (
-            <li key={source.id}>
-              <SourceTile source={source} />
-            </li>
-          ))}
-        </ul>
+      {sourceSections(sources ?? []).map(({ id, heading, sources }) =>
+        heading === null ? (
+          <SourceTiles
+            key={id}
+            name="Sources"
+            sources={sources}
+            headingLevel="h2"
+          />
+        ) : (
+          <section
+            key={id}
+            aria-label={`${heading} sources`}
+            className="flex min-w-0 flex-col gap-3"
+          >
+            <h2 className="min-w-0 font-heading text-xl font-semibold break-words text-strong-foreground">
+              {heading}
+            </h2>
+            <SourceTiles sources={sources} headingLevel="h3" />
+          </section>
+        )
       )}
     </section>
+  )
+}
+
+/** The tile's heading, one level below the heading it stands under. */
+type TileHeading = "h2" | "h3"
+
+function SourceTiles({
+  name,
+  sources,
+  headingLevel,
+}: {
+  /** What assistive technology calls the list; left out inside a named section. */
+  name?: string
+  sources: SourceDueCounts[]
+  headingLevel: TileHeading
+}) {
+  return (
+    <ul
+      aria-label={name}
+      className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
+    >
+      {sources.map((source) => (
+        <li key={source.id}>
+          <SourceTile source={source} headingLevel={headingLevel} />
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -54,16 +91,22 @@ const tileClassName =
  * A source named after its heading: a link to its study page when it has
  * cards due, otherwise a dimmed link that opens nothing and takes no focus.
  */
-function SourceTile({ source }: { source: SourceDueCounts }) {
+function SourceTile({
+  source,
+  headingLevel: Heading,
+}: {
+  source: SourceDueCounts
+  headingLevel: TileHeading
+}) {
   const headingId = useId()
   const content = (
     <>
-      <h2
+      <Heading
         id={headingId}
         className="min-w-0 font-heading text-lg font-semibold break-words text-strong-foreground"
       >
         {source.name}
-      </h2>
+      </Heading>
       <StateCountBadges counts={source.due} label="Due cards" />
     </>
   )

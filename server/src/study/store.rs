@@ -16,8 +16,10 @@ use super::statistics::{self, Figures};
 use crate::cards::store::ready_to_study;
 use crate::cards::{Gender, WordType};
 use crate::schema::learn_language::{
-    cards, learning_partners, review_logs, sources, study_session_cards, study_sessions,
+    cards, learning_partners, review_logs, source_groups, sources, study_session_cards,
+    study_sessions,
 };
+use crate::source_groups::SourceGroup;
 use crate::sources::{CardType, NewCardIntroduction};
 
 /// Cards that can be studied: ready to study and due strictly before
@@ -1091,6 +1093,7 @@ pub enum StruggledCardsError {
 pub struct SourceDueCounts {
     pub id: String,
     pub name: Option<String>,
+    pub group: Option<SourceGroup>,
     pub due: DueCounts,
 }
 
@@ -1108,12 +1111,16 @@ pub async fn due_counts(
     day_start: NaiveDateTime,
     day_end: NaiveDateTime,
 ) -> Result<Vec<SourceDueCounts>, DueCountsError> {
-    let mut sources: Vec<SourceLimits> = sources::table
-        .select(SourceLimits::as_select())
+    let mut sources: Vec<(SourceLimits, Option<SourceGroup>)> = sources::table
+        .left_join(source_groups::table)
+        .select((
+            SourceLimits::as_select(),
+            Option::<SourceGroup>::as_select(),
+        ))
         .load(conn)
         .await?;
     // The order of the Sources page: by identifier, byte for byte.
-    sources.sort_by(|a, b| a.id.cmp(&b.id));
+    sources.sort_by(|(a, _), (b, _)| a.id.cmp(&b.id));
     let in_session: HashSet<String> = study_sessions::table
         .filter(study_sessions::created_at.ge(day_start))
         .select(study_sessions::source_id)
@@ -1141,7 +1148,7 @@ pub async fn due_counts(
     )?;
     Ok(sources
         .into_iter()
-        .map(|source| {
+        .map(|(source, group)| {
             let due = if in_session.contains(&source.id) {
                 DueCounts::tally(session_states.remove(&source.id).unwrap_or_default())
             } else {
@@ -1158,6 +1165,7 @@ pub async fn due_counts(
             SourceDueCounts {
                 id: source.id,
                 name: source.name,
+                group,
                 due,
             }
         })
