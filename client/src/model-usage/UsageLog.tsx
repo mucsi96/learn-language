@@ -25,6 +25,12 @@ export function UsageLog({
   const { data: calls, isPending } = useCalls(callFilter(filters, today))
   // Kept here, so it outlasts the table while other calls are loading.
   const [sorting, setSorting] = useState<Sorting<SortColumn>>(null)
+  const [openCallId, setOpenCallId] = useState<number | null>(null)
+
+  function changeFilter(change: Partial<UsageFilters>) {
+    setOpenCallId(null)
+    onFilter({ ...filters, ...change })
+  }
 
   return (
     <>
@@ -38,21 +44,21 @@ export function UsageLog({
           name="Filter by date"
           options={dateOptions(today)}
           value={filters.date}
-          onChange={(date) => onFilter({ ...filters, date })}
+          onChange={(date) => changeFilter({ date })}
         />
         <FilterSelect
           label="Type"
           name="Filter by type"
           options={typeOptions}
           value={filters.type}
-          onChange={(type) => onFilter({ ...filters, type })}
+          onChange={(type) => changeFilter({ type })}
         />
         <FilterSelect
           label="Operation"
           name="Filter by operation"
           options={operationOptions}
           value={filters.task}
-          onChange={(task) => onFilter({ ...filters, task })}
+          onChange={(task) => changeFilter({ task })}
         />
       </div>
       {isPending ? (
@@ -62,7 +68,13 @@ export function UsageLog({
         />
       ) : (
         // Without rows when loading failed, which is reported as a notification.
-        <UsageTable calls={calls ?? []} sorting={sorting} onSort={setSorting} />
+        <UsageTable
+          calls={calls ?? []}
+          sorting={sorting}
+          onSort={setSorting}
+          openCallId={openCallId}
+          onOpen={setOpenCallId}
+        />
       )}
     </>
   )
