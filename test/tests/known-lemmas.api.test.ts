@@ -82,6 +82,27 @@ test("does not serve the word sources under /api", async () => {
   expect(response.status).toBe(404);
 });
 
+test("lists the known words and the group's vocabulary cards", async () => {
+  await createKnownWords([{ word: "gehen" }]);
+  await createGoetheA1();
+  await createSource({
+    id: "goethe-a2",
+    name: "Goethe A2",
+    languageLevel: "A2",
+    cardTypes: "VOCABULARY",
+    groupId: "german",
+  });
+  await createVocabularyCard({ id: "haus", word: "das Haus", readiness: "DRAFT" });
+  await createVocabularyCard({
+    id: "freuen",
+    sourceId: "goethe-a2",
+    word: "(sich) freuen",
+    readiness: "READY",
+  });
+
+  expect(await knownLemmas(["german"])).toEqual(["(sich) freuen", "freuen", "gehen", "haus", "sich freuen"]);
+});
+
 test("counts cards of every readiness", async () => {
   await createGoetheA1();
   await createVocabularyCard({ id: "hund", word: "der Hund", readiness: "DRAFT" });
@@ -200,6 +221,31 @@ test("gives one lemma for both encodings of an umlaut", async () => {
   await createVocabularyCard({ id: "uebung", word: "die U\u0308bung" });
 
   expect(await knownLemmas(["german"])).toEqual(["\u00fcbung"]);
+});
+
+test("gives the variants of a reflexive verb", async () => {
+  await createKnownWords([{ word: "(sich) waschen" }]);
+  await createGoetheA1();
+  await createVocabularyCard({ id: "beeilen", word: "sich beeilen" });
+
+  expect(await knownLemmas(["german"])).toEqual(["(sich) waschen", "sich beeilen", "sich waschen", "waschen"]);
+});
+
+test("gives the forms of all-", async () => {
+  await createGoetheA1();
+  await createVocabularyCard({ id: "all", word: "all-" });
+  await createVocabularyCard({ id: "jed", word: "jed-" });
+
+  expect(await knownLemmas(["german"])).toEqual([
+    "all",
+    "all-",
+    "alle",
+    "allem",
+    "allen",
+    "aller",
+    "alles",
+    "jed-",
+  ]);
 });
 
 test("lists a word that is known and on a card once", async () => {
