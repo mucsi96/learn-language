@@ -214,9 +214,24 @@ function CardTable({
             onSort={sortBy}
             explanation="Number of times this card was forgotten after previously being learned. High lapses indicate a leech card."
           />
-          <TableHead>Streak</TableHead>
-          <TableHead>Last review</TableHead>
-          <TableHead>Score</TableHead>
+          <SortableHead
+            name="Streak"
+            column="streak"
+            sorting={sorting}
+            onSort={sortBy}
+          />
+          <SortableHead
+            name="Last review"
+            column="lastReview"
+            sorting={sorting}
+            onSort={sortBy}
+          />
+          <SortableHead
+            name="Score"
+            column="score"
+            sorting={sorting}
+            onSort={sortBy}
+          />
         </TableRow>
       </TableHeader>
       <TableBody>

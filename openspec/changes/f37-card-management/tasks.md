@@ -10,7 +10,7 @@ so every header that looks clickable works after each checkbox.
 
 ## 2. Sorting by the review history
 
-- [ ] 2.1 Sort by "Streak", "Last review" and "Score", with cards never graded last ascending and first descending. Client: the three columns in `card-sorting.ts`, the place of missing values in its comparison, and their `SortableHead`s. Scenarios: Sorts cards by last review; Cards graded on the same day sort by the moment; Sorts cards by review score; Sorting by stability, lapses and streak; Never graded cards come last ascending and first descending; The header shows the direction.
+- [x] 2.1 Sort by "Streak", "Last review" and "Score", with cards never graded last ascending and first descending. Client: the three columns in `card-sorting.ts`, the place of missing values in its comparison, and their `SortableHead`s. Scenarios: Sorts cards by last review; Cards graded on the same day sort by the moment; Sorts cards by review score; Sorting by stability, lapses and streak; Never graded cards come last ascending and first descending; The header shows the direction.
 
 ## 3. Sorting by ID
 

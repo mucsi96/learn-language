@@ -2121,6 +2121,205 @@ test("sorts all four states alphabetically", async ({ page }) => {
     ]);
 });
 
+test("sorts the cards by last review", async ({ page }) => {
+  const now = Date.now();
+  await createSource(goetheA1);
+  await createVocabularyCard({
+    id: "reviewed-recently",
+    sourcePageNumber: 9,
+    word: "frisch",
+    wordType: "ADJECTIVE",
+    english: "fresh",
+    state: "REVIEW",
+    reps: 2,
+    lastReview: new Date(now),
+    due: new Date(now),
+  });
+  await createVocabularyCard({
+    id: "reviewed-long-ago",
+    sourcePageNumber: 10,
+    word: "vergessen",
+    wordType: "VERB",
+    english: "to forget",
+    state: "REVIEW",
+    reps: 5,
+    lastReview: new Date(now - 30 * day),
+    due: new Date(now + minute),
+  });
+  await openGoetheA1(page, ["reviewed-recently", "reviewed-long-ago"]);
+
+  await sortBy(page, "Last review");
+
+  await expect.poll(() => rowIds(page)).toEqual(["reviewed-long-ago", "reviewed-recently"]);
+
+  await sortBy(page, "Last review");
+
+  await expect.poll(() => rowIds(page)).toEqual(["reviewed-recently", "reviewed-long-ago"]);
+});
+
+test("sorts cards graded on the same day by the moment", async ({ page }) => {
+  const now = Date.now();
+  const fiveDaysAgo = new Date(now).setUTCHours(0, 0, 0, 0) - 5 * day;
+  await createSource(goetheA1);
+  await createReadyCard("goethe-a1", "hund", {
+    lastReview: new Date(fiveDaysAgo + 15 * 60 * minute),
+    due: new Date(now - day),
+  });
+  await createReadyCard("goethe-a1", "katze", {
+    lastReview: new Date(fiveDaysAgo + 9 * 60 * minute),
+    due: new Date(now),
+  });
+  await openGoetheA1(page, ["hund", "katze"]);
+
+  await sortBy(page, "Last review");
+
+  await expect
+    .poll(() => columns(page, ["ID", "Last review"]))
+    .toEqual([
+      { ID: "katze", "Last review": "5 days ago" },
+      { ID: "hund", "Last review": "5 days ago" },
+    ]);
+});
+
+test("sorts the cards by review score", async ({ page }) => {
+  const now = Date.now();
+  await createSource(goetheA1);
+  await createVocabularyCard({
+    id: "sort-high-score",
+    sourcePageNumber: 9,
+    word: "stark",
+    wordType: "ADJECTIVE",
+    english: "strong",
+    state: "REVIEW",
+    reps: 2,
+    lastReview: new Date(now),
+    due: new Date(now),
+  });
+  await gradeOn("sort-high-score", easy, new Date(now - day));
+  await gradeOn("sort-high-score", easy, new Date(now));
+  await createVocabularyCard({
+    id: "sort-low-score",
+    sourcePageNumber: 10,
+    word: "schwach",
+    wordType: "ADJECTIVE",
+    english: "weak",
+    state: "REVIEW",
+    reps: 2,
+    lastReview: new Date(now),
+    due: new Date(now + minute),
+  });
+  await gradeOn("sort-low-score", again, new Date(now - day));
+  await gradeOn("sort-low-score", again, new Date(now));
+  await openGoetheA1(page, ["sort-high-score", "sort-low-score"]);
+
+  await sortBy(page, "Score");
+
+  await expect.poll(() => rowIds(page)).toEqual(["sort-low-score", "sort-high-score"]);
+
+  await sortBy(page, "Score");
+
+  await expect.poll(() => rowIds(page)).toEqual(["sort-high-score", "sort-low-score"]);
+});
+
+test("sorts the cards by stability, lapses and streak", async ({ page }) => {
+  const now = Date.now();
+  await createSource(goetheA1);
+  for (const { id, due, stability, lapses, ratings } of [
+    { id: "maus", due: now - day, stability: 12.4, lapses: 10, ratings: [good] },
+    { id: "hund", due: now, stability: 12.1, lapses: 2, ratings: [again] },
+    { id: "katze", due: now + day, stability: 3, lapses: 0, ratings: [good, good] },
+  ]) {
+    await createReadyCard("goethe-a1", id, {
+      state: "REVIEW",
+      reps: ratings.length,
+      lastReview: new Date(now),
+      due: new Date(due),
+      stability,
+      lapses,
+    });
+    for (const [i, rating] of ratings.entries()) {
+      await gradeOn(id, rating, new Date(now - (ratings.length - 1 - i) * day));
+    }
+  }
+  await openGoetheA1(page, ["maus", "hund", "katze"]);
+
+  await sortBy(page, "Stability");
+
+  await expect
+    .poll(() => columns(page, ["ID", "Stability"]))
+    .toEqual([
+      { ID: "katze", Stability: "3d" },
+      { ID: "hund", Stability: "12d" },
+      { ID: "maus", Stability: "12d" },
+    ]);
+
+  await sortBy(page, "Lapses");
+
+  // The rows stay in place, so the header tells when the new sorting is shown.
+  await expect.poll(() => sortDirections(page)).toEqual({ Lapses: "ascending" });
+  expect(await columns(page, ["ID", "Lapses"])).toEqual([
+    { ID: "katze", Lapses: "0" },
+    { ID: "hund", Lapses: "2" },
+    { ID: "maus", Lapses: "10" },
+  ]);
+
+  await sortBy(page, "Streak");
+
+  await expect
+    .poll(() => columns(page, ["ID", "Streak"]))
+    .toEqual([
+      { ID: "hund", Streak: "0" },
+      { ID: "maus", Streak: "1" },
+      { ID: "katze", Streak: "2" },
+    ]);
+});
+
+test("never graded cards come last ascending and first descending", async ({ page }) => {
+  const now = Date.now();
+  await createSource(goetheA1);
+  await createReadyCard("goethe-a1", "neu-karte", { due: new Date(now - day) });
+  await createCardGradedDaily("hund", [good], new Date(now));
+  const threeDaysAgo = new Date(now - 3 * day);
+  await createReadyCard("goethe-a1", "katze", {
+    state: "REVIEW",
+    reps: 1,
+    lastReview: threeDaysAgo,
+    due: new Date(now + day),
+  });
+  await gradeOn("katze", again, threeDaysAgo);
+  await openGoetheA1(page, ["neu-karte", "hund", "katze"]);
+
+  for (const header of ["Score", "Last review", "Streak"]) {
+    await sortBy(page, header);
+
+    await expect.poll(() => rowIds(page)).toEqual(["katze", "hund", "neu-karte"]);
+
+    await sortBy(page, header);
+
+    await expect.poll(() => rowIds(page)).toEqual(["neu-karte", "hund", "katze"]);
+  }
+});
+
+test("the sorted header shows the direction", async ({ page }) => {
+  await openHundAndKatze(page);
+
+  expect(await sortDirections(page)).toEqual({});
+
+  await sortBy(page, "Reps");
+
+  await expect.poll(() => sortDirections(page)).toEqual({ Reps: "ascending" });
+  await cardsTable(page).getByRole("columnheader", { name: "Reps", exact: true }).hover();
+  await expect(page.getByText("Total number of successful reviews for this card.", { exact: true })).toBeVisible();
+
+  await sortBy(page, "Reps");
+
+  await expect.poll(() => sortDirections(page)).toEqual({ Reps: "descending" });
+
+  await sortBy(page, "Score");
+
+  await expect.poll(() => sortDirections(page)).toEqual({ Score: "ascending" });
+});
+
 test("cards with equal repetitions keep their order by due date", async ({ page }) => {
   const now = Date.now();
   await createSource(goetheA1);
