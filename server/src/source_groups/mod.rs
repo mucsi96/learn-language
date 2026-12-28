@@ -14,7 +14,7 @@ use crate::extract;
 use crate::identifier::readable_id;
 use crate::schema::learn_language::source_groups;
 
-mod store;
+pub(crate) mod store;
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -31,7 +31,7 @@ pub(crate) struct SourceGroup {
     name: String,
 }
 
-/// Every source group, in no particular order.
+/// Every source group, by name.
 async fn list(_: ReadDecks, DbConn(mut conn): DbConn) -> Result<Json<Vec<SourceGroup>>, AppError> {
     Ok(Json(store::list(&mut conn).await?))
 }

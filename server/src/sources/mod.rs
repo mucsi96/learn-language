@@ -223,7 +223,7 @@ impl SourceType {
 
 /// The kinds of cards a source holds, declared in the order they are offered,
 /// which is also the order a source keeps them in.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
 #[serde(rename_all = "UPPERCASE")]
 pub(crate) enum CardType {
     /// A German word with its translations and examples.
@@ -237,6 +237,9 @@ pub(crate) enum CardType {
 }
 
 impl CardType {
+    /// Every card type, in the order they are offered.
+    pub(crate) const ALL: [Self; 4] = [Self::Vocabulary, Self::Speech, Self::Grammar, Self::Simple];
+
     pub(crate) fn as_str(self) -> &'static str {
         match self {
             Self::Vocabulary => "VOCABULARY",
@@ -248,7 +251,7 @@ impl CardType {
 
     /// The card type a stored value names, if any.
     pub(crate) fn parse(stored: &str) -> Option<Self> {
-        [Self::Vocabulary, Self::Speech, Self::Grammar, Self::Simple]
+        Self::ALL
             .into_iter()
             .find(|card_type| card_type.as_str() == stored)
     }

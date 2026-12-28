@@ -1,6 +1,8 @@
 # The app as it runs in production, behind Traefik, the only entry point for
-# the tests. PostgreSQL and the mock OIDC provider are also published on the
-# host, for the test helpers only. scripts/pod_up.sh renders this file with a pod name per
+# the tests, except for the server's /internal routes: apps in the same cluster
+# call those on the server itself, so its port is published too. PostgreSQL and
+# the mock OIDC provider are also published on the host, for the test helpers
+# only. scripts/pod_up.sh renders this file with a pod name per
 # checkout and publishes each containerPort on a host port Podman picks.
 apiVersion: v1
 kind: Pod
@@ -94,6 +96,8 @@ spec:
 
     - name: server
       image: localhost/learn-language-server:test
+      ports:
+        - containerPort: 8080
       env:
         - name: DB_URL
           value: postgres://localhost:5432/test
