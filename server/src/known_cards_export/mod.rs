@@ -8,6 +8,7 @@ use serde::Serialize;
 
 use crate::AppState;
 use crate::api_tokens::KnownCardsExportToken;
+use crate::cards;
 use crate::db::DbConn;
 use crate::error::AppError;
 use crate::known_words;
@@ -27,13 +28,24 @@ struct KnownCards {
     words: BTreeSet<String>,
 }
 
-/// Every known word.
+/// Every known word and the German word of every card.
 async fn export(
     _: KnownCardsExportToken,
     DbConn(mut conn): DbConn,
 ) -> Result<Json<KnownCards>, AppError> {
     let known_words = known_words::store::words(&mut conn).await?;
+    let card_words = cards::store::words(&mut conn).await?;
     Ok(Json(KnownCards {
-        words: known_words.into_iter().collect(),
+        words: exported(known_words.into_iter().chain(card_words)),
     }))
+}
+
+/// The words in the form a tool gets them: lowercase and without surrounding
+/// whitespace, otherwise as they are kept. Blank words are left out.
+fn exported(words: impl IntoIterator<Item = String>) -> BTreeSet<String> {
+    words
+        .into_iter()
+        .map(|word| word.trim().to_lowercase())
+        .filter(|word| !word.is_empty())
+        .collect()
 }
