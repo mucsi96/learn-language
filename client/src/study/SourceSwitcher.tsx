@@ -10,7 +10,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { studyPagePath } from "@/sources/api"
-import { DueCountBadges } from "./DueCountBadges"
+import { StateCountBadges } from "./StateCountBadges"
 import { useDueCounts, type SourceDueCounts } from "./api"
 import { TurnSlot } from "./turn"
 
@@ -67,7 +67,7 @@ function SourceEntry({ source }: { source: SourceDueCounts }) {
       className="justify-between gap-4"
     >
       <span id={nameId}>{source.name}</span>
-      <DueCountBadges due={source.due} />
+      <StateCountBadges counts={source.due} label="Due cards" />
     </DropdownMenuItem>
   )
 }

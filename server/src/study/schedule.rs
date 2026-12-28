@@ -35,7 +35,7 @@ pub enum CardState {
 
 impl CardState {
     /// The state as the database stores it.
-    pub fn as_str(self) -> &'static str {
+    pub const fn as_str(self) -> &'static str {
         match self {
             Self::New => "NEW",
             Self::Learning => "LEARNING",

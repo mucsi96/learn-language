@@ -121,11 +121,11 @@ export function learnerDay(now: Date): { dayStart: Date; dayEnd: Date } {
 /** Where a card is in its learning. */
 export type LearningState = "new" | "learning" | "review" | "relearning"
 
-/** How many cards are due in each learning state. */
-export type DueCounts = Record<LearningState, number>
+/** How many cards are in each learning state. */
+export type StateCounts = Record<LearningState, number>
 
 /** A source with how many of its cards are due today. */
-export type SourceDueCounts = { id: string; name: string; due: DueCounts }
+export type SourceDueCounts = { id: string; name: string; due: StateCounts }
 
 const dueCountsKey = ["study", "due-counts"]
 

@@ -11,6 +11,7 @@ use serde::Serialize;
 use super::{CardContent, NewCard, Readiness, Translation};
 use crate::schema::learn_language::{cards, review_logs};
 use crate::sources::CardType;
+use crate::study::CardState;
 
 /// A card that is still being written and is not offered for study.
 const DRAFT: &str = Readiness::Draft.as_str();
@@ -22,11 +23,11 @@ const READY: &str = Readiness::Ready.as_str();
 const KNOWN: &str = Readiness::Known.as_str();
 
 /// The learning state of a card that has never been studied.
-const NEW: &str = "NEW";
+const NEW: &str = CardState::New.as_str();
 
 /// The learning state of a card the learner has learned and reviews at growing
 /// intervals.
-const REVIEW: &str = "REVIEW";
+const REVIEW: &str = CardState::Review.as_str();
 
 /// Cards ready to study, leaving out drafts and cards still waiting in review.
 pub(crate) fn ready_to_study() -> diesel::dsl::Eq<cards::readiness, &'static str> {
@@ -81,6 +82,8 @@ pub struct CardCounts {
     pub drafts: i64,
     #[diesel(embed)]
     pub readiness: ReadinessCounts,
+    #[diesel(embed)]
+    pub states: StateCounts,
 }
 
 /// How many cards have each readiness, apart from the drafts.
@@ -103,6 +106,26 @@ pub struct ReadinessCounts {
     pub reviewed: i64,
 }
 
+/// How many ready cards are in each learning state, whenever they are due.
+#[derive(Default, Queryable, Selectable, Serialize)]
+#[diesel(table_name = cards)]
+#[diesel(check_for_backend(diesel::pg::Pg))]
+#[serde(rename_all = "camelCase")]
+pub struct StateCounts {
+    #[diesel(select_expression = count_ready_in(CardState::New))]
+    #[diesel(select_expression_type = count_ready_in)]
+    pub new: i64,
+    #[diesel(select_expression = count_ready_in(CardState::Learning))]
+    #[diesel(select_expression_type = count_ready_in)]
+    pub learning: i64,
+    #[diesel(select_expression = count_ready_in(CardState::Review))]
+    #[diesel(select_expression_type = count_ready_in)]
+    pub review: i64,
+    #[diesel(select_expression = count_ready_in(CardState::Relearning))]
+    #[diesel(select_expression_type = count_ready_in)]
+    pub relearning: i64,
+}
+
 #[diesel::dsl::auto_type]
 fn count_past_draft() -> _ {
     let past_draft: diesel::dsl::NotEq<cards::readiness, &'static str> = not_a_draft();
@@ -113,6 +136,13 @@ fn count_past_draft() -> _ {
 fn count_in(readiness: Readiness) -> _ {
     let stored: &'static str = readiness.as_str();
     count(cards::id).aggregate_filter(cards::readiness.eq(stored))
+}
+
+#[diesel::dsl::auto_type]
+fn count_ready_in(state: CardState) -> _ {
+    let ready: diesel::dsl::Eq<cards::readiness, &'static str> = ready_to_study();
+    let stored: &'static str = state.as_str();
+    count(cards::id).aggregate_filter(ready.and(cards::state.eq(stored)))
 }
 
 /// The card counts of every source that holds cards, by the source's

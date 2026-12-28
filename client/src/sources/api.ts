@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import type { CardType } from "@/cards/card-import"
 import { fetchApi, fetchFound } from "@/lib/api"
+import type { StateCounts } from "@/study/api"
 
 /** How many cards have each readiness, apart from the drafts. */
 export type ReadinessCounts = {
@@ -16,6 +17,8 @@ export type CardCounts = {
   total: number
   drafts: number
   readiness: ReadinessCounts
+  /** The ready cards only, whenever they are due. */
+  states: StateCounts
 }
 
 /** A learning source as the Sources page lists it. */
