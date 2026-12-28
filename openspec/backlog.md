@@ -171,12 +171,12 @@ All four card types can be imported, studied and edited, and sources can be main
 
 AI completes draft cards, and the learner illustrates, approves and voices them, so completed cards reach study without waiting on later increments.
 
-- [ ] **F49 `ai-model-settings` (new)** - Choose AI models per task: the learner enables which chat models may be used for each AI task.
+- [~] **F49 `ai-model-settings` (new)** - Choose AI models per task: the learner enables which chat models may be used for each AI task.
   - Scope: "Data Models" settings page with a matrix of chat models by provider and tasks (translation, extraction, classification, duplicate detection, image description, explanation, answer check, lesson description, card generation); toggles update at once; "Enable all models" per task.
   - Notes: Depends on: F22.
 - [ ] **F50 `ai-model-settings` (extend)** - Primary model per task: one enabled model per task is primary and its answer is used.
   - Scope: primary choice only for enabled models, shown with an indicator; every enabled model answers each request and the primary's answer is used, another successful one when the primary fails.
-  - Notes: Depends on: F49.
+  - Notes: Depends on: F49. Also decides which of the starting choices of F49 is primary.
 - [ ] **F51 `ai-usage-tracking` (new)** - AI usage log: the learner sees every AI call with its cost and time.
   - Scope: "Model usage" in the profile menu; log of chat, image and audio calls with model, task, usage, cost, "per $1" and seconds, filters by date, type and task, an expandable response, clearing a day's logs; model summary per task with calls, ratings and total cost.
   - Notes: Depends on: F49. Comes before the first AI calls ship, so every later item that makes AI calls logs them from its first release.
