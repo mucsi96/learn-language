@@ -53,7 +53,7 @@ test("ten placeholder rows stand in while the words load", async ({ page }) => {
 
   await page.goto(address);
 
-  await expect(placeholders(page).getByRole("columnheader")).toHaveText(["German", "Hungarian"]);
+  await expect(placeholders(page).getByRole("columnheader")).toHaveText(["German", "Hungarian", "Actions"]);
   await expect(placeholders(page).getByRole("row").filter({ has: page.getByRole("cell") })).toHaveCount(10);
   await expect(page.getByText("haus", { exact: true })).toHaveCount(0);
   await expect(emptyState(page)).toHaveCount(0);
@@ -281,10 +281,13 @@ test("lists the known words with their translations", async ({ page }) => {
   await expect
     .poll(() => tableData(wordTable(page)))
     .toEqual([
-      { German: "hello", Hungarian: "helló" },
-      { German: "test", Hungarian: "teszt" },
-      { German: "world", Hungarian: "világ" },
+      { German: "hello", Hungarian: "helló", Actions: "" },
+      { German: "test", Hungarian: "teszt", Actions: "" },
+      { German: "world", Hungarian: "világ", Actions: "" },
     ]);
+  for (const word of ["hello", "test", "world"]) {
+    await expect(wordRow(page, word).getByRole("cell").last().getByRole("button")).toHaveAccessibleName("Delete word");
+  }
 });
 
 test("shows a dash for a missing translation", async ({ page }) => {
@@ -292,7 +295,7 @@ test("shows a dash for a missing translation", async ({ page }) => {
 
   await page.goto(address);
 
-  await expect.poll(() => tableData(wordTable(page))).toEqual([{ German: "apple", Hungarian: "-" }]);
+  await expect.poll(() => tableData(wordTable(page))).toEqual([{ German: "apple", Hungarian: "-", Actions: "" }]);
 });
 
 test("words starting with an umlaut come after z", async ({ page }) => {
@@ -301,6 +304,49 @@ test("words starting with an umlaut come after z", async ({ page }) => {
   await page.goto(address);
 
   await expect.poll(() => listedWords(page)).toEqual(["apfel", "zug", "ärztin", "übung"]);
+});
+
+test("deletes a single word", async ({ page }) => {
+  await createKnownWords([
+    { word: "remove", hungarianTranslation: "eltávolít" },
+    { word: "keep", hungarianTranslation: "tart" },
+  ]);
+  await page.goto(address);
+  await expect(listHeading(page, 2)).toBeVisible();
+
+  await deleteButton(page, "remove").click();
+
+  await expect(listHeading(page, 1)).toBeVisible();
+  await expect.poll(() => listedWords(page)).toEqual(["keep"]);
+  expect(await knownWords()).toEqual([{ word: "keep", hungarianTranslation: "tart" }]);
+});
+
+test("deletes the last word with special characters", async ({ page }) => {
+  await createKnownWords([{ word: "und/oder 100 %?" }]);
+  await page.goto(address);
+
+  await deleteButton(page, "und/oder 100 %?").click();
+
+  await expect(listHeading(page, 0)).toBeVisible();
+  await expect(emptyState(page)).toBeVisible();
+  expect(await knownWords()).toEqual([]);
+});
+
+test("deleting a word that another tab already deleted shows no error", async ({ page, context }) => {
+  await createKnownWords([{ word: "haus" }, { word: "baum" }]);
+  const secondTab = await context.newPage();
+  for (const tab of [page, secondTab]) {
+    await tab.goto(address);
+    await expect.poll(() => listedWords(tab)).toEqual(["baum", "haus"]);
+  }
+  await deleteButton(page, "haus").click();
+  await expect.poll(() => listedWords(page)).toEqual(["baum"]);
+  await expect.poll(() => listedWords(secondTab)).toEqual(["baum", "haus"]);
+
+  await deleteButton(secondTab, "haus").click();
+
+  await expect.poll(() => listedWords(secondTab)).toEqual(["baum"]);
+  await expect(errors(secondTab)).toHaveCount(0);
 });
 
 /** Enters `lines` as the words to import and clicks "Import". */
@@ -340,6 +386,16 @@ function wordTable(page: Page) {
 
 function wordCell(page: Page, word: string) {
   return wordTable(page).getByRole("cell", { name: word, exact: true });
+}
+
+function wordRow(page: Page, word: string) {
+  return wordTable(page)
+    .getByRole("row")
+    .filter({ has: page.getByRole("cell", { name: word, exact: true }) });
+}
+
+function deleteButton(page: Page, word: string) {
+  return wordRow(page, word).getByRole("button", { name: "Delete word", exact: true });
 }
 
 /** The German words of the table, from top to bottom. */
