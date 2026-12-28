@@ -142,12 +142,19 @@ export async function knownWords(): Promise<KnownWordRow[]> {
 /** A chat model enabled for an AI task, as stored: `gpt-5.6-sol` for `TRANSLATION`, for example. */
 export type EnabledModel = { model: string; task: string };
 
-/** Makes the product remember each model as enabled for its task. */
-export async function enableModels(choices: EnabledModel[]): Promise<void> {
+/** Makes the product remember each model as enabled for its task, and as its primary model if `primary`. */
+export async function enableModels(
+  choices: (EnabledModel & { primary?: boolean })[],
+): Promise<void> {
   await pool.query(
-    `INSERT INTO learn_language.chat_model_settings (model_name, operation_type, is_enabled)
-     SELECT model, task, true FROM unnest($1::text[], $2::text[]) AS t(model, task)`,
-    [choices.map(({ model }) => model), choices.map(({ task }) => task)],
+    `INSERT INTO learn_language.chat_model_settings (model_name, operation_type, is_enabled, is_primary)
+     SELECT model, task, true, is_primary
+     FROM unnest($1::text[], $2::text[], $3::boolean[]) AS t(model, task, is_primary)`,
+    [
+      choices.map(({ model }) => model),
+      choices.map(({ task }) => task),
+      choices.map(({ primary = false }) => primary),
+    ],
   );
 }
 
@@ -156,6 +163,15 @@ export async function enabledModels(): Promise<EnabledModel[]> {
   const { rows } = await pool.query<EnabledModel>(
     `SELECT model_name AS model, operation_type AS task FROM learn_language.chat_model_settings
      WHERE is_enabled ORDER BY model_name COLLATE "C", operation_type COLLATE "C"`,
+  );
+  return rows;
+}
+
+/** Every model the product remembers as primary for a task, in the order of `enabledModels`. */
+export async function primaryModels(): Promise<EnabledModel[]> {
+  const { rows } = await pool.query<EnabledModel>(
+    `SELECT model_name AS model, operation_type AS task FROM learn_language.chat_model_settings
+     WHERE is_primary ORDER BY model_name COLLATE "C", operation_type COLLATE "C"`,
   );
   return rows;
 }
