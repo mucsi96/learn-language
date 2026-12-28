@@ -2,9 +2,11 @@ use axum::Router;
 use axum::extract::FromRef;
 use tower_sec_fetch::SecFetchLayer;
 
+use crate::api_tokens::TokenCipher;
 use crate::auth::Auth;
 use crate::db::DbPool;
 
+pub mod api_tokens;
 pub mod auth;
 mod cards;
 pub mod config;
@@ -29,6 +31,7 @@ mod telemetry;
 pub struct AppState {
     pub pool: DbPool,
     pub auth: Auth,
+    pub token_cipher: TokenCipher,
 }
 
 /// Every route. Used by `main` and shared with anything that builds the app.
@@ -39,6 +42,7 @@ pub fn app(state: AppState) -> Router {
     // from a sibling-origin form post. Feature routers are merged here, inside
     // the layer.
     let api = Router::new()
+        .merge(api_tokens::routes())
         .merge(cards::routes())
         .merge(images::routes())
         .merge(known_words::routes())

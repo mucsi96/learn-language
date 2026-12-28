@@ -142,7 +142,7 @@ where
 }
 
 /// A signed-in learner with the `createDeck` role, needed for every change and
-/// for the known words, even to list them.
+/// for the known words and the API tokens, even to list them.
 pub struct CreateDeck;
 
 impl<S> FromRequestParts<S> for CreateDeck

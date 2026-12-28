@@ -109,6 +109,8 @@ spec:
           value: http://localhost:8153/default
         - name: API_CLIENT_ID
           value: mock-api-client-id
+        - name: TOKEN_ENCRYPTION_KEY
+          value: test-token-encryption-key
       livenessProbe:
         exec:
           command: ["/app/learn-language-server", "--healthcheck"]

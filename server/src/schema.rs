@@ -2,6 +2,19 @@
 
 pub mod learn_language {
     diesel::table! {
+        learn_language.api_tokens (id) {
+            id -> Int4,
+            #[max_length = 255]
+            name -> Varchar,
+            #[max_length = 255]
+            encrypted_token -> Varchar,
+            created_at -> Timestamp,
+            #[max_length = 255]
+            scope -> Varchar,
+        }
+    }
+
+    diesel::table! {
         learn_language.cards (id) {
             #[max_length = 255]
             id -> Varchar,
@@ -165,6 +178,7 @@ pub mod learn_language {
     diesel::joinable!(study_sessions -> sources (source_id));
 
     diesel::allow_tables_to_appear_in_same_query!(
+        api_tokens,
         cards,
         example_images,
         known_words,

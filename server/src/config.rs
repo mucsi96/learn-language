@@ -12,6 +12,8 @@ pub struct Config {
     pub oidc_issuer: String,
     /// The API's app registration, the audience of its access tokens.
     pub api_client_id: String,
+    /// The secret that protects the stored API tokens, so it is never logged.
+    pub token_encryption_key: String,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -51,6 +53,7 @@ impl Config {
             )?,
             oidc_issuer: oidc_issuer(required("OIDC_ISSUER")?)?,
             api_client_id: required("API_CLIENT_ID")?,
+            token_encryption_key: required("TOKEN_ENCRYPTION_KEY")?,
         })
     }
 
@@ -69,6 +72,7 @@ impl Config {
             )?,
             oidc_issuer: oidc_issuer(entra_issuer(&secret(&client, "tenant-id").await?))?,
             api_client_id: secret(&client, "api-client-id").await?,
+            token_encryption_key: secret(&client, "token-encryption-key").await?,
         })
     }
 }
