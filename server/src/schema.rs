@@ -83,6 +83,29 @@ pub mod learn_language {
     }
 
     diesel::table! {
+        learn_language.model_usage_logs (id) {
+            id -> Int4,
+            #[max_length = 255]
+            model_name -> Varchar,
+            #[max_length = 50]
+            model_type -> Varchar,
+            #[max_length = 255]
+            operation_type -> Varchar,
+            #[max_length = 255]
+            operation_id -> Nullable<Varchar>,
+            input_tokens -> Nullable<Int8>,
+            output_tokens -> Nullable<Int8>,
+            input_characters -> Nullable<Int8>,
+            image_count -> Nullable<Int4>,
+            cost_usd -> Nullable<Numeric>,
+            processing_time_ms -> Nullable<Int8>,
+            response_content -> Nullable<Text>,
+            rating -> Nullable<Int4>,
+            created_at -> Timestamp,
+        }
+    }
+
+    diesel::table! {
         learn_language.pomodoro_timers (user_id) {
             #[max_length = 255]
             user_id -> Varchar,
@@ -196,6 +219,7 @@ pub mod learn_language {
         example_images,
         known_words,
         learning_partners,
+        model_usage_logs,
         pomodoro_timers,
         review_logs,
         source_groups,

@@ -21,6 +21,7 @@ mod known_cards_export;
 mod known_lemmas;
 mod known_words;
 mod learning_partners;
+mod model_usage;
 mod pomodoro;
 mod schema;
 mod source_groups;
@@ -53,6 +54,7 @@ pub fn app(state: AppState) -> Router {
         .merge(known_cards_export::routes())
         .merge(known_words::routes())
         .merge(learning_partners::routes())
+        .merge(model_usage::routes())
         .merge(pomodoro::routes())
         .merge(source_groups::routes())
         .merge(sources::routes())

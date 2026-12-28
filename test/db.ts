@@ -189,6 +189,64 @@ export async function forgetStartingModelChoices(): Promise<void> {
   ]);
 }
 
+/** An AI call as the tests arrange it: by default a chat call for `TRANSLATION`, made just now. */
+export type CallRow = {
+  model: string;
+  /** `CHAT` (the default), `IMAGE` or `AUDIO`. */
+  type?: string;
+  /** What it was made for, as stored; `TRANSLATION` by default. */
+  task?: string;
+  /** The amounts used, the cost in US dollars and the duration; each not known by default. */
+  inputTokens?: number;
+  outputTokens?: number;
+  inputCharacters?: number;
+  imageCount?: number;
+  costUsd?: number;
+  processingTimeMs?: number;
+  /** What the model answered; nothing by default. */
+  response?: string;
+  /** When it was made; just now by default, a millisecond after the call before it in the list. */
+  createdAt?: Date;
+};
+
+/** Makes the product remember AI calls, made in the given order. */
+export async function rememberCalls(calls: CallRow[]): Promise<void> {
+  const now = Date.now();
+  const rows = calls.map((call, index) => ({
+    type: "CHAT",
+    task: "TRANSLATION",
+    createdAt: new Date(now - (calls.length - 1 - index)),
+    ...call,
+    position: index,
+  }));
+  // The column holds UTC without a time zone.
+  await pool.query(
+    `INSERT INTO learn_language.model_usage_logs
+       (model_name, model_type, operation_type, input_tokens, output_tokens, input_characters,
+        image_count, cost_usd, processing_time_ms, response_content, created_at)
+     SELECT model, type, task, "inputTokens", "outputTokens", "inputCharacters", "imageCount",
+            "costUsd", "processingTimeMs", response, "createdAt" AT TIME ZONE 'UTC'
+     FROM jsonb_to_recordset($1::jsonb) AS t(
+       position int, model text, type text, task text, "inputTokens" bigint, "outputTokens" bigint,
+       "inputCharacters" bigint, "imageCount" int, "costUsd" numeric, "processingTimeMs" bigint,
+       response text, "createdAt" timestamptz)
+     ORDER BY position`,
+    [JSON.stringify(rows)],
+  );
+}
+
+/** An AI call the product remembers. */
+export type StoredCall = { model: string; type: string; task: string };
+
+/** Every AI call the product remembers, in the order they were remembered. */
+export async function rememberedCalls(): Promise<StoredCall[]> {
+  const { rows } = await pool.query<StoredCall>(
+    `SELECT model_name AS model, model_type AS type, operation_type AS task
+     FROM learn_language.model_usage_logs ORDER BY id`,
+  );
+  return rows;
+}
+
 /** An API token as the tests arrange it. */
 export type ApiTokenRow = {
   name: string;
