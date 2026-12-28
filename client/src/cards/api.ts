@@ -38,10 +38,23 @@ export type CardSummary = {
    * ones, in whole percents; `null` without a remembered grading.
    */
   score: number | null
+  /** Whether it is ready, reviewed or known although it misses information its type needs. */
+  unhealthy: boolean
 }
 
-/** Which of a source's cards the Cards page starts with: those past their draft but not known, or the drafts. */
-export type CardView = "ready" | "draft"
+/**
+ * Which of a source's cards the Cards page starts with: those past their draft
+ * but not known, the drafts, or the unhealthy ones, which are also the only
+ * ones that view ever lists.
+ */
+export type CardView = "ready" | "draft" | "unhealthy"
+
+/** What a view adds to the address of the Cards page. */
+const viewQueries: Record<CardView, string> = {
+  ready: "",
+  draft: "?readiness=draft",
+  unhealthy: "?health=unhealthy",
+}
 
 /**
  * Every card of the source, earliest due first. The identifier goes in the
@@ -62,8 +75,7 @@ export function cardsPagePath(
   sourceId: string,
   view: CardView = "ready"
 ): string {
-  const path = `/sources/${encodeURIComponent(sourceId)}/cards`
-  return view === "draft" ? `${path}?readiness=draft` : path
+  return `/sources/${encodeURIComponent(sourceId)}/cards${viewQueries[view]}`
 }
 
 /** The address of a card's Edit Card page. */

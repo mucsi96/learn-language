@@ -36,16 +36,16 @@ import {
 import { lastReviewText } from "./last-review"
 import { SelectionActions } from "./SelectionActions"
 
-/**
- * A source's cards in a table, narrowed down by filters. With
- * `?readiness=draft` it starts with only the drafts, so the draft view has its
- * own address.
- */
+/** The view the page's query asks for, so each view has its own address. */
+function viewFrom(search: string): CardView {
+  const query = new URLSearchParams(search)
+  if (query.get("health") === "unhealthy") return "unhealthy"
+  return query.get("readiness") === "draft" ? "draft" : "ready"
+}
+
+/** A source's cards in a table, starting with those of the view and narrowed down by filters. */
 export function CardsPage({ sourceId }: { sourceId: string }) {
-  const view: CardView =
-    new URLSearchParams(useSearch()).get("readiness") === "draft"
-      ? "draft"
-      : "ready"
+  const view = viewFrom(useSearch())
   const headingId = useId()
 
   return (
@@ -68,7 +68,7 @@ export function CardsPage({ sourceId }: { sourceId: string }) {
   )
 }
 
-/** The source's cards that match the filters, and which of them the learner has selected. */
+/** The view's cards that match the filters, and which of them the learner has selected. */
 function CardList({
   sourceId,
   view,
@@ -94,7 +94,9 @@ function CardList({
   // The failure is reported as a notification; an unread list is not an empty one.
   if (!cards) return null
 
-  const shown = cards.filter((card) => matchesFilters(card, filters))
+  const shown = cards
+    .filter((card) => view !== "unhealthy" || card.unhealthy)
+    .filter((card) => matchesFilters(card, filters))
 
   return (
     <>

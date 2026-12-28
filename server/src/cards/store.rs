@@ -46,7 +46,8 @@ pub async fn count_ready(
         .await
 }
 
-/// What the card list shows of a card, and when it is due (UTC).
+/// What the card list shows of a card or derives from its content, and when it
+/// is due (UTC).
 #[derive(Queryable, Selectable)]
 #[diesel(table_name = cards)]
 #[diesel(check_for_backend(diesel::pg::Pg))]
@@ -62,6 +63,10 @@ pub struct CardListing {
     /// When it was last graded (UTC), if ever.
     pub last_review: Option<NaiveDateTime>,
     pub due: NaiveDateTime,
+    /// As stored; see `CardType::parse`.
+    pub type_: String,
+    /// Its content, as its type stores it.
+    pub data: serde_json::Value,
 }
 
 /// The source's cards, in no particular order.

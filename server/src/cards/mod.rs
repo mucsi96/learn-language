@@ -17,6 +17,7 @@ use crate::sources::{self, CardType};
 use crate::study::{History, calendar_days, histories};
 
 mod edit;
+mod health;
 pub mod store;
 
 pub fn routes() -> Router<AppState> {
@@ -262,10 +263,14 @@ impl Readiness {
     }
 }
 
-/// A card's stored readiness is none the product knows.
+/// A card is stored with a value the product does not know.
 #[derive(Debug, thiserror::Error)]
-#[error("stored card readiness is unknown: {0}")]
-struct UnknownReadiness(String);
+enum UnknownStoredValue {
+    #[error("stored card readiness is unknown: {0}")]
+    Readiness(String),
+    #[error("stored card type is unknown: {0}")]
+    CardType(String),
+}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -297,6 +302,8 @@ struct CardSummary {
     /// How well the gradings went, the latest weighing as much as all earlier
     /// ones, in whole percents; `null` without a remembered grading.
     score: Option<usize>,
+    /// Whether it is in use although it misses information its type needs.
+    unhealthy: bool,
 }
 
 impl CardSummary {
@@ -305,11 +312,15 @@ impl CardSummary {
         card: store::CardListing,
         history: Option<History>,
         now: DateTime<Utc>,
-    ) -> Result<Self, UnknownReadiness> {
+    ) -> Result<Self, UnknownStoredValue> {
+        let readiness = Readiness::parse(&card.readiness)
+            .ok_or(UnknownStoredValue::Readiness(card.readiness))?;
+        let card_type =
+            CardType::parse(&card.type_).ok_or(UnknownStoredValue::CardType(card.type_))?;
         let last_review = card.last_review.map(|moment| moment.and_utc());
         Ok(Self {
-            readiness: Readiness::parse(&card.readiness).ok_or(UnknownReadiness(card.readiness))?,
             id: card.id,
+            readiness,
             state: card.state,
             stability: card.stability,
             reps: card.reps,
@@ -319,6 +330,7 @@ impl CardSummary {
             last_review_days_ago: last_review.map(|moment| calendar_days(moment, now)),
             streak: history.map(|history| history.streak),
             score: history.map(|history| history.score),
+            unhealthy: health::is_unhealthy(readiness, card_type, &card.data),
         })
     }
 }
