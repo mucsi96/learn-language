@@ -414,7 +414,7 @@ export function useSkipCard(sourceId: string, sessionId: string) {
 /**
  * Flags a card or clears its flag. Flagging is no grading, so once saved the
  * shown card only takes its new mark and stays where it is; the card's own
- * page shows the mark afresh.
+ * page and the Cards page's lists show the mark afresh.
  */
 export function useFlagCard(sourceId: string, sessionId: string) {
   const queryClient = useQueryClient()
@@ -432,7 +432,11 @@ export function useFlagCard(sourceId: string, sessionId: string) {
         nextCardKey(sourceId, sessionId),
         (card) => (card?.id === id ? { ...card, flagged } : card)
       )
-      return queryClient.invalidateQueries({ queryKey: ["card", sourceId, id] })
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["card", sourceId, id] }),
+        // Forgotten, so the flagged view never shows the outdated flags first.
+        queryClient.resetQueries({ queryKey: ["cards", sourceId] }),
+      ])
     },
   })
 }

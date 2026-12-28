@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { tableData } from "../app.ts";
+import { expectNoOutdatedList, goWithinApp, holdBackCards, tableData } from "../app.ts";
 import { createGrammarCard, createSentenceCard, createVocabularyCard } from "../cards.ts";
 import { createCard, createSource } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
@@ -488,31 +488,6 @@ async function openFromRow(page: Page, id: string): Promise<void> {
 async function chooseGender(page: Page, gender: string): Promise<void> {
   await page.getByRole("combobox", { name: "Gender", exact: true }).click();
   await page.getByRole("option", { name: gender, exact: true }).click();
-}
-
-/** Goes to the address within the running app: loading it afresh would forget the list shown before. */
-async function goWithinApp(page: Page, path: string): Promise<void> {
-  await page.evaluate((path) => {
-    window.history.pushState(null, "", path);
-    window.dispatchEvent(new PopStateEvent("popstate"));
-  }, path);
-}
-
-/** Holds back the cards the page asks for from now on, until the returned function is called. */
-async function holdBackCards(page: Page): Promise<() => void> {
-  let answer = () => {};
-  const answering = new Promise<void>((resolve) => (answer = resolve));
-  await page.route("**/api/cards?*", async (route) => {
-    await answering;
-    await route.fallback();
-  });
-  return answer;
-}
-
-/** Checks that the page waits for the held back cards instead of showing an outdated list. */
-async function expectNoOutdatedList(page: Page): Promise<void> {
-  await expect(page.getByRole("status", { name: "Loading cards", exact: true })).toBeVisible();
-  await expect(cardsTable(page)).toHaveCount(0);
 }
 
 test("a repaired card leaves the unhealthy view", async ({ page }) => {

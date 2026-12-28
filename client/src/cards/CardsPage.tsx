@@ -19,9 +19,16 @@ import {
 } from "@/components/ui/tooltip"
 import { navigate, useSearch } from "@/lib/location"
 import { pageTitle } from "@/lib/title"
-import { cardPagePath, useCards, type CardSummary, type CardView } from "./api"
+import {
+  cardPagePath,
+  cardViewFrom,
+  useCards,
+  type CardSummary,
+  type CardView,
+} from "./api"
 import { CardFilterBar } from "./CardFilterBar"
 import {
+  isInView,
   matchesFilters,
   readinessLabels,
   startingFilters,
@@ -36,16 +43,9 @@ import {
 import { lastReviewText } from "./last-review"
 import { SelectionActions } from "./SelectionActions"
 
-/** The view the page's query asks for, so each view has its own address. */
-function viewFrom(search: string): CardView {
-  const query = new URLSearchParams(search)
-  if (query.get("health") === "unhealthy") return "unhealthy"
-  return query.get("readiness") === "draft" ? "draft" : "ready"
-}
-
 /** A source's cards in a table, starting with those of the view and narrowed down by filters. */
 export function CardsPage({ sourceId }: { sourceId: string }) {
-  const view = viewFrom(useSearch())
+  const view = cardViewFrom(useSearch())
   const headingId = useId()
 
   return (
@@ -95,7 +95,7 @@ function CardList({
   if (!cards) return null
 
   const shown = cards
-    .filter((card) => view !== "unhealthy" || card.unhealthy)
+    .filter((card) => isInView(view, card))
     .filter((card) => matchesFilters(card, filters))
 
   return (

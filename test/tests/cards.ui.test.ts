@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { edges, expectNoSidewaysScrolling, tableData, timeZoneWhereItIs } from "../app.ts";
+import { edges, expectNoSidewaysScrolling, goWithinApp, tableData, timeZoneWhereItIs } from "../app.ts";
 import { createVocabularyCard } from "../cards.ts";
 import {
   cardIds,
@@ -1086,7 +1086,10 @@ async function closeReadinessFilter(page: Page): Promise<void> {
 }
 
 /** Adds Goethe A1 with a new card for each entry, by identifier, due a minute apart in the given order. */
-async function createCardsByReadiness(readinessById: Record<string, string>): Promise<void> {
+async function createCardsByReadiness(
+  readinessById: Record<string, string>,
+  { flagged = false }: { flagged?: boolean } = {},
+): Promise<void> {
   const start = Date.now() - day;
   await createSource(goetheA1);
   for (const [i, [id, readiness]] of Object.entries(readinessById).entries()) {
@@ -1097,6 +1100,7 @@ async function createCardsByReadiness(readinessById: Record<string, string>): Pr
       frontText: "Q",
       backText: "A",
       due: new Date(start + i * minute),
+      flagged,
     });
   }
 }
@@ -1130,6 +1134,15 @@ test("shows ready, in review and reviewed cards by default", async ({ page }) =>
 
   await expectChosenReadiness(page, ["READY", "IN REVIEW", "REVIEWED"]);
   await expect.poll(() => rowIds(page)).toEqual(["hund", "katze", "maus"]);
+});
+
+test("an unknown view is the default view", async ({ page }) => {
+  await createCardsByReadiness({ "draft-card": "DRAFT", "ready-card": "READY" });
+
+  await page.goto("/sources/goethe-a1/cards?flag=nonsense");
+
+  await expectChosenReadiness(page, ["READY", "IN REVIEW", "REVIEWED"]);
+  await expect.poll(() => rowIds(page)).toEqual(["ready-card"]);
 });
 
 test("the draft view starts with only drafts chosen", async ({ page }) => {
@@ -1567,6 +1580,18 @@ test("a reload resets the filters of the unhealthy view", async ({ page }) => {
   await expect.poll(() => rowIds(page)).toEqual(["hund", "vogel"]);
 });
 
+test("a reload resets the filters of the flagged view", async ({ page }) => {
+  await createCardsByReadiness({ hund: "READY", vogel: "KNOWN" }, { flagged: true });
+  await page.goto("/sources/goethe-a1/cards?flag=flagged");
+  await chooseReadiness(page, "KNOWN");
+  await expect.poll(() => rowIds(page)).toEqual(["vogel"]);
+
+  await page.reload();
+
+  await expectChosenReadiness(page, []);
+  await expect.poll(() => rowIds(page)).toEqual(["hund", "vogel"]);
+});
+
 test("the filters fit a phone screen", async ({ page }) => {
   const now = Date.now();
   await page.setViewportSize({ width: 390, height: 844 });
@@ -1705,10 +1730,7 @@ test("switching the view clears the selection", async ({ page }) => {
   await expect.poll(() => rowIds(page)).toEqual(["haus-luecke"]);
   // Switches within the running app, so going back doesn't load the page
   // afresh, which would clear any selection.
-  await page.evaluate(() => {
-    window.history.pushState(null, "", "/sources/goethe-a1/cards?health=unhealthy");
-    window.dispatchEvent(new PopStateEvent("popstate"));
-  });
+  await goWithinApp(page, "/sources/goethe-a1/cards?health=unhealthy");
   await expectChosenReadiness(page, []);
 
   await rowCheckbox(page, "haus-luecke").click();
@@ -1720,6 +1742,26 @@ test("switching the view clears the selection", async ({ page }) => {
   await expect(page).toHaveURL("/sources/goethe-a1/cards");
   await expectChosenReadiness(page, ["READY", "IN REVIEW", "REVIEWED"]);
   await expect.poll(() => rowIds(page)).toEqual(["haus-luecke"]);
+  await expect(selectedCheckboxes(page)).toHaveCount(0);
+});
+
+test("leaving the flagged view clears the selection", async ({ page }) => {
+  await createCardsByReadiness({ hund: "READY" }, { flagged: true });
+  await page.goto("/sources/goethe-a1/cards");
+  await expect.poll(() => rowIds(page)).toEqual(["hund"]);
+  // Within the running app, as in the test above.
+  await goWithinApp(page, "/sources/goethe-a1/cards?flag=flagged");
+  await expectChosenReadiness(page, []);
+
+  await rowCheckbox(page, "hund").click();
+
+  await expect(selectedCheckboxes(page)).toHaveCount(1);
+
+  await page.goBack();
+
+  await expect(page).toHaveURL("/sources/goethe-a1/cards");
+  await expectChosenReadiness(page, ["READY", "IN REVIEW", "REVIEWED"]);
+  await expect.poll(() => rowIds(page)).toEqual(["hund"]);
   await expect(selectedCheckboxes(page)).toHaveCount(0);
 });
 
