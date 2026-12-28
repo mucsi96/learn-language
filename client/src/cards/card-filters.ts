@@ -96,6 +96,7 @@ const startingReadiness: Record<CardView, Readiness[]> = {
   draft: ["DRAFT"],
   unhealthy: [],
   flagged: [],
+  "suggested-known": [],
 }
 
 /** The filters the view starts with. */
@@ -122,6 +123,8 @@ export function isInView(view: CardView, card: CardSummary): boolean {
       return card.unhealthy
     case "flagged":
       return card.flagged
+    case "suggested-known":
+      return card.suggestedKnown
   }
 }
 

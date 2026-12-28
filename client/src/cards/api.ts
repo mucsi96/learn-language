@@ -40,6 +40,8 @@ export type CardSummary = {
   score: number | null
   /** Whether the learner marked it for a closer look. */
   flagged: boolean
+  /** Whether the learner seems to know it by heart, so it is suggested to be marked as known. */
+  suggestedKnown: boolean
   /** Whether it is ready, reviewed or known although it misses information its type needs. */
   unhealthy: boolean
 }
@@ -52,12 +54,14 @@ const viewQueries = [
   { view: "unhealthy", name: "health", value: "unhealthy" },
   { view: "draft", name: "readiness", value: "draft" },
   { view: "flagged", name: "flag", value: "flagged" },
+  { view: "suggested-known", name: "suggestion", value: "known" },
 ] as const
 
 /**
  * Which of a source's cards the Cards page shows. The default view, "ready",
  * starts with those past their draft but not known, and "draft" with the
- * drafts. The others only ever list the unhealthy or the flagged ones.
+ * drafts. The others only ever list the unhealthy ones, the flagged ones or
+ * those suggested as known.
  */
 export type CardView = "ready" | (typeof viewQueries)[number]["view"]
 

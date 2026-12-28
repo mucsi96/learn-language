@@ -11,6 +11,7 @@ const rowCheckbox = (page: Page, id: string) =>
 const selectAll = (page: Page, count: number) =>
   cardsTable(page).getByRole("checkbox", { name: `Select all ${count} cards`, exact: true });
 const filters = (page: Page) => page.getByRole("group", { name: "Card filters", exact: true });
+const idFilter = (page: Page) => filters(page).getByRole("textbox", { name: "Filter by ID", exact: true });
 const readinessFilter = (page: Page) =>
   filters(page).getByRole("combobox", { name: "Filter by readiness", exact: true });
 const action = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
@@ -23,6 +24,10 @@ const day = 24 * 60 * minute;
 
 const goetheA1 = { id: "goethe-a1", name: "Goethe A1", languageLevel: "A1" };
 const flaggedView = "/sources/goethe-a1/cards?flag=flagged";
+const suggestedKnownView = "/sources/goethe-a1/cards?suggestion=known";
+
+/** The learning progress of a card the learner has long mastered. */
+const mastered = { state: "REVIEW", stability: 50, reps: 8, lapses: 0 };
 
 /** What the learner knows about "Hund". */
 const hund = {
@@ -77,6 +82,13 @@ async function expectEmptyTable(page: Page): Promise<void> {
   // The selection column's header holds only its checkbox.
   await expect(cardsTable(page).getByRole("columnheader")).toHaveText(["", ...headers]);
   await expect.poll(() => rowIds(page)).toEqual([]);
+}
+
+/** Chooses one more readiness in the "Readiness" filter. */
+async function chooseReadiness(page: Page, readiness: string): Promise<void> {
+  await readinessFilter(page).click();
+  await page.getByRole("option", { name: readiness, exact: true }).click();
+  await closeReadinessFilter(page);
 }
 
 /** Checks that no option of the "Readiness" filter is chosen. */
@@ -247,7 +259,7 @@ test("filters and sorting work within the flagged cards", async ({ page }) => {
   );
   await page.goto(flaggedView);
 
-  await filters(page).getByRole("textbox", { name: "Filter by ID", exact: true }).fill("haus");
+  await idFilter(page).fill("haus");
   const reps = cardsTable(page).getByRole("columnheader", { name: "Reps", exact: true }).getByRole("button");
   await reps.click();
   await reps.click();
@@ -255,9 +267,107 @@ test("filters and sorting work within the flagged cards", async ({ page }) => {
   await expect.poll(() => rowIds(page)).toEqual(["haus-2", "haus-1"]);
   await expect(selectAll(page, 2)).toBeVisible();
 
-  await readinessFilter(page).click();
-  await page.getByRole("option", { name: "READY", exact: true }).click();
-  await closeReadinessFilter(page);
+  await chooseReadiness(page, "READY");
 
   await expect.poll(() => rowIds(page)).toEqual(["haus-1"]);
+});
+
+test("the suggested known view survives a reload", async ({ page }) => {
+  await createGoetheA1({ id: "hund", ...mastered }, { id: "katze" });
+  await page.goto(suggestedKnownView);
+  await expect.poll(() => rowIds(page)).toEqual(["hund"]);
+
+  await page.reload();
+
+  await expect(page).toHaveURL(suggestedKnownView);
+  await expect.poll(() => rowIds(page)).toEqual(["hund"]);
+});
+
+test("the suggested known view shows only cards meeting the criteria", async ({ page }) => {
+  await createSource(goetheA1);
+  await createVocabularyCard({ id: "suggested-known-card", sourcePageNumber: 9, ...hund, ...mastered });
+  await createVocabularyCard({
+    id: "not-suggested-card",
+    sourcePageNumber: 9,
+    ...katze,
+    state: "LEARNING",
+    stability: 2,
+    reps: 1,
+    lapses: 0,
+  });
+
+  await page.goto(suggestedKnownView);
+
+  await expect.poll(() => rowIds(page)).toEqual(["suggested-known-card"]);
+});
+
+test("a card is suggested only when it meets every condition", async ({ page }) => {
+  const grenze = { state: "REVIEW", stability: 30, reps: 5, lapses: 1 };
+  await createGoetheA1(
+    { id: "grenze", ...grenze },
+    { id: "stabil", ...grenze, stability: 29.9 },
+    { id: "wenig", ...grenze, reps: 4 },
+    { id: "vergessen", ...grenze, lapses: 2 },
+    { id: "lernend", ...grenze, state: "LEARNING" },
+    { id: "wieder", ...grenze, state: "RELEARNING" },
+  );
+
+  await page.goto(suggestedKnownView);
+
+  await expect.poll(() => rowIds(page)).toEqual(["grenze"]);
+
+  await page.goto("/sources/goethe-a1/cards");
+
+  await expect
+    .poll(async () => (await tableData(cardsTable(page))).slice(0, 2).map((row) => [row.ID, row.Stability]))
+    .toEqual([
+      ["grenze", "30d"],
+      ["stabil", "30d"],
+    ]);
+});
+
+test("only cards ready to study are suggested", async ({ page }) => {
+  await createGoetheA1(
+    { id: "entwurf", readiness: "DRAFT", ...mastered },
+    { id: "hund", readiness: "READY", ...mastered },
+    { id: "katze", readiness: "IN_REVIEW", ...mastered },
+    { id: "maus", readiness: "REVIEWED", ...mastered },
+    { id: "vogel", readiness: "KNOWN", ...mastered },
+  );
+
+  await page.goto(suggestedKnownView);
+
+  await expect.poll(() => rowIds(page)).toEqual(["hund"]);
+});
+
+test("marking the suggested cards as known empties the view", async ({ page }) => {
+  await createGoetheA1({ id: "hund", ...mastered }, { id: "katze", ...mastered }, { id: "maus" });
+  await page.goto(suggestedKnownView);
+  await expectNoReadinessChosen(page);
+  await expect.poll(() => rowIds(page)).toEqual(["hund", "katze"]);
+
+  await selectAll(page, 2).click();
+  await action(page, "Mark 2 as known").click();
+
+  await expect(notification(page, "2 card(s) marked as known")).toBeVisible();
+  await expectEmptyTable(page);
+  await expect(page).toHaveURL(suggestedKnownView);
+});
+
+test("filters work within the suggested cards", async ({ page }) => {
+  await createGoetheA1(
+    { id: "hund", ...mastered },
+    { id: "katze", ...mastered },
+    { id: "vogel", readiness: "KNOWN", ...mastered },
+  );
+  await page.goto(suggestedKnownView);
+
+  await idFilter(page).fill("hund");
+
+  await expect.poll(() => rowIds(page)).toEqual(["hund"]);
+
+  await idFilter(page).clear();
+  await chooseReadiness(page, "KNOWN");
+
+  await expectEmptyTable(page);
 });
