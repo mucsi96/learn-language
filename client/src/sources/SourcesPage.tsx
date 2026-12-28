@@ -29,6 +29,7 @@ import {
 } from "@/components/ui/table"
 import { cardsPagePath, type CardView } from "@/cards/api"
 import { pageTitle } from "@/lib/title"
+import { sourceSections } from "@/source-groups/sections"
 import { StateCountBadges } from "@/study/StateCountBadges"
 import { AddSourceDialog } from "./AddSourceDialog"
 import {
@@ -166,20 +167,45 @@ function SourceList({
   if (!shown.length) {
     return <p>No sources need attention.</p>
   }
-  return <SourceTable sources={shown} onEdit={onEdit} onDelete={onDelete} />
+  return sourceSections(shown).map(({ id, heading, sources }) =>
+    heading === null ? (
+      <SourceTable
+        key={id}
+        name="Sources"
+        sources={sources}
+        onEdit={onEdit}
+        onDelete={onDelete}
+      />
+    ) : (
+      <section key={id} className="flex min-w-0 flex-col gap-2">
+        <h2 className="min-w-0 font-heading text-lg font-semibold break-words text-strong-foreground">
+          {heading}
+        </h2>
+        <SourceTable
+          name={`${heading} sources`}
+          sources={sources}
+          onEdit={onEdit}
+          onDelete={onDelete}
+        />
+      </section>
+    )
+  )
 }
 
 function SourceTable({
+  name,
   sources,
   onEdit,
   onDelete,
 }: {
+  /** What assistive technology calls the table. */
+  name: string
   sources: Source[]
   onEdit: (id: string) => void
   onDelete: (source: Source) => void
 }) {
   return (
-    <Table aria-label="Sources">
+    <Table aria-label={name}>
       <TableHeader>
         <TableRow>
           <TableHead>Name</TableHead>

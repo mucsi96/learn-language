@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import type { CardType } from "@/cards/card-import"
 import { fetchApi, fetchFound } from "@/lib/api"
+import type { SourceGroup } from "@/source-groups/api"
 import type { StateCounts } from "@/study/api"
 
 /** How many cards have each readiness, apart from the drafts. */
@@ -32,6 +33,8 @@ export type Source = {
   id: string
   name: string
   languageLevel: string
+  /** `null` when the source belongs to no group. */
+  group: SourceGroup | null
   cards: CardCounts
 }
 
@@ -88,7 +91,7 @@ export function useCreateSource() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (source: NewSource) =>
-      fetchApi<Omit<Source, "cards">>("/api/sources", {
+      fetchApi<Omit<Source, "group" | "cards">>("/api/sources", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(source),

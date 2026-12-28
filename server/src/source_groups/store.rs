@@ -1,22 +1,13 @@
-use diesel::{
-    ExpressionMethods, OptionalExtension, QueryDsl, Queryable, Selectable, SelectableHelper,
-};
+use diesel::{ExpressionMethods, OptionalExtension, QueryDsl, SelectableHelper};
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 
+use super::SourceGroup;
 use crate::schema::learn_language::source_groups;
 
-#[derive(Queryable, Selectable)]
-#[diesel(table_name = source_groups)]
-#[diesel(check_for_backend(diesel::pg::Pg))]
-pub struct Group {
-    pub id: String,
-    pub name: String,
-}
-
 /// Every group, in no particular order.
-pub async fn list(conn: &mut AsyncPgConnection) -> diesel::QueryResult<Vec<Group>> {
+pub async fn list(conn: &mut AsyncPgConnection) -> diesel::QueryResult<Vec<SourceGroup>> {
     source_groups::table
-        .select(Group::as_select())
+        .select(SourceGroup::as_select())
         .load(conn)
         .await
 }
@@ -27,11 +18,11 @@ pub async fn add(
     conn: &mut AsyncPgConnection,
     id: &str,
     name: &str,
-) -> diesel::QueryResult<Option<Group>> {
+) -> diesel::QueryResult<Option<SourceGroup>> {
     diesel::insert_into(source_groups::table)
         .values((source_groups::id.eq(id), source_groups::name.eq(name)))
         .on_conflict_do_nothing()
-        .returning(Group::as_returning())
+        .returning(SourceGroup::as_returning())
         .get_result(conn)
         .await
         .optional()

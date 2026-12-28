@@ -3,6 +3,7 @@
 use axum::http::StatusCode;
 use axum::routing::{delete, get};
 use axum::{Json, Router};
+use diesel::{Queryable, Selectable};
 use serde::{Deserialize, Serialize};
 
 use crate::AppState;
@@ -11,6 +12,7 @@ use crate::db::DbConn;
 use crate::error::AppError;
 use crate::extract;
 use crate::identifier::readable_id;
+use crate::schema::learn_language::source_groups;
 
 mod store;
 
@@ -20,26 +22,18 @@ pub fn routes() -> Router<AppState> {
         .route("/source-groups/{id}", delete(remove))
 }
 
-/// A source group as the Source Groups page shows it.
-#[derive(Serialize)]
-struct SourceGroup {
+/// A source group, as every page shows it.
+#[derive(Queryable, Selectable, Serialize)]
+#[diesel(table_name = source_groups)]
+#[diesel(check_for_backend(diesel::pg::Pg))]
+pub(crate) struct SourceGroup {
     id: String,
     name: String,
 }
 
-impl From<store::Group> for SourceGroup {
-    fn from(group: store::Group) -> Self {
-        Self {
-            id: group.id,
-            name: group.name,
-        }
-    }
-}
-
 /// Every source group, in no particular order.
 async fn list(_: ReadDecks, DbConn(mut conn): DbConn) -> Result<Json<Vec<SourceGroup>>, AppError> {
-    let groups = store::list(&mut conn).await?;
-    Ok(Json(groups.into_iter().map(SourceGroup::from).collect()))
+    Ok(Json(store::list(&mut conn).await?))
 }
 
 /// What the Source Groups page sends to add a group.
@@ -59,7 +53,7 @@ async fn create(
     let added = store::add(&mut conn, &id, &name)
         .await?
         .ok_or_else(|| AppError::Conflict(format!("Source group already exists: {id}").into()))?;
-    Ok((StatusCode::CREATED, Json(added.into())))
+    Ok((StatusCode::CREATED, Json(added)))
 }
 
 /// Deletes a group for good; the database leaves its sources without a group.

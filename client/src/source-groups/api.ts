@@ -12,7 +12,8 @@ const sourceGroupsKey = ["source-groups"]
 /** Orders names alphabetically whatever their case, with "Ü" next to "U". */
 const germanOrder = new Intl.Collator("de")
 
-function byName(groups: SourceGroup[]): SourceGroup[] {
+/** The groups in alphabetical order of the names. */
+export function byName(groups: SourceGroup[]): SourceGroup[] {
   return groups.toSorted((a, b) => germanOrder.compare(a.name, b.name))
 }
 

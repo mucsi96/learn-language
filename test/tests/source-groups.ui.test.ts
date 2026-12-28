@@ -1,11 +1,20 @@
 import type { Page } from "@playwright/test";
 import { tableColumns } from "../app.ts";
-import { cardIds, createCard, createSource, createSourceGroup, sourceGroups } from "../db.ts";
+import { cardIds, createCard, createSource, createSourceGroup, getSource, sourceGroups } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 
 const address = "/settings/source-groups";
 const description =
   "Group sources together to share known words. A word added to any source in a group is treated as already known across every source in the same group.";
+
+/** A vocabulary card of the source goethe-a1. */
+const lernen = {
+  id: "lernen-tanulni",
+  sourceId: "goethe-a1",
+  readiness: "READY",
+  type: "VOCABULARY",
+  data: { word: "lernen", wordType: "VERB", translation: { hu: "tanulni" }, examples: [] },
+};
 
 test("opening the Source Groups page by its address shows its title, heading and description", async ({ page }) => {
   await page.goto(address);
@@ -291,13 +300,7 @@ test("deleting a group keeps sources and their cards", async ({ page }) => {
     cardTypes: "VOCABULARY",
     groupId: "goethe",
   });
-  await createCard({
-    id: "lernen-tanulni",
-    sourceId: "goethe-a1",
-    readiness: "READY",
-    type: "VOCABULARY",
-    data: { word: "lernen", wordType: "VERB", translation: { hu: "tanulni" }, examples: [] },
-  });
+  await createCard(lernen);
   await page.goto(address);
 
   await deleteButton(page, "Goethe").click();
@@ -309,6 +312,45 @@ test("deleting a group keeps sources and their cards", async ({ page }) => {
     .poll(() => tableColumns(page.getByRole("table"), ["Name", "Level"]))
     .toEqual([{ Name: "Goethe A1", Level: "A1" }]);
   expect(await cardIds("goethe-a1")).toEqual(["lernen-tanulni"]);
+});
+
+test("deleting a group leaves its sources ungrouped", async ({ page }) => {
+  await createSourceGroup({ id: "goethe", name: "Goethe" });
+  await createSourceGroup({ id: "menschen", name: "Menschen" });
+  await createSource({
+    id: "goethe-a1",
+    name: "Goethe A1",
+    languageLevel: "A1",
+    cardTypes: "VOCABULARY",
+    groupId: "goethe",
+  });
+  await createSource({ id: "menschen-a1", name: "Menschen A1", languageLevel: "A1", groupId: "menschen" });
+  await createCard(lernen);
+  await page.goto(address);
+
+  await deleteButton(page, "Goethe").click();
+  await answer(page, "Yes");
+  await expect(groupEntries(page)).toHaveText(["Menschen"]);
+
+  await page.goto("/sources");
+  await expect(page.getByRole("main").getByRole("heading", { level: 2 })).toHaveText(["Menschen", "Ungrouped"]);
+  for (const { table, source } of [
+    { table: "Menschen sources", source: { Name: "Menschen A1", Level: "A1" } },
+    { table: "Ungrouped sources", source: { Name: "Goethe A1", Level: "A1" } },
+  ]) {
+    await expect
+      .poll(() => tableColumns(page.getByRole("table", { name: table, exact: true }), ["Name", "Level"]))
+      .toEqual([source]);
+  }
+  expect(await getSource("goethe-a1")).toMatchObject({ id: "goethe-a1", groupId: null });
+  expect(await getSource("menschen-a1")).toMatchObject({ id: "menschen-a1", groupId: "menschen" });
+  expect(await cardIds("goethe-a1")).toEqual(["lernen-tanulni"]);
+
+  await page.goto(address);
+  await addGroup(page, "Goethe");
+
+  await expect(groupEntries(page)).toHaveText(["Goethe", "Menschen"]);
+  expect(await getSource("goethe-a1")).toMatchObject({ id: "goethe-a1", groupId: null });
 });
 
 test("deleting a group that another tab already deleted shows no error", async ({ page: firstTab, context }) => {
