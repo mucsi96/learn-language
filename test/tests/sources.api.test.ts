@@ -2,7 +2,7 @@
 // with a valid token from the same site, so rejections can only be seen here.
 import { describe, expect, test } from "vitest";
 import { getAccessToken, getAccessTokenWithoutRoles, getReaderAccessToken } from "../auth.ts";
-import { cardIds, createCard, createSource, getSource, sourceIds } from "../db.ts";
+import { cardIds, createCard, createSource, createSourceGroup, getSource, sourceIds } from "../db.ts";
 import { pod } from "../pod.ts";
 
 const sourcesUrl = `${pod.baseUrl}/api/sources`;
@@ -160,6 +160,22 @@ describe("adding a source", () => {
     }
   });
 
+  test("refuses a source in an unknown group", async () => {
+    const lostSource = { ...newSource("Lost Source"), groupId: "no-such-group" };
+
+    const response = await createSourceFromApp(lostSource, await getAccessToken());
+
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error: "Not found" });
+    expect(await getSource("lost-source")).toBeUndefined();
+
+    await createSourceGroup({ id: "no-such-group", name: "No such group" });
+    const inKnownGroup = await createSourceFromApp(lostSource, await getAccessToken());
+
+    expect(inKnownGroup.status).toBe(201);
+    expect(await getSource("lost-source")).toMatchObject({ groupId: "no-such-group" });
+  });
+
   test("refuses to create a source without permission to create decks", async () => {
     const response = await createSourceFromApp(newSource("Forbidden Source"), await getReaderAccessToken());
 
@@ -208,6 +224,7 @@ describe("adding a source", () => {
       newCardIntroduction: "DIRECT",
       aiLanguage: "HUNGARIAN",
       learningPartnerId: null,
+      groupId: null,
     });
   });
 });

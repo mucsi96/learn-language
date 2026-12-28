@@ -73,6 +73,8 @@ struct SourceDetails {
     card_count: i64,
     /// The partner the learner studies the source with; none when alone.
     learning_partner_id: Option<i32>,
+    /// The source group it belongs to, if any.
+    group_id: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -100,6 +102,7 @@ async fn show(
         new_card_limit: source.new_card_limit,
         new_card_introduction: source.new_card_introduction,
         learning_partner_id: source.learning_partner_id,
+        group_id: source.group_id,
         id: source.id,
         card_count,
     }))
@@ -115,7 +118,7 @@ async fn update(
 ) -> Result<StatusCode, AppError> {
     let updated = store::update(&mut conn, &id, &changes)
         .await
-        .map_err(partner_error)?;
+        .map_err(reference_error)?;
     if updated {
         Ok(StatusCode::NO_CONTENT)
     } else {
@@ -162,14 +165,19 @@ async fn create(
 ) -> Result<(StatusCode, Json<SourceSummary>), AppError> {
     let saved = store::save(&mut conn, &source)
         .await
-        .map_err(partner_error)?;
+        .map_err(reference_error)?;
     Ok((StatusCode::CREATED, Json(saved.into())))
 }
 
-/// A learning partner that does not exist (or was just deleted) is the
-/// caller's mistake, not the server's.
-fn partner_error(error: DieselError) -> AppError {
+/// A source group or learning partner that does not exist (or was just
+/// deleted) is the caller's mistake, not the server's.
+fn reference_error(error: DieselError) -> AppError {
     match error {
+        DieselError::DatabaseError(DatabaseErrorKind::ForeignKeyViolation, info)
+            if info.constraint_name() == Some("sources_group_fkey") =>
+        {
+            AppError::NotFound
+        }
         DieselError::DatabaseError(DatabaseErrorKind::ForeignKeyViolation, _) => {
             AppError::Invalid("no such learning partner")
         }
@@ -323,6 +331,8 @@ struct NewSource {
     ai_language: AiLanguage,
     /// None for studying alone.
     learning_partner_id: Option<i32>,
+    /// None for a source without a group.
+    group_id: Option<String>,
 }
 
 /// What the Add Source dialog sends.
@@ -342,6 +352,8 @@ struct NewSourceInput {
     typing_practice: bool,
     /// None, or missing, for no partner.
     learning_partner_id: Option<i32>,
+    /// None, or missing, for no group.
+    group_id: Option<String>,
 }
 
 impl TryFrom<NewSourceInput> for NewSource {
@@ -361,6 +373,7 @@ impl TryFrom<NewSourceInput> for NewSource {
             new_card_introduction: input.new_card_introduction,
             ai_language: input.ai_language,
             learning_partner_id: input.learning_partner_id,
+            group_id: input.group_id,
         })
     }
 }
@@ -382,6 +395,8 @@ struct SourceChanges {
     typing_practice: bool,
     /// None leaves the source without a partner.
     learning_partner_id: Option<i32>,
+    /// None leaves the source without a group.
+    group_id: Option<String>,
 }
 
 /// What the Edit Source dialog sends.
@@ -400,6 +415,8 @@ struct SourceChangesInput {
     typing_practice: bool,
     /// None, or missing, for no partner.
     learning_partner_id: Option<i32>,
+    /// None, or missing, for no group.
+    group_id: Option<String>,
 }
 
 impl TryFrom<SourceChangesInput> for SourceChanges {
@@ -417,6 +434,7 @@ impl TryFrom<SourceChangesInput> for SourceChanges {
             ai_language: input.ai_language,
             typing_practice: input.typing_practice,
             learning_partner_id: input.learning_partner_id,
+            group_id: input.group_id,
         })
     }
 }
