@@ -185,7 +185,12 @@ function CardTable({
               onCheckedChange={toggleAll}
             />
           </TableHead>
-          <TableHead>ID</TableHead>
+          <SortableHead
+            name="ID"
+            column="id"
+            sorting={sorting}
+            onSort={sortBy}
+          />
           <TableHead>Readiness</TableHead>
           <SortableHead
             name="State"

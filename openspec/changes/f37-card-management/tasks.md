@@ -14,4 +14,4 @@ so every header that looks clickable works after each checkbox.
 
 ## 3. Sorting by ID
 
-- [ ] 3.1 Sort by "ID", which orders by due date. Server: `due` in `CardSummary`. Client: `due` in the `CardSummary` type, the column in `card-sorting.ts` and its `SortableHead`. Scenarios: Sorting by ID orders the cards by due date; Completing drafts keeps the sorting; and the test "cards due at the same moment keep their order when sorted by ID" for the requirement "Cards with equal values when sorting".
+- [x] 3.1 Sort by "ID", which orders by due date. Server: `due` in `CardSummary`. Client: `due` in the `CardSummary` type, the column in `card-sorting.ts` and its `SortableHead`. Scenarios: Sorting by ID orders the cards by due date; Completing drafts keeps the sorting; and the test "cards due at the same moment keep their order when sorted by ID" for the requirement "Cards with equal values when sorting".
