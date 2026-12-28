@@ -4,7 +4,7 @@ import { chatTaskNames } from "@/chat-model-settings/api"
  * What the product makes or once made AI calls for, in the order to offer
  * them: the tasks of the chat models, those of other models and a retired one.
  */
-const tasks: { value: string; label: string }[] = [
+export const tasks = [
   { value: "TRANSLATION", label: chatTaskNames.TRANSLATION },
   { value: "EXTRACTION", label: chatTaskNames.EXTRACTION },
   { value: "CLASSIFICATION", label: chatTaskNames.CLASSIFICATION },
@@ -21,7 +21,10 @@ const tasks: { value: string; label: string }[] = [
     value: "SOURCE_CONTENT_EXTRACTION",
     label: "Source Content Extraction (retired)",
   },
-]
+] as const
+
+/** A task a call can be looked up by. */
+export type Task = (typeof tasks)[number]["value"]
 
 /** The name the learner knows a call's task by; an unknown task goes by its stored name. */
 export function taskName(task: string): string {

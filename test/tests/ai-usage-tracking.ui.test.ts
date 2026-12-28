@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { edges, sortDirections, tableColumns, tableData, timeZoneWhereItIs } from "../app.ts";
+import { chooseOption, edges, sortDirections, tableColumns, tableData, timeZoneWhereItIs } from "../app.ts";
 import { rememberCalls } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { restart } from "../pod.ts";
@@ -19,6 +19,17 @@ const headerCell = (page: Page, header: string) =>
   usageTable(page).getByRole("columnheader", { name: header, exact: true });
 const sortButton = (page: Page, header: string) =>
   headerCell(page, header).getByRole("button", { name: header, exact: true });
+
+const filterSelect = (page: Page, name: string) => page.getByRole("combobox", { name, exact: true });
+const dateFilter = (page: Page) => filterSelect(page, "Filter by date");
+const typeFilter = (page: Page) => filterSelect(page, "Filter by type");
+const operationFilter = (page: Page) => filterSelect(page, "Filter by operation");
+
+/** Opens the profile menu and chooses `entry`. */
+async function chooseInProfileMenu(page: Page, entry: string) {
+  await page.getByRole("banner").getByRole("button", { name: "Profile menu", exact: true }).click();
+  await page.getByRole("menu").getByRole("menuitem", { name: entry, exact: true }).click();
+}
 
 /** Checks that the log shows its headers, in their order, and no rows. */
 async function expectNoCalls(page: Page) {
@@ -231,6 +242,52 @@ test.describe("in Europe/Budapest", () => {
 
     await expect.poll(() => tableColumns(usageTable(page), ["Time"])).toEqual([{ Time: "3/5/26, 2:30 PM" }]);
   });
+
+  test("offers the last 30 days", async ({ page }) => {
+    await page.clock.setFixedTime("2026-03-07T12:00:00+01:00");
+    await page.goto(address);
+
+    await dateFilter(page).click();
+
+    const choices = page.getByRole("option");
+    await expect(choices).toHaveCount(31);
+    const labels = await choices.allInnerTexts();
+    expect(labels.slice(0, 5)).toEqual(["All dates", "Today", "Yesterday", "Mar 5", "Mar 4"]);
+    expect(labels.at(-1)).toBe("Feb 6");
+  });
+
+  test("a day begins at the learner's midnight", async ({ page }) => {
+    await page.clock.setFixedTime("2026-03-05T10:00:00+01:00");
+    await rememberCalls([
+      { model: "grok-4.6", createdAt: new Date("2026-03-04T23:59:00+01:00") },
+      { model: "gpt-5.6-sol", createdAt: new Date("2026-03-05T00:00:00+01:00") },
+    ]);
+
+    await page.goto(address);
+
+    await expect.poll(() => column(page, "Model")).toEqual(["gpt-5.6-sol"]);
+
+    await chooseOption(page, dateFilter(page), "Yesterday");
+
+    await expect.poll(() => column(page, "Model")).toEqual(["grok-4.6"]);
+  });
+
+  test("today becomes the new day when the learner comes back after midnight", async ({ page }) => {
+    await page.clock.setFixedTime("2026-03-04T23:59:30+01:00");
+    await rememberCalls([
+      { model: "grok-4.6", createdAt: new Date("2026-03-04T23:59:00+01:00") },
+      { model: "gpt-5.6-sol", createdAt: new Date("2026-03-05T00:00:00+01:00") },
+    ]);
+    await page.goto(address);
+    await expect.poll(() => column(page, "Model")).toEqual(["grok-4.6"]);
+
+    await page.clock.setFixedTime("2026-03-05T00:01:00+01:00");
+    // What the browser tells the page when its window is in front again.
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+
+    await expect(dateFilter(page)).toHaveText("Today");
+    await expect.poll(() => column(page, "Model")).toEqual(["gpt-5.6-sol"]);
+  });
 });
 
 test("rounds the calls per dollar down", async ({ page }) => {
@@ -380,4 +437,111 @@ test("a reload ends the sorting", async ({ page }) => {
 
   await expect.poll(() => column(page, "Model")).toEqual(["grok-4.6", "gpt-5.6-sol"]);
   expect(await sortDirections(usageTable(page))).toEqual({});
+});
+
+test("the filters narrow the log down together", async ({ page }) => {
+  await rememberCalls([
+    { model: "gpt-5.6-sol", task: "TRANSLATION" },
+    { model: "gpt-5.6-sol", task: "CLASSIFICATION" },
+    { model: "ideogram-4", type: "IMAGE", task: "IMAGE_GENERATION" },
+    { model: "eleven_v3", type: "AUDIO", task: "AUDIO_GENERATION" },
+  ]);
+
+  await page.goto(address);
+
+  await expect
+    .poll(() => column(page, "Operation"))
+    .toEqual(["Audio Generation", "Image Generation", "Classification", "Translation"]);
+
+  await chooseOption(page, typeFilter(page), "CHAT");
+
+  await expect.poll(() => column(page, "Operation")).toEqual(["Classification", "Translation"]);
+
+  await chooseOption(page, operationFilter(page), "Translation");
+
+  await expect.poll(() => column(page, "Operation")).toEqual(["Translation"]);
+
+  await chooseOption(page, typeFilter(page), "IMAGE");
+
+  await expectNoCalls(page);
+
+  await chooseOption(page, operationFilter(page), "All operations");
+
+  await expect.poll(() => column(page, "Model")).toEqual(["ideogram-4"]);
+});
+
+test("offers every type and operation", async ({ page }) => {
+  await page.goto(address);
+
+  await expect(typeFilter(page)).toHaveText("All types");
+  await expect(operationFilter(page)).toHaveText("All operations");
+
+  await typeFilter(page).click();
+
+  await expect(page.getByRole("option")).toHaveText(["All types", "CHAT", "IMAGE", "AUDIO"]);
+
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("option")).toHaveCount(0);
+  await operationFilter(page).click();
+
+  await expect(page.getByRole("option")).toHaveText([
+    "All operations",
+    "Translation",
+    "Extraction",
+    "Classification",
+    "Duplicate Detection",
+    "Image Generation",
+    "Image Description",
+    "Audio Generation",
+    "Explanation",
+    "Answer Check",
+    "Transcription",
+    "Lesson Description",
+    "Card Generation",
+    "Source Content Extraction (retired)",
+  ]);
+});
+
+test("the log starts with today's calls", async ({ page }) => {
+  const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  await rememberCalls([
+    { model: "gpt-5.5", createdAt: daysAgo(40) },
+    { model: "grok-4.6", createdAt: daysAgo(1) },
+    { model: "gpt-5.6-sol" },
+  ]);
+
+  await page.goto(address);
+
+  await expect(dateFilter(page)).toHaveText("Today");
+  await expect.poll(() => column(page, "Model")).toEqual(["gpt-5.6-sol"]);
+
+  await chooseOption(page, dateFilter(page), "Yesterday");
+
+  await expect.poll(() => column(page, "Model")).toEqual(["grok-4.6"]);
+
+  await chooseOption(page, dateFilter(page), "All dates");
+
+  await expect.poll(() => column(page, "Model")).toEqual(["gpt-5.6-sol", "grok-4.6", "gpt-5.5"]);
+});
+
+test("the filters stay until the app is loaded anew", async ({ page }) => {
+  await page.goto(address);
+  await chooseOption(page, dateFilter(page), "Yesterday");
+  await chooseOption(page, typeFilter(page), "CHAT");
+  await chooseOption(page, operationFilter(page), "Translation");
+
+  await chooseInProfileMenu(page, "Sources");
+  await expect(page.getByRole("heading", { level: 1, name: "Sources", exact: true })).toBeVisible();
+  await chooseInProfileMenu(page, "Model usage");
+
+  await expect(mainHeading(page)).toBeVisible();
+  await expect(dateFilter(page)).toHaveText("Yesterday");
+  await expect(typeFilter(page)).toHaveText("CHAT");
+  await expect(operationFilter(page)).toHaveText("Translation");
+
+  await page.reload();
+
+  await expect(dateFilter(page)).toHaveText("Today");
+  await expect(typeFilter(page)).toHaveText("All types");
+  await expect(operationFilter(page)).toHaveText("All operations");
 });

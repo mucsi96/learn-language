@@ -1,4 +1,5 @@
 import { useId } from "react"
+import { FilterSelect } from "@/components/filter-select"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -120,48 +121,6 @@ function chosenText(chosen: Readiness[]): string {
     .filter((option) => chosen.includes(option.value))
     .map((option) => option.label)
     .join(", ")
-}
-
-/** A single choice among the options. */
-function FilterSelect<Value extends string | number>({
-  label,
-  name,
-  options,
-  value,
-  onChange,
-}: {
-  /** The text above the field. */
-  label: string
-  /** What assistive technology calls the field. */
-  name: string
-  options: { value: Value; label: string }[]
-  value: Value
-  onChange: (value: Value) => void
-}) {
-  const id = useId()
-  return (
-    <div className="flex min-w-0 flex-col gap-2">
-      <Label htmlFor={id}>{label}</Label>
-      <Select
-        items={options}
-        value={value}
-        onValueChange={(chosen) => {
-          if (chosen !== null) onChange(chosen)
-        }}
-      >
-        <SelectTrigger id={id} aria-label={name} className="w-full">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {options.map((option) => (
-            <SelectItem key={option.value} value={option.value}>
-              {option.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
-  )
 }
 
 /** Follows the text as the learner types. */

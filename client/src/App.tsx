@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import { CardsPage } from "@/cards/CardsPage"
 import { EditCardPage } from "@/cards/EditCardPage"
 import { AppLink, NavLink } from "@/components/nav-link"
@@ -14,6 +14,7 @@ import { usePathname } from "@/lib/location"
 import { pageTitle } from "@/lib/title"
 import { cn } from "@/lib/utils"
 import { ModelUsagePage } from "@/model-usage/ModelUsagePage"
+import { startingFilters, type UsageFilters } from "@/model-usage/usage-filters"
 import { ProfileMenu } from "@/profile/ProfileMenu"
 import { isSettingsPath, SettingsPage } from "@/settings/SettingsPage"
 import { JsonSourcePage } from "@/sources/JsonSourcePage"
@@ -36,6 +37,8 @@ export function App() {
   const pathname = usePathname()
   const studyPageOf = sourceIdIn(pathname, "study")
   const pomodoro = usePomodoro()
+  // Kept here, so the choices last until the app is loaded anew.
+  const [usageFilters, setUsageFilters] = useState(startingFilters)
   useUsageTelemetry()
 
   return (
@@ -82,7 +85,13 @@ export function App() {
                 "relative min-h-0 flex-1 overflow-y-auto"
           }
         >
-          {page(pathname, studyPageOf, () => pomodoro.change("start"))}
+          {page(
+            pathname,
+            studyPageOf,
+            () => pomodoro.change("start"),
+            usageFilters,
+            setUsageFilters
+          )}
         </main>
         <StudyPomodoro
           pomodoro={pomodoro.pomodoro}
@@ -96,12 +105,15 @@ export function App() {
 
 /**
  * The page at `pathname`; `studyPageOf` is the source whose study page it is, if
- * any, which calls `onSessionOpen` when a study session opens.
+ * any, which calls `onSessionOpen` when a study session opens. `usageFilters`
+ * are those of the Model Usage page, which changes them with `onUsageFilter`.
  */
 function page(
   pathname: string,
   studyPageOf: string | null,
-  onSessionOpen: () => void
+  onSessionOpen: () => void,
+  usageFilters: UsageFilters,
+  onUsageFilter: (filters: UsageFilters) => void
 ): ReactNode {
   if (pathname === "/") {
     return <HomePage />
@@ -110,7 +122,7 @@ function page(
     return <SourcesPage />
   }
   if (pathname === "/model-usage") {
-    return <ModelUsagePage />
+    return <ModelUsagePage filters={usageFilters} onFilter={onUsageFilter} />
   }
   if (isSettingsPath(pathname)) {
     return <SettingsPage pathname={pathname} />

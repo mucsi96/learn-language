@@ -44,6 +44,12 @@ export async function sortDirections(table: Locator): Promise<Record<string, str
   return Object.fromEntries(directions.flatMap(([name, direction]) => (direction ? [[name, direction]] : [])));
 }
 
+/** Chooses the option in a filter that takes a single choice. */
+export async function chooseOption(page: Page, filter: Locator, option: string): Promise<void> {
+  await filter.click();
+  await page.getByRole("option", { name: option, exact: true }).click();
+}
+
 /** The visible text of an element, one entry per line. */
 export async function textLines(container: Locator): Promise<string[]> {
   return lines(await container.innerText());

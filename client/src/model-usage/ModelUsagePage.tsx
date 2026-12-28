@@ -1,8 +1,16 @@
 import { pageTitle } from "@/lib/title"
-import { UsageTable } from "./UsageTable"
+import type { UsageFilters } from "./usage-filters"
+import { UsageLog } from "./UsageLog"
 
 /** The page that shows what the AI models did, what it cost and how long it took. */
-export function ModelUsagePage() {
+export function ModelUsagePage({
+  filters,
+  onFilter,
+}: {
+  /** The filters of the usage log. */
+  filters: UsageFilters
+  onFilter: (filters: UsageFilters) => void
+}) {
   return (
     <section className="flex min-w-0 flex-col gap-6">
       <title>{pageTitle("Model Usage")}</title>
@@ -14,7 +22,7 @@ export function ModelUsagePage() {
           Track AI model usage and costs across chat, image, and audio services.
         </p>
       </header>
-      <UsageTable />
+      <UsageLog filters={filters} onFilter={onFilter} />
     </section>
   )
 }

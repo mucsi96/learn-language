@@ -1,4 +1,3 @@
-import { useState } from "react"
 import {
   BubbleChatIcon,
   Image01Icon,
@@ -6,7 +5,6 @@ import {
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
 import { SortableHead } from "@/components/sortable-head"
-import { Spinner } from "@/components/ui/spinner"
 import {
   Table,
   TableBody,
@@ -21,7 +19,7 @@ import {
   type Sorting,
   type SortValues,
 } from "@/lib/sorting"
-import { useCalls, type Call, type CallType } from "./api"
+import type { Call, CallType } from "./api"
 import { taskName } from "./tasks"
 
 const typeSymbols: Record<CallType, IconSvgElement> = {
@@ -31,7 +29,7 @@ const typeSymbols: Record<CallType, IconSvgElement> = {
 }
 
 /** A column the log can be sorted by. */
-type SortColumn = "time" | "type" | "model" | "operation" | "seconds"
+export type SortColumn = "time" | "type" | "model" | "operation" | "seconds"
 
 /** What each column sorts a call by. */
 const sortValues: SortValues<Call, SortColumn> = {
@@ -49,19 +47,18 @@ const callTime = new Intl.DateTimeFormat("en-US", {
   timeStyle: "short",
 })
 
-/** The remembered calls, newest first until the learner sorts them by a column. */
-export function UsageTable() {
-  const { data: calls, isPending } = useCalls()
-  const [sorting, setSorting] = useState<Sorting<SortColumn>>(null)
-
+/** The calls in the order given, until the learner sorts them by a column. */
+export function UsageTable({
+  calls,
+  sorting,
+  onSort,
+}: {
+  calls: Call[]
+  sorting: Sorting<SortColumn>
+  onSort: (sorting: Sorting<SortColumn>) => void
+}) {
   function sortBy(column: SortColumn) {
-    setSorting(nextSorting(sorting, column))
-  }
-
-  if (isPending) {
-    return (
-      <Spinner aria-label="Loading usage logs" className="size-6 self-center" />
-    )
+    onSort(nextSorting(sorting, column))
   }
 
   return (
@@ -103,8 +100,7 @@ export function UsageTable() {
         </TableRow>
       </TableHeader>
       <TableBody>
-        {/* Without rows when loading failed, which is reported as a notification. */}
-        {sortRows(calls ?? [], sorting, sortValues).map((call) => (
+        {sortRows(calls, sorting, sortValues).map((call) => (
           <CallRow key={call.id} call={call} />
         ))}
       </TableBody>
