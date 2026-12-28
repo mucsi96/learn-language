@@ -42,6 +42,11 @@ const modelRow = (page: Page, model: string) =>
 const switches = (page: Page) => page.getByRole("switch");
 /** The switch named `name`, such as "gpt-5.6-sol for Translation". */
 const modelSwitch = (page: Page, name: string) => page.getByRole("switch", { name, exact: true });
+/** The heading of the column of `task`, such as "Translation". */
+const taskHeading = (page: Page, task: string) =>
+  matrix(page).getByRole("columnheader", { name: task, exact: true });
+const enableAllButton = (page: Page, task: string) =>
+  page.getByRole("button", { name: `Enable all models for ${task}`, exact: true });
 const placeholder = (page: Page) => page.getByRole("status", { name: "Loading chat models", exact: true });
 const errorNotification = (page: Page) =>
   page
@@ -282,6 +287,48 @@ test("switches clicked in quick succession all take effect", async ({ page }) =>
   await expectOnlyOn(page, switchedOn);
 });
 
+test("enables all models for one task", async ({ page }) => {
+  await enableModels([
+    { model: "gpt-5.6-sol", task: "TRANSLATION" },
+    { model: "grok-4.6", task: "EXTRACTION" },
+  ]);
+  const answer = await holdBack(page, "PUT");
+  const saved = savedChoices(page);
+  await page.goto(address);
+  await expectOnlyOn(page, ["gpt-5.6-sol for Translation", "grok-4.6 for Extraction"]);
+
+  await enableAllButton(page, "Translation").hover();
+
+  await expect(page.getByText("Enable all models", { exact: true })).toBeVisible();
+
+  await enableAllButton(page, "Translation").click();
+
+  const switchedOn = [...models.map((model) => `${model} for Translation`), "grok-4.6 for Extraction"];
+  await expectOnlyOn(page, switchedOn);
+  expect(await enabledModels()).toHaveLength(2);
+
+  answer();
+
+  await expect.poll(() => saved).toEqual([204]);
+  const remembered = await enabledModels();
+  expect(remembered.filter(({ task }) => task === "TRANSLATION").map(({ model }) => model)).toEqual(models.toSorted());
+  expect(remembered.filter(({ task }) => task !== "TRANSLATION")).toEqual([{ model: "grok-4.6", task: "EXTRACTION" }]);
+
+  await page.reload();
+
+  await expectOnlyOn(page, switchedOn);
+});
+
+test("every task can enable all models", async ({ page }) => {
+  await page.goto(address);
+
+  for (const task of tasks) {
+    const headingButton = taskHeading(page, task).getByRole("button");
+    await expect(headingButton).toHaveCount(1);
+    await expect(headingButton).toHaveAccessibleName(`Enable all models for ${task}`);
+  }
+});
+
 test("a switch goes back when saving fails", async ({ page }) => {
   await failRequests(page, "PUT");
   await page.goto(address);
@@ -292,4 +339,16 @@ test("a switch goes back when saving fails", async ({ page }) => {
   await expect(modelSwitch(page, "gpt-5.6-sol for Translation")).not.toBeChecked();
   await expectOnlyOn(page, []);
   expect(await enabledModels()).toEqual([]);
+});
+
+test("enabling all models goes back when saving fails", async ({ page }) => {
+  await enableModels([{ model: "gpt-5.6-sol", task: "TRANSLATION" }]);
+  await failRequests(page, "PUT");
+  await page.goto(address);
+
+  await enableAllButton(page, "Translation").click();
+
+  await expect(errorNotification(page)).toHaveText(/An error occurred\.\s*Service unavailable/);
+  await expectOnlyOn(page, ["gpt-5.6-sol for Translation"]);
+  expect(await enabledModels()).toEqual([{ model: "gpt-5.6-sol", task: "TRANSLATION" }]);
 });

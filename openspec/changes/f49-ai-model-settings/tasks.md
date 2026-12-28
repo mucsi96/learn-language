@@ -14,7 +14,7 @@
 
 ## 3. Enable all models for a task
 
-- [ ] 3.1 Client: the icon button "Enable all models for <task>" with the hint "Enable all models" in each task's column heading, which saves every shown model for that task with `useSaveModelChoice`. Verify in `ui` with "enables all models for one task", "every task can enable all models" and "enabling all models goes back when saving fails". Scenarios: Can enable all models for a task; Every task can enable all models; Enabling all models goes back when saving fails.
+- [x] 3.1 Client: the icon button "Enable all models for <task>" with the hint "Enable all models" in each task's column heading, which saves every shown model for that task with `useSaveModelChoice`. Verify in `ui` with "enables all models for one task", "every task can enable all models" and "enabling all models goes back when saving fails". Scenarios: Can enable all models for a task; Every task can enable all models; Enabling all models goes back when saving fails.
 
 ## 4. Start with a few models enabled
 
