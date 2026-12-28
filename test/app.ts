@@ -28,6 +28,12 @@ export async function tableData(table: Locator): Promise<Record<string, string>[
   );
 }
 
+/** The rows of `tableData`, from top to bottom, with only the columns `names`. */
+export async function tableColumns(table: Locator, names: string[]): Promise<Record<string, string>[]> {
+  const rows = await tableData(table);
+  return rows.map((row) => Object.fromEntries(names.map((name) => [name, row[name]])));
+}
+
 /** The visible text of an element, one entry per line. */
 export async function textLines(container: Locator): Promise<string[]> {
   return lines(await container.innerText());

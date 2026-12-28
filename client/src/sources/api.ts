@@ -2,11 +2,19 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import type { CardType } from "@/cards/card-import"
 import { fetchApi, fetchFound } from "@/lib/api"
 
+/** How many cards a source holds. */
+export type CardCounts = {
+  /** Every card but the drafts. */
+  total: number
+  drafts: number
+}
+
 /** A learning source as the Sources page lists it. */
 export type Source = {
   id: string
   name: string
   languageLevel: string
+  cards: CardCounts
 }
 
 export type LanguageLevel = "A1" | "A2" | "B1" | "B2" | "C1" | "C2"
@@ -40,11 +48,15 @@ export type NewSource = {
 
 const sourcesKey = ["sources"]
 
-/** Every source, in ascending order of their identifiers. */
+/**
+ * Every source, in ascending order of their identifiers. Asked afresh on every
+ * visit, so its card counts are never those of an earlier one.
+ */
 export function useSources() {
   return useQuery({
     queryKey: sourcesKey,
     queryFn: () => fetchApi<Source[]>("/api/sources"),
+    gcTime: 0,
   })
 }
 
@@ -56,7 +68,7 @@ export function useCreateSource() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (source: NewSource) =>
-      fetchApi<Source>("/api/sources", {
+      fetchApi<Omit<Source, "cards">>("/api/sources", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(source),

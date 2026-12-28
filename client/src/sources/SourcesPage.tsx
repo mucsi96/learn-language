@@ -142,6 +142,8 @@ function SourceTable({
         <TableRow>
           <TableHead>Name</TableHead>
           <TableHead className="w-0">Level</TableHead>
+          <TableHead className="w-0">Cards</TableHead>
+          <TableHead className="w-0">Attention</TableHead>
           <TableHead className="w-0">
             <span className="sr-only">Actions</span>
           </TableHead>
@@ -150,10 +152,14 @@ function SourceTable({
       <TableBody>
         {sources.map((source) => (
           <TableRow key={source.id}>
-            <TableCell className="break-words whitespace-normal">
+            <TableCell className="min-w-40 break-words whitespace-normal">
               {source.name}
             </TableCell>
             <TableCell>{source.languageLevel}</TableCell>
+            <TableCell>{source.cards.total}</TableCell>
+            <TableCell>
+              {source.cards.drafts > 0 && `${source.cards.drafts} draft`}
+            </TableCell>
             <TableCell>
               <SourceActions
                 source={source}

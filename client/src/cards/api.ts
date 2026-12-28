@@ -326,8 +326,8 @@ export function useDeleteCard(sourceId: string, cardId: string) {
       queryClient.removeQueries({ queryKey: ["card", sourceId, cardId] })
       return Promise.all([
         queryClient.invalidateQueries({ queryKey: ["cards", sourceId] }),
-        // The source's card count counts cards ready to study.
-        queryClient.invalidateQueries({ queryKey: ["sources", sourceId] }),
+        // The Sources page and the source's own page count its cards.
+        queryClient.invalidateQueries({ queryKey: ["sources"] }),
         // A deleted card is no longer studied or counted as due.
         queryClient.invalidateQueries({ queryKey: ["study"] }),
       ])
@@ -363,8 +363,8 @@ export function useChangeCards(sourceId: string) {
       queryClient.removeQueries({ queryKey: ["card", sourceId] })
       return Promise.all([
         queryClient.invalidateQueries({ queryKey: ["cards", sourceId] }),
-        // The source's card count counts cards ready to study.
-        queryClient.invalidateQueries({ queryKey: ["sources", sourceId] }),
+        // The Sources page and the source's own page count its cards.
+        queryClient.invalidateQueries({ queryKey: ["sources"] }),
         // The cards may no longer be studied or counted as due.
         queryClient.invalidateQueries({ queryKey: ["study"] }),
       ])
@@ -423,7 +423,8 @@ export function useImportCards(sourceId: string) {
     },
     onSettled: () =>
       Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["sources", sourceId] }),
+        // The Sources page and the source's own page count its cards.
+        queryClient.invalidateQueries({ queryKey: ["sources"] }),
         // Forgotten, so the Cards page never shows a list without the imported content first.
         queryClient.resetQueries({ queryKey: ["cards", sourceId] }),
       ]),
@@ -461,8 +462,8 @@ export function useCompleteCards(sourceId: string) {
       Promise.all([
         // Completed cards are listed as ready to study.
         queryClient.invalidateQueries({ queryKey: ["cards", sourceId] }),
-        // The source's card count counts cards ready to study.
-        queryClient.invalidateQueries({ queryKey: ["sources", sourceId] }),
+        // The Sources page and the source's own page count its cards.
+        queryClient.invalidateQueries({ queryKey: ["sources"] }),
       ]),
   })
 }

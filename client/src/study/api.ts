@@ -384,8 +384,8 @@ export function useMarkSuggestedKnown(sourceId: string) {
       }
       return Promise.all([
         queryClient.resetQueries({ queryKey: ["cards", sourceId] }),
-        // The source's card count counts cards ready to study.
-        queryClient.invalidateQueries({ queryKey: ["sources", sourceId] }),
+        // The Sources page and the source's own page count its cards.
+        queryClient.invalidateQueries({ queryKey: ["sources"] }),
         // Known cards are no longer counted as due.
         queryClient.invalidateQueries({ queryKey: dueCountsKey }),
       ])
@@ -440,6 +440,8 @@ export function useGradeCard(sourceId: string, sessionId: string) {
         }),
         // Forgotten, so the Cards page never shows the outdated history first.
         queryClient.resetQueries({ queryKey: ["cards", sourceId] }),
+        // The Sources page shows how far along the source's cards are.
+        queryClient.invalidateQueries({ queryKey: ["sources"] }),
         queryClient.invalidateQueries({ queryKey: dueCountsKey }),
       ]),
   })
