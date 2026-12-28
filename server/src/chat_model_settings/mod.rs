@@ -1,9 +1,10 @@
-//! Which chat models the learner allows for each AI task.
+//! Which chat models the learner allows for each AI task, and which of them is
+//! the primary one, whose answer counts.
 
 use std::collections::BTreeSet;
 
 use axum::http::StatusCode;
-use axum::routing::get;
+use axum::routing::{get, put};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 
@@ -19,7 +20,9 @@ mod store;
 use models::{MODELS, ModelName, Provider};
 
 pub fn routes() -> Router<AppState> {
-    Router::new().route("/chat-model-settings", get(list).put(change))
+    Router::new()
+        .route("/chat-model-settings", get(list).put(change))
+        .route("/chat-model-settings/primary", put(choose_primary))
 }
 
 /// What the product uses a chat model for.
@@ -66,21 +69,26 @@ impl ChatTask {
     }
 }
 
-/// An offered chat model with the tasks it is enabled for.
+/// An offered chat model with the tasks it is enabled for and those it is the
+/// primary model of.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ChatModel {
     name: &'static str,
     provider: Provider,
     enabled_tasks: Vec<ChatTask>,
+    primary_tasks: Vec<ChatTask>,
 }
 
 /// Every offered model, in the order the Data Models page shows them. What is
 /// remembered for a model or task no longer offered is left out.
 async fn list(_: CreateDeck, DbConn(mut conn): DbConn) -> Result<Json<Vec<ChatModel>>, AppError> {
     let enabled = store::enabled(&mut conn).await?;
-    let is_enabled = |model: &str, task: ChatTask| {
-        enabled.contains(&(model.to_owned(), task.as_str().to_owned()))
+    // Whether the model is primary for the task; `None` when it is not enabled.
+    let primary = |model: &str, task: ChatTask| {
+        enabled
+            .get(&(model.to_owned(), task.as_str().to_owned()))
+            .copied()
     };
     let models = MODELS
         .into_iter()
@@ -89,7 +97,11 @@ async fn list(_: CreateDeck, DbConn(mut conn): DbConn) -> Result<Json<Vec<ChatMo
             provider,
             enabled_tasks: ChatTask::ALL
                 .into_iter()
-                .filter(|task| is_enabled(name, *task))
+                .filter(|task| primary(name, *task).is_some())
+                .collect(),
+            primary_tasks: ChatTask::ALL
+                .into_iter()
+                .filter(|task| primary(name, *task) == Some(true))
                 .collect(),
         })
         .collect();
@@ -117,5 +129,22 @@ async fn change(
         choice.enabled,
     )
     .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// What the Data Models page sends to make a model the primary one of a task.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PrimaryChoice {
+    task: ChatTask,
+    model: ModelName,
+}
+
+async fn choose_primary(
+    _: CreateDeck,
+    DbConn(mut conn): DbConn,
+    extract::Json(choice): extract::Json<PrimaryChoice>,
+) -> Result<StatusCode, AppError> {
+    store::set_primary(&mut conn, choice.model.as_str(), choice.task.as_str()).await?;
     Ok(StatusCode::NO_CONTENT)
 }
