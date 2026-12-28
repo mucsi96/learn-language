@@ -13,10 +13,11 @@ const unknownToken = "invalid-token-that-does-not-exist";
 const createExportToken = (name = "Export") =>
   createApiToken({ name, scope: "KNOWN_CARDS_EXPORT", token: exportToken });
 
-/** The words a tool with an export token downloads. */
-async function exportedWords(): Promise<string[]> {
+/** The words a tool with an export token downloads, of the groups `groupIds` or without naming any. */
+async function exportedWords(...groupIds: string[]): Promise<string[]> {
   await createExportToken();
-  const response = await requestKnownCards({ token: exportToken });
+  const query = groupIds.length === 0 ? "" : `?${groupIds.map((id) => `groupId=${id}`).join("&")}`;
+  const response = await requestKnownCards({ token: exportToken, query });
   expect(response.status).toBe(200);
   const { words } = (await response.json()) as { words: string[] };
   return words;
@@ -31,6 +32,10 @@ const createGoetheA1 = (groupId?: string) =>
     cardTypes: "VOCABULARY,SPEECH,GRAMMAR,SIMPLE",
     groupId,
   });
+
+/** Adds the source goethe-a2 in the group `groupId`. */
+const createGoetheA2 = (groupId: string) =>
+  createSource({ id: "goethe-a2", name: "Goethe A2", languageLevel: "A2", cardTypes: "VOCABULARY", groupId });
 
 /** Adds the source goethe-b1, which belongs to no group. */
 const createGoetheB1 = () =>
@@ -135,6 +140,105 @@ test("lists a word on cards of two sources once", async () => {
   await createVocabularyCard({ id: "das-haus-b1", sourceId: "goethe-b1", word: "das Haus" });
 
   expect(await exportedWords()).toEqual(["das haus", "haus"]);
+});
+
+test("exports one group's cards and the known words", async () => {
+  await createKnownWords([
+    { word: "apfel", hungarianTranslation: "alma" },
+    { word: "wasser", hungarianTranslation: "víz" },
+  ]);
+  await createSourceGroup({ id: "export-group", name: "Export Group" });
+  await createGoetheA1("export-group");
+  await createVocabularyCard({ id: "haus", sourceId: "goethe-a1", word: "Haus" });
+  await createGoetheA2("export-group");
+  await createVocabularyCard({ id: "baum", sourceId: "goethe-a2", word: "Baum" });
+  await createGoetheB1();
+  await createVocabularyCard({ id: "zebra", sourceId: "goethe-b1", word: "Zebra" });
+
+  expect(await exportedWords("export-group")).toEqual(["apfel", "baum", "haus", "wasser"]);
+});
+
+test("combines several groups", async () => {
+  await createSourceGroup({ id: "group-a", name: "Group A" });
+  await createGoetheA1("group-a");
+  await createVocabularyCard({ id: "haus", sourceId: "goethe-a1", word: "Haus" });
+  await createSourceGroup({ id: "group-b", name: "Group B" });
+  await createGoetheA2("group-b");
+  await createVocabularyCard({ id: "baum", sourceId: "goethe-a2", word: "Baum" });
+  await createGoetheB1();
+  await createVocabularyCard({ id: "zebra", sourceId: "goethe-b1", word: "Zebra" });
+
+  expect(await exportedWords("group-a", "group-b")).toEqual(["baum", "haus"]);
+});
+
+test("leaves out cards of another group", async () => {
+  await createSourceGroup({ id: "goethe", name: "Goethe" });
+  await createGoetheA1("goethe");
+  await createVocabularyCard({ id: "haus", sourceId: "goethe-a1", word: "Haus" });
+  await createSourceGroup({ id: "menschen", name: "Menschen" });
+  await createSource({
+    id: "menschen-a1",
+    name: "Menschen A1",
+    languageLevel: "A1",
+    cardTypes: "VOCABULARY",
+    groupId: "menschen",
+  });
+  await createVocabularyCard({ id: "affe", sourceId: "menschen-a1", word: "Affe" });
+
+  expect(await exportedWords("goethe")).toEqual(["haus"]);
+});
+
+test("gives only the known words for an unknown group", async () => {
+  await createKnownWords([{ word: "apfel", hungarianTranslation: "alma" }]);
+  await createGoetheA1();
+  await createVocabularyCard({ id: "haus", sourceId: "goethe-a1", word: "Haus" });
+
+  expect(await exportedWords("no-such-group")).toEqual(["apfel"]);
+});
+
+test("ignores an unknown group beside an existing one", async () => {
+  await createSourceGroup({ id: "goethe", name: "Goethe" });
+  await createGoetheA1("goethe");
+  await createVocabularyCard({ id: "haus", sourceId: "goethe-a1", word: "Haus" });
+
+  expect(await exportedWords("goethe", "no-such-group")).toEqual(["haus"]);
+});
+
+test("lists a word that is known and on a card once", async () => {
+  await createKnownWords([{ word: "haus", hungarianTranslation: "ház" }]);
+  await createSourceGroup({ id: "export-group", name: "Export Group" });
+  await createGoetheA1("export-group");
+  await createVocabularyCard({ id: "haus", sourceId: "goethe-a1", word: "Haus" });
+
+  expect(await exportedWords("export-group")).toEqual(["haus"]);
+});
+
+test("answers the export of two groups as JSON", async () => {
+  await createKnownWords([{ word: "apfel" }]);
+  await createSourceGroup({ id: "group-a", name: "Group A" });
+  await createGoetheA1("group-a");
+  await createVocabularyCard({ id: "haus", sourceId: "goethe-a1", word: "Haus" });
+  await createSourceGroup({ id: "group-b", name: "Group B" });
+  await createGoetheA2("group-b");
+  await createVocabularyCard({ id: "baum", sourceId: "goethe-a2", word: "Baum" });
+  await createExportToken();
+
+  const response = await requestKnownCards({ token: exportToken, query: "?groupId=group-a&groupId=group-b" });
+
+  expect(response.status).toBe(200);
+  expect(response.headers.get("content-type")).toBe("application/json");
+  expect(await response.json()).toEqual({ words: ["apfel", "baum", "haus"] });
+});
+
+test("counts an empty group as none", async () => {
+  await createGoetheB1();
+  await createVocabularyCard({ id: "zebra", sourceId: "goethe-b1", word: "Zebra" });
+  await createExportToken();
+
+  const response = await requestKnownCards({ token: exportToken, query: "?groupId=" });
+
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ words: ["zebra"] });
 });
 
 test("lists umlauts after z", async () => {
