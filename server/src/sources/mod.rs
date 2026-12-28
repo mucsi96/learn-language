@@ -15,6 +15,7 @@ use crate::db::DbConn;
 use crate::error::AppError;
 use crate::extract;
 use crate::identifier::readable_id;
+use crate::source_groups::SourceGroup;
 
 mod store;
 
@@ -50,6 +51,8 @@ impl From<store::Source> for SourceSummary {
 struct ListedSource {
     #[serde(flatten)]
     source: SourceSummary,
+    /// The source group it belongs to, if any.
+    group: Option<SourceGroup>,
     cards: cards::CardCounts,
 }
 
@@ -144,14 +147,15 @@ async fn remove(
 async fn list(_: ReadDecks, DbConn(mut conn): DbConn) -> Result<Json<Vec<ListedSource>>, AppError> {
     let mut sources = store::list(&mut conn).await?;
     // By code point, so the order never depends on the database's collation.
-    sources.sort_by(|a, b| a.id.cmp(&b.id));
+    sources.sort_by(|(a, _), (b, _)| a.id.cmp(&b.id));
     let mut counts = cards::count_by_source(&mut conn).await?;
     let listed = sources
         .into_iter()
-        .map(|source| ListedSource {
+        .map(|(source, group)| ListedSource {
             // A source without cards is not among the counts.
             cards: counts.remove(&source.id).unwrap_or_default(),
             source: source.into(),
+            group,
         })
         .collect();
     Ok(Json(listed))

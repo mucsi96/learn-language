@@ -7,7 +7,8 @@ use diesel::{
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 
 use super::{NewSource, SourceChanges, stored_card_types};
-use crate::schema::learn_language::{cards, review_logs, sources};
+use crate::schema::learn_language::{cards, review_logs, source_groups, sources};
+use crate::source_groups::SourceGroup;
 
 #[derive(Queryable, Selectable)]
 #[diesel(table_name = sources)]
@@ -28,9 +29,15 @@ pub struct Source {
     pub group_id: Option<String>,
 }
 
-/// Every source, in no particular order.
-pub async fn list(conn: &mut AsyncPgConnection) -> diesel::QueryResult<Vec<Source>> {
-    sources::table.select(Source::as_select()).load(conn).await
+/// Every source with the group it belongs to, if any, in no particular order.
+pub async fn list(
+    conn: &mut AsyncPgConnection,
+) -> diesel::QueryResult<Vec<(Source, Option<SourceGroup>)>> {
+    sources::table
+        .left_join(source_groups::table)
+        .select((Source::as_select(), Option::<SourceGroup>::as_select()))
+        .load(conn)
+        .await
 }
 
 /// The source with the identifier `id`, if there is one.
