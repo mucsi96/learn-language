@@ -40,6 +40,16 @@ pub mod learn_language {
     }
 
     diesel::table! {
+        learn_language.known_words (id) {
+            id -> Int4,
+            #[max_length = 255]
+            word -> Varchar,
+            #[max_length = 255]
+            hungarian_translation -> Nullable<Varchar>,
+        }
+    }
+
+    diesel::table! {
         learn_language.learning_partners (id) {
             id -> Int4,
             #[max_length = 255]
@@ -157,6 +167,7 @@ pub mod learn_language {
     diesel::allow_tables_to_appear_in_same_query!(
         cards,
         example_images,
+        known_words,
         learning_partners,
         pomodoro_timers,
         review_logs,

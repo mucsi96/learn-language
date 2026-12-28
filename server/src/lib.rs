@@ -14,6 +14,7 @@ pub mod extract;
 mod health;
 mod identifier;
 mod images;
+mod known_words;
 mod learning_partners;
 mod pomodoro;
 mod schema;
@@ -39,6 +40,7 @@ pub fn app(state: AppState) -> Router {
     let api = Router::new()
         .merge(cards::routes())
         .merge(images::routes())
+        .merge(known_words::routes())
         .merge(learning_partners::routes())
         .merge(pomodoro::routes())
         .merge(source_groups::routes())

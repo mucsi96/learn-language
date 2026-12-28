@@ -114,6 +114,30 @@ export async function sourceGroups(): Promise<SourceGroupRow[]> {
   return rows;
 }
 
+/** A German word the learner already knows, in lowercase, with its Hungarian translation if it has one. */
+export type KnownWordRow = { word: string; hungarianTranslation: string | null };
+
+/** Adds known words, by default without a translation. Their identifiers, in the given order. */
+export async function createKnownWords(
+  words: { word: string; hungarianTranslation?: string }[],
+): Promise<number[]> {
+  const { rows } = await pool.query<{ id: number }>(
+    `INSERT INTO learn_language.known_words (word, hungarian_translation)
+     SELECT * FROM unnest($1::text[], $2::text[]) RETURNING id`,
+    [words.map(({ word }) => word), words.map(({ hungarianTranslation }) => hungarianTranslation ?? null)],
+  );
+  return rows.map(({ id }) => id);
+}
+
+/** Every known word the product remembers, in ascending order of the word. */
+export async function knownWords(): Promise<KnownWordRow[]> {
+  const { rows } = await pool.query<KnownWordRow>(
+    `SELECT word, hungarian_translation AS "hungarianTranslation"
+     FROM learn_language.known_words ORDER BY word COLLATE "C"`,
+  );
+  return rows;
+}
+
 /** What the product remembers about a source. */
 export type StoredSource = {
   id: string;
