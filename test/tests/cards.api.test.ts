@@ -1,6 +1,6 @@
-// The own checks of listing, completing and deleting cards: the browser tests
-// stand in for the gateway with a token that may create decks, so a refusal can
-// only be seen here.
+// The own checks of listing and changing cards: the browser tests stand in for
+// the gateway with a token that may create decks, so a refusal can only be seen
+// here.
 import { describe, expect, test } from "vitest";
 import { getAccessTokenWithoutRoles, getReaderAccessToken } from "../auth.ts";
 import { createCard, createReviewLog, createSource, getCard, getReviewLogs } from "../db.ts";
@@ -67,9 +67,9 @@ describe("completing cards", () => {
   });
 });
 
-/** Asks to delete cards as the app does, from its own site, signed in with `token`. */
-function deleteCards(ids: string[], token: string): Promise<Response> {
-  return fetch(`${pod.baseUrl}/api/cards/delete`, {
+/** Asks for an action on cards as the app does, from its own site, signed in with `token`. */
+function changeCards(action: "delete" | "mark-known", ids: string[], token: string): Promise<Response> {
+  return fetch(`${pod.baseUrl}/api/cards/${action}`, {
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -83,33 +83,49 @@ function deleteCards(ids: string[], token: string): Promise<Response> {
   });
 }
 
-describe("deleting cards", () => {
-  test("refuses to delete cards without permission to create decks", async () => {
-    const graded = new Date();
-    await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1" });
-    await createCard({
-      id: "hund",
-      sourceId: "goethe-a1",
-      readiness: "READY",
-      frontText: "Q",
-      backText: "A",
-      state: "REVIEW",
-      reps: 3,
-      lastReview: graded,
-    });
-    await createReviewLog({
-      cardId: "hund",
-      rating: 3,
-      review: graded,
-      state: "REVIEW",
-      due: graded,
-      stability: 10,
-      difficulty: 5,
-      elapsedDays: 1,
-      scheduledDays: 5,
-    });
+/** Adds Goethe A1 with the ready card hund in review with 3 repetitions, graded Good once. */
+async function createGradedHund(): Promise<void> {
+  const graded = new Date();
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1" });
+  await createCard({
+    id: "hund",
+    sourceId: "goethe-a1",
+    readiness: "READY",
+    frontText: "Q",
+    backText: "A",
+    state: "REVIEW",
+    reps: 3,
+    lastReview: graded,
+  });
+  await createReviewLog({
+    cardId: "hund",
+    rating: 3,
+    review: graded,
+    state: "REVIEW",
+    due: graded,
+    stability: 10,
+    difficulty: 5,
+    elapsedDays: 1,
+    scheduledDays: 5,
+  });
+}
 
-    const response = await deleteCards(["hund"], await getReaderAccessToken());
+describe("changing the selected cards", () => {
+  test("refuses to delete cards without permission to create decks", async () => {
+    await createGradedHund();
+
+    const response = await changeCards("delete", ["hund"], await getReaderAccessToken());
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "Forbidden" });
+    expect(await getCard("hund")).toMatchObject({ readiness: "READY", state: "REVIEW", reps: 3 });
+    expect(await getReviewLogs("hund")).toMatchObject([{ rating: 3 }]);
+  });
+
+  test("refuses to mark cards as known without permission to create decks", async () => {
+    await createGradedHund();
+
+    const response = await changeCards("mark-known", ["hund"], await getReaderAccessToken());
 
     expect(response.status).toBe(403);
     expect(await response.json()).toEqual({ error: "Forbidden" });

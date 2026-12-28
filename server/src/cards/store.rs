@@ -17,6 +17,9 @@ const DRAFT: &str = Readiness::Draft.as_str();
 /// A card offered for study.
 const READY: &str = Readiness::Ready.as_str();
 
+/// A card the learner knows, which is no longer offered for study.
+const KNOWN: &str = Readiness::Known.as_str();
+
 /// The learning state of a card that has never been studied.
 const NEW: &str = "NEW";
 
@@ -186,6 +189,16 @@ pub async fn delete(conn: &mut AsyncPgConnection, ids: &[String]) -> diesel::Que
         Ok(())
     })
     .await
+}
+
+/// Makes the cards `ids` known, touching nothing else of them. Identifiers
+/// without a card are ignored.
+pub async fn mark_known(conn: &mut AsyncPgConnection, ids: &[String]) -> diesel::QueryResult<()> {
+    diesel::update(cards::table.filter(cards::id.eq_any(ids)))
+        .set(cards::readiness.eq(KNOWN))
+        .execute(conn)
+        .await?;
+    Ok(())
 }
 
 /// Makes the simple draft `id` ready to study, touching nothing else of it.

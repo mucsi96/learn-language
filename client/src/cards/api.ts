@@ -305,6 +305,7 @@ export function useDeleteCard(sourceId: string, cardId: string) {
 /** What can be done with the selected cards: its route, and what it did, as told to the learner. */
 const cardActions = {
   delete: { path: "/api/cards/delete", done: "deleted" },
+  "mark-known": { path: "/api/cards/mark-known", done: "marked as known" },
 } as const
 
 type CardAction = keyof typeof cardActions

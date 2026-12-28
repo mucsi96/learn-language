@@ -2680,3 +2680,210 @@ test("a card focused with the keyboard is not hidden behind the actions", async 
     }
   }
 });
+
+const knownButton = (page: Page, count: number) =>
+  page.getByRole("button", { name: `Mark ${count} as known`, exact: true });
+
+test("marks the selected cards as known", async ({ page }) => {
+  await createSource(goetheA1);
+  await createVocabularyCard({
+    id: "mark-known-card",
+    sourcePageNumber: 9,
+    word: "markieren",
+    wordType: "VERB",
+    english: "to mark",
+  });
+  await openGoetheA1(page, ["mark-known-card"]);
+
+  await rowCheckbox(page, "mark-known-card").click();
+  await knownButton(page, 1).click();
+
+  await expect(notification(page, "1 card(s) marked as known")).toBeVisible();
+  await expect(confirmation(page)).toHaveCount(0);
+  await expectEmptyTable(page);
+
+  await chooseReadiness(page, "KNOWN");
+
+  await expect
+    .poll(() => columns(page, ["ID", "Readiness"]))
+    .toEqual([{ ID: "mark-known-card", Readiness: "KNOWN" }]);
+});
+
+test("known cards keep their learning progress", async ({ page }) => {
+  const now = Date.now();
+  await createSource(goetheA1);
+  await createCard({
+    id: "hund",
+    sourceId: "goethe-a1",
+    readiness: "READY",
+    frontText: "Q",
+    backText: "A",
+    flagged: true,
+    state: "REVIEW",
+    stability: 12.4,
+    difficulty: 4.2,
+    reps: 5,
+    lapses: 1,
+    elapsedDays: 1,
+    scheduledDays: 12,
+    lastReview: new Date(now),
+    due: new Date(now + 12 * day),
+  });
+  await gradeOn("hund", good, new Date(now - day));
+  await gradeOn("hund", good, new Date(now));
+  const card = await getCard("hund");
+  const gradings = await getReviewLogs("hund");
+  await openGoetheA1(page, ["hund"]);
+
+  await chooseReadiness(page, "KNOWN");
+  await rowCheckbox(page, "hund").click();
+  await knownButton(page, 1).click();
+
+  await expect
+    .poll(() => tableData(cardsTable(page)))
+    .toEqual([
+      {
+        ID: "hund",
+        Readiness: "KNOWN",
+        State: "REVIEW",
+        Stability: "12d",
+        Reps: "5",
+        Lapses: "1",
+        Streak: "2",
+        "Last review": "Today",
+        Score: "100%",
+      },
+    ]);
+  expect(await getCard("hund")).toEqual({ ...card, readiness: "KNOWN" });
+  expect(gradings).toHaveLength(2);
+  expect(await getReviewLogs("hund")).toEqual(gradings);
+});
+
+test("marks cards in review and reviewed cards as known", async ({ page }) => {
+  await createCardsByReadiness({ hund: "READY", katze: "IN_REVIEW", maus: "REVIEWED" });
+  await openGoetheA1(page, ["hund", "katze", "maus"]);
+
+  await selectAll(page, 3).click();
+  await knownButton(page, 3).click();
+
+  await expect(notification(page, "3 card(s) marked as known")).toBeVisible();
+  await expectEmptyTable(page);
+  for (const id of ["hund", "katze", "maus"]) {
+    expect((await getCard(id))?.readiness).toBe("KNOWN");
+  }
+});
+
+test("selecting a draft outside the draft view offers completion", async ({ page }) => {
+  const now = Date.now();
+  await createSource(goetheA1);
+  await createVocabularyCard({
+    id: "draft-in-mixed",
+    readiness: "DRAFT",
+    sourcePageNumber: 9,
+    word: "Entwurf",
+    wordType: "NOUN",
+    english: "draft",
+    due: new Date(now),
+  });
+  await createVocabularyCard({
+    id: "ready-in-mixed",
+    sourcePageNumber: 9,
+    word: "fertig",
+    wordType: "ADJECTIVE",
+    english: "ready",
+    due: new Date(now + minute),
+  });
+  await openGoetheA1(page, ["ready-in-mixed"]);
+
+  await chooseReadiness(page, "DRAFT");
+
+  await expect.poll(() => rowIds(page)).toEqual(["draft-in-mixed", "ready-in-mixed"]);
+
+  await rowCheckbox(page, "draft-in-mixed").click();
+
+  await expect(completeButton(page)).toBeVisible();
+  await expect(knownButton(page, 1)).toHaveCount(0);
+});
+
+test("one draft in the selection limits the actions", async ({ page }) => {
+  await createCardsByReadiness({ entwurf: "DRAFT", hund: "READY" });
+  await openGoetheA1(page, ["hund"]);
+  await chooseReadiness(page, "DRAFT");
+  await expect.poll(() => rowIds(page)).toEqual(["entwurf", "hund"]);
+
+  await rowCheckbox(page, "entwurf").click();
+  await rowCheckbox(page, "hund").click();
+
+  await expect(deleteButton(page, 2)).toBeVisible();
+  await expect(completeButton(page)).toHaveText("Complete 2 cards");
+  await expect(knownButton(page, 2)).toHaveCount(0);
+
+  await rowCheckbox(page, "entwurf").click();
+
+  await expect(deleteButton(page, 1)).toBeVisible();
+  await expect(knownButton(page, 1)).toBeVisible();
+  await expect(completeButton(page)).toHaveCount(0);
+});
+
+test("an action keeps the filters and the sorting", async ({ page }) => {
+  const now = Date.now();
+  await createSource(goetheA1);
+  await createReadyCard("goethe-a1", "haus-1", { reps: 2, due: new Date(now - day) });
+  await createReadyCard("goethe-a1", "haus-2", { reps: 5, due: new Date(now) });
+  await createReadyCard("goethe-a1", "baum-1", { reps: 7, due: new Date(now + minute) });
+  await createReadyCard("goethe-a1", "haus-3", { reps: 9, due: new Date(now + day) });
+  await openGoetheA1(page, ["haus-1", "haus-2", "baum-1", "haus-3"]);
+
+  await idFilter(page).fill("haus");
+  await sortBy(page, "Reps");
+  await sortBy(page, "Reps");
+  await expect.poll(() => rowIds(page)).toEqual(["haus-3", "haus-2", "haus-1"]);
+  await rowCheckbox(page, "haus-2").click();
+  await knownButton(page, 1).click();
+
+  await expect(notification(page, "1 card(s) marked as known")).toBeVisible();
+  await expect.poll(() => rowIds(page)).toEqual(["haus-3", "haus-1"]);
+  await expect(idFilter(page)).toHaveValue("haus");
+  expect(await sortDirections(page)).toEqual({ Reps: "descending" });
+  await expect(selectAll(page, 2)).toBeChecked({ checked: false });
+  await expect(selectedCheckboxes(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Delete/ })).toHaveCount(0);
+});
+
+test("a failed marking as known changes nothing", async ({ page }) => {
+  await openHundAndKatze(page);
+  await page.route("**/api/cards/mark-known", (route) =>
+    route.fulfill({ status: 503, json: { error: "Service unavailable" } }),
+  );
+
+  await selectAll(page, 2).click();
+  await knownButton(page, 2).click();
+
+  await expect(notification(page, "An error occurred.")).toHaveText(/^An error occurred\.\s*Service unavailable$/);
+  await expect(notification(page, "card(s) marked as known")).toHaveCount(0);
+  await expect
+    .poll(() => columns(page, ["ID", "Readiness"]))
+    .toEqual([
+      { ID: "hund", Readiness: "READY" },
+      { ID: "katze", Readiness: "READY" },
+    ]);
+  await expect(rowCheckbox(page, "hund")).toBeChecked();
+  await expect(rowCheckbox(page, "katze")).toBeChecked();
+  await expect(knownButton(page, 2)).toBeEnabled();
+  expect((await getCard("hund"))?.readiness).toBe("READY");
+  expect((await getCard("katze"))?.readiness).toBe("READY");
+});
+
+test("a card deleted meanwhile does not stop the others", async ({ page }) => {
+  await openHundAndKatze(page);
+  await selectAll(page, 2).click();
+  await expect(knownButton(page, 2)).toBeVisible();
+  await deleteCard("katze");
+
+  await knownButton(page, 2).click();
+
+  await expect(notification(page, "2 card(s) marked as known")).toBeVisible();
+  await expect(notification(page, "An error occurred.")).toHaveCount(0);
+  expect((await getCard("hund"))?.readiness).toBe("KNOWN");
+  expect(await getCard("katze")).toBeUndefined();
+});

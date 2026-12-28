@@ -51,6 +51,17 @@ export function SelectionActions({
           Delete {cards.length}
         </Button>
       )}
+      {cards.length > 0 && drafts.length === 0 && (
+        <Button
+          variant="outline"
+          disabled={busy}
+          onClick={() =>
+            change.mutate({ action: "mark-known", ids }, { onSuccess: onDone })
+          }
+        >
+          Mark {cards.length} as known
+        </Button>
+      )}
       {drafts.length > 0 && (
         <Button
           aria-label="Complete draft cards"

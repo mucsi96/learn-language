@@ -10,7 +10,7 @@ checkbox that makes it work. Scenarios about all three buttons or actions are co
 
 ## 2. Marking the selected cards as known
 
-- [ ] 2.1 Mark the selected cards as known, offered when no draft is selected. Server: `POST /api/cards/mark-known` and `store::mark_known`. Client: the action `"mark-known"` and its button. Scenarios: Marks selected cards as known; Known cards keep their learning progress; Cards that are not ready can be marked as known too; Complete button visible for draft cards outside the draft view; Filters and sorting stay after an action; A card deleted meanwhile does not stop the others; the marking steps of A failed action changes nothing and of Changing cards requires permission to create decks.
+- [x] 2.1 Mark the selected cards as known, offered when no draft is selected. Server: `POST /api/cards/mark-known` and `store::mark_known`. Client: the action `"mark-known"` and its button. Scenarios: Marks selected cards as known; Known cards keep their learning progress; Cards that are not ready can be marked as known too; Complete button visible for draft cards outside the draft view; Filters and sorting stay after an action; A card deleted meanwhile does not stop the others; the marking steps of A failed action changes nothing and of Changing cards requires permission to create decks.
 
 ## 3. Moving the selected cards back to draft
 
