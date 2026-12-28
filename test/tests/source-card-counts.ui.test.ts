@@ -263,14 +263,14 @@ test("a source without cards shows only 0 cards", async ({ page }) => {
   await page.goto("/sources");
 
   await expect
-    .poll(() => tableColumns(sourcesTable(page), ["Name", "Cards", "States", "Readiness", "Attention"]))
-    .toEqual([{ Name: "Goethe B1", Cards: "0", States: "", Readiness: "", Attention: "" }]);
+    .poll(() => tableColumns(sourcesTable(page), ["Name", "Cards", "States", "Readiness"]))
+    .toEqual([{ Name: "Goethe B1", Cards: "0", States: "", Readiness: "" }]);
 });
 
 test("the counts follow an import", async ({ page }) => {
   await createSource(ckadPrep);
   await page.goto("/sources");
-  await expectCkadPrep(page, { Cards: "0", Attention: "" });
+  await expectCkadPrep(page, { Cards: "0", Attention: "All clear" });
 
   await startImport(page);
   await expect(page.getByText("Imported 1 cards as drafts", { exact: true })).toBeVisible();
@@ -288,11 +288,11 @@ test("the counts follow an import that finishes on the Sources page", async ({ p
     await route.fallback();
   });
   await page.goto("/sources");
-  await expectCkadPrep(page, { Cards: "0", Attention: "" });
+  await expectCkadPrep(page, { Cards: "0", Attention: "All clear" });
 
   await startImport(page);
   await page.getByRole("link", { name: "Back to sources", exact: true }).click();
-  await expectCkadPrep(page, { Cards: "0", Attention: "" });
+  await expectCkadPrep(page, { Cards: "0", Attention: "All clear" });
 
   finishImport();
 

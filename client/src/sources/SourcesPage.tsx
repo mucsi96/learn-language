@@ -34,6 +34,7 @@ import {
   useDeleteSource,
   useSources,
   useUpdateSource,
+  type CardCounts,
   type ReadinessCounts,
   type Source,
 } from "./api"
@@ -229,12 +230,17 @@ const attentionReasons: {
   { count: "unhealthy", words: "unhealthy", view: "unhealthy" },
 ]
 
-/** One count per reason that applies to any card, linked to the cards it counts. */
+/** Whether any reason for attention applies to any of the source's cards. */
+function needsAttention(cards: CardCounts) {
+  return attentionReasons.some(({ count }) => cards[count] > 0)
+}
+
+/** One count per reason that applies to any card, linked to the cards it counts, or "All clear". */
 function Attention({ source: { id, name, cards } }: { source: Source }) {
-  const shown = attentionReasons.filter(({ count }) => cards[count] > 0)
-  if (!shown.length) {
-    return null
+  if (!needsAttention(cards)) {
+    return "All clear"
   }
+  const shown = attentionReasons.filter(({ count }) => cards[count] > 0)
   return (
     <ul aria-label="Reasons for attention" className="flex gap-2">
       {shown.map(({ count, words, view }) => (
