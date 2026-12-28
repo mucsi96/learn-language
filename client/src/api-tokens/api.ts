@@ -66,3 +66,16 @@ export function useGenerateApiToken() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: apiTokensKey }),
   })
 }
+
+/**
+ * Deletes a token for good. The tokens are refreshed whether or not deleting
+ * succeeds.
+ */
+export function useDeleteApiToken() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) =>
+      fetchApi<void>(`/api/api-tokens/${id}`, { method: "DELETE" }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: apiTokensKey }),
+  })
+}

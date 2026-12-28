@@ -1,4 +1,7 @@
+import { Delete02Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { useId, useState, type FormEvent } from "react"
+import { ConfirmationDialog } from "@/components/confirmation-dialog"
 import { Button } from "@/components/ui/button"
 import {
   Empty,
@@ -19,6 +22,7 @@ import { pageTitle } from "@/lib/title"
 import {
   purposes,
   useApiTokens,
+  useDeleteApiToken,
   useGenerateApiToken,
   type ApiToken,
   type Scope,
@@ -30,8 +34,12 @@ const creationTime = new Intl.DateTimeFormat("en-US", {
   timeStyle: "medium",
 })
 
-/** The settings page that generates and lists the tokens for tools outside the app. */
+/** The settings page that generates, lists and deletes the tokens for tools outside the app. */
 export function ApiTokensPage() {
+  const [deleting, setDeleting] = useState<ApiToken | null>(null)
+  // Held here, not in the dialog, which closes before the request finishes.
+  const deleteToken = useDeleteApiToken()
+
   return (
     <section className="flex min-w-0 flex-col gap-6">
       <title>{pageTitle("API Tokens")}</title>
@@ -46,7 +54,14 @@ export function ApiTokensPage() {
         </p>
       </header>
       <GenerateTokenForm />
-      <TokenList />
+      <TokenList onDelete={setDeleting} />
+      <ConfirmationDialog
+        open={deleting !== null}
+        onClose={() => setDeleting(null)}
+        onConfirm={() => deleting && deleteToken.mutate(deleting.id)}
+      >
+        Delete API token "{deleting?.name}"?
+      </ConfirmationDialog>
     </section>
   )
 }
@@ -125,7 +140,7 @@ function GenerateTokenForm() {
 }
 
 /** All tokens; a long list scrolls by itself instead of making the page longer. */
-function TokenList() {
+function TokenList({ onDelete }: { onDelete: (token: ApiToken) => void }) {
   const { data: tokens, isPending } = useApiTokens()
 
   if (isPending) {
@@ -163,9 +178,19 @@ function TokenList() {
       className="max-h-[50svh] divide-y overflow-y-auto"
     >
       {tokens.map((token) => (
-        <li key={token.id} className="py-2">
-          <p className="break-words">{token.name}</p>
-          <p className="text-sm text-muted-foreground">{details(token)}</p>
+        <li key={token.id} className="flex items-center gap-2 py-2">
+          <div className="min-w-0 flex-1">
+            <p className="break-words">{token.name}</p>
+            <p className="text-sm text-muted-foreground">{details(token)}</p>
+          </div>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={`Delete ${token.name}`}
+            onClick={() => onDelete(token)}
+          >
+            <HugeiconsIcon icon={Delete02Icon} strokeWidth={2} aria-hidden />
+          </Button>
         </li>
       ))}
     </ul>
