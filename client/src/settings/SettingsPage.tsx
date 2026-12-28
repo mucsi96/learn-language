@@ -1,4 +1,5 @@
 import type { ReactNode } from "react"
+import { ApiTokensPage } from "@/api-tokens/ApiTokensPage"
 import { NavLink } from "@/components/nav-link"
 import { KnownWordsPage } from "@/known-words/KnownWordsPage"
 import { LearningPartnersPage } from "@/learning-partners/LearningPartnersPage"
@@ -25,6 +26,11 @@ export const settingsPages: {
     path: "/settings/source-groups",
     label: "Source Groups",
     render: () => <SourceGroupsPage />,
+  },
+  {
+    path: "/settings/api-tokens",
+    label: "API Tokens",
+    render: () => <ApiTokensPage />,
   },
   {
     path: "/settings/daily-sessions",
