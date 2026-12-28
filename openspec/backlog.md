@@ -163,7 +163,7 @@ All four card types can be imported, studied and edited, and sources can be main
 - [x] **F47 `api-tokens` (new)** - API tokens: the learner creates personal tokens for an e-book reader or an export and revokes them.
   - Scope: "API Tokens" settings page; a name and an explicitly chosen purpose ("Dictionary (e-book reader)" or "Known cards export"); the token is shown only once, downloaded as a file; list with purpose and creation date; delete with confirmation revokes it at once.
   - Notes: Depends on: F22.
-- [~] **F48 `known-cards-export` (new)** - Export known words: a tool holding an export token downloads every word the learner has a card for or knows.
+- [x] **F48 `known-cards-export` (new)** - Export known words: a tool holding an export token downloads every word the learner has a card for or knows.
   - Scope: External interface - known-cards export: words of every card (any readiness) in the chosen groups, or all sources, plus known words, lowercased, deduplicated, sorted; a missing token is refused and a token for another purpose is forbidden.
   - Notes: Depends on: F47, F45, F44.
 
