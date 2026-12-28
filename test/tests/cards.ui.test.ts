@@ -20,6 +20,10 @@ const selectedCheckboxes = (page: Page) =>
   cardsTable(page).getByRole("checkbox", { name: "Select card", exact: true, checked: true });
 const selectAll = (page: Page, count: number) =>
   cardsTable(page).getByRole("checkbox", { name: `Select all ${count} cards`, exact: true });
+const sortButton = (page: Page, header: string) =>
+  cardsTable(page)
+    .getByRole("columnheader", { name: header, exact: true })
+    .getByRole("button", { name: header, exact: true });
 const title = "Cards | Learn language";
 const headers = ["ID", "Readiness", "State", "Stability", "Reps", "Lapses", "Streak", "Last review", "Score"];
 const minute = 60 * 1000;
@@ -582,11 +586,11 @@ test("explains a column when its header is focused with the keyboard", async ({ 
   await createReadyCard("goethe-a1", "hund");
   await page.goto("/sources/goethe-a1/cards");
   await expect(cardRow(page, "hund")).toBeVisible();
-  await selectAll(page, 1).focus();
+  await sortButton(page, "State").focus();
 
   for (const { header, text } of explanations) {
     await page.keyboard.press("Tab");
-    const explained = cardsTable(page).getByRole("button", { name: header, exact: true });
+    const explained = sortButton(page, header);
     await expect(explained).toBeFocused();
     await expect(explained).toHaveAccessibleDescription(text);
     await expect(page.getByText(text, { exact: true })).toBeVisible();
@@ -1916,4 +1920,305 @@ test("completing nothing shows no success message", async ({ page }) => {
   await expect(selectedCheckboxes(page)).toHaveCount(0);
   await expect(completeButton(page)).toHaveCount(0);
   await expect(notification(page, "card(s) completed")).toHaveCount(0);
+});
+
+/** Clicks the column's header, which sorts by it: ascending, then descending, then not at all. */
+async function sortBy(page: Page, header: string): Promise<void> {
+  await sortButton(page, header).click();
+}
+
+/** The direction of every header that shows one, by the header's name. */
+async function sortDirections(page: Page): Promise<Record<string, string>> {
+  const directions = await cardsTable(page)
+    .getByRole("columnheader")
+    .evaluateAll((headers) =>
+      headers.map((header) => [header.textContent.trim(), header.getAttribute("aria-sort")] as const),
+    );
+  return Object.fromEntries(directions.flatMap(([name, direction]) => (direction ? [[name, direction]] : [])));
+}
+
+/** Opens the Cards page of Goethe A1 and waits for its rows. */
+async function openGoetheA1(page: Page, ids: string[]): Promise<void> {
+  await page.goto("/sources/goethe-a1/cards");
+  await expect.poll(() => rowIds(page)).toEqual(ids);
+}
+
+test("sorts the cards by repetitions", async ({ page }) => {
+  const now = Date.now();
+  await createSource(goetheA1);
+  await createVocabularyCard({
+    id: "few-reviews",
+    sourcePageNumber: 9,
+    word: "wenig",
+    wordType: "ADJECTIVE",
+    english: "few",
+    state: "REVIEW",
+    reps: 1,
+    due: new Date(now + minute),
+  });
+  await createVocabularyCard({
+    id: "many-reviews",
+    sourcePageNumber: 10,
+    word: "viel",
+    wordType: "ADJECTIVE",
+    english: "many",
+    state: "REVIEW",
+    reps: 10,
+    due: new Date(now),
+  });
+  await openGoetheA1(page, ["many-reviews", "few-reviews"]);
+
+  await sortBy(page, "Reps");
+
+  await expect.poll(() => rowIds(page)).toEqual(["few-reviews", "many-reviews"]);
+
+  await sortBy(page, "Reps");
+
+  await expect.poll(() => rowIds(page)).toEqual(["many-reviews", "few-reviews"]);
+});
+
+test("a third click on a header brings back the order by due date", async ({ page }) => {
+  const now = Date.now();
+  await createSource(goetheA1);
+  await createReadyCard("goethe-a1", "hund", { reps: 5, due: new Date(now - day) });
+  await createReadyCard("goethe-a1", "katze", { reps: 9, due: new Date(now) });
+  await createReadyCard("goethe-a1", "maus", { reps: 2, due: new Date(now + day) });
+  await openGoetheA1(page, ["hund", "katze", "maus"]);
+
+  await sortBy(page, "Reps");
+
+  await expect.poll(() => rowIds(page)).toEqual(["maus", "hund", "katze"]);
+
+  await sortBy(page, "Reps");
+
+  await expect.poll(() => rowIds(page)).toEqual(["katze", "hund", "maus"]);
+
+  await sortBy(page, "Reps");
+
+  await expect.poll(() => rowIds(page)).toEqual(["hund", "katze", "maus"]);
+  expect(await sortDirections(page)).toEqual({});
+});
+
+test("another header takes over the sorting", async ({ page }) => {
+  const now = Date.now();
+  await createSource(goetheA1);
+  await createReadyCard("goethe-a1", "hund", { state: "REVIEW", reps: 5, lapses: 1, due: new Date(now) });
+  await createReadyCard("goethe-a1", "maus", { state: "REVIEW", reps: 2, lapses: 3, due: new Date(now + minute) });
+  await createReadyCard("goethe-a1", "katze", {
+    state: "REVIEW",
+    reps: 9,
+    lapses: 0,
+    due: new Date(now + 2 * minute),
+  });
+  await openGoetheA1(page, ["hund", "maus", "katze"]);
+
+  await sortBy(page, "Reps");
+  await sortBy(page, "Reps");
+
+  await expect.poll(() => rowIds(page)).toEqual(["katze", "hund", "maus"]);
+  expect(await sortDirections(page)).toEqual({ Reps: "descending" });
+
+  await sortBy(page, "Lapses");
+
+  // The rows stay in place, so the header tells when the new sorting is shown.
+  await expect.poll(() => sortDirections(page)).toEqual({ Lapses: "ascending" });
+  expect(await rowIds(page)).toEqual(["katze", "hund", "maus"]);
+
+  await sortBy(page, "Lapses");
+
+  await expect.poll(() => rowIds(page)).toEqual(["maus", "hund", "katze"]);
+});
+
+/** Adds Goethe A1 with hund, due yesterday with 5 repetitions, and katze, due today with 2, and opens its Cards page. */
+async function openHundAndKatze(page: Page): Promise<void> {
+  const now = Date.now();
+  await createSource(goetheA1);
+  await createReadyCard("goethe-a1", "hund", { reps: 5, due: new Date(now - day) });
+  await createReadyCard("goethe-a1", "katze", { reps: 2, due: new Date(now) });
+  await openGoetheA1(page, ["hund", "katze"]);
+}
+
+test("sorts the cards with the keyboard", async ({ page }) => {
+  await openHundAndKatze(page);
+
+  await sortButton(page, "Reps").focus();
+  await page.keyboard.press("Enter");
+
+  await expect.poll(() => rowIds(page)).toEqual(["katze", "hund"]);
+});
+
+test("the readiness header does not sort", async ({ page }) => {
+  const now = Date.now();
+  await createSource(goetheA1);
+  for (const [id, readiness, due] of [
+    ["hund", "READY", now - day],
+    ["katze", "IN_REVIEW", now],
+    ["maus", "READY", now + day],
+  ] as const) {
+    await createCard({ id, sourceId: "goethe-a1", readiness, frontText: "Q", backText: "A", due: new Date(due) });
+  }
+  await openGoetheA1(page, ["hund", "katze", "maus"]);
+  const readiness = cardsTable(page).getByRole("columnheader", { name: "Readiness", exact: true });
+
+  await readiness.click();
+
+  await expect(readiness.getByRole("button")).toHaveCount(0);
+  expect(await rowIds(page)).toEqual(["hund", "katze", "maus"]);
+  expect(await sortDirections(page)).toEqual({});
+});
+
+test("sorts the cards by state", async ({ page }) => {
+  const now = Date.now();
+  await createSource(goetheA1);
+  await createVocabularyCard({
+    id: "new-state-card",
+    sourcePageNumber: 9,
+    word: "Anfang",
+    wordType: "NOUN",
+    english: "beginning",
+    state: "NEW",
+    due: new Date(now + minute),
+  });
+  await createVocabularyCard({
+    id: "review-state-card",
+    sourcePageNumber: 10,
+    word: "Wiederholung",
+    wordType: "NOUN",
+    english: "review",
+    state: "REVIEW",
+    reps: 3,
+    due: new Date(now),
+  });
+  await openGoetheA1(page, ["review-state-card", "new-state-card"]);
+
+  await sortBy(page, "State");
+
+  await expect.poll(() => rowIds(page)).toEqual(["new-state-card", "review-state-card"]);
+
+  await sortBy(page, "State");
+
+  await expect.poll(() => rowIds(page)).toEqual(["review-state-card", "new-state-card"]);
+});
+
+test("sorts all four states alphabetically", async ({ page }) => {
+  const now = Date.now();
+  await createSource(goetheA1);
+  await createReadyCard("goethe-a1", "hund", { state: "NEW", due: new Date(now) });
+  await createReadyCard("goethe-a1", "katze", { state: "LEARNING", due: new Date(now + minute) });
+  await createReadyCard("goethe-a1", "maus", { state: "REVIEW", due: new Date(now + 2 * minute) });
+  await createReadyCard("goethe-a1", "vogel", { state: "RELEARNING", due: new Date(now + 3 * minute) });
+  await openGoetheA1(page, ["hund", "katze", "maus", "vogel"]);
+
+  await sortBy(page, "State");
+
+  await expect
+    .poll(() => columns(page, ["ID", "State"]))
+    .toEqual([
+      { ID: "katze", State: "LEARNING" },
+      { ID: "hund", State: "NEW" },
+      { ID: "vogel", State: "RELEARNING" },
+      { ID: "maus", State: "REVIEW" },
+    ]);
+});
+
+test("cards with equal repetitions keep their order by due date", async ({ page }) => {
+  const now = Date.now();
+  await createSource(goetheA1);
+  await createReadyCard("goethe-a1", "katze", { reps: 3, due: new Date(now - day) });
+  await createReadyCard("goethe-a1", "hund", { reps: 3, due: new Date(now) });
+  await createReadyCard("goethe-a1", "maus", { reps: 1, due: new Date(now + day) });
+  await openGoetheA1(page, ["katze", "hund", "maus"]);
+
+  await sortBy(page, "Reps");
+
+  await expect.poll(() => rowIds(page)).toEqual(["maus", "katze", "hund"]);
+
+  await sortBy(page, "Reps");
+
+  await expect.poll(() => rowIds(page)).toEqual(["katze", "hund", "maus"]);
+});
+
+test("sorts every card of a large source without scrolling", async ({ page }) => {
+  await createSource({ id: "big-deck", name: "Big Deck", languageLevel: "A1" });
+  const ids = Array.from({ length: 250 }, (_, i) => `big-${String(i + 1).padStart(3, "0")}`);
+  const start = Date.now() - day;
+  for (const [i, id] of ids.entries()) {
+    await createReadyCard("big-deck", id, { reps: i + 1, due: new Date(start + i * minute) });
+  }
+  await page.goto("/sources/big-deck/cards");
+  await expect.poll(() => rowIds(page)).toEqual(ids);
+
+  await sortBy(page, "Reps");
+  await sortBy(page, "Reps");
+
+  await expect
+    .poll(async () => (await columns(page, ["ID", "Reps"])).slice(0, 2))
+    .toEqual([
+      { ID: "big-250", Reps: "250" },
+      { ID: "big-249", Reps: "249" },
+    ]);
+
+  const last = cardsTable(page).getByRole("row").last();
+  await last.scrollIntoViewIfNeeded();
+
+  await expect(last).toBeInViewport();
+  await expect(last.getByRole("cell", { name: "big-001", exact: true })).toBeVisible();
+});
+
+test("changing a filter keeps the sorting", async ({ page }) => {
+  const now = Date.now();
+  await createSource(goetheA1);
+  await createReadyCard("goethe-a1", "haus-1", { reps: 2, due: new Date(now - day) });
+  await createReadyCard("goethe-a1", "baum-1", { reps: 9, due: new Date(now) });
+  await createReadyCard("goethe-a1", "haus-2", { reps: 5, due: new Date(now + day) });
+  await openGoetheA1(page, ["haus-1", "baum-1", "haus-2"]);
+
+  await sortBy(page, "Reps");
+  await sortBy(page, "Reps");
+  await idFilter(page).fill("haus");
+
+  await expect.poll(() => rowIds(page)).toEqual(["haus-2", "haus-1"]);
+  expect(await sortDirections(page)).toEqual({ Reps: "descending" });
+
+  await sortBy(page, "Lapses");
+
+  // Without lapses, both keep their order by due date.
+  await expect.poll(() => rowIds(page)).toEqual(["haus-1", "haus-2"]);
+  await expect(idFilter(page)).toHaveValue("haus");
+});
+
+test("sorting keeps the selection", async ({ page }) => {
+  await openHundAndKatze(page);
+
+  await rowCheckbox(page, "hund").click();
+  await sortBy(page, "Reps");
+
+  await expect.poll(() => rowIds(page)).toEqual(["katze", "hund"]);
+  await expect(rowCheckbox(page, "hund")).toBeChecked();
+  await expect(rowCheckbox(page, "katze")).not.toBeChecked();
+  await expect(selectAll(page, 2)).toBeChecked({ indeterminate: true });
+});
+
+test("a reload ends the sorting", async ({ page }) => {
+  await openHundAndKatze(page);
+  await sortBy(page, "Reps");
+  await expect.poll(() => rowIds(page)).toEqual(["katze", "hund"]);
+
+  await page.reload();
+
+  await expect.poll(() => rowIds(page)).toEqual(["hund", "katze"]);
+  expect(await sortDirections(page)).toEqual({});
+});
+
+test("coming back from a card ends the sorting", async ({ page }) => {
+  await openHundAndKatze(page);
+  await sortBy(page, "Reps");
+  await expect.poll(() => rowIds(page)).toEqual(["katze", "hund"]);
+  await cardRow(page, "katze").getByRole("cell", { name: "READY", exact: true }).click();
+  await expect(page).toHaveTitle(editCardTitle);
+
+  await page.goBack();
+
+  await expect.poll(() => rowIds(page)).toEqual(["hund", "katze"]);
+  expect(await sortDirections(page)).toEqual({});
 });
