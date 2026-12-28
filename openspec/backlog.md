@@ -145,7 +145,7 @@ All four card types can be imported, studied and edited, and sources can be main
 - [x] **F41 `source-management` (extend)** - Card counts on the sources page.
   - Scope: card count without drafts, draft count, state counts of ready cards and readiness breakdown (ready, known, in review, reviewed) per source.
   - Notes: Depends on: F19.
-- [~] **F42 `source-management` (extend)** - Sources that need attention.
+- [x] **F42 `source-management` (extend)** - Sources that need attention.
   - Scope: flagged, draft, suggested known and unhealthy counts linking to the filtered cards page, "All clear" otherwise; "Needs attention only" switch with "No sources need attention."
   - Notes: Depends on: F41, F40.
 - [ ] **F43 `source-groups` (new)** - Source groups: the learner manages named groups of related sources.
