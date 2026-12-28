@@ -127,6 +127,7 @@ export type StoredSource = {
   newCardIntroduction: string;
   aiLanguage: string;
   learningPartnerId: number | null;
+  groupId: string | null;
 };
 
 /** The source with the identifier `id`, or `undefined` when there is none. */
@@ -136,7 +137,7 @@ export async function getSource(id: string): Promise<StoredSource | undefined> {
             language_level AS "languageLevel", typing_practice AS "typingPractice",
             card_limit AS "cardLimit", new_card_limit AS "newCardLimit",
             new_card_introduction AS "newCardIntroduction", ai_language AS "aiLanguage",
-            learning_partner_id AS "learningPartnerId"
+            learning_partner_id AS "learningPartnerId", group_id AS "groupId"
      FROM learn_language.sources WHERE id = $1`,
     [id],
   );

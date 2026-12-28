@@ -25,6 +25,7 @@ pub struct Source {
     pub new_card_limit: Option<i32>,
     pub new_card_introduction: String,
     pub learning_partner_id: Option<i32>,
+    pub group_id: Option<String>,
 }
 
 /// Every source, in no particular order.
@@ -56,6 +57,7 @@ struct SourceRow<'a> {
     new_card_introduction: &'a str,
     ai_language: &'a str,
     learning_partner_id: Option<i32>,
+    group_id: Option<&'a str>,
 }
 
 /// Saves `source` under its identifier. A source that already has the
@@ -73,6 +75,7 @@ pub async fn save(conn: &mut AsyncPgConnection, source: &NewSource) -> diesel::Q
         new_card_introduction: source.new_card_introduction.as_str(),
         ai_language: source.ai_language.as_str(),
         learning_partner_id: source.learning_partner_id,
+        group_id: source.group_id.as_deref(),
     };
     diesel::insert_into(sources::table)
         .values(&row)
@@ -89,6 +92,7 @@ pub async fn save(conn: &mut AsyncPgConnection, source: &NewSource) -> diesel::Q
             sources::new_card_introduction.eq(excluded(sources::new_card_introduction)),
             sources::ai_language.eq(excluded(sources::ai_language)),
             sources::learning_partner_id.eq(excluded(sources::learning_partner_id)),
+            sources::group_id.eq(excluded(sources::group_id)),
         ))
         .returning(Source::as_returning())
         .get_result(conn)
@@ -110,7 +114,8 @@ struct SourceChangeset<'a> {
 }
 
 /// Writes `changes` to the source `id`, leaving its other columns as they are.
-/// The partner is set apart from the changeset, so that `None` clears it.
+/// The partner and the group are set apart from the changeset, so that `None`
+/// clears them.
 /// Whether there was such a source.
 pub async fn update(
     conn: &mut AsyncPgConnection,
@@ -131,6 +136,7 @@ pub async fn update(
         .set((
             &changeset,
             sources::learning_partner_id.eq(changes.learning_partner_id),
+            sources::group_id.eq(changes.group_id.as_deref()),
         ))
         .execute(conn)
         .await?;
