@@ -1,7 +1,8 @@
 // The export a tool outside the app downloads with an API token, which no page shows.
 import { expect, test } from "vitest";
 import { getAccessToken } from "../auth.ts";
-import { createApiToken, createKnownWords } from "../db.ts";
+import { createGrammarCard, createSentenceCard, createVocabularyCard } from "../cards.ts";
+import { createApiToken, createCard, createKnownWords, createSource, createSourceGroup } from "../db.ts";
 import { knownCardsUrl, requestKnownCards } from "../known-cards.ts";
 
 const exportToken = "export-token-of-the-backup-script";
@@ -11,6 +12,29 @@ const unknownToken = "invalid-token-that-does-not-exist";
 /** Adds a token for the known cards export. */
 const createExportToken = (name = "Export") =>
   createApiToken({ name, scope: "KNOWN_CARDS_EXPORT", token: exportToken });
+
+/** The words a tool with an export token downloads. */
+async function exportedWords(): Promise<string[]> {
+  await createExportToken();
+  const response = await requestKnownCards({ token: exportToken });
+  expect(response.status).toBe(200);
+  const { words } = (await response.json()) as { words: string[] };
+  return words;
+}
+
+/** Adds the source goethe-a1, in the group `groupId` or in none. */
+const createGoetheA1 = (groupId?: string) =>
+  createSource({
+    id: "goethe-a1",
+    name: "Goethe A1",
+    languageLevel: "A1",
+    cardTypes: "VOCABULARY,SPEECH,GRAMMAR,SIMPLE",
+    groupId,
+  });
+
+/** Adds the source goethe-b1, which belongs to no group. */
+const createGoetheB1 = () =>
+  createSource({ id: "goethe-b1", name: "Goethe B1", languageLevel: "B1", cardTypes: "VOCABULARY" });
 
 /** Checks that `response` refuses the request with `status` and gives out nothing but `error`. */
 async function expectRefusal(response: Response, status: number, error: string): Promise<void> {
@@ -37,6 +61,80 @@ test("answers 1500 words at once", async () => {
 
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual({ words });
+});
+
+test("exports the known words and the cards of all sources", async () => {
+  await createKnownWords([{ word: "apfel", hungarianTranslation: "alma" }]);
+  await createSourceGroup({ id: "export-group", name: "Export Group" });
+  await createGoetheA1("export-group");
+  await createVocabularyCard({ id: "haus", sourceId: "goethe-a1", word: "Haus" });
+  await createGoetheB1();
+  await createVocabularyCard({ id: "zebra", sourceId: "goethe-b1", word: "Zebra" });
+
+  expect(await exportedWords()).toEqual(["apfel", "haus", "zebra"]);
+});
+
+test("counts cards of every readiness", async () => {
+  await createGoetheA1();
+  await createVocabularyCard({ id: "hund", word: "Hund", readiness: "DRAFT" });
+  await createVocabularyCard({ id: "katze", word: "Katze", readiness: "IN_REVIEW" });
+  await createVocabularyCard({ id: "maus", word: "Maus", readiness: "REVIEWED" });
+  await createVocabularyCard({ id: "vogel", word: "Vogel", readiness: "READY" });
+  await createVocabularyCard({ id: "fisch", word: "Fisch", readiness: "KNOWN" });
+
+  expect(await exportedWords()).toEqual(["fisch", "hund", "katze", "maus", "vogel"]);
+});
+
+test("leaves out cards without a German word", async () => {
+  await createGoetheA1();
+  await createVocabularyCard({ id: "haus", word: "Haus" });
+  await createSentenceCard({ id: "abend", sourceId: "goethe-a1", german: "Guten Abend!" });
+  await createGrammarCard({ id: "gehen", sourceId: "goethe-a1", german: "Ich [gehe] nach Hause." });
+  await createCard({
+    id: "pod",
+    sourceId: "goethe-a1",
+    readiness: "READY",
+    frontText: "Pod",
+    backText: "The smallest deployable unit",
+  });
+
+  expect(await exportedWords()).toEqual(["haus"]);
+});
+
+test("leaves out a vocabulary card whose word is missing", async () => {
+  await createGoetheA1();
+  await createVocabularyCard({ id: "haus", word: "Haus" });
+  await createCard({
+    id: "unfinished",
+    sourceId: "goethe-a1",
+    readiness: "DRAFT",
+    type: "VOCABULARY",
+    data: { translation: { en: "tree" }, examples: [] },
+  });
+
+  expect(await exportedWords()).toEqual(["haus"]);
+});
+
+test("gives words in lowercase without surrounding spaces and with their article", async () => {
+  await createKnownWords([{ word: "der hund" }]);
+  await createGoetheA1();
+  await createVocabularyCard({ id: "aerztin", word: "die Ärztin" });
+  await createVocabularyCard({ id: "tisch", word: "  Tisch  " });
+  await createVocabularyCard({ id: "freuen", word: "(sich) freuen" });
+  await createVocabularyCard({ id: "all", word: "all-" });
+  await createVocabularyCard({ id: "blank", word: "   " });
+
+  expect(await exportedWords()).toEqual(["(sich) freuen", "all-", "der hund", "die ärztin", "tisch"]);
+});
+
+test("lists a word on cards of two sources once", async () => {
+  await createGoetheA1();
+  await createVocabularyCard({ id: "haus-a1", sourceId: "goethe-a1", word: "Haus" });
+  await createGoetheB1();
+  await createVocabularyCard({ id: "haus-b1", sourceId: "goethe-b1", word: "haus" });
+  await createVocabularyCard({ id: "das-haus-b1", sourceId: "goethe-b1", word: "das Haus" });
+
+  expect(await exportedWords()).toEqual(["das haus", "haus"]);
 });
 
 test("lists umlauts after z", async () => {
