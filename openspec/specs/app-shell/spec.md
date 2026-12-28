@@ -254,7 +254,7 @@ choosing it SHALL open the Settings area on the first page of its navigation.
 - **THEN** the menu offers a "Settings" entry, below "Sources", that is a link
 - **WHEN** the learner chooses "Settings"
 - **THEN** the Settings area is shown with the navigation "Settings navigation"
-- **AND** the first page of the navigation is shown (with this item alone, the heading "Learning Partners")
+- **AND** the first page of the navigation is shown (with the pages delivered so far, "Known Words" with the heading "Import Known Words")
 
 ### Requirement: Settings navigation
 
@@ -270,6 +270,8 @@ them are delivered: "Voices", "Data Models", "Image Models", "Known Words", "Lea
 - **WHEN** the learner opens the Settings area by its address
 - **THEN** the navigation "Settings navigation" is shown
 - **AND** it holds a link "Learning Partners"
+- **WHEN** the learner clicks "Learning Partners"
+- **THEN** the heading "Learning Partners" is shown
 - **AND** the "Learning Partners" link is marked as the current page
 - **WHEN** the learner reloads the page
 - **THEN** the navigation "Settings navigation" and the heading "Learning Partners" are shown again
