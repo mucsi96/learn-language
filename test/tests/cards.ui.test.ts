@@ -2499,6 +2499,10 @@ test("coming back from a card ends the sorting", async ({ page }) => {
 
 const deleteButton = (page: Page, count: number) =>
   page.getByRole("button", { name: `Delete ${count}`, exact: true });
+const knownButton = (page: Page, count: number) =>
+  page.getByRole("button", { name: `Mark ${count} as known`, exact: true });
+const draftButton = (page: Page, count: number) =>
+  page.getByRole("button", { name: `Move ${count} to draft`, exact: true });
 const confirmation = (page: Page) => page.getByRole("dialog", { name: "Confirmation", exact: true });
 
 /** Answers the question of the open confirmation with "No" or "Yes". */
@@ -2659,7 +2663,9 @@ test("the actions stay visible at the end of a large source", async ({ page }) =
   await cardRow(page, "big-250").scrollIntoViewIfNeeded();
   await rowCheckbox(page, "big-250").click();
 
-  await expect(deleteButton(page, 1)).toBeInViewport({ ratio: 1 });
+  for (const button of [deleteButton(page, 1), knownButton(page, 1), draftButton(page, 1)]) {
+    await expect(button).toBeInViewport({ ratio: 1 });
+  }
   await expect(cardRow(page, "big-250")).toBeInViewport();
 });
 
@@ -2680,9 +2686,6 @@ test("a card focused with the keyboard is not hidden behind the actions", async 
     }
   }
 });
-
-const knownButton = (page: Page, count: number) =>
-  page.getByRole("button", { name: `Mark ${count} as known`, exact: true });
 
 test("marks the selected cards as known", async ({ page }) => {
   await createSource(goetheA1);
@@ -2817,11 +2820,13 @@ test("one draft in the selection limits the actions", async ({ page }) => {
   await expect(deleteButton(page, 2)).toBeVisible();
   await expect(completeButton(page)).toHaveText("Complete 2 cards");
   await expect(knownButton(page, 2)).toHaveCount(0);
+  await expect(draftButton(page, 2)).toHaveCount(0);
 
   await rowCheckbox(page, "entwurf").click();
 
   await expect(deleteButton(page, 1)).toBeVisible();
   await expect(knownButton(page, 1)).toBeVisible();
+  await expect(draftButton(page, 1)).toBeVisible();
   await expect(completeButton(page)).toHaveCount(0);
 });
 
@@ -2886,4 +2891,320 @@ test("a card deleted meanwhile does not stop the others", async ({ page }) => {
   await expect(notification(page, "An error occurred.")).toHaveCount(0);
   expect((await getCard("hund"))?.readiness).toBe("KNOWN");
   expect(await getCard("katze")).toBeUndefined();
+});
+
+test("selecting ready cards offers deleting, marking as known and moving to draft", async ({ page }) => {
+  await createCardsByReadiness({ hund: "READY", katze: "READY" });
+  await openGoetheA1(page, ["hund", "katze"]);
+
+  await expect(page.getByRole("button", { name: /^(Delete|Mark|Move)/ })).toHaveCount(0);
+
+  await selectAll(page, 2).click();
+
+  await expect(deleteButton(page, 2)).toBeVisible();
+  await expect(knownButton(page, 2)).toBeVisible();
+  await expect(draftButton(page, 2)).toBeVisible();
+  await expect(completeButton(page)).toHaveCount(0);
+
+  await rowCheckbox(page, "hund").click();
+
+  await expect(deleteButton(page, 1)).toBeVisible();
+  await expect(knownButton(page, 1)).toBeVisible();
+  await expect(draftButton(page, 1)).toBeVisible();
+});
+
+test("selecting a draft offers only deletion and completion", async ({ page }) => {
+  await createSource(goetheA1);
+  await createVocabularyCard({
+    id: "draft-action-card",
+    readiness: "DRAFT",
+    sourcePageNumber: 9,
+    word: "Entwurf",
+    wordType: "NOUN",
+    english: "draft",
+  });
+  await openDraftView(page, "goethe-a1", ["draft-action-card"]);
+
+  await rowCheckbox(page, "draft-action-card").click();
+
+  await expect(deleteButton(page, 1)).toBeVisible();
+  await expect(completeButton(page)).toBeVisible();
+  await expect(knownButton(page, 1)).toHaveCount(0);
+  await expect(draftButton(page, 1)).toHaveCount(0);
+});
+
+test("the actions fit a phone screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await createSource(goetheA1);
+  await createReadyCard("goethe-a1", "hund");
+  await openGoetheA1(page, ["hund"]);
+
+  await rowCheckbox(page, "hund").click();
+
+  for (const button of [deleteButton(page, 1), knownButton(page, 1), draftButton(page, 1)]) {
+    await expect(button).toBeVisible();
+    const { left, right } = await edges(button);
+    expect(left).toBeGreaterThanOrEqual(0);
+    expect(right).toBeLessThanOrEqual(390);
+  }
+  await expectNoSidewaysScrolling(page);
+});
+
+/** The schedule of a card never studied, apart from when it is due. */
+const neverStudied = {
+  state: "NEW",
+  stability: 0,
+  difficulty: 0,
+  elapsedDays: 0,
+  scheduledDays: 0,
+  learningSteps: 0,
+  reps: 0,
+  lapses: 0,
+  lastReview: null,
+};
+
+test("moves the selected cards back to draft and resets their progress", async ({ page }) => {
+  const now = Date.now();
+  await createSource(goetheA1);
+  await createVocabularyCard({
+    id: "move-draft-card",
+    sourcePageNumber: 9,
+    word: "zurück",
+    wordType: "ADVERB",
+    english: "back",
+    state: "REVIEW",
+    stability: 30.5,
+    difficulty: 4.2,
+    reps: 5,
+    lapses: 1,
+    learningSteps: 1,
+    elapsedDays: 12,
+    scheduledDays: 30,
+    lastReview: new Date(now),
+    due: new Date(now + 30 * day),
+  });
+  await gradeOn("move-draft-card", good, new Date(now));
+  const card = await getCard("move-draft-card");
+  await openGoetheA1(page, ["move-draft-card"]);
+
+  await rowCheckbox(page, "move-draft-card").click();
+  await draftButton(page, 1).click();
+
+  await expect(
+    confirmation(page).getByText("Are you sure you want to move 1 card(s) back to draft?", { exact: true }),
+  ).toBeVisible();
+
+  const confirmedAt = Date.now();
+  await answer(page, "Yes");
+
+  await expect(notification(page, "1 card(s) moved to draft")).toBeVisible();
+  await expectEmptyTable(page);
+  await expect(page.getByRole("button", { name: /^(Delete|Mark|Move)/ })).toHaveCount(0);
+  const draft = await getCard("move-draft-card");
+  expect(draft).toEqual({ ...card, ...neverStudied, readiness: "DRAFT", due: expect.any(Date) });
+  expect(draft?.due.getTime()).toBeGreaterThanOrEqual(confirmedAt);
+  expect(draft?.due.getTime()).toBeLessThanOrEqual(Date.now());
+  expect(await getReviewLogs("move-draft-card")).toEqual([]);
+});
+
+test("declining to move a card to draft changes nothing", async ({ page }) => {
+  const now = new Date();
+  await createSource(goetheA1);
+  await createReadyCard("goethe-a1", "hund", { state: "REVIEW", reps: 5, lastReview: now, due: now });
+  await gradeOn("hund", good, now);
+  const card = await getCard("hund");
+  await openGoetheA1(page, ["hund"]);
+
+  await rowCheckbox(page, "hund").click();
+  await draftButton(page, 1).click();
+  await answer(page, "No");
+
+  await expect(confirmation(page)).toHaveCount(0);
+  await expect(rowCheckbox(page, "hund")).toBeChecked();
+  await expect
+    .poll(() => columns(page, ["ID", "Readiness", "State", "Reps"]))
+    .toEqual([{ ID: "hund", Readiness: "READY", State: "REVIEW", Reps: "5" }]);
+
+  await draftButton(page, 1).click();
+  await expect(confirmation(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await expect(confirmation(page)).toHaveCount(0);
+  await expect(rowCheckbox(page, "hund")).toBeChecked();
+  expect(await getCard("hund")).toEqual(card);
+  expect(await getReviewLogs("hund")).toMatchObject([{ rating: good }]);
+});
+
+test("moves a known card back to draft", async ({ page }) => {
+  await createCardsByReadiness({ vogel: "KNOWN" });
+  await openGoetheA1(page, []);
+  await chooseReadiness(page, "KNOWN");
+
+  await rowCheckbox(page, "vogel").click();
+  await draftButton(page, 1).click();
+  await answer(page, "Yes");
+
+  await expect(notification(page, "1 card(s) moved to draft")).toBeVisible();
+
+  await openDraftView(page, "goethe-a1", ["vogel"]);
+
+  expect(await columns(page, ["ID", "Readiness"])).toEqual([{ ID: "vogel", Readiness: "DRAFT" }]);
+});
+
+const homeLink = (page: Page) => page.getByRole("link", { name: "Learn language", exact: true });
+/** The number of new cards on the home page tile of the source named `name`. */
+const newCount = (page: Page, name: string) =>
+  page
+    .getByRole("list", { name: "Sources", exact: true })
+    .getByRole("link", { name, exact: true })
+    .getByRole("listitem", { name: "New", exact: true });
+
+test("a card moved to draft keeps its content and can be completed again", async ({ page }) => {
+  const now = Date.now();
+  const alice = await createLearningPartner("Alice");
+  await createSource(ckadPrep);
+  await createCard({
+    id: "ckad-pod",
+    sourceId: "ckad-prep",
+    readiness: "READY",
+    frontText: "What is a Pod?",
+    backText: "The smallest deployable unit.",
+    flagged: true,
+    state: "REVIEW",
+    stability: 21,
+    difficulty: 5,
+    reps: 4,
+    lastReview: new Date(now - day),
+    due: new Date(now + 20 * day),
+  });
+  await gradeOn("ckad-pod", good, new Date(now - 3 * day));
+  await gradeOn("ckad-pod", good, new Date(now - day), alice);
+  await page.goto("/sources/ckad-prep/cards");
+
+  await rowCheckbox(page, "ckad-pod").click();
+  await draftButton(page, 1).click();
+  await answer(page, "Yes");
+  await expect(notification(page, "1 card(s) moved to draft")).toBeVisible();
+  await openDraftView(page, "ckad-prep", ["ckad-pod"]);
+
+  expect(await tableData(cardsTable(page))).toEqual([
+    {
+      ID: "ckad-pod",
+      Readiness: "DRAFT",
+      State: "NEW",
+      Stability: "0d",
+      Reps: "0",
+      Lapses: "0",
+      Streak: "",
+      "Last review": "",
+      Score: "",
+    },
+  ]);
+  const draft = await getCard("ckad-pod");
+  expect(draft).toMatchObject({
+    data: { frontText: "What is a Pod?", backText: "The smallest deployable unit." },
+    flagged: true,
+  });
+  expect(draft?.due.getTime()).toBeLessThanOrEqual(Date.now());
+  expect(await getReviewLogs("ckad-pod")).toEqual([]);
+
+  await rowCheckbox(page, "ckad-pod").click();
+  await expect(completeButton(page)).toHaveText("Complete 1 cards");
+  await completeButton(page).click();
+
+  await expect(notification(page, "1 card(s) completed")).toBeVisible();
+  expect((await getCard("ckad-pod"))?.readiness).toBe("READY");
+
+  await homeLink(page).click();
+
+  await expect(newCount(page, "CKAD Prep")).toHaveText("1");
+});
+
+/**
+ * On the open Cards page, deletes the first card, marks the second as known
+ * and moves the third to draft, one after the other.
+ */
+async function takeOutOfStudy(page: Page, [deleted, known, draft]: [string, string, string]): Promise<void> {
+  await rowCheckbox(page, deleted).click();
+  await deleteButton(page, 1).click();
+  await answer(page, "Yes");
+  await expect(cardRow(page, deleted)).toHaveCount(0);
+  await rowCheckbox(page, known).click();
+  await knownButton(page, 1).click();
+  await expect(cardRow(page, known)).toHaveCount(0);
+  await rowCheckbox(page, draft).click();
+  await draftButton(page, 1).click();
+  await answer(page, "Yes");
+  await expect(cardRow(page, draft)).toHaveCount(0);
+}
+
+test("the home page no longer counts cards taken out of study", async ({ page }) => {
+  await createCardsByReadiness({ hund: "READY", katze: "READY", maus: "READY", vogel: "READY" });
+  await page.goto("/");
+  await expect(newCount(page, "Goethe A1")).toHaveText("4");
+  await openGoetheA1(page, ["hund", "katze", "maus", "vogel"]);
+
+  await takeOutOfStudy(page, ["hund", "katze", "maus"]);
+  await homeLink(page).click();
+
+  await expect(newCount(page, "Goethe A1")).toHaveText("1");
+});
+
+test("a started session passes over cards taken out of study", async ({ page }) => {
+  const now = Date.now();
+  const fronts = {
+    "ckad-a": "What is a Pod?",
+    "ckad-b": "What is a Service?",
+    "ckad-c": "What is a Node?",
+    "ckad-d": "What is a Volume?",
+  };
+  await createSource(ckadPrep);
+  for (const [i, [id, frontText]] of Object.entries(fronts).entries()) {
+    await createCard({
+      id,
+      sourceId: "ckad-prep",
+      readiness: "READY",
+      frontText,
+      backText: "A",
+      due: new Date(now - (4 - i) * 60 * minute),
+    });
+  }
+  await createStudySession({
+    id: "today",
+    sourceId: "ckad-prep",
+    createdAt: new Date(now),
+    cardIds: Object.keys(fronts),
+  });
+  await page.goto("/sources/ckad-prep/cards");
+
+  await takeOutOfStudy(page, ["ckad-a", "ckad-b", "ckad-c"]);
+  await page.goto("/sources/ckad-prep/study");
+  await page.getByRole("button", { name: "Continue study session", exact: true }).click();
+
+  await expect(page.getByRole("region", { name: "Flashcard", exact: true })).toContainText("What is a Volume?");
+});
+
+test("a failed move to draft changes nothing", async ({ page }) => {
+  await openHundAndKatze(page);
+  await page.route("**/api/cards/move-to-draft", (route) =>
+    route.fulfill({ status: 503, json: { error: "Service unavailable" } }),
+  );
+
+  await selectAll(page, 2).click();
+  await draftButton(page, 2).click();
+  await answer(page, "Yes");
+
+  await expect(notification(page, "An error occurred.")).toHaveText(/^An error occurred\.\s*Service unavailable$/);
+  await expect(notification(page, "card(s) moved to draft")).toHaveCount(0);
+  await expect
+    .poll(() => columns(page, ["ID", "Readiness"]))
+    .toEqual([
+      { ID: "hund", Readiness: "READY" },
+      { ID: "katze", Readiness: "READY" },
+    ]);
+  await expect(rowCheckbox(page, "hund")).toBeChecked();
+  await expect(rowCheckbox(page, "katze")).toBeChecked();
+  await expect(draftButton(page, 2)).toBeEnabled();
+  expect((await getCard("hund"))?.readiness).toBe("READY");
+  expect((await getCard("katze"))?.readiness).toBe("READY");
 });

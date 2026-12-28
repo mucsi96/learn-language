@@ -68,7 +68,11 @@ describe("completing cards", () => {
 });
 
 /** Asks for an action on cards as the app does, from its own site, signed in with `token`. */
-function changeCards(action: "delete" | "mark-known", ids: string[], token: string): Promise<Response> {
+function changeCards(
+  action: "delete" | "mark-known" | "move-to-draft",
+  ids: string[],
+  token: string,
+): Promise<Response> {
   return fetch(`${pod.baseUrl}/api/cards/${action}`, {
     method: "POST",
     headers: {
@@ -126,6 +130,17 @@ describe("changing the selected cards", () => {
     await createGradedHund();
 
     const response = await changeCards("mark-known", ["hund"], await getReaderAccessToken());
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "Forbidden" });
+    expect(await getCard("hund")).toMatchObject({ readiness: "READY", state: "REVIEW", reps: 3 });
+    expect(await getReviewLogs("hund")).toMatchObject([{ rating: 3 }]);
+  });
+
+  test("refuses to move cards to draft without permission to create decks", async () => {
+    await createGradedHund();
+
+    const response = await changeCards("move-to-draft", ["hund"], await getReaderAccessToken());
 
     expect(response.status).toBe(403);
     expect(await response.json()).toEqual({ error: "Forbidden" });
