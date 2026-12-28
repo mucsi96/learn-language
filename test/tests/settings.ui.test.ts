@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { edges, expectNoSidewaysScrolling } from "../app.ts";
-import { createKnownWords, createSourceGroup } from "../db.ts";
+import { createApiToken, createKnownWords, createSourceGroup } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 
 test("the profile menu leads to the Settings area", async ({ page }) => {
@@ -141,6 +141,23 @@ test("the Source Groups page fits a phone screen", async ({ page }) => {
     page.getByRole("textbox", { name: "Group name", exact: true }),
     page.getByRole("button", { name: "Add group", exact: true }),
     page.getByRole("button", { name: "Delete Goethe", exact: true }),
+  ]);
+  await expectNoSidewaysScrolling(page);
+});
+
+test("the API Tokens page fits a phone screen", async ({ page }) => {
+  await createApiToken({ name: "Kindle", scope: "DICTIONARY" });
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  await page.goto("/settings/api-tokens");
+
+  await expectWithinScreenWidth(page, [
+    settingsNavigation(page),
+    page.getByRole("heading", { level: 1, name: "API Tokens", exact: true }),
+    page.getByRole("textbox", { name: "Token name", exact: true }),
+    page.getByRole("combobox", { name: "Purpose", exact: true }),
+    page.getByRole("button", { name: "Generate token", exact: true }),
+    page.getByRole("button", { name: "Delete Kindle", exact: true }),
   ]);
   await expectNoSidewaysScrolling(page);
 });

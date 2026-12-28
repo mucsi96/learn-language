@@ -16,6 +16,9 @@ const purposeChoice = (page: Page) => page.getByRole("combobox", { name: "Purpos
 const generateButton = (page: Page) => page.getByRole("button", { name: "Generate token", exact: true });
 const tokenList = (page: Page) => page.getByRole("list", { name: "API tokens", exact: true });
 const entries = (page: Page) => tokenList(page).getByRole("listitem");
+const deleteButton = (page: Page, name: string) =>
+  tokenList(page).getByRole("button", { name: `Delete ${name}`, exact: true });
+const confirmation = (page: Page) => page.getByRole("dialog", { name: "Confirmation", exact: true });
 const placeholders = (page: Page) => page.getByRole("list", { name: "Loading API tokens", exact: true });
 const emptyState = (page: Page) => page.getByText("No API tokens yet", { exact: true });
 const notifications = (page: Page) => page.getByRole("region", { name: /^Notifications/ });
@@ -29,6 +32,16 @@ async function choosePurpose(page: Page, purpose: string): Promise<void> {
   await purposeChoice(page).click();
   await page.getByRole("option", { name: purpose, exact: true }).click();
   await expect(purposeChoice(page)).toHaveText(purpose);
+}
+
+/** Answers the open confirmation dialog. */
+async function answerConfirmation(page: Page, choice: "Yes" | "No"): Promise<void> {
+  await confirmation(page).getByRole("button", { name: choice, exact: true }).click();
+}
+
+/** Checks that the list holds exactly the tokens `names`, from top to bottom. */
+async function expectTokens(page: Page, names: string[]): Promise<void> {
+  await expect(entries(page)).toHaveText(names.map((name) => new RegExp(`^${name}(Dictionary|Known cards export)`)));
 }
 
 /** Runs `generate` and reads the file the page downloads. */
@@ -269,6 +282,9 @@ test("a generated token cannot be seen again", async ({ page }) => {
 
   expect(await (await listing).text()).not.toContain(token);
   await expect(entries(page).getByText("Kindle", { exact: true })).toBeVisible();
+  await expect(entries(page).getByRole("button")).toHaveCount(1);
+  await expect(entries(page).getByRole("button")).toHaveAccessibleName("Delete Kindle");
+  await expect(entries(page).getByRole("link")).toHaveCount(0);
   expect(await page.content()).not.toContain(token);
   const [stored] = await apiTokens();
   expect(JSON.stringify(stored)).not.toContain(token);
@@ -323,6 +339,13 @@ test.describe("in Budapest", () => {
       "Backup script",
       "Known cards export · Mar 7, 2026, 12:15:30 AM",
     ]);
+    for (const [i, name] of ["Tolino", "Backup script"].entries()) {
+      const entry = entries(page).nth(i);
+      const button = entry.getByRole("button", { name: `Delete ${name}`, exact: true });
+      await expect(button).toBeVisible();
+      const nameEdges = await edges(entry.getByText(name, { exact: true }));
+      expect((await edges(button)).left).toBeGreaterThanOrEqual(nameEdges.right);
+    }
     await expect(emptyState(page)).toHaveCount(0);
   });
 });
@@ -345,4 +368,72 @@ test("a long list scrolls inside its own part", async ({ page }) => {
 
   await expect(lastToken).toBeInViewport({ ratio: 1 });
   await expectPageFillsScreen(page);
+});
+
+test("deletes the only token after confirmation", async ({ page }) => {
+  await createApiToken({ name: "Token To Delete", scope: "DICTIONARY" });
+  await openApiTokens(page);
+
+  await deleteButton(page, "Token To Delete").click();
+
+  await expect(confirmation(page)).toBeVisible();
+  await expect(confirmation(page).getByText('Delete API token "Token To Delete"?', { exact: true })).toBeVisible();
+
+  await answerConfirmation(page, "Yes");
+
+  await expect(confirmation(page)).toHaveCount(0);
+  await expect(emptyState(page)).toBeVisible();
+  await expect(tokenList(page)).toHaveCount(0);
+  expect(await apiTokens()).toEqual([]);
+});
+
+test("deletes only the chosen token", async ({ page }) => {
+  await createApiToken({ name: "Kindle", scope: "DICTIONARY" });
+  await createApiToken({ name: "Backup script", scope: "KNOWN_CARDS_EXPORT" });
+  await openApiTokens(page);
+
+  await deleteButton(page, "Kindle").click();
+  await answerConfirmation(page, "Yes");
+
+  await expectTokens(page, ["Backup script"]);
+  expect(await apiTokens()).toEqual([expect.objectContaining({ name: "Backup script" })]);
+});
+
+test("answering No or pressing Escape keeps the token", async ({ page }) => {
+  await createApiToken({ name: "Kindle", scope: "DICTIONARY" });
+  await openApiTokens(page);
+
+  await deleteButton(page, "Kindle").click();
+  await answerConfirmation(page, "No");
+
+  await expect(confirmation(page)).toHaveCount(0);
+  await expectTokens(page, ["Kindle"]);
+
+  await deleteButton(page, "Kindle").click();
+  await expect(confirmation(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await expect(confirmation(page)).toHaveCount(0);
+  await expectTokens(page, ["Kindle"]);
+  expect(await apiTokens()).toEqual([expect.objectContaining({ name: "Kindle" })]);
+});
+
+test("deleting a token that another tab already deleted shows no error", async ({ context, page: firstTab }) => {
+  await createApiToken({ name: "Kindle", scope: "DICTIONARY" });
+  await createApiToken({ name: "Tolino", scope: "DICTIONARY" });
+  const secondTab = await context.newPage();
+  for (const tab of [firstTab, secondTab]) {
+    await openApiTokens(tab);
+    await expectTokens(tab, ["Kindle", "Tolino"]);
+  }
+  await deleteButton(firstTab, "Kindle").click();
+  await answerConfirmation(firstTab, "Yes");
+  await expectTokens(firstTab, ["Tolino"]);
+  await expectTokens(secondTab, ["Kindle", "Tolino"]);
+
+  await deleteButton(secondTab, "Kindle").click();
+  await answerConfirmation(secondTab, "Yes");
+
+  await expectTokens(secondTab, ["Tolino"]);
+  await expect(secondTab.getByText("An error occurred.")).toHaveCount(0);
 });
