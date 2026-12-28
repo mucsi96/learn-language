@@ -26,11 +26,29 @@ pub struct NewToken<'a> {
     pub created_at: NaiveDateTime,
 }
 
+/// What decides whether a request's token is accepted, and for what.
+#[derive(Queryable, Selectable)]
+#[diesel(table_name = api_tokens)]
+#[diesel(check_for_backend(diesel::pg::Pg))]
+pub struct Credential {
+    pub scope: String,
+    pub encrypted_token: String,
+}
+
 /// Every token in the order they were generated: identifiers only grow.
 pub async fn list(conn: &mut AsyncPgConnection) -> diesel::QueryResult<Vec<TokenListing>> {
     api_tokens::table
         .order(api_tokens::id)
         .select(TokenListing::as_select())
+        .load(conn)
+        .await
+}
+
+/// The credential of every token, in no particular order. The same token is
+/// encrypted differently each time, so it cannot be looked up by its value.
+pub async fn credentials(conn: &mut AsyncPgConnection) -> diesel::QueryResult<Vec<Credential>> {
+    api_tokens::table
+        .select(Credential::as_select())
         .load(conn)
         .await
 }
