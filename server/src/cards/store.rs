@@ -1,8 +1,8 @@
 use chrono::NaiveDateTime;
 use diesel::upsert::excluded;
 use diesel::{
-    BoolExpressionMethods, ExpressionMethods, Insertable, OptionalExtension, QueryDsl, Queryable,
-    Selectable, SelectableHelper,
+    AsChangeset, BoolExpressionMethods, ExpressionMethods, Insertable, OptionalExtension, QueryDsl,
+    Queryable, Selectable, SelectableHelper,
 };
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 use serde::Serialize;
@@ -169,26 +169,41 @@ pub async fn set_flagged(
 /// card are ignored.
 pub async fn delete(conn: &mut AsyncPgConnection, ids: &[String]) -> diesel::QueryResult<()> {
     conn.transaction(async |conn| {
-        // A grading holds its card's lock while it writes its review log, so
-        // locking the cards first leaves no log behind. The fixed order keeps
-        // two such actions from blocking each other.
-        cards::table
-            .filter(cards::id.eq_any(ids))
-            .order(cards::id)
-            .select(cards::id)
-            .for_update()
-            .load::<String>(conn)
-            .await?;
+        lock(conn, ids).await?;
         // The review logs refer to the cards, so they go first.
-        diesel::delete(review_logs::table.filter(review_logs::card_id.eq_any(ids)))
-            .execute(conn)
-            .await?;
+        delete_review_logs(conn, ids).await?;
         diesel::delete(cards::table.filter(cards::id.eq_any(ids)))
             .execute(conn)
             .await?;
         Ok(())
     })
     .await
+}
+
+/// Locks the cards `ids` until the caller's transaction ends; call it inside
+/// one. A grading holds its card's lock while it writes its review log, so
+/// review logs deleted after this leave none behind. The fixed order keeps two
+/// such actions from blocking each other.
+async fn lock(conn: &mut AsyncPgConnection, ids: &[String]) -> diesel::QueryResult<()> {
+    cards::table
+        .filter(cards::id.eq_any(ids))
+        .order(cards::id)
+        .select(cards::id)
+        .for_update()
+        .load::<String>(conn)
+        .await?;
+    Ok(())
+}
+
+/// Forgets every grading of the cards `ids`, learning partners' included.
+async fn delete_review_logs(
+    conn: &mut AsyncPgConnection,
+    ids: &[String],
+) -> diesel::QueryResult<()> {
+    diesel::delete(review_logs::table.filter(review_logs::card_id.eq_any(ids)))
+        .execute(conn)
+        .await?;
+    Ok(())
 }
 
 /// Makes the cards `ids` known, touching nothing else of them. Identifiers
@@ -199,6 +214,26 @@ pub async fn mark_known(conn: &mut AsyncPgConnection, ids: &[String]) -> diesel:
         .execute(conn)
         .await?;
     Ok(())
+}
+
+/// Turns the cards `ids` back into drafts as if never studied, due at `now`
+/// (UTC), and forgets their gradings. Their content and flag stay. Identifiers
+/// without a card are ignored.
+pub async fn move_to_draft(
+    conn: &mut AsyncPgConnection,
+    ids: &[String],
+    now: NaiveDateTime,
+) -> diesel::QueryResult<()> {
+    conn.transaction(async |conn| {
+        lock(conn, ids).await?;
+        delete_review_logs(conn, ids).await?;
+        diesel::update(cards::table.filter(cards::id.eq_any(ids)))
+            .set((cards::readiness.eq(DRAFT), UnstudiedSchedule::due_at(now)))
+            .execute(conn)
+            .await?;
+        Ok(())
+    })
+    .await
 }
 
 /// Makes the simple draft `id` ready to study, touching nothing else of it.
@@ -214,14 +249,12 @@ pub async fn make_ready(conn: &mut AsyncPgConnection, id: &str) -> diesel::Query
     Ok(changed == 1)
 }
 
-#[derive(Insertable)]
+/// The schedule of a card that has never been studied.
+#[derive(Insertable, AsChangeset)]
 #[diesel(table_name = cards)]
-struct CardRow<'a> {
-    id: &'a str,
-    source_id: &'a str,
-    source_page_number: i32,
-    data: serde_json::Value,
-    readiness: &'a str,
+// Without it, an update would keep the last review instead of clearing it.
+#[diesel(treat_none_as_null = true)]
+struct UnstudiedSchedule<'a> {
     due: NaiveDateTime,
     stability: f32,
     difficulty: f32,
@@ -232,6 +265,36 @@ struct CardRow<'a> {
     lapses: i32,
     state: &'a str,
     last_review: Option<NaiveDateTime>,
+}
+
+impl UnstudiedSchedule<'_> {
+    /// The schedule of such a card first due at `due` (UTC).
+    fn due_at(due: NaiveDateTime) -> Self {
+        Self {
+            due,
+            stability: 0.0,
+            difficulty: 0.0,
+            elapsed_days: 0.0,
+            scheduled_days: 0.0,
+            learning_steps: 0,
+            reps: 0,
+            lapses: 0,
+            state: NEW,
+            last_review: None,
+        }
+    }
+}
+
+#[derive(Insertable)]
+#[diesel(table_name = cards)]
+struct CardRow<'a> {
+    id: &'a str,
+    source_id: &'a str,
+    source_page_number: i32,
+    data: serde_json::Value,
+    readiness: &'a str,
+    #[diesel(embed)]
+    schedule: UnstudiedSchedule<'a>,
     type_: &'a str,
 }
 
@@ -363,8 +426,8 @@ fn card_data(content: &CardContent) -> serde_json::Value {
     data.expect("card texts serialize to JSON")
 }
 
-/// The row of a new draft card: a new card's schedule, due at `now`, and no
-/// page, since a JSON source has none.
+/// The row of a new draft card: never studied, due at `now`, and with no page,
+/// since a JSON source has none.
 fn new_draft(card: &NewCard, now: NaiveDateTime) -> CardRow<'_> {
     CardRow {
         id: &card.id,
@@ -372,16 +435,7 @@ fn new_draft(card: &NewCard, now: NaiveDateTime) -> CardRow<'_> {
         source_page_number: 0,
         data: card_data(&card.content),
         readiness: DRAFT,
-        due: now,
-        stability: 0.0,
-        difficulty: 0.0,
-        elapsed_days: 0.0,
-        scheduled_days: 0.0,
-        learning_steps: 0,
-        reps: 0,
-        lapses: 0,
-        state: NEW,
-        last_review: None,
+        schedule: UnstudiedSchedule::due_at(now),
         type_: card.content.card_type().as_str(),
     }
 }

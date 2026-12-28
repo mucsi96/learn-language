@@ -306,6 +306,7 @@ export function useDeleteCard(sourceId: string, cardId: string) {
 const cardActions = {
   delete: { path: "/api/cards/delete", done: "deleted" },
   "mark-known": { path: "/api/cards/mark-known", done: "marked as known" },
+  "move-to-draft": { path: "/api/cards/move-to-draft", done: "moved to draft" },
 } as const
 
 type CardAction = keyof typeof cardActions

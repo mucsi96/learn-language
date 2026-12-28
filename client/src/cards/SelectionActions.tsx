@@ -4,6 +4,16 @@ import { ConfirmationDialog } from "@/components/confirmation-dialog"
 import { Button } from "@/components/ui/button"
 import { useChangeCards, useCompleteCards, type CardSummary } from "./api"
 
+/** What "Yes" does to which cards, for the actions that forget learning progress. */
+type Question = { action: "delete" | "move-to-draft"; ids: string[] }
+
+/** The question asked before the action on `count` cards. */
+function questionText(action: Question["action"], count: number): string {
+  return action === "delete"
+    ? `Are you sure you want to delete ${count} card(s)?`
+    : `Are you sure you want to move ${count} card(s) back to draft?`
+}
+
 /**
  * What the learner can do with the selected cards. The buttons stay at the top
  * of the screen while the table scrolls below them. `onDone` is called when the
@@ -23,7 +33,7 @@ export function SelectionActions({
   const complete = useCompleteCards(sourceId)
   // As they were when asked: a list refreshed behind the question changes
   // neither what it says nor what "Yes" does.
-  const [toDelete, setToDelete] = useState<string[] | null>(null)
+  const [question, setQuestion] = useState<Question | null>(null)
 
   const ids = cards.map((card) => card.id)
   const drafts = cards
@@ -46,21 +56,33 @@ export function SelectionActions({
         <Button
           variant="destructive"
           disabled={busy}
-          onClick={() => setToDelete(ids)}
+          onClick={() => setQuestion({ action: "delete", ids })}
         >
           Delete {cards.length}
         </Button>
       )}
       {cards.length > 0 && drafts.length === 0 && (
-        <Button
-          variant="outline"
-          disabled={busy}
-          onClick={() =>
-            change.mutate({ action: "mark-known", ids }, { onSuccess: onDone })
-          }
-        >
-          Mark {cards.length} as known
-        </Button>
+        <>
+          <Button
+            variant="outline"
+            disabled={busy}
+            onClick={() =>
+              change.mutate(
+                { action: "mark-known", ids },
+                { onSuccess: onDone }
+              )
+            }
+          >
+            Mark {cards.length} as known
+          </Button>
+          <Button
+            variant="outline"
+            disabled={busy}
+            onClick={() => setQuestion({ action: "move-to-draft", ids })}
+          >
+            Move {cards.length} to draft
+          </Button>
+        </>
       )}
       {drafts.length > 0 && (
         <Button
@@ -72,18 +94,13 @@ export function SelectionActions({
         </Button>
       )}
       <ConfirmationDialog
-        open={toDelete !== null}
-        onClose={() => setToDelete(null)}
+        open={question !== null}
+        onClose={() => setQuestion(null)}
         onConfirm={() => {
-          if (toDelete) {
-            change.mutate(
-              { action: "delete", ids: toDelete },
-              { onSuccess: onDone }
-            )
-          }
+          if (question) change.mutate(question, { onSuccess: onDone })
         }}
       >
-        Are you sure you want to delete {toDelete?.length} card(s)?
+        {question && questionText(question.action, question.ids.length)}
       </ConfirmationDialog>
     </div>
   )

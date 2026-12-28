@@ -29,6 +29,7 @@ pub fn routes() -> Router<AppState> {
         .route("/cards/complete", post(complete))
         .route("/cards/delete", post(delete_all))
         .route("/cards/mark-known", post(mark_known))
+        .route("/cards/move-to-draft", post(move_to_draft))
         .route("/card", get(show).put(update).delete(remove))
         .route("/card/flag", put(set_flag))
 }
@@ -205,6 +206,17 @@ async fn mark_known(
     extract::Json(SelectedCards { ids }): extract::Json<SelectedCards>,
 ) -> Result<StatusCode, AppError> {
     store::mark_known(&mut conn, &ids).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Turns the selected cards back into drafts that were never studied, all or
+/// nothing. A card that no longer exists does not stop the others.
+async fn move_to_draft(
+    _: CreateDeck,
+    DbConn(mut conn): DbConn,
+    extract::Json(SelectedCards { ids }): extract::Json<SelectedCards>,
+) -> Result<StatusCode, AppError> {
+    store::move_to_draft(&mut conn, &ids, Utc::now().naive_utc()).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
