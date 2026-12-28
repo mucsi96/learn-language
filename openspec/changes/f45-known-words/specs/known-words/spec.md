@@ -242,9 +242,9 @@ number of imported words SHALL be shown, and "Import words" SHALL be enabled aga
 ### Requirement: List of known words
 
 When there is at least one known word, the list part SHALL show all of them in a table with the
-columns "German" and "Hungarian", in German alphabetical order of the words (ä, ö and ü sorted with
-a, o and u). A word without a translation SHALL show "-" as "Hungarian". Every row SHALL end with a
-button "Delete word".
+columns "German" and "Hungarian", in alphabetical order of the words, letters with umlauts and ß
+coming after z. A word without a translation SHALL show "-" as "Hungarian". Every row SHALL end with
+a button "Delete word".
 
 #### Scenario: Displays existing known words in table
 
@@ -259,11 +259,11 @@ button "Delete word".
 - **WHEN** the learner opens the Known Words page
 - **THEN** the table shows exactly one row, with "apple" as "German" and "-" as "Hungarian"
 
-#### Scenario: Words with umlauts are in German alphabetical order
+#### Scenario: Words starting with an umlaut come after z
 
 - **GIVEN** a signed-in learner with the known words "zug", "apfel", "übung" and "ärztin"
 - **WHEN** the learner opens the Known Words page
-- **THEN** the table lists "apfel", "ärztin", "übung" and "zug", in this order
+- **THEN** the table lists "apfel", "zug", "ärztin" and "übung", in this order
 
 ### Requirement: Deleting a known word
 
