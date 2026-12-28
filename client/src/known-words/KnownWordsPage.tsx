@@ -1,3 +1,5 @@
+import { Delete02Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { useId, useState, type FormEvent, type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import {
@@ -17,7 +19,12 @@ import {
 } from "@/components/ui/table"
 import { Textarea } from "@/components/ui/textarea"
 import { pageTitle } from "@/lib/title"
-import { useImportKnownWords, useKnownWords, type KnownWord } from "./api"
+import {
+  useDeleteKnownWord,
+  useImportKnownWords,
+  useKnownWords,
+  type KnownWord,
+} from "./api"
 
 /** The settings page that imports and lists the words the learner already knows. */
 export function KnownWordsPage() {
@@ -95,6 +102,8 @@ function ImportForm({
 /** The known words and, once they are read, how many there are. */
 function KnownWordList() {
   const { data: words, isPending } = useKnownWords()
+  // Held here, not in the table, which goes away with the last word.
+  const deleteWord = useDeleteKnownWord()
 
   return (
     <section className="flex min-w-0 flex-col gap-4">
@@ -103,7 +112,12 @@ function KnownWordList() {
       </PartHeading>
       {isPending && <LoadingWords />}
       {/* A failure is reported as a notification; an unread list is not an empty one. */}
-      {words && (words.length > 0 ? <WordTable words={words} /> : <NoWords />)}
+      {words &&
+        (words.length > 0 ? (
+          <WordTable words={words} onDelete={deleteWord.mutate} />
+        ) : (
+          <NoWords />
+        ))}
     </section>
   )
 }
@@ -122,7 +136,13 @@ function NoWords() {
 }
 
 /** All words; a long list scrolls by itself instead of making the page longer. */
-function WordTable({ words }: { words: KnownWord[] }) {
+function WordTable({
+  words,
+  onDelete,
+}: {
+  words: KnownWord[]
+  onDelete: (id: number) => void
+}) {
   return (
     <div className="max-h-[70svh] overflow-y-auto">
       <Table aria-label="Known words" className="table-fixed">
@@ -135,6 +155,20 @@ function WordTable({ words }: { words: KnownWord[] }) {
               </TableCell>
               <TableCell className="break-words whitespace-normal">
                 {hungarianTranslation ?? "-"}
+              </TableCell>
+              <TableCell className="py-1">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Delete word"
+                  onClick={() => onDelete(id)}
+                >
+                  <HugeiconsIcon
+                    icon={Delete02Icon}
+                    strokeWidth={2}
+                    aria-hidden
+                  />
+                </Button>
               </TableCell>
             </TableRow>
           ))}
@@ -161,6 +195,7 @@ function LoadingWords() {
             <TableCell>
               <div className="h-5 animate-pulse rounded-lg bg-muted" />
             </TableCell>
+            <TableCell />
           </TableRow>
         ))}
       </TableBody>
@@ -174,6 +209,10 @@ function WordColumns() {
       <TableRow>
         <TableHead>German</TableHead>
         <TableHead>Hungarian</TableHead>
+        {/* As wide as the button and the cell's padding. */}
+        <TableHead className="w-15">
+          <span className="sr-only">Actions</span>
+        </TableHead>
       </TableRow>
     </TableHeader>
   )

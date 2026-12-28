@@ -34,3 +34,16 @@ export function useImportKnownWords() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: knownWordsKey }),
   })
 }
+
+/**
+ * Deletes a known word for good. The known words are refreshed whether or not
+ * deleting succeeds.
+ */
+export function useDeleteKnownWord() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) =>
+      fetchApi<void>(`/api/known-words/${id}`, { method: "DELETE" }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: knownWordsKey }),
+  })
+}
