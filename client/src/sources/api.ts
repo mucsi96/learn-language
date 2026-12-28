@@ -20,6 +20,8 @@ export type CardCounts = {
   flagged: number
   /** The cards the learner seems to know by heart. */
   suggestedKnown: number
+  /** The ready, reviewed or known cards that miss information their type needs. */
+  unhealthy: number
   readiness: ReadinessCounts
   /** The ready cards only, whenever they are due. */
   states: StateCounts

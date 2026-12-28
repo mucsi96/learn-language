@@ -1,5 +1,7 @@
 //! The learner's flashcards.
 
+use std::collections::HashMap;
+
 use axum::http::StatusCode;
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
@@ -274,6 +276,52 @@ enum UnknownStoredValue {
     CardType(String),
 }
 
+/// The readiness and type a card is stored with.
+fn parse_stored(
+    readiness: String,
+    card_type: String,
+) -> Result<(Readiness, CardType), UnknownStoredValue> {
+    Ok((
+        Readiness::parse(&readiness).ok_or(UnknownStoredValue::Readiness(readiness))?,
+        CardType::parse(&card_type).ok_or(UnknownStoredValue::CardType(card_type))?,
+    ))
+}
+
+/// How many cards a source holds, as the Sources page shows them.
+#[derive(Default, Serialize)]
+pub(crate) struct CardCounts {
+    #[serde(flatten)]
+    stored: store::StoredCardCounts,
+    /// The cards in use although they miss information their type needs.
+    unhealthy: i64,
+}
+
+/// The card counts of every source that holds cards, by the source's
+/// identifier.
+pub(crate) async fn count_by_source(
+    conn: &mut AsyncPgConnection,
+) -> Result<HashMap<String, CardCounts>, AppError> {
+    let mut counts: HashMap<_, _> = store::count_by_source(conn)
+        .await?
+        .into_iter()
+        .map(|(source_id, stored)| {
+            let counts = CardCounts {
+                stored,
+                unhealthy: 0,
+            };
+            (source_id, counts)
+        })
+        .collect();
+    for (source_id, readiness, card_type, data) in store::contents_past_draft(conn).await? {
+        let (readiness, card_type) =
+            parse_stored(readiness, card_type).map_err(AppError::internal)?;
+        if health::is_unhealthy(readiness, card_type, &data) {
+            counts.entry(source_id).or_default().unhealthy += 1;
+        }
+    }
+    Ok(counts)
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct CardsQuery {
@@ -320,10 +368,7 @@ impl CardSummary {
         history: Option<History>,
         now: DateTime<Utc>,
     ) -> Result<Self, UnknownStoredValue> {
-        let readiness = Readiness::parse(&card.readiness)
-            .ok_or(UnknownStoredValue::Readiness(card.readiness))?;
-        let card_type =
-            CardType::parse(&card.type_).ok_or(UnknownStoredValue::CardType(card.type_))?;
+        let (readiness, card_type) = parse_stored(card.readiness, card.type_)?;
         let last_review = card.last_review.map(|moment| moment.and_utc());
         Ok(Self {
             id: card.id,

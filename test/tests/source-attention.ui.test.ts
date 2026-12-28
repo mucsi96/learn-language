@@ -1,13 +1,15 @@
 import type { Page } from "@playwright/test";
-import { tableColumns } from "../app.ts";
+import { expectLeftToRight, tableColumns } from "../app.ts";
 import { createVocabularyCard } from "../cards.ts";
 import { createCard, createSource } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 
 const sourcesTable = (page: Page) => page.getByRole("table", { name: "Sources", exact: true });
 const cardsTable = (page: Page) => page.getByRole("table", { name: "Cards", exact: true });
+const updateButton = (page: Page) => page.getByRole("button", { name: "Update", exact: true });
 const goetheA1 = { id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" };
 const ckadPrep = { id: "ckad-prep", name: "CKAD Prep", languageLevel: "A1", cardTypes: "SIMPLE" };
+const dockerBasics = { id: "docker-basics", name: "Docker Basics", languageLevel: "A1", cardTypes: "SIMPLE" };
 const day = 24 * 60 * 60 * 1000;
 
 /** The counts under "Attention" in the source's row, from left to right. */
@@ -45,22 +47,101 @@ const katze = {
   swissGerman: "Chatz",
 } as const;
 
+/** A vocabulary card that misses only its gender. */
+const haus = {
+  id: "haus-luecke",
+  word: "Haus",
+  wordType: "NOUN",
+  hungarian: "ház",
+  english: "house",
+  swissGerman: "Huus",
+} as const;
+
+/** Another vocabulary card that misses only its gender. */
+const baum = {
+  id: "baum-luecke",
+  word: "Baum",
+  wordType: "NOUN",
+  hungarian: "fa",
+  english: "tree",
+  swissGerman: "Baum",
+} as const;
+
+/** The texts of a simple card that misses nothing. */
+const pod = { frontText: "What is a Pod?", backText: "The smallest deployable unit." };
+
+/** The schedule of a card the learner seems to know by heart. */
+const knownByHeart = { state: "REVIEW", stability: 50, reps: 8, lapses: 0 };
+
 /** Goes to the Sources page with the profile menu, without reloading the app. */
 async function goToSources(page: Page): Promise<void> {
   await page.getByRole("banner").getByRole("button", { name: "Profile menu", exact: true }).click();
   await page.getByRole("menuitem", { name: "Sources", exact: true }).click();
 }
 
-/** Holds back every change of a card's flag until the returned function is called. */
-async function holdBackFlagging(page: Page): Promise<() => void> {
-  let save = () => {};
-  const saving = new Promise<void>((resolve) => (save = resolve));
-  await page.route("**/api/card/flag?*", async (route) => {
-    await saving;
+/** Holds back every request to `url` until the returned function is called. */
+async function holdBack(page: Page, url: string): Promise<() => void> {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route(url, async (route) => {
+    await released;
     await route.fallback();
   });
-  return save;
+  return release;
 }
+
+/** Opens the source's unhealthy cards by their count, then the card, and chooses "Neuter" as its gender. */
+async function chooseMissingGender(page: Page, source: string, reason: string, id: string): Promise<void> {
+  await attentionLink(page, source, reason).click();
+  await cardsTable(page).getByRole("row").filter({ hasText: id }).click();
+  await page.getByRole("combobox", { name: "Gender", exact: true }).click();
+  await page.getByRole("option", { name: "Neuter", exact: true }).click();
+}
+
+test("shows how many cards are flagged and unhealthy", async ({ page }) => {
+  await createSource(goetheA1);
+  const flaggedNoun = { sourcePageNumber: 9, wordType: "NOUN", flagged: true } as const;
+  await createVocabularyCard({ id: "test-flagged-1", word: "flagged1", english: "flagged1", ...flaggedNoun });
+  await createVocabularyCard({ id: "test-flagged-2", word: "flagged2", english: "flagged2", ...flaggedNoun });
+
+  await page.goto("/sources");
+
+  // Neither a draft count nor a suggested known count.
+  await expect(attentionCounts(page, "Goethe A1")).toHaveText(["2 flagged", "2 unhealthy"]);
+  await expect(sourcesTable(page).getByText("All clear")).toHaveCount(0);
+});
+
+test("shows all four reasons in order, counting a card under each that applies", async ({ page }) => {
+  await createSource(ckadPrep);
+  const card = { sourceId: "ckad-prep", readiness: "READY", ...pod };
+  await createCard({ id: "ckad-a", ...card, readiness: "DRAFT", flagged: true });
+  await createCard({ id: "ckad-b", ...card, readiness: "DRAFT" });
+  await createCard({ id: "ckad-c", ...card, backText: undefined, flagged: true, ...knownByHeart });
+  await createCard({ id: "ckad-d", ...card });
+
+  await page.goto("/sources");
+
+  const counts = attentionCounts(page, "CKAD Prep");
+  await expect(counts).toHaveText(["2 flagged", "2 draft", "1 suggested known", "1 unhealthy"]);
+  await expectLeftToRight(counts);
+});
+
+test("counts only the source's own cards", async ({ page }) => {
+  await createSource(ckadPrep);
+  await createSource(dockerBasics);
+  await createCard({ id: "ckad-pod", sourceId: "ckad-prep", readiness: "READY", ...pod, flagged: true });
+  await createCard({
+    id: "docker-image",
+    sourceId: "docker-basics",
+    readiness: "READY",
+    frontText: "What is an image?",
+  });
+
+  await page.goto("/sources");
+
+  await expect(attentionCounts(page, "CKAD Prep")).toHaveText(["1 flagged"]);
+  await expect(attentionCounts(page, "Docker Basics")).toHaveText(["1 unhealthy"]);
+});
 
 test("a count opens the cards it counts", async ({ page }) => {
   await createSource(goetheA1);
@@ -84,17 +165,24 @@ test("a count opens the cards it counts", async ({ page }) => {
 
 test("every count opens its own view", async ({ page }) => {
   await createSource(ckadPrep);
-  const complete = { sourceId: "ckad-prep", readiness: "READY", frontText: "What is a Pod?", backText: "A unit." };
+  const complete = { sourceId: "ckad-prep", readiness: "READY", ...pod };
   await createCard({ id: "ckad-flag", ...complete, flagged: true });
   await createCard({ id: "ckad-draft", ...complete, readiness: "DRAFT" });
-  await createCard({ id: "ckad-known", ...complete, state: "REVIEW", stability: 50, reps: 8, lapses: 0 });
+  await createCard({ id: "ckad-known", ...complete, ...knownByHeart });
+  await createCard({ id: "ckad-gap", ...complete, backText: undefined });
   await page.goto("/sources");
-  await expect(attentionCounts(page, "CKAD Prep")).toHaveText(["1 flagged", "1 draft", "1 suggested known"]);
+  await expect(attentionCounts(page, "CKAD Prep")).toHaveText([
+    "1 flagged",
+    "1 draft",
+    "1 suggested known",
+    "1 unhealthy",
+  ]);
 
   for (const { reason, view, id } of [
     { reason: "1 flagged", view: "flag=flagged", id: "ckad-flag" },
     { reason: "1 draft", view: "readiness=draft", id: "ckad-draft" },
     { reason: "1 suggested known", view: "suggestion=known", id: "ckad-known" },
+    { reason: "1 unhealthy", view: "health=unhealthy", id: "ckad-gap" },
   ]) {
     await attentionLink(page, "CKAD Prep", reason).click();
 
@@ -105,11 +193,41 @@ test("every count opens its own view", async ({ page }) => {
   }
 });
 
+test("repairing a card lowers the unhealthy count", async ({ page }) => {
+  await createSource(goetheA1);
+  await createVocabularyCard(haus);
+  await createVocabularyCard(baum);
+  await page.goto("/sources");
+
+  await chooseMissingGender(page, "Goethe A1", "2 unhealthy", "haus-luecke");
+  await updateButton(page).click();
+  await expect(page.getByText("Card updated successfully", { exact: true })).toBeVisible();
+  await goToSources(page);
+
+  await expect(attentionCounts(page, "Goethe A1")).toHaveText(["1 unhealthy"]);
+});
+
+test("the unhealthy count follows a card repaired late", async ({ page }) => {
+  await createSource(goetheA1);
+  await createVocabularyCard(haus);
+  await createVocabularyCard(baum);
+  await page.goto("/sources");
+  await chooseMissingGender(page, "Goethe A1", "2 unhealthy", "haus-luecke");
+  const save = await holdBack(page, "**/api/card?*");
+  await updateButton(page).click();
+  await goToSources(page);
+  await expect(attentionCounts(page, "Goethe A1")).toHaveText(["2 unhealthy"]);
+
+  save();
+
+  await expect(attentionCounts(page, "Goethe A1")).toHaveText(["1 unhealthy"]);
+});
+
 test("the flagged count follows a flag removed late", async ({ page }) => {
   await createSource(goetheA1);
   await createVocabularyCard({ ...hund, flagged: true });
   await createVocabularyCard({ ...katze, flagged: true });
-  const save = await holdBackFlagging(page);
+  const save = await holdBack(page, "**/api/card/flag?*");
   await page.goto("/sources");
   await attentionLink(page, "Goethe A1", "2 flagged").click();
   await cardsTable(page).getByRole("row").filter({ hasText: "hund-kutya" }).click();
@@ -126,7 +244,7 @@ test("the flagged count follows a card flagged late while studying", async ({ pa
   await createSource(goetheA1);
   await createVocabularyCard(hund);
   await createVocabularyCard({ ...katze, flagged: true, due: new Date(Date.now() + 10 * day) });
-  const save = await holdBackFlagging(page);
+  const save = await holdBack(page, "**/api/card/flag?*");
   await page.goto("/sources/goethe-a1/study");
   await page.getByRole("button", { name: "Start study session", exact: true }).click();
   await page

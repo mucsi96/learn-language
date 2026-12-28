@@ -221,3 +221,12 @@ export function saturationOf(color: string): number {
   if (max === min) return 0;
   return ((max - min) / (1 - Math.abs(2 * lightness - 1))) * 100;
 }
+
+/** Checks that `counts` are on one line, each to the right of the one before. */
+export async function expectLeftToRight(counts: Locator): Promise<void> {
+  const places = await Promise.all((await counts.all()).map(edges));
+  for (const [i, place] of places.slice(1).entries()) {
+    expect(place.top).toBe(places[i].top);
+    expect(place.left).toBeGreaterThanOrEqual(places[i].right);
+  }
+}

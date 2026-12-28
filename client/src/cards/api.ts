@@ -258,6 +258,8 @@ export function useUpdateCard(sourceId: string, cardId: string) {
         }),
         // Forgotten, so the Cards page never shows the outdated content first.
         queryClient.resetQueries({ queryKey: ["cards", sourceId] }),
+        // The Sources page counts the cards that miss information.
+        queryClient.invalidateQueries({ queryKey: ["sources"] }),
         // The flashcard shows the saved content.
         queryClient.invalidateQueries({ queryKey: ["study"] }),
       ])
