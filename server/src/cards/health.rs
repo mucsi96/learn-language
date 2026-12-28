@@ -41,8 +41,7 @@ fn needed_texts(card_type: CardType, data: &Value) -> &'static [&'static str] {
             "/examples/0/translation/en",
         ],
         CardType::Grammar => &["/examples/0/translation/hu"],
-        // Not checked for missing information.
-        CardType::Simple => &[],
+        CardType::Simple => &["/frontText", "/backText"],
     }
 }
 
