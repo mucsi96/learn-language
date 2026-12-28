@@ -302,6 +302,41 @@ export function useDeleteCard(sourceId: string, cardId: string) {
   })
 }
 
+/** What can be done with the selected cards: its route, and what it did, as told to the learner. */
+const cardActions = {
+  delete: { path: "/api/cards/delete", done: "deleted" },
+} as const
+
+type CardAction = keyof typeof cardActions
+
+/**
+ * Applies the action to the cards of the source, all or nothing. A card that
+ * no longer exists does not stop the others and is counted all the same. A
+ * failure is reported by the app's notification.
+ */
+export function useChangeCards(sourceId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ action, ids }: { action: CardAction; ids: string[] }) =>
+      fetchApi<void>(cardActions[action].path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids }),
+      }),
+    onSuccess: (_, { action, ids }) => {
+      toast.success(`${ids.length} card(s) ${cardActions[action].done}`, notice)
+      queryClient.removeQueries({ queryKey: ["card", sourceId] })
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["cards", sourceId] }),
+        // The source's card count counts cards ready to study.
+        queryClient.invalidateQueries({ queryKey: ["sources", sourceId] }),
+        // The cards may no longer be studied or counted as due.
+        queryClient.invalidateQueries({ queryKey: ["study"] }),
+      ])
+    },
+  })
+}
+
 /** How an import went: how many cards were saved and how many were not. */
 export type ImportResult = { imported: number; failed: number }
 

@@ -161,26 +161,29 @@ pub async fn set_flagged(
     Ok(())
 }
 
-/// Deletes the source's card `id` for good, with its learning history; the
-/// study sessions holding it let go of it by themselves. Returns whether the
-/// source held such a card.
-pub async fn delete(
-    conn: &mut AsyncPgConnection,
-    source_id: &str,
-    id: &str,
-) -> diesel::QueryResult<bool> {
+/// Deletes the cards `ids` for good, with their learning history; the study
+/// sessions holding them let go of them by themselves. Identifiers without a
+/// card are ignored.
+pub async fn delete(conn: &mut AsyncPgConnection, ids: &[String]) -> diesel::QueryResult<()> {
     conn.transaction(async |conn| {
-        let held = cards::table
-            .filter(cards::id.eq(id))
-            .filter(cards::source_id.eq(source_id));
-        // The review logs refer to the card, so they go first.
-        diesel::delete(
-            review_logs::table.filter(review_logs::card_id.eq_any(held.select(cards::id))),
-        )
-        .execute(conn)
-        .await?;
-        let deleted = diesel::delete(held).execute(conn).await?;
-        Ok(deleted == 1)
+        // A grading holds its card's lock while it writes its review log, so
+        // locking the cards first leaves no log behind. The fixed order keeps
+        // two such actions from blocking each other.
+        cards::table
+            .filter(cards::id.eq_any(ids))
+            .order(cards::id)
+            .select(cards::id)
+            .for_update()
+            .load::<String>(conn)
+            .await?;
+        // The review logs refer to the cards, so they go first.
+        diesel::delete(review_logs::table.filter(review_logs::card_id.eq_any(ids)))
+            .execute(conn)
+            .await?;
+        diesel::delete(cards::table.filter(cards::id.eq_any(ids)))
+            .execute(conn)
+            .await?;
+        Ok(())
     })
     .await
 }

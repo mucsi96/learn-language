@@ -7,8 +7,11 @@ import {
   createLearningPartner,
   createReviewLog,
   createSource,
+  createStudySession,
   deleteCard,
   getCard,
+  getReviewLogs,
+  getStudySessionCards,
 } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 
@@ -2492,4 +2495,188 @@ test("coming back from a card ends the sorting", async ({ page }) => {
 
   await expect.poll(() => rowIds(page)).toEqual(["hund", "katze"]);
   expect(await sortDirections(page)).toEqual({});
+});
+
+const deleteButton = (page: Page, count: number) =>
+  page.getByRole("button", { name: `Delete ${count}`, exact: true });
+const confirmation = (page: Page) => page.getByRole("dialog", { name: "Confirmation", exact: true });
+
+/** Answers the question of the open confirmation with "No" or "Yes". */
+async function answer(page: Page, choice: "No" | "Yes"): Promise<void> {
+  await confirmation(page).getByRole("button", { name: choice, exact: true }).click();
+}
+
+test("deletes the selected cards after confirmation", async ({ page }) => {
+  const now = Date.now();
+  await createSource(goetheA1);
+  for (const [i, [id, word, english]] of [
+    ["delete-card-1", "löschen", "to delete"],
+    ["delete-card-2", "entfernen", "to remove"],
+    ["keep-card", "behalten", "to keep"],
+  ].entries()) {
+    await createVocabularyCard({
+      id,
+      sourcePageNumber: 9,
+      word,
+      wordType: "VERB",
+      english,
+      due: new Date(now + i * minute),
+    });
+  }
+  await createStudySession({
+    id: "today",
+    sourceId: "goethe-a1",
+    createdAt: new Date(now),
+    cardIds: ["delete-card-1", "delete-card-2", "keep-card"],
+  });
+  await openGoetheA1(page, ["delete-card-1", "delete-card-2", "keep-card"]);
+
+  await rowCheckbox(page, "delete-card-1").click();
+  await rowCheckbox(page, "delete-card-2").click();
+  await deleteButton(page, 2).click();
+
+  await expect(
+    confirmation(page).getByText("Are you sure you want to delete 2 card(s)?", { exact: true }),
+  ).toBeVisible();
+
+  await answer(page, "Yes");
+
+  await expect(notification(page, "2 card(s) deleted")).toBeVisible();
+  await expect.poll(() => rowIds(page)).toEqual(["keep-card"]);
+  await expect(page.getByRole("button", { name: /^Delete/ })).toHaveCount(0);
+  await expect(selectAll(page, 1)).not.toBeChecked();
+  expect(await cardIds("goethe-a1")).toEqual(["keep-card"]);
+  expect(await getStudySessionCards("today")).toEqual(["keep-card"]);
+});
+
+test("declining or dismissing the question deletes nothing", async ({ page }) => {
+  await createSource(goetheA1);
+  await createVocabularyCard({
+    id: "cancel-delete-card",
+    sourcePageNumber: 9,
+    word: "abbrechen",
+    wordType: "VERB",
+    english: "to cancel",
+  });
+  await openGoetheA1(page, ["cancel-delete-card"]);
+
+  await rowCheckbox(page, "cancel-delete-card").click();
+  await deleteButton(page, 1).click();
+
+  await expect(
+    confirmation(page).getByText("Are you sure you want to delete 1 card(s)?", { exact: true }),
+  ).toBeVisible();
+
+  await answer(page, "No");
+
+  await expect(confirmation(page)).toHaveCount(0);
+  await expect.poll(() => rowIds(page)).toEqual(["cancel-delete-card"]);
+  await expect(rowCheckbox(page, "cancel-delete-card")).toBeChecked();
+  expect(await cardIds("goethe-a1")).toEqual(["cancel-delete-card"]);
+
+  await deleteButton(page, 1).click();
+  await expect(confirmation(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await expect(confirmation(page)).toHaveCount(0);
+  await expect(rowCheckbox(page, "cancel-delete-card")).toBeChecked();
+  expect(await cardIds("goethe-a1")).toEqual(["cancel-delete-card"]);
+});
+
+test("deleting a card forgets its gradings", async ({ page }) => {
+  const now = Date.now();
+  const alice = await createLearningPartner("Alice");
+  await createSource(goetheA1);
+  await createReadyCard("goethe-a1", "hund", {
+    state: "REVIEW",
+    reps: 2,
+    lastReview: new Date(now),
+    due: new Date(now),
+  });
+  await gradeOn("hund", good, new Date(now - day));
+  await gradeOn("hund", again, new Date(now), alice);
+  await createCardGradedDaily("katze", [good], new Date(now + minute));
+  await openGoetheA1(page, ["hund", "katze"]);
+
+  await rowCheckbox(page, "hund").click();
+  await deleteButton(page, 1).click();
+  await answer(page, "Yes");
+
+  await expect(notification(page, "1 card(s) deleted")).toBeVisible();
+  expect(await getCard("hund")).toBeUndefined();
+  expect(await getReviewLogs("hund")).toEqual([]);
+  expect(await getReviewLogs("katze")).toMatchObject([{ rating: good }]);
+});
+
+test("deletes drafts", async ({ page }) => {
+  await createSource(ckadPrep);
+  await createDrafts("ckad-prep", [{ id: "ckad-pod" }, { id: "ckad-service" }]);
+  await openDraftView(page, "ckad-prep", ["ckad-pod", "ckad-service"]);
+
+  await selectAll(page, 2).click();
+  await deleteButton(page, 2).click();
+  await answer(page, "Yes");
+
+  await expect(notification(page, "2 card(s) deleted")).toBeVisible();
+  await expectEmptyTable(page);
+  expect(await cardIds("ckad-prep")).toEqual([]);
+});
+
+test("a failed deletion changes nothing", async ({ page }) => {
+  await openHundAndKatze(page);
+  await page.route("**/api/cards/delete", (route) =>
+    route.fulfill({ status: 503, json: { error: "Service unavailable" } }),
+  );
+
+  await selectAll(page, 2).click();
+  await deleteButton(page, 2).click();
+  await answer(page, "Yes");
+
+  await expect(notification(page, "An error occurred.")).toHaveText(/^An error occurred\.\s*Service unavailable$/);
+  await expect(notification(page, "card(s) deleted")).toHaveCount(0);
+  await expect.poll(() => rowIds(page)).toEqual(["hund", "katze"]);
+  await expect(rowCheckbox(page, "hund")).toBeChecked();
+  await expect(rowCheckbox(page, "katze")).toBeChecked();
+  await expect(deleteButton(page, 2)).toBeEnabled();
+  expect(await cardIds("goethe-a1")).toEqual(["hund", "katze"]);
+});
+
+/** Adds Big Deck with the ready cards big-001 to big-250, due in that order, and opens its Cards page. */
+async function openBigDeck(page: Page): Promise<void> {
+  await createSource({ id: "big-deck", name: "Big Deck", languageLevel: "A1" });
+  const ids = Array.from({ length: 250 }, (_, i) => `big-${String(i + 1).padStart(3, "0")}`);
+  const start = Date.now() - day;
+  for (const [i, id] of ids.entries()) {
+    await createReadyCard("big-deck", id, { due: new Date(start + i * minute) });
+  }
+  await page.goto("/sources/big-deck/cards");
+  await expect.poll(() => rowIds(page)).toEqual(ids);
+}
+
+test("the actions stay visible at the end of a large source", async ({ page }) => {
+  await openBigDeck(page);
+
+  await cardRow(page, "big-250").scrollIntoViewIfNeeded();
+  await rowCheckbox(page, "big-250").click();
+
+  await expect(deleteButton(page, 1)).toBeInViewport({ ratio: 1 });
+  await expect(cardRow(page, "big-250")).toBeInViewport();
+});
+
+test("a card focused with the keyboard is not hidden behind the actions", async ({ page }) => {
+  await openBigDeck(page);
+  await cardRow(page, "big-250").scrollIntoViewIfNeeded();
+  await rowCheckbox(page, "big-250").click();
+
+  const { bottom } = await edges(deleteButton(page, 1));
+
+  // Backwards through the rows and their checkboxes, past the top of the screen.
+  await page.keyboard.press("Shift+Tab");
+  for (let i = 249; i > 220; i--) {
+    for (const focused of [rowCheckbox(page, `big-${i}`), cardRow(page, `big-${i}`)]) {
+      await page.keyboard.press("Shift+Tab");
+      await expect(focused).toBeFocused();
+      expect((await edges(focused)).top).toBeGreaterThanOrEqual(bottom);
+    }
+  }
 });

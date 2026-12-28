@@ -6,7 +6,7 @@ checkbox that makes it work. Scenarios about all three buttons or actions are co
 
 ## 1. Deleting the selected cards
 
-- [ ] 1.1 Delete the selected cards after a confirmation. Server: `POST /api/cards/delete`, and `store::delete` for many cards with its lock, used by `DELETE /api/card` too. Client: `useChangeCards` with the action `"delete"`, and `SelectionActions` with "Delete N", the question, the completion button and the sticky row. Scenarios: Deletes selected cards with confirmation; Cancels card deletion on dialog dismissal; Deleting graded cards forgets their gradings; Deleting drafts; the deletion steps of A failed action changes nothing and of Changing cards requires permission to create decks. The test "the actions stay visible at the end of a large source" starts here with "Delete 1".
+- [x] 1.1 Delete the selected cards after a confirmation. Server: `POST /api/cards/delete`, and `store::delete` for many cards with its lock, used by `DELETE /api/card` too. Client: `useChangeCards` with the action `"delete"`, and `SelectionActions` with "Delete N", the question, the completion button and the sticky row. Scenarios: Deletes selected cards with confirmation; Cancels card deletion on dialog dismissal; Deleting graded cards forgets their gradings; Deleting drafts; the deletion steps of A failed action changes nothing and of Changing cards requires permission to create decks. The test "the actions stay visible at the end of a large source" starts here with "Delete 1".
 
 ## 2. Marking the selected cards as known
 
