@@ -18,6 +18,19 @@ export type ChatTask =
   | "LESSON_DESCRIPTION"
   | "CARD_GENERATION"
 
+/** The name the learner knows each task by. */
+export const chatTaskNames: Record<ChatTask, string> = {
+  TRANSLATION: "Translation",
+  EXTRACTION: "Extraction",
+  CLASSIFICATION: "Classification",
+  DUPLICATE_DETECTION: "Duplicate Detection",
+  IMAGE_DESCRIPTION: "Image Description",
+  EXPLANATION: "Explanation",
+  ANSWER_CHECK: "Answer Check",
+  LESSON_DESCRIPTION: "Lesson Description",
+  CARD_GENERATION: "Card Generation",
+}
+
 /** The company that runs a model. */
 export type Provider = "OPENAI" | "ANTHROPIC" | "XAI" | "GOOGLE"
 

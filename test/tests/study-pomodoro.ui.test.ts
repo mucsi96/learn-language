@@ -678,6 +678,7 @@ test("studying starts before a paused Pomodoro is restored", async ({ page }) =>
     "Resume Pomodoro",
     "Sources",
     "Settings",
+    "Model usage",
   ]);
 });
 
@@ -1187,14 +1188,14 @@ test("the profile menu's entries follow the Pomodoro", async ({ page }) => {
 
   await profileMenu(page).click();
 
-  await expect.poll(menuLines).toEqual(["Reset Pomodoro", "Pause Pomodoro", "Test User", "Sources", "Settings"]);
+  await expect.poll(menuLines).toEqual(["Reset Pomodoro", "Pause Pomodoro", "Test User", "Sources", "Settings", "Model usage"]);
 
   await pauseEntry(page).click();
   await expect(page.getByRole("menu")).toHaveCount(0);
   await expect.poll(async () => (await getPomodoro(anna))?.remainingMs).toBeDefined();
   await profileMenu(page).click();
 
-  await expect.poll(menuLines).toEqual(["Reset Pomodoro", "Resume Pomodoro", "Test User", "Sources", "Settings"]);
+  await expect.poll(menuLines).toEqual(["Reset Pomodoro", "Resume Pomodoro", "Test User", "Sources", "Settings", "Model usage"]);
 
   await resumeEntry(page).click();
   await expect(page.getByRole("menu")).toHaveCount(0);
@@ -1203,7 +1204,7 @@ test("the profile menu's entries follow the Pomodoro", async ({ page }) => {
   await expectProgress(page, 100);
   await profileMenu(page).click();
 
-  await expect.poll(menuLines).toEqual(["Reset Pomodoro", "Test User", "Sources", "Settings"]);
+  await expect.poll(menuLines).toEqual(["Reset Pomodoro", "Test User", "Sources", "Settings", "Model usage"]);
 });
 
 test("the open menu stops offering to pause when the time is up", async ({ page }) => {

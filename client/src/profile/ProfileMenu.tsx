@@ -50,6 +50,9 @@ export function ProfileMenu({ children }: { children?: ReactNode }) {
           <DropdownMenuItem render={<AppLink href="/settings" />}>
             Settings
           </DropdownMenuItem>
+          <DropdownMenuItem render={<AppLink href="/model-usage" />}>
+            Model usage
+          </DropdownMenuItem>
         </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>

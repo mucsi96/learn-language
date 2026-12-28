@@ -190,7 +190,7 @@ function storedEntriesOf(page: Page) {
 }
 
 /** The profile menu's entries after the learner's name, as one text. */
-const menuEntries = "SourcesSettings";
+const menuEntries = "SourcesSettingsModel usage";
 
 /** The profile menu's sections: the learner's name, when known, then the entries. */
 function menuGroups(page: Page) {

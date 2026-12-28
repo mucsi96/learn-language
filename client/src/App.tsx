@@ -13,6 +13,7 @@ import { HomePage } from "@/home/HomePage"
 import { usePathname } from "@/lib/location"
 import { pageTitle } from "@/lib/title"
 import { cn } from "@/lib/utils"
+import { ModelUsagePage } from "@/model-usage/ModelUsagePage"
 import { ProfileMenu } from "@/profile/ProfileMenu"
 import { isSettingsPath, SettingsPage } from "@/settings/SettingsPage"
 import { JsonSourcePage } from "@/sources/JsonSourcePage"
@@ -107,6 +108,9 @@ function page(
   }
   if (pathname === "/sources") {
     return <SourcesPage />
+  }
+  if (pathname === "/model-usage") {
+    return <ModelUsagePage />
   }
   if (isSettingsPath(pathname)) {
     return <SettingsPage pathname={pathname} />
