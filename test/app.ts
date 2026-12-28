@@ -34,6 +34,16 @@ export async function tableColumns(table: Locator, names: string[]): Promise<Rec
   return rows.map((row) => Object.fromEntries(names.map((name) => [name, row[name]])));
 }
 
+/** The direction of every column header that shows one, by the header's name. */
+export async function sortDirections(table: Locator): Promise<Record<string, string>> {
+  const directions = await table
+    .getByRole("columnheader")
+    .evaluateAll((headers) =>
+      headers.map((header) => [header.textContent.trim(), header.getAttribute("aria-sort")] as const),
+    );
+  return Object.fromEntries(directions.flatMap(([name, direction]) => (direction ? [[name, direction]] : [])));
+}
+
 /** The visible text of an element, one entry per line. */
 export async function textLines(container: Locator): Promise<string[]> {
   return lines(await container.innerText());

@@ -1,7 +1,6 @@
 import { useId, useState, type KeyboardEvent, type MouseEvent } from "react"
-import { ArrowDown01Icon, ArrowUp01Icon } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
 import { cn } from "cn"
+import { SortableHead } from "@/components/sortable-head"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Spinner } from "@/components/ui/spinner"
 import {
@@ -12,12 +11,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip"
 import { navigate, useSearch } from "@/lib/location"
+import { nextSorting, sortRows, type Sorting } from "@/lib/sorting"
 import { pageTitle } from "@/lib/title"
 import {
   cardPagePath,
@@ -34,12 +29,7 @@ import {
   startingFilters,
   type CardFilters,
 } from "./card-filters"
-import {
-  nextSorting,
-  sortCards,
-  type SortColumn,
-  type Sorting,
-} from "./card-sorting"
+import { sortValues, type SortColumn } from "./card-sorting"
 import { lastReviewText } from "./last-review"
 import { SelectionActions } from "./SelectionActions"
 
@@ -131,7 +121,7 @@ function CardTable({
   onSelect: (selected: ReadonlySet<string>) => void
   labelledBy: string
 }) {
-  const [sorting, setSorting] = useState<Sorting>(null)
+  const [sorting, setSorting] = useState<Sorting<SortColumn>>(null)
   const selectedCount = cards.filter((card) => selected.has(card.id)).length
   const allSelected = cards.length > 0 && selectedCount === cards.length
 
@@ -220,7 +210,7 @@ function CardTable({
         </TableRow>
       </TableHeader>
       <TableBody>
-        {sortCards(cards, sorting).map((card) => (
+        {sortRows(cards, sorting, sortValues).map((card) => (
           <CardRow
             key={card.id}
             card={card}
@@ -231,61 +221,6 @@ function CardTable({
         ))}
       </TableBody>
     </Table>
-  )
-}
-
-/**
- * A column header that sorts the table when clicked. With an explanation it
- * also explains itself when pointed at or focused. The tooltip is only visual,
- * so the button carries the explanation for assistive technology.
- */
-function SortableHead({
-  name,
-  column,
-  sorting,
-  onSort,
-  explanation,
-}: {
-  name: string
-  column: SortColumn
-  sorting: Sorting
-  onSort: (column: SortColumn) => void
-  explanation?: string
-}) {
-  const direction = sorting?.column === column ? sorting.direction : undefined
-  const button = (
-    <button
-      type="button"
-      className="flex h-12 w-full cursor-pointer items-center gap-1 px-3 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-      onClick={() => onSort(column)}
-    >
-      {name}
-      {/* Takes its space even while hidden, so sorting never changes the column widths. */}
-      <HugeiconsIcon
-        icon={direction === "descending" ? ArrowDown01Icon : ArrowUp01Icon}
-        strokeWidth={2}
-        aria-hidden
-        className={cn("size-4 shrink-0", !direction && "invisible")}
-      />
-    </button>
-  )
-
-  return (
-    <TableHead className="p-0" aria-sort={direction}>
-      {explanation ? (
-        <Tooltip>
-          {/* Stays open on a click, while the learner goes through the directions. */}
-          <TooltipTrigger
-            closeOnClick={false}
-            aria-description={explanation}
-            render={button}
-          />
-          <TooltipContent>{explanation}</TooltipContent>
-        </Tooltip>
-      ) : (
-        button
-      )}
-    </TableHead>
   )
 }
 

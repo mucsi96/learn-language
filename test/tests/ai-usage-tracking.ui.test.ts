@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { edges, tableColumns, tableData, timeZoneWhereItIs } from "../app.ts";
+import { edges, sortDirections, tableColumns, tableData, timeZoneWhereItIs } from "../app.ts";
 import { rememberCalls } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { restart } from "../pod.ts";
@@ -11,6 +11,14 @@ const mainHeading = (page: Page) => page.getByRole("heading", { level: 1, name: 
 const usageTable = (page: Page) => page.getByRole("table", { name: "Usage Logs", exact: true });
 /** Every column of the log but "Time", which depends on when the test runs. */
 const callsShown = (page: Page) => tableColumns(usageTable(page), headers.slice(1));
+
+/** The text of each row in the column `header`, from top to bottom. */
+const column = async (page: Page, header: string) =>
+  (await tableColumns(usageTable(page), [header])).map((call) => call[header]);
+const headerCell = (page: Page, header: string) =>
+  usageTable(page).getByRole("columnheader", { name: header, exact: true });
+const sortButton = (page: Page, header: string) =>
+  headerCell(page, header).getByRole("button", { name: header, exact: true });
 
 /** Checks that the log shows its headers, in their order, and no rows. */
 async function expectNoCalls(page: Page) {
@@ -273,4 +281,103 @@ test("reports that loading the calls failed", async ({ page }) => {
     /^An error occurred\.\s*Service unavailable$/,
   );
   await expectNoCalls(page);
+});
+
+test("sorts by seconds in three steps", async ({ page }) => {
+  await rememberCalls([
+    { model: "gpt-5.6-sol", processingTimeMs: 1200 },
+    { model: "grok-4.6", processingTimeMs: 10_000 },
+    { model: "gpt-5.5", processingTimeMs: 800 },
+  ]);
+  await page.goto(address);
+  await expect.poll(() => column(page, "Model")).toEqual(["gpt-5.5", "grok-4.6", "gpt-5.6-sol"]);
+  expect(await sortDirections(usageTable(page))).toEqual({});
+
+  await sortButton(page, "Seconds").click();
+
+  await expect.poll(() => column(page, "Model")).toEqual(["gpt-5.5", "gpt-5.6-sol", "grok-4.6"]);
+  expect(await sortDirections(usageTable(page))).toEqual({ Seconds: "ascending" });
+
+  await sortButton(page, "Seconds").click();
+
+  await expect.poll(() => column(page, "Model")).toEqual(["grok-4.6", "gpt-5.6-sol", "gpt-5.5"]);
+  expect(await sortDirections(usageTable(page))).toEqual({ Seconds: "descending" });
+
+  await sortButton(page, "Seconds").click();
+
+  await expect.poll(() => column(page, "Model")).toEqual(["gpt-5.5", "grok-4.6", "gpt-5.6-sol"]);
+  expect(await sortDirections(usageTable(page))).toEqual({});
+});
+
+test("sorts by time, type, model and operation only", async ({ page }) => {
+  await rememberCalls([
+    { model: "gpt-5.6-sol", task: "TRANSLATION" },
+    { model: "ideogram-4", type: "IMAGE", task: "IMAGE_GENERATION" },
+    { model: "eleven_v3", type: "AUDIO", task: "AUDIO_GENERATION" },
+  ]);
+  await page.goto(address);
+  await expect.poll(() => column(page, "Model")).toEqual(["eleven_v3", "ideogram-4", "gpt-5.6-sol"]);
+
+  await sortButton(page, "Time").click();
+
+  await expect.poll(() => column(page, "Model")).toEqual(["gpt-5.6-sol", "ideogram-4", "eleven_v3"]);
+
+  await sortButton(page, "Type").click();
+
+  await expect.poll(() => column(page, "Model")).toEqual(["eleven_v3", "gpt-5.6-sol", "ideogram-4"]);
+  expect(await sortDirections(usageTable(page))).toEqual({ Type: "ascending" });
+
+  await sortButton(page, "Model").click();
+
+  // The rows stay in place, so the header tells when the new sorting is shown.
+  await expect.poll(() => sortDirections(usageTable(page))).toEqual({ Model: "ascending" });
+  expect(await column(page, "Model")).toEqual(["eleven_v3", "gpt-5.6-sol", "ideogram-4"]);
+
+  await sortButton(page, "Operation").focus();
+  await page.keyboard.press("Enter");
+
+  await expect.poll(() => column(page, "Model")).toEqual(["eleven_v3", "ideogram-4", "gpt-5.6-sol"]);
+
+  for (const header of ["Usage", "Per $1"]) {
+    await headerCell(page, header).click();
+
+    await expect(headerCell(page, header).getByRole("button")).toHaveCount(0);
+    expect(await sortDirections(usageTable(page))).toEqual({ Operation: "ascending" });
+    expect(await column(page, "Model")).toEqual(["eleven_v3", "ideogram-4", "gpt-5.6-sol"]);
+  }
+});
+
+test("calls with equal values stay newest first", async ({ page }) => {
+  await rememberCalls([
+    { model: "gpt-5.6-sol", task: "TRANSLATION" },
+    { model: "gpt-5.6-sol", task: "CLASSIFICATION" },
+    { model: "gpt-5.6-sol", task: "EXPLANATION" },
+  ]);
+  await page.goto(address);
+
+  // The rows stay in place, so the header tells when the sorting is shown.
+  for (const direction of ["ascending", "descending"]) {
+    await sortButton(page, "Model").click();
+
+    await expect.poll(() => sortDirections(usageTable(page))).toEqual({ Model: direction });
+    expect(await column(page, "Operation")).toEqual(["Explanation", "Classification", "Translation"]);
+  }
+});
+
+test("a reload ends the sorting", async ({ page }) => {
+  await rememberCalls([
+    { model: "gpt-5.6-sol", processingTimeMs: 1200 },
+    { model: "grok-4.6", processingTimeMs: 10_000 },
+  ]);
+  await page.goto(address);
+
+  await sortButton(page, "Seconds").click();
+
+  await expect.poll(() => column(page, "Model")).toEqual(["gpt-5.6-sol", "grok-4.6"]);
+  expect(await sortDirections(usageTable(page))).toEqual({ Seconds: "ascending" });
+
+  await page.reload();
+
+  await expect.poll(() => column(page, "Model")).toEqual(["grok-4.6", "gpt-5.6-sol"]);
+  expect(await sortDirections(usageTable(page))).toEqual({});
 });
