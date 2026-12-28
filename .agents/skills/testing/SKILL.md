@@ -81,7 +81,7 @@ database, so they never run at the same time.
 
 - **One pod, one database, one test at a time.** Playwright runs with `workers: 1`, and Vitest with
   `fileParallelism: false`. Each test is short, and the reset makes every test independent, so it
-  doesn't need parallelism.
+  doesn't need parallelism. CI splits the suite over 8 runners, each with a pod of its own.
 - **Reset before every test.** `ui` tests import `test` and `expect` from `fixtures.ts`, whose auto
   fixture calls `resetState()`. `api` tests get the same call from `beforeEach` in `api-setup.ts`.
   `resetState()` truncates every table in the `learn_language` schema except Diesel's migration table,
@@ -186,6 +186,7 @@ export default defineConfig({
   testDir: "tests",
   testMatch: "*.ui.test.ts",
   workers: 1,
+  fullyParallel: true, // one worker: only lets CI's shards split the suite by test
   retries: process.env.CI ? 2 : 0,
   forbidOnly: Boolean(process.env.CI),
   use: { baseURL: pod.baseUrl, trace: "retain-on-failure", screenshot: "only-on-failure" },
