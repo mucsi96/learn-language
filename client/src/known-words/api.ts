@@ -1,0 +1,36 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { fetchApi } from "@/lib/api"
+
+/** A German word the learner already knows, in lowercase. */
+export type KnownWord = {
+  id: number
+  word: string
+  hungarianTranslation: string | null
+}
+
+const knownWordsKey = ["known-words"]
+
+/** Every known word, in alphabetical order with ß and umlauts after z. */
+export function useKnownWords() {
+  return useQuery({
+    queryKey: knownWordsKey,
+    queryFn: () => fetchApi<KnownWord[]>("/api/known-words"),
+  })
+}
+
+/**
+ * Adds the words of a pasted text, one per line, and answers how many of them
+ * are new; pending until the known words are refreshed.
+ */
+export function useImportKnownWords() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (text: string) =>
+      fetchApi<{ imported: number }>("/api/known-words", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text }),
+      }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: knownWordsKey }),
+  })
+}
