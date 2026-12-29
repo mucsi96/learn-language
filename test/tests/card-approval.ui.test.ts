@@ -1,18 +1,22 @@
 import type { Locator, Page } from "@playwright/test";
 import { answerScenes, drawPicture, holdPictures, releasePictures } from "../ai.ts";
-import { goWithinApp, pictureColor } from "../app.ts";
+import { goWithinApp, pictureColor, tableColumns, themeColor } from "../app.ts";
 import { createPictures, createVocabularyCard, yellowPictureId } from "../cards.ts";
-import { createSource, enableModels, getCard, setImageCounts } from "../db.ts";
+import { createExampleImage, createSource, enableModels, getCard, setImageCounts, setReadiness } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { redPicture, yellowPicture } from "../pictures.ts";
 
 const reviewAddress = "/cards-in-review";
 
+const redPictureId = "3c5e7a9b-1d2f-4b6a-8e0c-5f7a9b1c3d2e";
+
 const goetheA1 = { id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" };
 
 const field = (page: Page, name: string) => page.getByRole("textbox", { name, exact: true });
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
-const approveButton = (page: Page) => button(page, "Mark as reviewed");
+const approveButton = (scope: Page | Locator) =>
+  scope.getByRole("button", { name: "Mark as reviewed", exact: true });
+const favouriteButton = (page: Page) => button(page, "Toggle favorite");
 const reviewHeading = (page: Page) => page.getByRole("heading", { level: 1, name: "Cards In Review", exact: true });
 const noCards = (page: Page) => page.getByRole("heading", { name: "No cards in review", exact: true });
 const placeholder = (page: Page) => page.getByRole("status", { name: "Loading cards in review", exact: true });
@@ -26,8 +30,13 @@ const figures = (page: Page) => page.getByRole("main").getByRole("figure");
 const notice = (page: Page, text: string) =>
   page.getByRole("region", { name: /^Notifications/ }).getByText(text, { exact: true });
 
+const approved = (page: Page) => notice(page, "Card marked as reviewed");
+/** The mark an approved card has on the Cards In Review page. */
+const reviewedMark = (card: Locator) => card.getByText("Reviewed", { exact: true });
+
 /** A vocabulary card's content as stored. */
 type StoredVocabulary = {
+  forms?: string[];
   translation: { hu?: string };
   examples: { images?: { id: string; isFavorite?: boolean; model?: string }[] }[];
 };
@@ -43,6 +52,89 @@ async function storedPictures(id: string) {
 
 /** The moment that many times 24 hours ago. */
 const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+
+/**
+ * Adds Goethe A1 with a card waiting in review, whose chosen example, the
+ * German `sentence`, has one yellow picture, a favourite only if `favourite`.
+ */
+async function createCardInReview({
+  sentence,
+  favourite = false,
+  ...card
+}: { sentence: string; favourite?: boolean } & Omit<
+  Parameters<typeof createVocabularyCard>[0],
+  "examples" | "readiness"
+>): Promise<void> {
+  await createSource(goetheA1);
+  await createPictures();
+  await createVocabularyCard({
+    ...card,
+    readiness: "IN_REVIEW",
+    examples: [{ german: sentence, chosen: true, pictures: [{ id: yellowPictureId, favourite }] }],
+  });
+}
+
+/** Adds Goethe A1 with koordinieren-koordinalni waiting in review, without a favourite picture. */
+function createKoordinieren(): Promise<void> {
+  return createCardInReview({
+    id: "koordinieren-koordinalni",
+    word: "koordinieren",
+    hungarian: "koordinálni",
+    sentence: "Sie koordiniert die Termine.",
+  });
+}
+
+/** Adds Goethe A1 with organisieren-szervezni waiting in review. */
+function createOrganisieren({ favourite }: { favourite: boolean }): Promise<void> {
+  return createCardInReview({
+    id: "organisieren-szervezni",
+    word: "organisieren",
+    hungarian: "szervezni",
+    english: "to organize",
+    swissGerman: "organisiere",
+    sentence: "Wir organisieren eine Veranstaltung.",
+    favourite,
+  });
+}
+
+/** Adds Goethe A1 with verstehen-erteni waiting in review, whose chosen example has no pictures. */
+async function createVerstehenWithoutPictures(): Promise<void> {
+  await createSource(goetheA1);
+  await createVocabularyCard({
+    id: "verstehen-erteni",
+    readiness: "IN_REVIEW",
+    word: "verstehen",
+    hungarian: "érteni",
+    examples: [{ german: "Ich verstehe Deutsch.", chosen: true }],
+  });
+}
+
+/** Lets GPT Image 2.6 Sunburst and Flare make one picture each per click, Sunburst's only once it is released. */
+async function holdSunburstButNotFlare(): Promise<void> {
+  await setImageCounts([
+    { model: "gpt-image-2.6-sunburst-medium", count: 1 },
+    { model: "gpt-image-2.6-flare-medium", count: 1 },
+  ]);
+  await enableModels([{ model: "gpt-5.6-sol", task: "IMAGE_DESCRIPTION", primary: true }]);
+  await answerScenes(["A student reads a German newspaper", "Two friends talk in a café"]);
+  await drawPicture("gpt-image-2.6-sunburst", redPicture);
+  await drawPicture("gpt-image-2.6-flare", yellowPicture);
+  await holdPictures("gpt-image-2.6-sunburst");
+}
+
+/**
+ * Holds the page's requests to `address` back until the returned function is
+ * called, which makes them fail with the reason "Service unavailable".
+ */
+async function failWhenTold(page: Page, address: string): Promise<() => void> {
+  let fail = () => {};
+  const failing = new Promise<void>((resolve) => (fail = resolve));
+  await page.route(address, async (route) => {
+    await failing;
+    await route.fulfill({ status: 503, json: { error: "Service unavailable" } });
+  });
+  return fail;
+}
 
 /** Adds Goethe A1 with verstehen-erteni waiting in review, due 2 days ago, without a favourite picture. */
 async function createVerstehen(): Promise<void> {
@@ -246,12 +338,7 @@ test("Save card saves one card and keeps it in review", async ({ page }) => {
 
 test("a failed save keeps the changes, so Save card can be tried again", async ({ page }) => {
   await createVerstehen();
-  let fail = () => {};
-  const failing = new Promise<void>((resolve) => (fail = resolve));
-  await page.route("**/api/card?*", async (route) => {
-    await failing;
-    await route.fulfill({ status: 503, json: { error: "Service unavailable" } });
-  });
+  const fail = await failWhenTold(page, "**/api/card?*");
   await page.goto(reviewAddress);
   const verstehen = reviewCard(page, "verstehen");
   await hungarian(verstehen).fill("megérteni");
@@ -315,6 +402,358 @@ test("leaving the page discards unsaved changes", async ({ page }) => {
   expect((await storedVocabulary("verstehen-erteni")).translation.hu).toBe("érteni");
 });
 
+test("a card without a favourite picture cannot be approved", async ({ page }) => {
+  await createSource(goetheA1);
+  await createPictures();
+  await createExampleImage({ id: redPictureId, png: redPicture.png });
+  await createVocabularyCard({
+    id: "prufen-ellenorizni",
+    readiness: "IN_REVIEW",
+    word: "prüfen",
+    examples: [
+      {
+        german: "Ich prüfe die Ergebnisse.",
+        chosen: true,
+        pictures: [
+          { id: yellowPictureId, favourite: false },
+          { id: redPictureId, favourite: false },
+        ],
+      },
+    ],
+  });
+
+  await page.goto(reviewAddress);
+
+  await expect(figures(page)).toHaveCount(2);
+  await expect(approveButton(page)).toBeVisible();
+  await expect(approveButton(page)).toBeDisabled();
+});
+
+test("a favourite picture makes approval available", async ({ page }) => {
+  await createCardInReview({
+    id: "kontrollieren-iranyitani",
+    word: "kontrollieren",
+    sentence: "Sie kontrolliert alles genau.",
+  });
+  await page.goto(reviewAddress);
+
+  await favouriteButton(page).click();
+
+  await expect(approveButton(page)).toBeEnabled();
+});
+
+test("taking the favourite mark away makes approval unavailable", async ({ page }) => {
+  await createCardInReview({ id: "bewerten-ertekelni", word: "bewerten", sentence: "Wir bewerten die Leistung." });
+  await page.goto(reviewAddress);
+  await expect(approveButton(page)).toBeDisabled();
+
+  await favouriteButton(page).click();
+
+  await expect(approveButton(page)).toBeEnabled();
+
+  await favouriteButton(page).click();
+
+  await expect(approveButton(page)).toBeDisabled();
+});
+
+test("only a favourite of the chosen example counts", async ({ page }) => {
+  await createSource(goetheA1);
+  await createPictures();
+  await createExampleImage({ id: redPictureId, png: redPicture.png });
+  await createVocabularyCard({
+    id: "abfahren-elindulni",
+    readiness: "IN_REVIEW",
+    word: "abfahren",
+    examples: [
+      {
+        german: "Wir fahren um zwölf Uhr ab.",
+        chosen: true,
+        pictures: [{ id: yellowPictureId, favourite: false }],
+      },
+      { german: "Wann fährt der Zug ab?", pictures: [{ id: redPictureId, favourite: true }] },
+    ],
+  });
+  await page.goto(reviewAddress);
+  await expect(page.getByRole("radio", { name: "Example 1", exact: true })).toBeChecked();
+  await expect(approveButton(page)).toBeDisabled();
+
+  await page.getByRole("radio", { name: "Example 2", exact: true }).click();
+
+  await expect(approveButton(page)).toBeEnabled();
+});
+
+test("cards without a chosen example cannot be approved", async ({ page }) => {
+  await createSource(goetheA1);
+  await createPictures();
+  await createVocabularyCard({
+    id: "lernen-tanulni",
+    readiness: "IN_REVIEW",
+    word: "lernen",
+    examples: [{ german: "Ich lerne Deutsch.", pictures: [{ id: yellowPictureId, favourite: true }] }],
+  });
+  await createVocabularyCard({ id: "sprechen-beszelni", readiness: "IN_REVIEW", word: "sprechen" });
+
+  await page.goto(reviewAddress);
+
+  await expect(approveButton(reviewCard(page, "lernen"))).toBeDisabled();
+  await expect(approveButton(reviewCard(page, "sprechen"))).toBeDisabled();
+});
+
+test("an approved card is reviewed and keeps its progress", async ({ page }) => {
+  await createCardInReview({
+    id: "verwalten-kezelni",
+    sourcePageNumber: 12,
+    flagged: true,
+    due: daysAgo(1),
+    word: "verwalten",
+    sentence: "Er verwaltet das System.",
+  });
+  const before = await getCard("verwalten-kezelni");
+  await page.goto(reviewAddress);
+
+  await favouriteButton(page).click();
+  await approveButton(page).click();
+
+  await expect(approved(page)).toBeVisible();
+  const after = await getCard("verwalten-kezelni");
+  expect(after).toEqual({ ...before, readiness: "REVIEWED", data: after?.data });
+  expect((await storedVocabulary("verwalten-kezelni")).examples[0].images).toEqual([
+    { id: yellowPictureId, isFavorite: true },
+  ]);
+
+  await page.goto("/sources/goethe-a1/cards");
+
+  await expect
+    .poll(() =>
+      tableColumns(page.getByRole("table", { name: "Cards", exact: true }), ["ID", "Readiness", "State", "Reps"]),
+    )
+    .toEqual([{ ID: "verwalten-kezelni", Readiness: "REVIEWED", State: "NEW", Reps: "0" }]);
+
+  await page.goto("/sources");
+
+  await expect(
+    page
+      .getByRole("row", { name: "Goethe A1" })
+      .getByRole("list", { name: "Cards by readiness", exact: true })
+      .getByRole("listitem"),
+  ).toHaveText(["Reviewed 1"]);
+
+  await page.goto("/");
+
+  const tile = page.getByRole("link", { name: "Goethe A1", exact: true });
+  await expect(tile).toBeVisible();
+  // A tile lists its due cards by learning state.
+  await expect(tile.getByRole("listitem")).toHaveCount(0);
+});
+
+test("approving saves the changed translation", async ({ page }) => {
+  await createOrganisieren({ favourite: false });
+  await page.goto(reviewAddress);
+
+  await field(page, "Hungarian translation").fill("megszervezni");
+  await favouriteButton(page).click();
+  await approveButton(page).click();
+
+  await expect(approved(page)).toBeVisible();
+  expect((await getCard("organisieren-szervezni"))?.readiness).toBe("REVIEWED");
+  expect((await storedVocabulary("organisieren-szervezni")).translation).toEqual({
+    hu: "megszervezni",
+    en: "to organize",
+    ch: "organisiere",
+  });
+});
+
+test("changes are saved only on approval", async ({ page }) => {
+  await createCardInReview({
+    id: "lernen-tanulni",
+    word: "lernen",
+    wordType: "VERB",
+    forms: ["lernt", "lernte", "gelernt"],
+    hungarian: "tanulni",
+    sentence: "Ich lerne Deutsch.",
+  });
+  const before = await getCard("lernen-tanulni");
+  await page.goto(reviewAddress);
+
+  await field(page, "Hungarian translation").fill("megtanulni");
+  await favouriteButton(page).click();
+
+  await expect(approveButton(page)).toBeEnabled();
+  expect(await getCard("lernen-tanulni")).toEqual(before);
+
+  await approveButton(page).click();
+
+  await expect(approved(page)).toBeVisible();
+  expect((await getCard("lernen-tanulni"))?.readiness).toBe("REVIEWED");
+  expect(await storedVocabulary("lernen-tanulni")).toMatchObject({
+    translation: { hu: "megtanulni" },
+    forms: ["lernt", "lernte", "gelernt"],
+  });
+});
+
+test("an approved card stays highlighted until the page is reloaded", async ({ page }) => {
+  await createKoordinieren();
+  await page.goto(reviewAddress);
+  const card = reviewCard(page, "koordinieren");
+  const highlight = await themeColor(page, "--success-soft");
+  await expect(card).not.toHaveCSS("border-color", highlight);
+
+  await favouriteButton(page).click();
+  await approveButton(page).click();
+
+  await expect(approved(page)).toBeVisible();
+  await expect(reviewedMark(card)).toBeVisible();
+  await expect(card).toHaveCSS("border-color", highlight);
+  await expect(approveButton(page)).toHaveCount(0);
+  await expect(field(page, "German translation")).toHaveValue("koordinieren");
+
+  await page.reload();
+
+  await expect(noCards(page)).toBeVisible();
+});
+
+test("an approved card can be corrected and stays reviewed", async ({ page }) => {
+  await createKoordinieren();
+  await page.goto(reviewAddress);
+  const card = reviewCard(page, "koordinieren");
+  await favouriteButton(page).click();
+  await approveButton(page).click();
+  await expect(reviewedMark(card)).toBeVisible();
+  await expect(saveButton(card)).toBeDisabled();
+
+  await hungarian(card).fill("összehangolni");
+  await saveButton(card).click();
+
+  await expect
+    .poll(async () => (await storedVocabulary("koordinieren-koordinalni")).translation.hu)
+    .toBe("összehangolni");
+  await expect(saveButton(card)).toBeDisabled();
+  await expect(reviewedMark(card)).toBeVisible();
+  expect((await getCard("koordinieren-koordinalni"))?.readiness).toBe("REVIEWED");
+});
+
+test("a new picture is saved only with the approval", async ({ page }) => {
+  await setImageCounts([{ model: "gpt-image-2.6-flare-medium", count: 1 }]);
+  await enableModels([{ model: "gpt-5.6-sol", task: "IMAGE_DESCRIPTION", primary: true }]);
+  await answerScenes(["A student reads a German newspaper"]);
+  await drawPicture("gpt-image-2.6-flare", yellowPicture);
+  await createVerstehenWithoutPictures();
+  const before = await getCard("verstehen-erteni");
+  await page.goto(reviewAddress);
+
+  await button(page, "Add example image").click();
+
+  await expect(favouriteButton(page)).toHaveCount(1);
+  await expect(figures(page)).toHaveText(["GPT Image 2.6 Flare"]);
+  // Available again once the click is over, when the Edit Card page would save by itself.
+  await expect(button(page, "Add example image")).toBeEnabled();
+  await expect(notices(page)).toHaveCount(0);
+  expect(await getCard("verstehen-erteni")).toEqual(before);
+
+  await favouriteButton(page).click();
+  await approveButton(page).click();
+
+  await expect(approved(page)).toBeVisible();
+  await expect(notice(page, "Card updated successfully")).toHaveCount(0);
+  expect((await getCard("verstehen-erteni"))?.readiness).toBe("REVIEWED");
+  expect(await storedPictures("verstehen-erteni")).toEqual([["GPT Image 2.6 Flare", true]]);
+});
+
+test("approves a card while another picture is still being made", async ({ page }) => {
+  await holdSunburstButNotFlare();
+  await createVerstehenWithoutPictures();
+  await page.goto(reviewAddress);
+  const card = reviewCard(page, "verstehen");
+
+  await button(page, "Add example image").click();
+  // Only Flare's picture is ready, so only it can be marked.
+  await expect(favouriteButton(page)).toHaveCount(1);
+  await expect(approveButton(page)).toBeDisabled();
+  await favouriteButton(page).click();
+  await approveButton(page).click();
+
+  await expect(reviewedMark(card)).toBeVisible();
+  await expect(saveButton(card)).toBeDisabled();
+  expect((await getCard("verstehen-erteni"))?.readiness).toBe("REVIEWED");
+  expect(await storedPictures("verstehen-erteni")).toEqual([["GPT Image 2.6 Flare", true]]);
+
+  await releasePictures("gpt-image-2.6-sunburst");
+
+  await expect(favouriteButton(page)).toHaveCount(2);
+  await expect(figures(page)).toHaveText(["GPT Image 2.6 Sunburst", "GPT Image 2.6 Flare"]);
+  await expect(saveButton(card)).toBeEnabled();
+  expect(await storedPictures("verstehen-erteni")).toEqual([["GPT Image 2.6 Flare", true]]);
+
+  await saveButton(card).click();
+
+  await expect
+    .poll(() => storedPictures("verstehen-erteni"))
+    .toEqual([
+      ["GPT Image 2.6 Sunburst", false],
+      ["GPT Image 2.6 Flare", true],
+    ]);
+  expect((await getCard("verstehen-erteni"))?.readiness).toBe("REVIEWED");
+});
+
+test("a failed approval keeps the card and its changes", async ({ page }) => {
+  await createOrganisieren({ favourite: true });
+  const before = await getCard("organisieren-szervezni");
+  const fail = await failWhenTold(page, "**/api/card/approve?*");
+  await page.goto(reviewAddress);
+  const card = reviewCard(page, "organisieren");
+  await hungarian(card).fill("megszervezni");
+  await expect(saveButton(card)).toBeEnabled();
+
+  await approveButton(card).click();
+
+  await expect(approveButton(card)).toBeDisabled();
+  await expect(saveButton(card)).toBeDisabled();
+
+  fail();
+
+  await expect(notices(page)).toHaveText(/^An error occurred\.\s*Service unavailable$/);
+  await expect(approved(page)).toHaveCount(0);
+  await expect(hungarian(card)).toHaveValue("megszervezni");
+  await expect(approveButton(card)).toBeEnabled();
+  await expect(saveButton(card)).toBeEnabled();
+  await expect(reviewedMark(card)).toHaveCount(0);
+  expect(await getCard("organisieren-szervezni")).toEqual(before);
+});
+
+test("a card being saved cannot be approved until that ends", async ({ page }) => {
+  await createOrganisieren({ favourite: true });
+  const fail = await failWhenTold(page, "**/api/card?*");
+  await page.goto(reviewAddress);
+  const card = reviewCard(page, "organisieren");
+  await hungarian(card).fill("megszervezni");
+  await expect(approveButton(card)).toBeEnabled();
+
+  await saveButton(card).click();
+
+  await expect(saveButton(card)).toBeDisabled();
+  await expect(approveButton(card)).toBeDisabled();
+
+  fail();
+
+  await expect(approveButton(card)).toBeEnabled();
+});
+
+test("a card that no longer waits in review is not approved", async ({ page }) => {
+  await createOrganisieren({ favourite: true });
+  await page.goto(reviewAddress);
+  const card = reviewCard(page, "organisieren");
+  await hungarian(card).fill("megszervezni");
+  await setReadiness("organisieren-szervezni", "READY");
+  const before = await getCard("organisieren-szervezni");
+
+  await approveButton(card).click();
+
+  await expect(notices(page)).toHaveText(/^An error occurred\.\s*The card does not wait in review$/);
+  await expect(reviewedMark(card)).toHaveCount(0);
+  await expect(hungarian(card)).toHaveValue("megszervezni");
+  expect(await getCard("organisieren-szervezni")).toEqual(before);
+});
+
 test("approves a card on its Edit Card page", async ({ page }) => {
   await createSource(goetheA1);
   await createPictures();
@@ -358,23 +797,8 @@ test("approves a card on its Edit Card page", async ({ page }) => {
 });
 
 test("a ready favourite counts on the Edit Card page while another picture is being made", async ({ page }) => {
-  await setImageCounts([
-    { model: "gpt-image-2.6-sunburst-medium", count: 1 },
-    { model: "gpt-image-2.6-flare-medium", count: 1 },
-  ]);
-  await enableModels([{ model: "gpt-5.6-sol", task: "IMAGE_DESCRIPTION", primary: true }]);
-  await answerScenes(["A student reads a German newspaper", "Two friends talk in a café"]);
-  await drawPicture("gpt-image-2.6-sunburst", redPicture);
-  await drawPicture("gpt-image-2.6-flare", yellowPicture);
-  await holdPictures("gpt-image-2.6-sunburst");
-  await createSource(goetheA1);
-  await createVocabularyCard({
-    id: "verstehen-erteni",
-    readiness: "IN_REVIEW",
-    word: "verstehen",
-    hungarian: "érteni",
-    examples: [{ german: "Ich verstehe Deutsch.", chosen: true }],
-  });
+  await holdSunburstButNotFlare();
+  await createVerstehenWithoutPictures();
   await page.goto("/sources/goethe-a1/cards/verstehen-erteni");
 
   await button(page, "Add example image").click();

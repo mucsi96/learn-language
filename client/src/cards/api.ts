@@ -309,10 +309,14 @@ export function useUpdateCard(
 
 /**
  * Saves the card's content like `useUpdateCard` and makes the card, which
- * waits in review, a reviewed one, all or nothing. A failure is reported by
- * the app's notification and changes nothing.
+ * waits in review, a reviewed one, all or nothing, then shows `message`. A
+ * failure is reported by the app's notification and changes nothing.
  */
-export function useApproveCard(sourceId: string, cardId: string) {
+export function useApproveCard(
+  sourceId: string,
+  cardId: string,
+  message: string
+) {
   const queryClient = useQueryClient()
   return useMutation({
     scope: savesOf(sourceId, cardId),
@@ -326,7 +330,7 @@ export function useApproveCard(sourceId: string, cardId: string) {
         }
       ),
     onSuccess: () => {
-      toast.success("Card marked as reviewed successfully", notice)
+      toast.success(message, notice)
       // At once, so the page never offers to approve the card again.
       queryClient.setQueryData<EditableCard>(
         ["card", sourceId, cardId],
