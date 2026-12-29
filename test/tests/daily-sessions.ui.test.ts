@@ -145,6 +145,7 @@ test("the settings lead to Daily Sessions, which survives a reload", async ({ pa
 
   await expect(settingsNavigation(page).getByRole("link")).toHaveText([
     "Data Models",
+    "Image Models",
     "Known Words",
     "Learning Partners",
     "Source Groups",

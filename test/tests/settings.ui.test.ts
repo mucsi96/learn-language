@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { edges, expectNoSidewaysScrolling, expectWithinScreenWidth } from "../app.ts";
-import { createApiToken, createKnownWords, createSourceGroup } from "../db.ts";
+import { createApiToken, createKnownWords, createSourceGroup, imageCounts } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 
 test("the profile menu leads to the Settings area", async ({ page }) => {
@@ -32,6 +32,21 @@ test("the settings navigation links to Data Models above Known Words", async ({ 
   await expect(page).toHaveURL("/settings/data-models");
   await expect(dataModelsHeading(page)).toBeVisible();
   await expect(dataModelsLink(page)).toHaveAttribute("aria-current", "page");
+});
+
+test("the settings navigation links to Image Models between Data Models and Known Words", async ({ page }) => {
+  await page.goto("/settings");
+
+  await expect(imageModelsLink(page)).toBeVisible();
+  const { top, bottom } = await edges(imageModelsLink(page));
+  expect(top).toBeGreaterThanOrEqual((await edges(dataModelsLink(page))).bottom);
+  expect(bottom).toBeLessThanOrEqual((await edges(knownWordsLink(page))).top);
+
+  await imageModelsLink(page).click();
+
+  await expect(page).toHaveURL("/settings/image-models");
+  await expect(imageModelsHeading(page)).toBeVisible();
+  await expect(imageModelsLink(page)).toHaveAttribute("aria-current", "page");
 });
 
 test("the settings navigation links to Learning Partners and survives a reload", async ({ page }) => {
@@ -80,6 +95,7 @@ test("the settings navigation links to Source Groups between Learning Partners a
 
   await expect(settingsNavigation(page).getByRole("link")).toHaveText([
     "Data Models",
+    "Image Models",
     "Known Words",
     "Learning Partners",
     "Source Groups",
@@ -151,6 +167,27 @@ test("moving back through the switches by keyboard keeps them beside the model n
     await expect(focused).toBeFocused();
     await expectBesideModelNames(page, focused);
   }
+});
+
+test("the Image Models page fits a phone screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  await page.goto("/settings/image-models");
+
+  const labels = ["GPT Image 2.6 Sunburst", "GPT Image 2.6 Flare", "GPT Image 2.5 Sunburst", "GPT Image 2.5 Flare"];
+  const countField = (label: string) => page.getByRole("spinbutton", { name: `Image count for ${label}`, exact: true });
+  await expectWithinScreenWidth(page, [
+    settingsNavigation(page),
+    imageModelsHeading(page),
+    ...labels.map((label) => page.getByRole("rowheader", { name: label, exact: true })),
+    ...labels.map(countField),
+  ]);
+  await expectNoSidewaysScrolling(page);
+
+  await countField("GPT Image 2.5 Flare").fill("2");
+  await countField("GPT Image 2.5 Flare").blur();
+
+  await expect.poll(imageCounts).toEqual([{ model: "gpt-image-2.5-flare-medium", count: 2 }]);
 });
 
 test("the Known Words page fits a phone screen", async ({ page }) => {
@@ -246,6 +283,14 @@ function dataModelsLink(page: Page) {
 
 function dataModelsHeading(page: Page) {
   return page.getByRole("heading", { level: 1, name: "Data Models", exact: true });
+}
+
+function imageModelsLink(page: Page) {
+  return settingsNavigation(page).getByRole("link", { name: "Image Models", exact: true });
+}
+
+function imageModelsHeading(page: Page) {
+  return page.getByRole("heading", { level: 1, name: "Image Models", exact: true });
 }
 
 function modelSwitch(page: Page, name: string) {
