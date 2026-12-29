@@ -1,6 +1,8 @@
 //! What a vocabulary, sentence or grammar draft holds and what completing it
 //! stores.
 
+use std::iter;
+
 use serde_json::{Value, json};
 
 use super::questions::Language;
@@ -8,40 +10,8 @@ use crate::cards::{Gender, WordType};
 use crate::chat_answers::BestAnswer;
 use crate::sources::CardType;
 
-/// Why a draft cannot be completed yet, as shown to the learner.
-pub const NOT_YET: &str = "This card cannot be completed yet";
-
 /// The longest sentence the models are asked to translate, in characters.
 const LONGEST_SENTENCE: usize = 1_000;
-
-/// A draft with everything its completion needs.
-pub enum Draft<'a> {
-    Word(WordDraft<'a>),
-    /// Of a sentence or grammar card.
-    Sentence(SentenceDraft<'a>),
-}
-
-impl<'a> Draft<'a> {
-    /// Reads the stored content `data` of a draft of type `card_type`, or tells
-    /// the learner why it cannot be completed.
-    pub fn read(card_type: CardType, data: &'a Value) -> Result<Self, &'static str> {
-        match card_type {
-            CardType::Vocabulary => WordDraft::read(data).map(Self::Word),
-            CardType::Speech | CardType::Grammar => {
-                SentenceDraft::read(card_type, data).map(Self::Sentence)
-            }
-            CardType::Simple => Err(NOT_YET),
-        }
-    }
-
-    /// The German word or sentence the learner knows the card by.
-    pub fn text(&self) -> &'a str {
-        match self {
-            Self::Word(draft) => draft.word,
-            Self::Sentence(draft) => draft.sentence,
-        }
-    }
-}
 
 /// A vocabulary draft.
 pub struct WordDraft<'a> {
@@ -51,6 +21,16 @@ pub struct WordDraft<'a> {
     word: &'a str,
     /// The German sentences of its examples, without blank ones.
     examples: Vec<&'a str>,
+    missing: Vec<MissingTranslations<'a>>,
+}
+
+/// What a vocabulary draft misses in one language.
+#[derive(Debug, PartialEq)]
+pub struct MissingTranslations<'a> {
+    pub language: Language,
+    /// The German texts to translate, never none: the word before the examples,
+    /// which keep their order.
+    pub texts: Vec<&'a str>,
 }
 
 /// The word type the models gave a word, and a noun's gender.
@@ -60,30 +40,37 @@ pub struct Classification {
 }
 
 impl<'a> WordDraft<'a> {
-    fn read(data: &'a Value) -> Result<Self, &'static str> {
+    /// Reads the stored content `data` of a vocabulary draft, or tells the
+    /// learner why it cannot be completed.
+    pub fn read(data: &'a Value) -> Result<Self, &'static str> {
         let word = given(&data["word"]).ok_or("The card has no German word")?;
         let examples: Vec<_> = data["examples"]
             .as_array()
             .into_iter()
             .flatten()
-            .filter(|example| has_sentence(example))
+            .filter_map(|example| Some((given(&example["de"])?, example)))
             .collect();
-        let is_translated = |text: &Value| {
-            let translation = &text["translation"];
-            ["hu", "ch", "en"]
-                .iter()
-                .all(|key| given(&translation[key]).is_some())
-        };
-        if !is_translated(data) || !examples.iter().all(|example| is_translated(example)) {
-            return Err(NOT_YET);
-        }
+        let missing = [
+            Language::Hungarian,
+            Language::SwissGerman,
+            Language::English,
+        ]
+        .into_iter()
+        .map(|language| MissingTranslations {
+            language,
+            texts: iter::once(&(word, data))
+                .chain(&examples)
+                .filter(|(_, stored)| misses(stored, language))
+                .map(|&(german, _)| german)
+                .collect(),
+        })
+        .filter(|missing| !missing.texts.is_empty())
+        .collect();
         Ok(Self {
             data,
             word,
-            examples: examples
-                .iter()
-                .filter_map(|example| given(&example["de"]))
-                .collect(),
+            examples: examples.into_iter().map(|(german, _)| german).collect(),
+            missing,
         })
     }
 
@@ -97,11 +84,23 @@ impl<'a> WordDraft<'a> {
         &self.examples
     }
 
+    /// The translations the word and its examples have yet to get, in the order
+    /// Hungarian, Swiss German, English.
+    pub fn missing(&self) -> &[MissingTranslations<'a>] {
+        &self.missing
+    }
+
     /// The content to store: the word type and gender are those of
     /// `classification`, whose model the card remembers, and examples without a
     /// German sentence are gone, with the first of the others as the chosen one.
-    /// Everything else is as it was.
-    pub fn completed(&self, classification: &Classification) -> Value {
+    /// `translations` fill what is `missing`, in the same order, and the card
+    /// remembers the model that gave the first of them. Everything else is as it
+    /// was.
+    pub fn completed(
+        &self,
+        classification: &Classification,
+        translations: &[BestAnswer<Vec<String>>],
+    ) -> Value {
         let mut data = self.data.clone();
         data["wordType"] = json!(classification.word_type.content);
         data["classificationModel"] = json!(classification.word_type.model.name);
@@ -111,12 +110,38 @@ impl<'a> WordDraft<'a> {
             data.remove("gender");
         }
         if let Some(examples) = data.get_mut("examples").and_then(Value::as_array_mut) {
-            examples.retain(has_sentence);
+            examples.retain(|example| given(&example["de"]).is_some());
             for (index, example) in examples.iter_mut().enumerate() {
                 example["isSelected"] = json!(index == 0);
             }
         }
+        for (MissingTranslations { language, .. }, answer) in self.missing.iter().zip(translations)
+        {
+            let mut translations = answer.content.iter();
+            fill(&mut data, *language, &mut translations);
+            let examples = data.get_mut("examples").and_then(Value::as_array_mut);
+            for example in examples.into_iter().flatten() {
+                fill(example, *language, &mut translations);
+            }
+        }
+        if let Some(answer) = translations.first() {
+            data["translationModel"] = json!(answer.model.name);
+        }
         data
+    }
+}
+
+/// Gives the stored word or example the next of `translations` if it misses one
+/// into `language`.
+fn fill<'t>(
+    stored: &mut Value,
+    language: Language,
+    translations: &mut impl Iterator<Item = &'t String>,
+) {
+    if misses(stored, language)
+        && let Some(translation) = translations.next()
+    {
+        stored["translation"][stored_key(language)] = json!(translation);
     }
 }
 
@@ -132,7 +157,9 @@ pub struct SentenceDraft<'a> {
 }
 
 impl<'a> SentenceDraft<'a> {
-    fn read(card_type: CardType, data: &'a Value) -> Result<Self, &'static str> {
+    /// Reads the stored content `data` of a sentence or grammar draft, or tells
+    /// the learner why it cannot be completed.
+    pub fn read(card_type: CardType, data: &'a Value) -> Result<Self, &'static str> {
         let needed: &[Language] = match card_type {
             CardType::Grammar => &[Language::Hungarian],
             _ => &[Language::Hungarian, Language::English],
@@ -142,7 +169,7 @@ impl<'a> SentenceDraft<'a> {
         let missing: Vec<_> = needed
             .iter()
             .copied()
-            .filter(|language| given(&first["translation"][stored_key(*language)]).is_none())
+            .filter(|&language| misses(first, language))
             .collect();
         if !missing.is_empty() && sentence.chars().count() > LONGEST_SENTENCE {
             return Err("The sentence is longer than 1,000 characters");
@@ -200,13 +227,14 @@ impl<'a> SentenceDraft<'a> {
 fn stored_key(language: Language) -> &'static str {
     match language {
         Language::Hungarian => "hu",
+        Language::SwissGerman => "ch",
         Language::English => "en",
     }
 }
 
-/// Whether the stored example has a German sentence.
-fn has_sentence(example: &Value) -> bool {
-    given(&example["de"]).is_some()
+/// Whether the stored word or example has no translation into `language`.
+fn misses(stored: &Value, language: Language) -> bool {
+    given(&stored["translation"][stored_key(language)]).is_none()
 }
 
 /// The stored text, or none when it is absent, `null` or blank.
@@ -231,20 +259,6 @@ mod tests {
     }
     static SOL: ChatModel = model("gpt-5.6-sol");
     static GROK: ChatModel = model("grok-4.6");
-
-    fn read_word(data: &Value) -> Result<WordDraft<'_>, &'static str> {
-        match Draft::read(CardType::Vocabulary, data)? {
-            Draft::Word(draft) => Ok(draft),
-            Draft::Sentence(_) => panic!("read as a sentence"),
-        }
-    }
-
-    fn read_sentence(card_type: CardType, data: &Value) -> Result<SentenceDraft<'_>, &'static str> {
-        match Draft::read(card_type, data)? {
-            Draft::Sentence(draft) => Ok(draft),
-            Draft::Word(_) => panic!("read as a word"),
-        }
-    }
 
     #[test]
     fn stores_the_classification_of_a_word_and_chooses_its_first_example() {
@@ -303,38 +317,112 @@ mod tests {
                 content: word_type,
             };
             let classification = Classification { word_type, gender };
-            let completed = read_word(&data).map(|draft| draft.completed(&classification));
+            let completed =
+                WordDraft::read(&data).map(|draft| draft.completed(&classification, &[]));
             assert_eq!(completed, Ok(expected), "{name}");
         }
     }
 
     #[test]
-    fn tells_why_a_word_cannot_be_completed() {
-        const NO_WORD: &str = "The card has no German word";
-        let translation = json!({ "hu": "a", "ch": "b", "en": "c" });
-        let without_swiss_german = json!({ "hu": "a", "ch": " ", "en": "c" });
-        let example = |translation: &Value| json!([{ "de": "A", "translation": translation }]);
-        let cases = [
-            ("no word", json!({ "translation": translation }), NO_WORD),
-            ("a blank word", json!({ "word": " " }), NO_WORD),
-            ("no translations", json!({ "word": "Haus" }), NOT_YET),
-            (
-                "a blank translation",
-                json!({ "word": "Haus", "translation": without_swiss_german }),
-                NOT_YET,
-            ),
-            (
-                "an example that misses a translation",
-                json!({
-                    "word": "Haus",
-                    "translation": translation,
-                    "examples": example(&without_swiss_german),
-                }),
-                NOT_YET,
-            ),
+    fn fills_only_what_a_word_and_its_examples_miss() {
+        use Language::{English, Hungarian, SwissGerman};
+        let data = json!({
+            "word": "gehen",
+            "translation": { "hu": "menni", "ch": " \n", "x": 1 },
+            "examples": [
+                { "de": " " },
+                { "de": "Ich gehe.", "translation": { "hu": null, "ch": "I gang.", "en": "I go." } },
+                { "de": "Geh!" },
+            ],
+        });
+        let draft = WordDraft::read(&data).expect("a word");
+        let missing = |language, texts: &[&'static str]| MissingTranslations {
+            language,
+            texts: texts.to_vec(),
+        };
+        assert_eq!(
+            draft.missing(),
+            [
+                missing(Hungarian, &["Ich gehe.", "Geh!"]),
+                missing(SwissGerman, &["gehen", "Geh!"]),
+                missing(English, &["gehen", "Geh!"]),
+            ]
+        );
+
+        let word_type = BestAnswer {
+            model: &SOL,
+            content: WordType::Verb,
+        };
+        let classification = Classification {
+            word_type,
+            gender: None,
+        };
+        let answer = |model, texts: [&str; 2]| BestAnswer {
+            model,
+            content: texts.map(str::to_owned).to_vec(),
+        };
+        let translations = [
+            answer(&GROK, ["Megyek.", "Menj!"]),
+            answer(&SOL, ["gaa", "Gang!"]),
+            answer(&SOL, ["to go", "Go!"]),
         ];
-        for (name, data, reason) in cases {
-            assert_eq!(read_word(&data).err(), Some(reason), "{name}");
+        assert_eq!(
+            draft.completed(&classification, &translations),
+            json!({
+                "word": "gehen",
+                "wordType": "VERB",
+                "translation": { "hu": "menni", "ch": "gaa", "en": "to go", "x": 1 },
+                "examples": [
+                    {
+                        "de": "Ich gehe.",
+                        "translation": { "hu": "Megyek.", "ch": "I gang.", "en": "I go." },
+                        "isSelected": true,
+                    },
+                    {
+                        "de": "Geh!",
+                        "translation": { "hu": "Menj!", "ch": "Gang!", "en": "Go!" },
+                        "isSelected": false,
+                    },
+                ],
+                "translationModel": "grok-4.6",
+                "classificationModel": "gpt-5.6-sol",
+            })
+        );
+    }
+
+    #[test]
+    fn fills_a_word_without_a_key_for_examples() {
+        let data = json!({ "word": "gehen", "translation": { "hu": "menni", "ch": "gaa" } });
+        let classification = Classification {
+            word_type: BestAnswer {
+                model: &SOL,
+                content: WordType::Verb,
+            },
+            gender: None,
+        };
+        let english = BestAnswer {
+            model: &SOL,
+            content: vec!["to go".to_owned()],
+        };
+        let completed =
+            WordDraft::read(&data).map(|draft| draft.completed(&classification, &[english]));
+        assert_eq!(
+            completed,
+            Ok(json!({
+                "word": "gehen",
+                "wordType": "VERB",
+                "translation": { "hu": "menni", "ch": "gaa", "en": "to go" },
+                "translationModel": "gpt-5.6-sol",
+                "classificationModel": "gpt-5.6-sol",
+            }))
+        );
+    }
+
+    #[test]
+    fn tells_why_a_word_cannot_be_completed() {
+        for data in [json!({}), json!({ "word": null }), json!({ "word": " " })] {
+            let read = WordDraft::read(&data).map(|draft| draft.word());
+            assert_eq!(read, Err("The card has no German word"), "{data}");
         }
     }
 
@@ -398,7 +486,7 @@ mod tests {
             ),
         ];
         for (name, card_type, data, expected) in cases {
-            let completed = read_sentence(card_type, &data).map(|draft| draft.completed(&[]));
+            let completed = SentenceDraft::read(card_type, &data).map(|draft| draft.completed(&[]));
             assert_eq!(completed, Ok(expected), "{name}");
         }
     }
@@ -464,7 +552,7 @@ mod tests {
         ];
         for (name, card_type, german, translation, missing) in cases {
             let data = json!({ "examples": [{ "de": german, "translation": translation }] });
-            let draft = read_sentence(card_type, &data).expect(name);
+            let draft = SentenceDraft::read(card_type, &data).expect(name);
             assert_eq!(draft.missing(), missing, "{name}");
         }
     }
@@ -477,7 +565,7 @@ mod tests {
             (CardType::Speech, "Der [Hund] [läuft]."),
         ];
         for (card_type, asked) in cases {
-            let draft = read_sentence(card_type, &data).expect(asked);
+            let draft = SentenceDraft::read(card_type, &data).expect(asked);
             assert_eq!(draft.question_text(), asked);
         }
     }
@@ -522,8 +610,8 @@ mod tests {
             ),
         ];
         for (data, translations, expected) in cases {
-            let completed =
-                read_sentence(CardType::Speech, &data).map(|draft| draft.completed(&translations));
+            let completed = SentenceDraft::read(CardType::Speech, &data)
+                .map(|draft| draft.completed(&translations));
             assert_eq!(completed, Ok(expected));
         }
     }
@@ -574,7 +662,7 @@ mod tests {
             ),
         ];
         for (name, card_type, data, reason) in cases {
-            let read = read_sentence(card_type, &data).map(|draft| draft.completed(&[]));
+            let read = SentenceDraft::read(card_type, &data).map(|draft| draft.completed(&[]));
             assert_eq!(read, Err(reason), "{name}");
         }
     }

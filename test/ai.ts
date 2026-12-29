@@ -21,7 +21,7 @@ export function answerText(text: string): Promise<void> {
 }
 
 /** What models answer about drafts: the word type and gender of each German word, and by language the translation of each German text. */
-export type DraftAnswers = Partial<Record<"wordType" | "gender" | "hungarian" | "english", Record<string, string>>>;
+export type DraftAnswers = Partial<Record<"wordType" | "gender" | "hungarian" | "swissGerman" | "english", Record<string, string>>>;
 
 /**
  * Makes every chat model answer questions about drafts with `answers`, or only `model`. A text arranged before
@@ -142,7 +142,7 @@ export async function aiRequests(): Promise<AiRequest[]> {
   return recorded<AiRequest>("requests");
 }
 
-/** A translation a chat model was asked for: into which language, such as `hungarian`, of which texts, and the whole prompt. */
+/** A translation a chat model was asked for: into which language, such as `swissGerman`, of which texts, and the whole prompt. */
 export type TranslationRequest = { language: string; texts: string[]; prompt: string };
 
 /** Every translation the chat models were asked for, one per model, in the order the requests came. */

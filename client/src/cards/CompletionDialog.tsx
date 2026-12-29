@@ -50,6 +50,7 @@ const looks = {
 const stepTexts: Record<CompletionStep, string> = {
   WORD_TYPE: "Detecting word type...",
   GENDER: "Detecting gender...",
+  TRANSLATIONS: "Translating to multiple languages...",
   HUNGARIAN: "Translating to Hungarian...",
   ENGLISH: "Translating to English...",
 }

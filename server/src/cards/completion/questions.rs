@@ -1,15 +1,17 @@
 //! What the chat models are asked about a draft, and what counts as an answer.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::cards::{Gender, WordType};
 use crate::chat_answers::Question;
 
 /// A language German is translated into.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum Language {
     Hungarian,
+    SwissGerman,
     English,
 }
 
@@ -18,6 +20,7 @@ impl Language {
     fn name(self) -> &'static str {
         match self {
             Self::Hungarian => "Hungarian",
+            Self::SwissGerman => "Swiss German",
             Self::English => "English",
         }
     }
@@ -26,6 +29,7 @@ impl Language {
     fn property(self) -> &'static str {
         match self {
             Self::Hungarian => "hungarian",
+            Self::SwissGerman => "swissGerman",
             Self::English => "english",
         }
     }
@@ -35,11 +39,31 @@ impl Language {
         match self {
             Self::Hungarian => {
                 "The learner sees the Hungarian and recalls the German from it. So write natural \
-                 Hungarian that stays as close to the German wording as possible."
+                 Hungarian that stays as close to the German wording as possible, without German \
+                 words."
+            }
+            Self::SwissGerman => {
+                "The learner reads how people in Switzerland say it. So write authentic dialect, \
+                 with the words and grammar people there use, not Standard German with another \
+                 spelling."
             }
             Self::English => {
                 "The learner reads the English to check what the German means. So write natural \
-                 English with exactly the meaning of the German."
+                 English with exactly the meaning of the German, without German words."
+            }
+        }
+    }
+
+    /// Which sense of a word its translation into the language has.
+    fn sense(self) -> &'static str {
+        match self {
+            Self::Hungarian => {
+                "Translate the \"word\" in the sense the \"examples\" use, if there are any. Only \
+                 when they use it in different senses, name each of these senses, separated by \
+                 commas."
+            }
+            Self::SwissGerman | Self::English => {
+                "Translate the \"word\" in the sense the \"examples\" use, if there are any."
             }
         }
     }
@@ -163,33 +187,62 @@ fn question(instructions: &str, card: &Value, property: &str, schema: &Value) ->
     }
 }
 
+/// Asks for the translation of `texts` into `language`: the German `word`, some
+/// of its `examples`, or both. The question holds the word with all its
+/// examples, as they tell in which sense the word is used.
+pub fn word_translations(
+    language: Language,
+    word: &str,
+    examples: &[&str],
+    texts: &[&str],
+) -> Question {
+    translation(
+        language,
+        &format!("{}\n{}", language.advice(), language.sense()),
+        &json!({ "word": word, "examples": examples, "translate": texts }),
+    )
+}
+
 /// Asks for the translation of the German `sentence` into `language`.
-pub fn translation(language: Language, sentence: &str) -> Question {
+pub fn sentence_translation(language: Language, sentence: &str) -> Question {
+    translation(
+        language,
+        language.advice(),
+        &json!({ "sentence": sentence, "translate": [sentence] }),
+    )
+}
+
+/// Asks for the translation of the texts the `card` lists under "translate".
+fn translation(language: Language, advice: &str, card: &Value) -> Question {
     let name = language.name();
-    let property = language.property();
-    let advice = language.advice();
     question(
         &format!(
             "Translate German into {name} for the flashcards of a learner of German.\n\
              {advice}\n\
-             Add no meaning, no German words, no alternatives and no explanations.\n\
+             Add no meaning, no alternatives and no explanations.\n\
              Answer with one translation for each text in \"translate\", in the same order."
         ),
-        &json!({ "sentence": sentence, "translate": [sentence] }),
-        property,
+        card,
+        language.property(),
         &json!({ "type": "array", "items": { "type": "string" } }),
     )
 }
 
-/// The translation into `language` in the answered `text`, without surrounding
-/// spaces. `None` unless there is exactly one that is not blank.
-pub fn read_translation(language: Language, text: &str) -> Option<String> {
+/// The translations into `language` in the answered `text`, without surrounding
+/// spaces. `None` unless there are exactly `count` and none is blank.
+pub fn read_translations(language: Language, count: usize, text: &str) -> Option<Vec<String>> {
     let answer: Value = serde_json::from_str(text).ok()?;
-    let [translation] = answer[language.property()].as_array()?.as_slice() else {
+    let translations = answer[language.property()].as_array()?;
+    if translations.len() != count {
         return None;
-    };
-    let translation = translation.as_str()?.trim();
-    (!translation.is_empty()).then(|| translation.to_owned())
+    }
+    translations
+        .iter()
+        .map(|translation| {
+            let translation = translation.as_str()?.trim();
+            (!translation.is_empty()).then(|| translation.to_owned())
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -220,31 +273,42 @@ mod tests {
     }
 
     #[test]
-    fn reads_only_exactly_one_translation_into_the_language() {
-        use Language::{English, Hungarian};
-        let cases = [
+    fn reads_only_one_translation_for_each_text() {
+        use Language::{English, Hungarian, SwissGerman};
+        let cases: [(_, _, _, Option<&[&str]>); 13] = [
             (
                 Hungarian,
+                1,
                 r#"{ "hungarian": [" Megyek.\n"] }"#,
-                Some("Megyek."),
+                Some(&["Megyek."]),
             ),
-            (English, r#"{ "english": ["I go."] }"#, Some("I go.")),
-            (Hungarian, r#"{ "english": ["I go."] }"#, None),
-            (Hungarian, r#"{ "hungarian": [] }"#, None),
+            (English, 1, r#"{ "english": ["I go."] }"#, Some(&["I go."])),
+            (
+                SwissGerman,
+                2,
+                r#"{ "swissGerman": ["gaa", "I gang."] }"#,
+                Some(&["gaa", "I gang."]),
+            ),
+            (Hungarian, 1, r#"{ "english": ["I go."] }"#, None),
+            (Hungarian, 1, r#"{ "hungarian": [] }"#, None),
             (
                 Hungarian,
+                1,
                 r#"{ "hungarian": ["Megyek.", "Én megyek."] }"#,
                 None,
             ),
-            (Hungarian, r#"{ "hungarian": ["  "] }"#, None),
-            (Hungarian, r#"{ "hungarian": [null] }"#, None),
-            (Hungarian, r#"["Megyek."]"#, None),
-            (Hungarian, "Megyek.", None),
-            (Hungarian, "", None),
+            (Hungarian, 2, r#"{ "hungarian": ["menni"] }"#, None),
+            (Hungarian, 2, r#"{ "hungarian": ["menni", "  "] }"#, None),
+            (Hungarian, 2, r#"{ "hungarian": [null, "Megyek."] }"#, None),
+            (Hungarian, 1, r#"{ "hungarian": "Megyek." }"#, None),
+            (Hungarian, 1, r#"["Megyek."]"#, None),
+            (Hungarian, 1, "Megyek.", None),
+            (Hungarian, 1, "", None),
         ];
-        for (language, text, translation) in cases {
-            let read = read_translation(language, text);
-            assert_eq!(read.as_deref(), translation, "{text}");
+        for (language, count, text, translations) in cases {
+            let expected =
+                translations.map(|texts| texts.iter().map(ToString::to_string).collect());
+            assert_eq!(read_translations(language, count, text), expected, "{text}");
         }
     }
 }
