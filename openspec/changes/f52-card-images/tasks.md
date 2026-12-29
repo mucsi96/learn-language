@@ -5,7 +5,7 @@
 
 ## 1. Remember image counts
 
-- [ ] 1.1 Server: read and change the image counts. Add the migration `create_image_model_settings` (table from `schema.sql`) and regenerate `schema.rs`. Add `server/src/image_model_settings/` with the four models and their labels, and `GET` and `PUT /api/image-model-settings`, both behind `CreateDeck`: the list names every offered model with its count, 0 when none is stored, and a change upserts the count of one model. Add `setImageCounts` and `imageCounts` to `test/db.ts`. Verify in `api` with "refuses unknown models and invalid counts" and "refuses learners without permission to create decks". Scenarios: Unknown models and invalid counts are refused; Image counts require permission to create decks.
+- [x] 1.1 Server: read and change the image counts. Add the migration `create_image_model_settings` (table from `schema.sql`) and regenerate `schema.rs`. Add `server/src/image_model_settings/` with the four models and their labels, and `GET` and `PUT /api/image-model-settings`, both behind `CreateDeck`: the list names every offered model with its count, 0 when none is stored, and a change upserts the count of one model. Add `setImageCounts` and `imageCounts` to `test/db.ts`. Verify in `api` with "refuses unknown models and invalid counts" and "refuses learners without permission to create decks". Scenarios: Unknown models and invalid counts are refused; Image counts require permission to create decks.
 
 ## 2. Set image counts on the Image Models page
 
