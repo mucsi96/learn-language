@@ -33,7 +33,7 @@ export function PictureEditor({
   addLabel: string
   onToggleFavourite: (id: string) => void
   onPictureReady: (picture: EditablePicture, before: string[]) => void
-  onPicturesFinished: () => void
+  onPicturesFinished?: () => void
 }) {
   const making = usePictureMaking({
     sentence,

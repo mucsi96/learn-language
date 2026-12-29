@@ -1,6 +1,6 @@
 import { Spinner } from "@/components/ui/spinner"
 import { pageTitle } from "@/lib/title"
-import { wordTypeNames } from "@/study/vocabulary"
+import { wordTypeHeading } from "@/study/vocabulary"
 import { useCard, type EditableCard } from "./api"
 import { GrammarEditor } from "./GrammarEditor"
 import { SentenceEditor } from "./SentenceEditor"
@@ -46,7 +46,7 @@ export function EditCardPage({
 function kindName(card: EditableCard): string {
   switch (card.type) {
     case "VOCABULARY":
-      return card.wordType ? wordTypeNames[card.wordType] : "-"
+      return wordTypeHeading(card.wordType)
     case "SIMPLE":
       return "Simple"
     case "SPEECH":

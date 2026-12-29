@@ -113,7 +113,7 @@ test("the profile menu leads to the Model Usage page", async ({ page }) => {
   await page.getByRole("banner").getByRole("button", { name: "Profile menu", exact: true }).click();
 
   const entries = page.getByRole("menu").getByRole("menuitem");
-  await expect(entries).toHaveText(["Sources", "Settings", "Model usage"]);
+  await expect(entries).toHaveText(["Sources", "Review cards", "Settings", "Model usage"]);
   const settingsEntry = entries.filter({ hasText: "Settings" });
   const usageEntry = page.getByRole("menu").getByRole("menuitem", { name: "Model usage", exact: true });
   await expect(usageEntry).toHaveAttribute("href", address);

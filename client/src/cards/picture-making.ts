@@ -52,7 +52,7 @@ export function usePictureMaking({
   sentence: string
   pictures: EditablePicture[]
   onReady: (picture: EditablePicture, before: string[]) => void
-  onFinished: () => void
+  onFinished?: () => void
 }) {
   const [run, dispatch] = useReducer(runAfter, null)
   const request = useMutation({
@@ -98,7 +98,7 @@ export function usePictureMaking({
       const failure = progress.find((job) => job.status === "FAILED")
       if (failure) reportFailure(new Error(failure.error))
       const anyMade = jobs.some(({ id }) => statusOf(id) === "COMPLETED")
-      if (anyMade || jobs.length === 0) onFinished()
+      if (anyMade || jobs.length === 0) onFinished?.()
     }
     dispatch({ type: "end" })
   })
