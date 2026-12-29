@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 use axum::http::StatusCode;
 use axum::routing::{get, put};
 use axum::{Json, Router};
+use diesel_async::AsyncPgConnection;
 use serde::{Deserialize, Serialize};
 
 use crate::AppState;
@@ -17,7 +18,8 @@ use crate::extract;
 mod models;
 mod store;
 
-use models::{MODELS, ModelName, Provider};
+pub use models::{ChatModel, Provider};
+use models::{MODELS, ModelName};
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -28,7 +30,7 @@ pub fn routes() -> Router<AppState> {
 /// What the product uses a chat model for.
 #[derive(Clone, Copy, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-enum ChatTask {
+pub enum ChatTask {
     Translation,
     Extraction,
     Classification,
@@ -69,11 +71,20 @@ impl ChatTask {
     }
 }
 
+/// The enabled primary model of `task`, if it has one that is still offered.
+pub async fn primary_model(
+    conn: &mut AsyncPgConnection,
+    task: ChatTask,
+) -> diesel::QueryResult<Option<&'static ChatModel>> {
+    let primary = store::primary(conn, task.as_str()).await?;
+    Ok(primary.and_then(|name| MODELS.iter().find(|model| model.name == name)))
+}
+
 /// An offered chat model with the tasks it is enabled for and those it is the
 /// primary model of.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct ChatModel {
+struct ModelTasks {
     name: &'static str,
     provider: Provider,
     enabled_tasks: Vec<ChatTask>,
@@ -82,7 +93,7 @@ struct ChatModel {
 
 /// Every offered model, in the order the Data Models page shows them. What is
 /// remembered for a model or task no longer offered is left out.
-async fn list(_: CreateDeck, DbConn(mut conn): DbConn) -> Result<Json<Vec<ChatModel>>, AppError> {
+async fn list(_: CreateDeck, DbConn(mut conn): DbConn) -> Result<Json<Vec<ModelTasks>>, AppError> {
     let enabled = store::enabled(&mut conn).await?;
     // Whether the model is primary for the task; `None` when it is not enabled.
     let primary = |model: &str, task: ChatTask| {
@@ -91,8 +102,8 @@ async fn list(_: CreateDeck, DbConn(mut conn): DbConn) -> Result<Json<Vec<ChatMo
             .copied()
     };
     let models = MODELS
-        .into_iter()
-        .map(|(name, provider)| ChatModel {
+        .iter()
+        .map(|&ChatModel { name, provider }| ModelTasks {
             name,
             provider,
             enabled_tasks: ChatTask::ALL

@@ -2,6 +2,7 @@
 // resetting state.
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import pg from "pg";
+import { resetAi } from "./ai.ts";
 import { pod } from "./pod.ts";
 
 const pool = new pg.Pool({
@@ -12,8 +13,9 @@ const pool = new pg.Pool({
   password: "postgres",
 });
 
-/** Empties every app table, keeping Diesel's migration table. */
+/** Empties every app table, keeping Diesel's migration table, and resets the AI providers' stand-in. */
 export async function resetState(): Promise<void> {
+  await resetAi();
   const { rows } = await pool.query<{ table_name: string }>(
     `SELECT table_name FROM information_schema.tables
      WHERE table_schema = 'learn_language'

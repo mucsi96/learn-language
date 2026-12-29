@@ -1,24 +1,115 @@
-use diesel::{OptionalExtension, QueryDsl, Queryable, Selectable, SelectableHelper};
-use diesel_async::{AsyncPgConnection, RunQueryDsl};
+use chrono::NaiveDateTime;
+use diesel::{
+    ExpressionMethods, OptionalExtension, QueryDsl, Queryable, Selectable, SelectableHelper,
+};
+use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 use uuid::Uuid;
 
-use crate::schema::learn_language::example_images;
+use crate::ai::Picture;
+use crate::schema::learn_language::{example_images, image_generation_jobs};
 
-/// A stored picture: its bytes and their media type.
-#[derive(Queryable, Selectable)]
-#[diesel(table_name = example_images)]
-#[diesel(check_for_backend(diesel::pg::Pg))]
-pub struct Picture {
-    pub content_type: String,
-    pub data: Vec<u8>,
-}
+/// How far a job is, as stored.
+pub const PENDING: &str = "PENDING";
+pub const COMPLETED: &str = "COMPLETED";
+const FAILED: &str = "FAILED";
 
 /// The picture with the identifier `id`, if there is one.
 pub async fn find(conn: &mut AsyncPgConnection, id: Uuid) -> diesel::QueryResult<Option<Picture>> {
-    example_images::table
+    let picture = example_images::table
         .find(id)
-        .select(Picture::as_select())
+        .select((example_images::content_type, example_images::data))
         .first(conn)
         .await
-        .optional()
+        .optional()?;
+    Ok(picture.map(|(content_type, data)| Picture { content_type, data }))
+}
+
+/// A picture asked for, and what became of it.
+#[derive(Queryable, Selectable)]
+#[diesel(table_name = image_generation_jobs)]
+#[diesel(check_for_backend(diesel::pg::Pg))]
+pub struct StoredJob {
+    pub id: Uuid,
+    pub status: String,
+    pub error: Option<String>,
+    /// UTC.
+    pub created_at: NaiveDateTime,
+}
+
+/// Adds a pending job for each identifier and full name of an image model.
+pub async fn add_jobs(
+    conn: &mut AsyncPgConnection,
+    jobs: impl Iterator<Item = (Uuid, &str)>,
+    now: NaiveDateTime,
+) -> diesel::QueryResult<()> {
+    let rows: Vec<_> = jobs
+        .map(|(id, model)| {
+            (
+                image_generation_jobs::id.eq(id),
+                image_generation_jobs::status.eq(PENDING),
+                image_generation_jobs::model.eq(model),
+                image_generation_jobs::created_at.eq(now),
+            )
+        })
+        .collect();
+    diesel::insert_into(image_generation_jobs::table)
+        .values(rows)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// The jobs with these identifiers, as far as they exist.
+pub async fn jobs(
+    conn: &mut AsyncPgConnection,
+    ids: &[Uuid],
+) -> diesel::QueryResult<Vec<StoredJob>> {
+    image_generation_jobs::table
+        .filter(image_generation_jobs::id.eq_any(ids))
+        .select(StoredJob::as_select())
+        .load(conn)
+        .await
+}
+
+/// Stores the picture of the job `id` under the same identifier and completes
+/// the job, both or neither.
+pub async fn complete_job(
+    conn: &mut AsyncPgConnection,
+    id: Uuid,
+    picture: &Picture,
+    now: NaiveDateTime,
+) -> diesel::QueryResult<()> {
+    conn.transaction(async |conn| {
+        diesel::insert_into(example_images::table)
+            .values((
+                example_images::id.eq(id),
+                example_images::content_type.eq(&picture.content_type),
+                example_images::data.eq(&picture.data),
+                example_images::created_at.eq(now),
+            ))
+            .execute(conn)
+            .await?;
+        diesel::update(image_generation_jobs::table.find(id))
+            .set(image_generation_jobs::status.eq(COMPLETED))
+            .execute(conn)
+            .await?;
+        Ok(())
+    })
+    .await
+}
+
+/// Ends the jobs without a picture, for the `reason` shown to the learner.
+pub async fn fail_jobs(
+    conn: &mut AsyncPgConnection,
+    ids: &[Uuid],
+    reason: &str,
+) -> diesel::QueryResult<()> {
+    diesel::update(image_generation_jobs::table.filter(image_generation_jobs::id.eq_any(ids)))
+        .set((
+            image_generation_jobs::status.eq(FAILED),
+            image_generation_jobs::error.eq(reason),
+        ))
+        .execute(conn)
+        .await?;
+    Ok(())
 }

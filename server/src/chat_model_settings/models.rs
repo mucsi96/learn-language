@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The company that runs a model.
-#[derive(Clone, Copy, Serialize)]
+#[derive(Clone, Copy, Debug, Serialize)]
 #[serde(rename_all = "UPPERCASE")]
 pub enum Provider {
     OpenAi,
@@ -12,28 +12,90 @@ pub enum Provider {
     Google,
 }
 
-/// Every offered model with its provider, in the order the Data Models page
-/// shows them.
-pub const MODELS: [(&str, Provider); 19] = [
-    ("gpt-6.1-sol", Provider::OpenAi),
-    ("gpt-6-astra", Provider::OpenAi),
-    ("gpt-6-sol", Provider::OpenAi),
-    ("gpt-5.5", Provider::OpenAi),
-    ("gpt-5.6-sol", Provider::OpenAi),
-    ("gpt-5.6-terra", Provider::OpenAi),
-    ("gpt-5.6-luna", Provider::OpenAi),
-    ("claude-sonnet-4-5", Provider::Anthropic),
-    ("claude-sonnet-5", Provider::Anthropic),
-    ("claude-haiku-4-5", Provider::Anthropic),
-    ("claude-opus-4-8", Provider::Anthropic),
-    ("claude-opus-5-5", Provider::Anthropic),
-    ("grok-4.6", Provider::Xai),
-    ("grok-4.3", Provider::Xai),
-    ("gemini-3.1-pro-preview", Provider::Google),
-    ("gemini-3-flash-preview", Provider::Google),
-    ("gemini-3.5-flash", Provider::Google),
-    ("gemini-3.6-flash", Provider::Google),
-    ("gemini-3.7-flash", Provider::Google),
+/// A chat model the product offers, by the name its provider knows it by.
+pub struct ChatModel {
+    pub name: &'static str,
+    pub provider: Provider,
+}
+
+/// Every offered model, in the order the Data Models page shows them.
+pub static MODELS: [ChatModel; 19] = [
+    ChatModel {
+        name: "gpt-6.1-sol",
+        provider: Provider::OpenAi,
+    },
+    ChatModel {
+        name: "gpt-6-astra",
+        provider: Provider::OpenAi,
+    },
+    ChatModel {
+        name: "gpt-6-sol",
+        provider: Provider::OpenAi,
+    },
+    ChatModel {
+        name: "gpt-5.5",
+        provider: Provider::OpenAi,
+    },
+    ChatModel {
+        name: "gpt-5.6-sol",
+        provider: Provider::OpenAi,
+    },
+    ChatModel {
+        name: "gpt-5.6-terra",
+        provider: Provider::OpenAi,
+    },
+    ChatModel {
+        name: "gpt-5.6-luna",
+        provider: Provider::OpenAi,
+    },
+    ChatModel {
+        name: "claude-sonnet-4-5",
+        provider: Provider::Anthropic,
+    },
+    ChatModel {
+        name: "claude-sonnet-5",
+        provider: Provider::Anthropic,
+    },
+    ChatModel {
+        name: "claude-haiku-4-5",
+        provider: Provider::Anthropic,
+    },
+    ChatModel {
+        name: "claude-opus-4-8",
+        provider: Provider::Anthropic,
+    },
+    ChatModel {
+        name: "claude-opus-5-5",
+        provider: Provider::Anthropic,
+    },
+    ChatModel {
+        name: "grok-4.6",
+        provider: Provider::Xai,
+    },
+    ChatModel {
+        name: "grok-4.3",
+        provider: Provider::Xai,
+    },
+    ChatModel {
+        name: "gemini-3.1-pro-preview",
+        provider: Provider::Google,
+    },
+    ChatModel {
+        name: "gemini-3-flash-preview",
+        provider: Provider::Google,
+    },
+    ChatModel {
+        name: "gemini-3.5-flash",
+        provider: Provider::Google,
+    },
+    ChatModel {
+        name: "gemini-3.6-flash",
+        provider: Provider::Google,
+    },
+    ChatModel {
+        name: "gemini-3.7-flash",
+        provider: Provider::Google,
+    },
 ];
 
 /// The name of an offered model.
@@ -51,7 +113,7 @@ impl TryFrom<String> for ModelName {
     type Error = &'static str;
 
     fn try_from(name: String) -> Result<Self, Self::Error> {
-        if MODELS.iter().any(|(offered, _)| *offered == name) {
+        if MODELS.iter().any(|model| model.name == name) {
             Ok(Self(name))
         } else {
             Err("not a model the product offers")

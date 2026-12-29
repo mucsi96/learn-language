@@ -62,6 +62,7 @@ podman kube play \
   --publish 127.0.0.1::80 \
   --publish 127.0.0.1::5432 \
   --publish 127.0.0.1::8153 \
+  --publish 127.0.0.1::8154 \
   --publish 127.0.0.1::8080 \
   "$POD_YAML"
 
@@ -80,6 +81,7 @@ BASE_URL=$BASE_URL
 DB_PORT=$(host_port db 5432)
 OIDC_URL=http://localhost:$(host_port mock-oidc 8153)
 SERVER_URL=http://localhost:$(host_port server 8080)
+AI_URL=http://localhost:$(host_port mock-ai 8154)
 EOF
 
 container_state() {

@@ -65,6 +65,18 @@ pub mod learn_language {
     }
 
     diesel::table! {
+        learn_language.image_generation_jobs (id) {
+            id -> Uuid,
+            #[max_length = 20]
+            status -> Varchar,
+            #[max_length = 255]
+            model -> Varchar,
+            error -> Nullable<Text>,
+            created_at -> Timestamp,
+        }
+    }
+
+    diesel::table! {
         learn_language.image_model_settings (id) {
             id -> Int4,
             #[max_length = 255]
@@ -226,6 +238,7 @@ pub mod learn_language {
         cards,
         chat_model_settings,
         example_images,
+        image_generation_jobs,
         image_model_settings,
         known_words,
         learning_partners,
