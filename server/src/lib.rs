@@ -27,6 +27,7 @@ mod known_words;
 mod learning_partners;
 mod model_usage;
 mod pomodoro;
+mod provider_billing;
 mod schema;
 mod source_groups;
 mod sources;
@@ -63,6 +64,7 @@ pub fn app(state: AppState) -> Router {
         .merge(learning_partners::routes())
         .merge(model_usage::routes())
         .merge(pomodoro::routes())
+        .merge(provider_billing::routes())
         .merge(source_groups::routes())
         .merge(sources::routes())
         .merge(study::routes())

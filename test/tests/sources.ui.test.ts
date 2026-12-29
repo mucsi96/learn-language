@@ -155,10 +155,10 @@ test("a source list that could not be read is reported, not shown as empty", asy
 
   await page.goto("/sources");
 
-  // One for the source list, one for the learner's Pomodoro, which every page restores.
+  // One each for the source list, the learner's Pomodoro and the billing alerts, which every page asks for.
   await expect(
     page.getByRole("region", { name: /^Notifications/ }).getByRole("listitem"),
-  ).toHaveText([/^An error occurred\.\s*Forbidden$/, /^An error occurred\.\s*Forbidden$/]);
+  ).toHaveText(Array(3).fill(/^An error occurred\.\s*Forbidden$/));
   await expect(heading(page)).toBeVisible();
   await expect(page.getByText("No sources yet", { exact: true })).toHaveCount(0);
   await expect(sourcesTable(page)).toHaveCount(0);

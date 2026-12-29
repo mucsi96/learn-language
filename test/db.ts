@@ -919,3 +919,23 @@ export async function getPomodoro(userId: string): Promise<StoredPomodoro | unde
   );
   return rows[0]?.pomodoro;
 }
+
+/** Billing trouble at an AI provider, as the product remembers it. */
+export type BillingIssueRow = {
+  /** The provider as stored. */
+  provider: "OPENAI" | "ANTHROPIC" | "ELEVENLABS";
+  /** When the trouble began; by default with the last refusal. */
+  first?: Date;
+  /** When the provider last refused work for billing reasons. */
+  last: Date;
+};
+
+/** Makes the product remember billing trouble at a provider. */
+export async function createBillingIssue({ provider, last, first = last }: BillingIssueRow): Promise<void> {
+  await pool.query(
+    `INSERT INTO learn_language.provider_billing_issues
+       (provider, occurrence_id, first_detected_at, last_detected_at)
+     VALUES ($1, gen_random_uuid(), $2, $3)`,
+    [provider, first, last],
+  );
+}

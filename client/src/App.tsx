@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils"
 import { ModelUsagePage } from "@/model-usage/ModelUsagePage"
 import { startingFilters, type UsageFilters } from "@/model-usage/usage-filters"
 import { ProfileMenu } from "@/profile/ProfileMenu"
+import { BillingAlerts } from "@/provider-billing/BillingAlerts"
 import { isSettingsPath, SettingsPage } from "@/settings/SettingsPage"
 import { JsonSourcePage } from "@/sources/JsonSourcePage"
 import { SourcesPage } from "@/sources/SourcesPage"
@@ -74,6 +75,7 @@ export function App() {
             )}
           </ProfileMenu>
         </header>
+        <BillingAlerts />
         {studyPageOf !== null && pomodoro.loadFailed && (
           <PomodoroAlert onRetry={pomodoro.retry} />
         )}
