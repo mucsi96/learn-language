@@ -10,10 +10,16 @@ export type CompletionStep =
 
 /**
  * What the server tells about a draft's completion: the steps as they begin,
- * then how it ended. A failed one says why.
+ * also how many pictures are being drawn whenever that changes, then how it
+ * ended. A failed one says why.
  */
 type CompletionEvent =
-  | { type: "progress"; text: string; step: CompletionStep }
+  | {
+      type: "progress"
+      text: string
+      step: CompletionStep
+      activeImages: number
+    }
   | { type: "completed"; text: string }
   | { type: "failed"; reason: string }
 
@@ -23,11 +29,16 @@ type CompletionOutcome =
 
 /**
  * How far a draft's completion is. Its `text` is what the learner knows the
- * card by.
+ * card by, and `activeImages` how many of its pictures are being drawn.
  */
 type CompletionState =
   | { state: "waiting" }
-  | { state: "working"; text: string; step: CompletionStep }
+  | {
+      state: "working"
+      text: string
+      step: CompletionStep
+      activeImages: number
+    }
   | CompletionOutcome
 
 export type DraftProgress = { id: string } & CompletionState
@@ -120,8 +131,8 @@ export function useDraftCompletion(sourceId: string, onDone: () => void) {
 }
 
 /**
- * Has the draft completed. Calls `onStep` with each step as it begins, and
- * resolves to how the completion ended.
+ * Has the draft completed. Calls `onStep` with each step as it begins and as
+ * it goes on, and resolves to how the completion ended.
  */
 async function completeDraft(
   id: string,
@@ -137,7 +148,12 @@ async function completeDraft(
   for await (const event of events) {
     switch (event.type) {
       case "progress":
-        onStep({ state: "working", text: event.text, step: event.step })
+        onStep({
+          state: "working",
+          text: event.text,
+          step: event.step,
+          activeImages: event.activeImages,
+        })
         break
       case "completed":
         return { state: "completed", text: event.text }

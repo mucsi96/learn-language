@@ -12,7 +12,7 @@ import {
   translationRequests,
   useTokens,
 } from "../ai.ts";
-import { expectNoSidewaysScrolling, pictureColor, tableColumns } from "../app.ts";
+import { expectNoSidewaysScrolling, expectWithinScreenWidth, pictureColor, tableColumns } from "../app.ts";
 import {
   createGrammarCard,
   createPictures,
@@ -1616,4 +1616,82 @@ test("logs the calls that illustrate a sentence", async ({ page }) => {
       { ...drawing, Model: "gpt-image-2.6-flare-medium" },
       { ...drawing, Model: "gpt-image-2.6-sunburst-medium" },
     ]);
+});
+
+/** The part of the progress dialog about the calls to image models. */
+const imageCalls = (page: Page) => progressDialog(page).getByRole("region", { name: "Image API", exact: true });
+
+test("counts the running image calls of all cards", async ({ page }) => {
+  await setImageCounts([
+    { model: `${sunburst}-medium`, count: 1 },
+    { model: `${flare}-medium`, count: 2 },
+  ]);
+  await enableModels([{ model: "gpt-5.6-sol", task: "IMAGE_DESCRIPTION", primary: true }]);
+  await answerScenes([
+    "A shopkeeper greets a customer",
+    "Two hikers meet on a mountain path",
+    "A teacher waves to her class",
+  ]);
+  await drawPicture(sunburst, yellowPicture);
+  await drawPicture(flare, redPicture);
+  await holdPictures(sunburst);
+  await holdPictures(flare);
+  await createTag();
+  await createSentenceCard({
+    id: "abend",
+    sourceId: "saetze",
+    readiness: "DRAFT",
+    german: "Guten Abend!",
+    hungarian: "Jó estét!",
+    english: "Good evening!",
+  });
+
+  await page.goto("/sources/saetze/cards?readiness=draft");
+  await completeAll(page, 2);
+
+  const dialog = progressDialog(page);
+  const calls = imageCalls(page);
+  const heading = calls.getByRole("heading", { name: "Image API", exact: true });
+  await expect(heading).toBeVisible();
+  await expect(calls.getByText("6 active", { exact: true })).toBeVisible();
+  await expect(calls.getByText("0 waiting", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("0 / 2", { exact: true })).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  await expectWithinScreenWidth(page, [
+    heading,
+    calls.getByText("6 active", { exact: true }),
+    calls.getByText("0 waiting", { exact: true }),
+  ]);
+  await expectNoSidewaysScrolling(page);
+
+  await releasePictures(flare);
+
+  await expect(calls.getByText("2 active", { exact: true })).toBeVisible();
+  await expect(calls.getByText("0 waiting", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("0 / 2", { exact: true })).toBeVisible();
+
+  await releasePictures(sunburst);
+
+  await expect(dialog.getByText("2 / 2", { exact: true })).toBeVisible();
+  await expect(calls.getByText("0 active", { exact: true })).toBeVisible();
+  await expect(calls.getByText("0 waiting", { exact: true })).toBeVisible();
+});
+
+test("shows no image calls when no pictures are made", async ({ page }) => {
+  await createSource(grammatik);
+  await createGrammarCard({
+    id: "gehen",
+    sourceId: "grammatik",
+    readiness: "DRAFT",
+    german: "Ich gehe.",
+    hungarian: "Megyek.",
+  });
+
+  await completeGrammatik(page);
+
+  await expect(progressDialog(page).getByText("1 / 1", { exact: true })).toBeVisible();
+  await expect(imageCalls(page).getByText("0 active", { exact: true })).toBeVisible();
+  await expect(imageCalls(page).getByText("0 waiting", { exact: true })).toBeVisible();
 });
