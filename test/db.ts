@@ -189,6 +189,27 @@ export async function forgetStartingModelChoices(): Promise<void> {
   ]);
 }
 
+/** How many images an image model makes per example, by its full name, such as `gpt-image-2.6-sunburst-medium`. */
+export type ImageCount = { model: string; count: number };
+
+/** Makes the product remember the image count of each model. */
+export async function setImageCounts(counts: ImageCount[]): Promise<void> {
+  await pool.query(
+    `INSERT INTO learn_language.image_model_settings (model_name, image_count)
+     SELECT * FROM unnest($1::text[], $2::int[])`,
+    [counts.map(({ model }) => model), counts.map(({ count }) => count)],
+  );
+}
+
+/** Every image count the product remembers, in ascending order of model. */
+export async function imageCounts(): Promise<ImageCount[]> {
+  const { rows } = await pool.query<ImageCount>(
+    `SELECT model_name AS model, image_count AS count FROM learn_language.image_model_settings
+     ORDER BY model_name COLLATE "C"`,
+  );
+  return rows;
+}
+
 /** An AI call as the tests arrange it: by default a chat call for `TRANSLATION`, made just now. */
 export type CallRow = {
   model: string;

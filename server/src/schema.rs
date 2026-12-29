@@ -65,6 +65,15 @@ pub mod learn_language {
     }
 
     diesel::table! {
+        learn_language.image_model_settings (id) {
+            id -> Int4,
+            #[max_length = 255]
+            model_name -> Varchar,
+            image_count -> Int4,
+        }
+    }
+
+    diesel::table! {
         learn_language.known_words (id) {
             id -> Int4,
             #[max_length = 255]
@@ -217,6 +226,7 @@ pub mod learn_language {
         cards,
         chat_model_settings,
         example_images,
+        image_model_settings,
         known_words,
         learning_partners,
         model_usage_logs,

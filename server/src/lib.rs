@@ -16,6 +16,7 @@ pub mod error;
 pub mod extract;
 mod health;
 mod identifier;
+mod image_model_settings;
 mod images;
 mod known_cards_export;
 mod known_lemmas;
@@ -50,6 +51,7 @@ pub fn app(state: AppState) -> Router {
         .merge(api_tokens::routes())
         .merge(cards::routes())
         .merge(chat_model_settings::routes())
+        .merge(image_model_settings::routes())
         .merge(images::routes())
         .merge(known_cards_export::routes())
         .merge(known_words::routes())
