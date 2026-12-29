@@ -104,8 +104,8 @@ async fn show(
     }))
 }
 
-/// The vocabulary and sentence cards of all sources that wait in review, each
-/// with everything needed to edit it, earliest due first.
+/// The cards of all sources and types that wait in review, each with everything
+/// needed to edit it, earliest due first.
 async fn list_in_review(
     _: CreateDeck,
     DbConn(mut conn): DbConn,

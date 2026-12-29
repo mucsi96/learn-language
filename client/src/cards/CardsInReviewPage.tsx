@@ -6,9 +6,9 @@ import { withForm } from "./card-forms"
 import { ReviewCard } from "./ReviewCard"
 
 /**
- * The page of the vocabulary and sentence cards waiting in review, each with
- * its edit form. When they cannot be loaded, only the heading is shown; the
- * failure is reported as a notification.
+ * The page of the cards of every kind waiting in review, each with its edit
+ * form. When they cannot be loaded, only the heading is shown; the failure is
+ * reported as a notification.
  */
 export function CardsInReviewPage() {
   const { data: cards, isPending } = useCardsInReview()
