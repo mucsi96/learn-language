@@ -15,7 +15,9 @@ use crate::extract;
 mod store;
 
 pub fn routes() -> Router<AppState> {
-    Router::new().route("/model-usage-logs", get(list))
+    Router::new()
+        .route("/model-usage-logs", get(list))
+        .route("/model-usage-logs/summary", get(summary))
 }
 
 /// The kind of model a call was made to, as stored and on the wire.
@@ -201,6 +203,55 @@ fn calls_per_dollar(cost_usd: Option<&BigDecimal>) -> u64 {
         .unwrap_or(0)
 }
 
+/// How a model did at a task, over all its remembered calls.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ModelSummary {
+    /// As stored, like the task of a call.
+    task: String,
+    model: String,
+    total_calls: i64,
+    rated_calls: i64,
+    /// With two decimals; none without rated calls.
+    average_rating: Option<f64>,
+    /// A decimal string, so that the sum stays exact.
+    total_cost_usd: String,
+}
+
+impl From<store::StoredSummary> for ModelSummary {
+    fn from(stored: store::StoredSummary) -> Self {
+        Self {
+            average_rating: average_rating_hundredths(&stored)
+                .map(|hundredths| hundredths as f64 / 100.0),
+            task: stored.task,
+            model: stored.model,
+            total_calls: stored.total_calls,
+            rated_calls: stored.rated_calls,
+            total_cost_usd: stored.total_cost_usd.unwrap_or_default().to_plain_string(),
+        }
+    }
+}
+
+/// The average rating in hundredths, half rounded up. Integers keep an average
+/// such as 4.005, which has no exact floating point form, from being rounded down.
+fn average_rating_hundredths(stored: &store::StoredSummary) -> Option<i64> {
+    let count = stored.rated_calls;
+    stored
+        .rating_sum
+        .and_then(|sum| (200 * sum + count).checked_div(2 * count))
+}
+
+/// The models by average rating as shown, highest first and unrated ones last.
+/// Models with the same average follow each other by name.
+fn summarize(mut stored: Vec<store::StoredSummary>) -> Vec<ModelSummary> {
+    stored.sort_by(|a, b| {
+        average_rating_hundredths(b)
+            .cmp(&average_rating_hundredths(a))
+            .then_with(|| a.model.cmp(&b.model))
+    });
+    stored.into_iter().map(ModelSummary::from).collect()
+}
+
 /// The calls that match the filter, newest first.
 async fn list(
     _: CreateDeck,
@@ -214,4 +265,60 @@ async fn list(
         .collect::<Result<_, _>>()
         .map_err(AppError::internal)?;
     Ok(Json(calls))
+}
+
+/// Every model at every task it was called for, best rated first.
+async fn summary(
+    _: CreateDeck,
+    DbConn(mut conn): DbConn,
+) -> Result<Json<Vec<ModelSummary>>, AppError> {
+    Ok(Json(summarize(store::summary(&mut conn).await?)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::store::StoredSummary;
+    use super::summarize;
+
+    #[test]
+    fn orders_models_by_the_average_rating_as_shown() {
+        let rated = |model: &str, rated_calls, rating_sum| StoredSummary {
+            task: "TRANSLATION".to_owned(),
+            model: model.to_owned(),
+            total_calls: 1000,
+            rated_calls,
+            rating_sum,
+            total_cost_usd: None,
+        };
+
+        let summaries = summarize(vec![
+            rated("unrated-b", 0, None),
+            rated("unrated-a", 0, None),
+            // 4.0049...
+            rated("just-below-half", 203, Some(813)),
+            // 4.0125 and 4.01 are both shown as 4.01.
+            rated("same-b", 80, Some(321)),
+            rated("same-a", 100, Some(401)),
+            // Exactly 4.005.
+            rated("half", 200, Some(801)),
+            rated("best", 1, Some(5)),
+        ]);
+
+        let shown: Vec<_> = summaries
+            .iter()
+            .map(|summary| (summary.model.as_str(), summary.average_rating))
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                ("best", Some(5.0)),
+                ("half", Some(4.01)),
+                ("same-a", Some(4.01)),
+                ("same-b", Some(4.01)),
+                ("just-below-half", Some(4.0)),
+                ("unrated-a", None),
+                ("unrated-b", None),
+            ]
+        );
+    }
 }

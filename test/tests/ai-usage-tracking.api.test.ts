@@ -20,9 +20,12 @@ function fromApp(token: string): Record<string, string> {
 test("refuses learners without permission to create decks", async () => {
   await rememberCalls([{ model: "gpt-5.6-sol" }]);
 
-  const response = await fetch(callsUrl, { headers: fromApp(await getReaderAccessToken()) });
+  const headers = fromApp(await getReaderAccessToken());
+  for (const url of [callsUrl, `${callsUrl}/summary`]) {
+    const response = await fetch(url, { headers });
 
-  expect(response.status).toBe(403);
-  expect(await response.json()).toEqual({ error: "Forbidden" });
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "Forbidden" });
+  }
   expect(await rememberedCalls()).toEqual([{ model: "gpt-5.6-sol", type: "CHAT", task: "TRANSLATION" }]);
 });
