@@ -1,15 +1,20 @@
 use bigdecimal::BigDecimal;
 use chrono::NaiveDateTime;
 use diesel::dsl::{count, count_star, sum};
-use diesel::{ExpressionMethods, QueryDsl, Queryable, Selectable, SelectableHelper};
+use diesel::pg::Pg;
+use diesel::sql_types::Bool;
+use diesel::{
+    BoolExpressionMethods, BoxableExpression, ExpressionMethods, IntoSql, QueryDsl, Queryable,
+    Selectable, SelectableHelper,
+};
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 
-use super::CallFilter;
+use super::{CallFilter, CallType, Day, Task};
 use crate::schema::learn_language::model_usage_logs;
 
 #[derive(Queryable, Selectable)]
 #[diesel(table_name = model_usage_logs)]
-#[diesel(check_for_backend(diesel::pg::Pg))]
+#[diesel(check_for_backend(Pg))]
 pub struct StoredCall {
     pub id: i32,
     pub model_name: String,
@@ -26,31 +31,61 @@ pub struct StoredCall {
     pub created_at: NaiveDateTime,
 }
 
+/// The condition a call meets when it matches everything given, both to be
+/// listed and to be cleared.
+fn matches(
+    day: Option<Day>,
+    call_type: Option<CallType>,
+    task: Option<Task>,
+) -> Box<dyn BoxableExpression<model_usage_logs::table, Pg, SqlType = Bool>> {
+    let mut condition: Box<dyn BoxableExpression<_, _, SqlType = _>> =
+        Box::new(true.into_sql::<Bool>());
+    if let Some(day) = day {
+        condition = Box::new(
+            condition
+                .and(model_usage_logs::created_at.ge(day.start.naive_utc()))
+                .and(model_usage_logs::created_at.lt(day.end.naive_utc())),
+        );
+    }
+    if let Some(call_type) = call_type {
+        condition = Box::new(condition.and(model_usage_logs::model_type.eq(call_type.as_str())));
+    }
+    if let Some(task) = task {
+        condition = Box::new(condition.and(model_usage_logs::operation_type.eq(task.as_str())));
+    }
+    condition
+}
+
 /// The calls that match `filter`, newest first. Of calls made at the same
 /// moment, the one remembered last comes first.
 pub(super) async fn list(
     conn: &mut AsyncPgConnection,
     filter: &CallFilter,
 ) -> diesel::QueryResult<Vec<StoredCall>> {
-    let mut calls = model_usage_logs::table
+    model_usage_logs::table
+        .filter(matches(filter.day, filter.call_type, filter.task))
         .select(StoredCall::as_select())
         .order((
             model_usage_logs::created_at.desc(),
             model_usage_logs::id.desc(),
         ))
-        .into_boxed();
-    if let Some(day) = filter.day {
-        calls = calls
-            .filter(model_usage_logs::created_at.ge(day.start.naive_utc()))
-            .filter(model_usage_logs::created_at.lt(day.end.naive_utc()));
-    }
-    if let Some(call_type) = filter.call_type {
-        calls = calls.filter(model_usage_logs::model_type.eq(call_type.as_str()));
-    }
-    if let Some(task) = filter.task {
-        calls = calls.filter(model_usage_logs::operation_type.eq(task.as_str()));
-    }
-    calls.load(conn).await
+        .load(conn)
+        .await
+}
+
+/// Forgets the calls of `day` that match the type and task given. The day is
+/// required, so that the whole log is never cleared at once.
+pub(super) async fn clear(
+    conn: &mut AsyncPgConnection,
+    day: Day,
+    call_type: Option<CallType>,
+    task: Option<Task>,
+) -> diesel::QueryResult<()> {
+    diesel::delete(model_usage_logs::table)
+        .filter(matches(Some(day), call_type, task))
+        .execute(conn)
+        .await?;
+    Ok(())
 }
 
 /// What the calls of one model for one task add up to.

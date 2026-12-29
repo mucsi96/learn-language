@@ -20,5 +20,5 @@
 
 ## 4. Clear a day's calls
 
-- [ ] 4.1 Server: `DELETE /api/model-usage-logs` behind `CreateDeck`, with the filter of the list and a required day. Verify in `api` with "refuses to clear without a valid day, type and task" and by extending "refuses learners without permission to create decks" with clearing. Scenarios: Invalid wishes to clear are refused; Model usage requires permission to create decks.
+- [x] 4.1 Server: `DELETE /api/model-usage-logs` behind `CreateDeck`, with the filter of the list and a required day. Verify in `api` with "refuses to clear without a valid day, type and task" and by extending "refuses learners without permission to create decks" with clearing. Scenarios: Invalid wishes to clear are refused; Model usage requires permission to create decks.
 - [ ] 4.2 Client: the button "Clear logs" with its hint, offered while a day is chosen, which clears the calls on screen and refreshes the log and the summary. Verify in `ui` with "clears today's calls", "clears only the calls that match the filters", "clears the learner's day", "reports that clearing failed and keeps the calls" and, as the page is now complete, "the Model Usage page fits a phone screen". Scenarios: Clears logs when clicking delete button; Only the filtered calls are cleared; Clearing covers the learner's day; Clearing fails; Model Usage page on a phone-sized screen.
