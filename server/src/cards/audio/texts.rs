@@ -1,9 +1,10 @@
-//! Which texts of a vocabulary card need audio.
+//! Which texts of a card need audio, and what a card is called.
 
 use serde::Serialize;
 use serde_json::Value;
 
 use crate::cards::given;
+use crate::sources::CardType;
 use crate::voices::Language;
 
 /// A text of a card to be read aloud, exactly as it is stored.
@@ -15,29 +16,15 @@ pub struct CardText {
     pub context: Option<String>,
 }
 
-/// The texts of a vocabulary card with the stored content `data` that need
-/// audio: its German word, its Hungarian translation, and the German and the
-/// Hungarian sentence of its chosen example. A blank text needs none, and a
-/// text that is both word and sentence is read once.
-pub fn needed(data: &Value) -> Vec<CardText> {
-    let chosen = data["examples"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .find(|example| example["isSelected"] == true)
-        .unwrap_or(&Value::Null);
-    let german_sentence = given(&chosen["de"]);
-    let hungarian_sentence = given(&chosen["translation"]["hu"]);
-    let texts = [
-        (given(&data["word"]), Language::German, german_sentence),
-        (
-            given(&data["translation"]["hu"]),
-            Language::Hungarian,
-            hungarian_sentence,
-        ),
-        (german_sentence, Language::German, None),
-        (hungarian_sentence, Language::Hungarian, None),
-    ];
+/// The texts of a card with the stored content `data` that need audio. A blank
+/// text needs none, and one that is on the card twice in a language, such as a
+/// word that is also its sentence, is read once.
+pub fn needed(card_type: CardType, data: &Value) -> Vec<CardText> {
+    let texts = match card_type {
+        CardType::Vocabulary => vocabulary_texts(data),
+        CardType::Speech => sentence_texts(data),
+        CardType::Grammar | CardType::Simple => Vec::new(),
+    };
     let mut needed: Vec<CardText> = Vec::new();
     for (text, language, context) in texts {
         let Some(text) = text else { continue };
@@ -53,6 +40,56 @@ pub fn needed(data: &Value) -> Vec<CardText> {
         }
     }
     needed
+}
+
+/// A text a card may have, its language, and the sentence that is its context.
+type StoredText<'a> = (Option<&'a str>, Language, Option<&'a str>);
+
+/// The German word, its Hungarian translation, and the German and the Hungarian
+/// sentence of the chosen example.
+fn vocabulary_texts(data: &Value) -> Vec<StoredText<'_>> {
+    let chosen = data["examples"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|example| example["isSelected"] == true)
+        .unwrap_or(&Value::Null);
+    let german_sentence = given(&chosen["de"]);
+    let hungarian_sentence = given(&chosen["translation"]["hu"]);
+    vec![
+        (given(&data["word"]), Language::German, german_sentence),
+        (
+            given(&data["translation"]["hu"]),
+            Language::Hungarian,
+            hungarian_sentence,
+        ),
+        (german_sentence, Language::German, None),
+        (hungarian_sentence, Language::Hungarian, None),
+    ]
+}
+
+/// The German sentence and its Hungarian translation. Of several sentences the
+/// first one counts, whichever is chosen.
+fn sentence_texts(data: &Value) -> Vec<StoredText<'_>> {
+    let sentence = &data["examples"][0];
+    vec![
+        (given(&sentence["de"]), Language::German, None),
+        (
+            given(&sentence["translation"]["hu"]),
+            Language::Hungarian,
+            None,
+        ),
+    ]
+}
+
+/// What the learner knows a card with the stored content `data` by: its German
+/// word, or its first German sentence. None when it is missing or blank.
+pub fn name(card_type: CardType, data: &Value) -> Option<&str> {
+    match card_type {
+        CardType::Vocabulary => given(&data["word"]),
+        CardType::Speech => given(&data["examples"][0]["de"]),
+        CardType::Grammar | CardType::Simple => None,
+    }
 }
 
 /// Those of the `needed` texts that none of the card's audio reads, given the
@@ -87,7 +124,7 @@ mod tests {
     }
 
     #[test]
-    fn needs_the_word_and_the_chosen_example_in_both_languages() {
+    fn a_vocabulary_card_needs_its_word_and_chosen_example_in_both_languages() {
         let cases = [
             (
                 "only the chosen example",
@@ -165,7 +202,85 @@ mod tests {
             ("no content", json!({}), vec![]),
         ];
         for (name, data, expected) in cases {
-            assert_eq!(needed(&data), expected, "{name}");
+            assert_eq!(needed(CardType::Vocabulary, &data), expected, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_sentence_card_needs_its_first_sentence_in_both_languages() {
+        let cases = [
+            (
+                "only German and Hungarian",
+                json!({
+                    "examples": [{
+                        "de": "Guten Abend!",
+                        "translation": { "hu": "Jó estét!", "en": "Good evening!", "ch": "Guete Abig!" },
+                        "isSelected": true,
+                    }],
+                }),
+                vec![german("Guten Abend!", None), hungarian("Jó estét!", None)],
+            ),
+            (
+                "several sentences",
+                json!({
+                    "examples": [
+                        { "de": "Guten Morgen!", "translation": { "hu": "Jó reggelt!" } },
+                        { "de": "Guten Abend!", "translation": { "hu": "Jó estét!" }, "isSelected": true },
+                    ],
+                }),
+                vec![
+                    german("Guten Morgen!", None),
+                    hungarian("Jó reggelt!", None),
+                ],
+            ),
+            (
+                "no translation",
+                json!({ "examples": [{ "de": "Guten Abend!" }] }),
+                vec![german("Guten Abend!", None)],
+            ),
+            (
+                "null and blank texts",
+                json!({ "examples": [{ "de": " \n", "translation": { "hu": null } }] }),
+                vec![],
+            ),
+            (
+                "a blank sentence before another",
+                json!({ "examples": [{ "de": " " }, { "de": "Guten Abend!" }] }),
+                vec![],
+            ),
+            (
+                "the same sentence in both languages",
+                json!({ "examples": [{ "de": "Taxi!", "translation": { "hu": "Taxi!" } }] }),
+                vec![german("Taxi!", None), hungarian("Taxi!", None)],
+            ),
+            ("no sentences", json!({ "examples": [] }), vec![]),
+            ("no content", json!({}), vec![]),
+        ];
+        for (name, data, expected) in cases {
+            assert_eq!(needed(CardType::Speech, &data), expected, "{name}");
+        }
+    }
+
+    #[test]
+    fn names_a_card_by_its_german_word_or_first_sentence() {
+        let word_and_sentence = json!({
+            "word": "Haus",
+            "examples": [{ "de": "Das Haus ist groß." }],
+        });
+        let several = json!({
+            "examples": [{ "de": "Guten Morgen!" }, { "de": "Guten Abend!", "isSelected": true }],
+        });
+        let blank = json!({ "word": " ", "examples": [{ "de": " " }, { "de": "Guten Abend!" }] });
+        let cases = [
+            (CardType::Vocabulary, &word_and_sentence, Some("Haus")),
+            (CardType::Vocabulary, &several, None),
+            (CardType::Vocabulary, &blank, None),
+            (CardType::Speech, &several, Some("Guten Morgen!")),
+            (CardType::Speech, &blank, None),
+            (CardType::Speech, &Value::Null, None),
+        ];
+        for (card_type, data, expected) in cases {
+            assert_eq!(name(card_type, data), expected, "{data}");
         }
     }
 

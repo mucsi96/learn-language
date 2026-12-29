@@ -240,7 +240,7 @@ impl CardType {
     /// Every card type, in the order they are offered.
     pub(crate) const ALL: [Self; 4] = [Self::Vocabulary, Self::Speech, Self::Grammar, Self::Simple];
 
-    pub(crate) fn as_str(self) -> &'static str {
+    pub(crate) const fn as_str(self) -> &'static str {
         match self {
             Self::Vocabulary => "VOCABULARY",
             Self::Speech => "SPEECH",

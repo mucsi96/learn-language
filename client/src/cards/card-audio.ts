@@ -10,12 +10,12 @@ export type MissingText = {
   context: string | null
 }
 
-/** A reviewed or ready vocabulary card that misses audio. */
+/** A reviewed or ready card that misses audio. */
 export type CardMissingAudio = {
   id: string
   sourceId: string
-  /** What the learner knows the card by: its German word, or its identifier without one. */
-  word: string
+  /** What the learner knows the card by: its German word or sentence, or its identifier without one. */
+  name: string
   /** Those of all its texts that need audio, also of texts that have it. */
   languages: Language[]
   /** Never empty. */

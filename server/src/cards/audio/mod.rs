@@ -8,7 +8,7 @@ use chrono::Utc;
 use serde::{Deserialize, Serialize};
 
 use self::texts::CardText;
-use super::{CardQuery, given};
+use super::CardQuery;
 use crate::auth::CreateDeck;
 use crate::db::DbConn;
 use crate::error::AppError;
@@ -24,9 +24,9 @@ mod texts;
 pub struct CardMissingAudio {
     id: String,
     source_id: String,
-    /// What the learner knows the card by: its German word, or its identifier
-    /// without one.
-    word: String,
+    /// What the learner knows the card by: its German word or sentence, or its
+    /// identifier without one.
+    name: String,
     /// The languages of every text needing audio, also of those that have it.
     languages: Vec<Language>,
     /// The texts to have read, never none.
@@ -36,14 +36,16 @@ pub struct CardMissingAudio {
 impl CardMissingAudio {
     /// What the card misses, or none when all its texts have their audio.
     fn new(card: store::Candidate) -> Option<Self> {
-        let needed = texts::needed(&card.data);
+        let needed = texts::needed(card.card_type, &card.data);
         let languages = Language::ALL
             .into_iter()
             .filter(|&language| needed.iter().any(|text| text.language == language))
             .collect();
         let missing = texts::missing(needed, &card.audio_texts);
         (!missing.is_empty()).then(|| Self {
-            word: given(&card.data["word"]).unwrap_or(&card.id).to_owned(),
+            name: texts::name(card.card_type, &card.data)
+                .unwrap_or(&card.id)
+                .to_owned(),
             id: card.id,
             source_id: card.source_id,
             languages,
@@ -52,8 +54,8 @@ impl CardMissingAudio {
     }
 }
 
-/// The reviewed and ready vocabulary cards of all sources that miss audio,
-/// earliest due first.
+/// The reviewed and ready cards of all sources that miss audio, earliest due
+/// first.
 pub async fn list_missing(
     _: CreateDeck,
     DbConn(mut conn): DbConn,

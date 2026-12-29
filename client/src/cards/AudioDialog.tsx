@@ -28,13 +28,13 @@ function stepText(step: AudioStep): string {
 function hint(card: CardProgress): string {
   switch (card.state) {
     case "waiting":
-      return `${card.word}: Queued`
+      return `${card.name}: Queued`
     case "working":
-      return `${card.word}: ${stepText(card.step)}`
+      return `${card.name}: ${stepText(card.step)}`
     case "completed":
-      return `${card.word}: Done`
+      return `${card.name}: Done`
     case "failed":
-      return `${card.word}: Error - ${card.reason}`
+      return `${card.name}: Error - ${card.reason}`
   }
 }
 
@@ -65,7 +65,7 @@ export function AudioDialog({
         total={total}
         marks={cards.map((card) => ({
           id: card.id,
-          name: card.word,
+          name: card.name,
           state: card.state,
           hint: hint(card),
         }))}

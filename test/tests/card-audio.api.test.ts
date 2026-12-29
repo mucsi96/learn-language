@@ -73,7 +73,7 @@ test("refuses to generate audio without permission to create decks", async () =>
     {
       id: "haus",
       sourceId: "goethe-a1",
-      word: "Haus",
+      name: "Haus",
       languages: ["de"],
       missing: [{ text: "Haus", language: "de", context: null }],
     },
