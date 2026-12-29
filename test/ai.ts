@@ -20,8 +20,8 @@ export function answerText(text: string): Promise<void> {
   return post("control", { text });
 }
 
-/** What models answer about drafts: by language, the translation of each German text. */
-export type DraftAnswers = { hungarian?: Record<string, string>; english?: Record<string, string> };
+/** What models answer about drafts: the word type and gender of each German word, and by language the translation of each German text. */
+export type DraftAnswers = Partial<Record<"wordType" | "gender" | "hungarian" | "english", Record<string, string>>>;
 
 /**
  * Makes every chat model answer questions about drafts with `answers`, or only `model`. A text arranged before
@@ -31,7 +31,7 @@ export function answerDrafts(answers: DraftAnswers, model?: string): Promise<voi
   return post("control", { drafts: [{ model, answers }] });
 }
 
-/** Holds back chat answers from now on until they are released: of a model, in a language or about a text to translate, by its name. */
+/** Holds back chat answers from now on until they are released: of a model, to what is asked for, such as `hungarian` or `gender`, or about a text. */
 export function holdAnswers(name: string): Promise<void> {
   return post("hold", { name });
 }

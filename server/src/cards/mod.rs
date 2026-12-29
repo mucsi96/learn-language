@@ -41,7 +41,7 @@ pub fn routes() -> Router<AppState> {
 }
 
 /// The part of speech of a vocabulary card's word, as stored and on the wire.
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "UPPERCASE")]
 pub(crate) enum WordType {
     Verb,
@@ -61,7 +61,7 @@ pub(crate) enum WordType {
 
 /// The grammatical gender of a vocabulary card's German word, as stored and on
 /// the wire.
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "UPPERCASE")]
 pub(crate) enum Gender {
     Masculine,

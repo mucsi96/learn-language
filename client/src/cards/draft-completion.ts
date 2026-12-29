@@ -5,7 +5,7 @@ import { fetchEvents } from "@/lib/api"
 import { notice } from "@/lib/notice"
 
 /** What the models are asked for while the learner waits. */
-export type CompletionStep = "HUNGARIAN" | "ENGLISH"
+export type CompletionStep = "WORD_TYPE" | "GENDER" | "HUNGARIAN" | "ENGLISH"
 
 /**
  * What the server tells about a draft's completion: the steps as they begin,

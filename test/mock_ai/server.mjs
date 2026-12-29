@@ -27,8 +27,8 @@ let requests;
 let translations;
 /**
  * What is held back until it is released: the answers of a model or a voice, by
- * the provider's name for it, or those about a draft, by the language or a text
- * to translate.
+ * the provider's name for it, or those about a draft, by what is asked for, such
+ * as `hungarian` or `gender`, or by a text asked about.
  * @type {Map<string, PromiseWithResolvers<void>>}
  */
 const held = new Map();
@@ -265,24 +265,30 @@ const generateContentQuestion = ({ contents, generationConfig }, { path }) => ({
 });
 
 /**
- * What a question about a draft asks to translate: its answer has one list,
- * named by the language, and its last line is JSON with the texts.
+ * What a question about a draft asks for: the one property of its answer, such
+ * as `hungarian` or `wordType`, and the texts it is asked of. Its last line is
+ * the card as JSON, with the texts to translate if it asks for a translation.
  */
-function translationAsked(prompt, schema) {
-  const card = prompt.split("\n").at(-1);
-  if (!card.startsWith("{")) return undefined;
-  return { language: Object.keys(schema.properties)[0], texts: JSON.parse(card).translate };
+function draftAsked(prompt, schema) {
+  const lastLine = prompt.split("\n").at(-1);
+  if (!lastLine.startsWith("{")) return undefined;
+  const { word, translate } = JSON.parse(lastLine);
+  const property = Object.keys(schema.properties)[0];
+  return { property, texts: translate ?? [word], isTranslation: translate !== undefined };
 }
 
-/** The model's translations, without the texts none was arranged for. The one arranged last counts. */
-function arrangedTranslations(model, { language, texts }) {
-  const translations = texts.flatMap((text) => {
+/**
+ * The model's answer: a list of translations, without the texts none was
+ * arranged for, or one value about the word. The one arranged last counts.
+ */
+function arrangedAnswer(model, { property, texts, isTranslation }) {
+  const values = texts.flatMap((text) => {
     const arranged = answers.drafts.findLast(
-      (draft) => (draft.model ?? model) === model && draft.answers[language]?.[text] !== undefined,
+      (draft) => (draft.model ?? model) === model && draft.answers[property]?.[text] !== undefined,
     );
-    return arranged ? [arranged.answers[language][text]] : [];
+    return arranged ? [arranged.answers[property][text]] : [];
   });
-  return translations.length > 0 ? JSON.stringify({ [language]: translations }) : undefined;
+  return values.length > 0 ? JSON.stringify({ [property]: isTranslation ? values : values[0] }) : undefined;
 }
 
 /**
@@ -291,11 +297,11 @@ function arrangedTranslations(model, { language, texts }) {
  */
 const arranged = (read, chat) => async (body, address) => {
   const { model, prompt, schema } = read(body, address);
-  const asked = translationAsked(prompt, schema);
-  if (asked) translations.push({ ...asked, prompt });
-  const holds = [model, ...(asked ? [asked.language, ...asked.texts] : [])];
+  const asked = draftAsked(prompt, schema);
+  if (asked?.isTranslation) translations.push({ language: asked.property, texts: asked.texts, prompt });
+  const holds = [model, ...(asked ? [asked.property, ...asked.texts] : [])];
   await Promise.all(holds.map((name) => held.get(name)?.promise));
-  const text = (asked && arrangedTranslations(model, asked)) ?? answers.text;
+  const text = (asked && arrangedAnswer(model, asked)) ?? answers.text;
   return text === undefined ? refusal(503, "No chat answer was arranged") : chat(model, text);
 };
 

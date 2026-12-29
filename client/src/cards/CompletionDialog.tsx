@@ -48,6 +48,8 @@ const looks = {
 
 /** What the learner reads while the models are asked for each step. */
 const stepTexts: Record<CompletionStep, string> = {
+  WORD_TYPE: "Detecting word type...",
+  GENDER: "Detecting gender...",
   HUNGARIAN: "Translating to Hungarian...",
   ENGLISH: "Translating to English...",
 }
