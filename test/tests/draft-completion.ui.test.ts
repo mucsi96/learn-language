@@ -1,5 +1,13 @@
 import type { Page } from "@playwright/test";
-import { aiRequests, answerDrafts, holdAnswers, releaseAnswers, translationRequests } from "../ai.ts";
+import {
+  aiRequests,
+  answerDrafts,
+  holdAnswers,
+  releaseAnswers,
+  type TranslationRequest,
+  translationRequests,
+  useTokens,
+} from "../ai.ts";
 import { expectNoSidewaysScrolling, tableColumns } from "../app.ts";
 import {
   createGrammarCard,
@@ -741,10 +749,30 @@ function enableOnlySol(): Promise<void> {
   ]);
 }
 
-/** Opens the draft view of "Wortschatz" and completes its only card. */
-async function completeWortschatz(page: Page): Promise<void> {
+/** Opens the draft view of "Wortschatz" and completes all its `count` cards. */
+async function completeWortschatz(page: Page, count = 1): Promise<void> {
   await page.goto("/sources/wortschatz/cards?readiness=draft");
-  await completeAll(page, 1);
+  await completeAll(page, count);
+}
+
+/** Adds the source "Wortschatz" with the only card haus, a draft for "Haus" without translations and examples. */
+async function createHaus(): Promise<void> {
+  await createSource(wortschatz);
+  await createVocabularyCard({ id: "haus", sourceId: "wortschatz", readiness: "DRAFT", word: "Haus" });
+}
+
+/** What a model answers that knows everything about "Haus". */
+const hausAnswers = {
+  wordType: { Haus: "NOUN" },
+  gender: { Haus: "NEUTER" },
+  hungarian: { Haus: "ház" },
+  swissGerman: { Haus: "Huus" },
+  english: { Haus: "house" },
+};
+
+/** The translations asked for by language: a word's languages are asked at the same time, so in no fixed order. */
+async function translationsByLanguage(): Promise<TranslationRequest[]> {
+  return (await translationRequests()).toSorted((a, b) => a.language.localeCompare(b.language));
 }
 
 test("keeps a word's forms and pictures", async ({ page }) => {
@@ -954,4 +982,327 @@ test("cards without a usable German text fail without asking a model", async ({ 
   expect(await Promise.all(ids.map(getCard))).toEqual(drafts);
   expect(await aiRequests()).toEqual([]);
   expect(await rememberedCalls()).toEqual([]);
+});
+
+test("completes imported vocabulary drafts", async ({ page }) => {
+  await enableOnlySol();
+  await createSource(wortschatz);
+  await answerDrafts(
+    {
+      wordType: { Haus: "NOUN", Baum: "NOUN" },
+      gender: { Haus: "NEUTER", Baum: "MASCULINE" },
+      hungarian: { Baum: "fa", "Der Baum ist groß.": "A fa nagy." },
+      swissGerman: { Baum: "Baum", "Der Baum ist groß.": "De Baum isch gross." },
+      english: { Baum: "tree", "Der Baum ist groß.": "The tree is big." },
+    },
+    "gpt-5.6-sol",
+  );
+  await importDrafts(page, "wortschatz", [
+    { id: "full", word: "Haus", hu: "Saját magyar", en: "My English", ch: "Mis Schwiizerdütsch" },
+    { id: "partial", word: "Baum", hu: "Másik saját magyar", example: "Der Baum ist groß." },
+  ]);
+
+  await completeWortschatz(page, 2);
+
+  await expect(notification(page, "2 card(s) completed")).toBeVisible();
+  const full = await getCard("full");
+  expect(full?.readiness).toBe("IN_REVIEW");
+  expect(full?.data).toEqual({
+    word: "Haus",
+    wordType: "NOUN",
+    gender: "NEUTER",
+    translation: { hu: "Saját magyar", en: "My English", ch: "Mis Schwiizerdütsch" },
+    examples: [],
+    classificationModel: "gpt-5.6-sol",
+  });
+  const partial = await getCard("partial");
+  expect(partial?.readiness).toBe("IN_REVIEW");
+  expect(partial?.data).toEqual({
+    word: "Baum",
+    wordType: "NOUN",
+    gender: "MASCULINE",
+    translation: { hu: "Másik saját magyar", en: "tree", ch: "Baum" },
+    examples: [
+      {
+        de: "Der Baum ist groß.",
+        translation: { hu: "A fa nagy.", en: "The tree is big.", ch: "De Baum isch gross." },
+        isSelected: true,
+      },
+    ],
+    classificationModel: "gpt-5.6-sol",
+    translationModel: "gpt-5.6-sol",
+  });
+  // Nothing about "Haus", and "Baum" itself is not asked for in Hungarian.
+  expect(await translationsByLanguage()).toMatchObject([
+    { language: "english", texts: ["Baum", "Der Baum ist groß."] },
+    { language: "hungarian", texts: ["Der Baum ist groß."] },
+    { language: "swissGerman", texts: ["Baum", "Der Baum ist groß."] },
+  ]);
+});
+
+test("asks only for the translations a word and its examples miss", async ({ page }) => {
+  await enableOnlySol();
+  await createSource(wortschatz);
+  await createVocabularyCard({
+    id: "lernen",
+    sourceId: "wortschatz",
+    readiness: "DRAFT",
+    word: "lernen",
+    hungarian: "tanulni",
+    english: "to learn",
+    swissGerman: "   ",
+    examples: [
+      {
+        german: "Ich lerne Deutsch.",
+        hungarian: "Németül tanulok.",
+        english: "I study German.",
+        swissGerman: "Ich lerne Düütsch.",
+      },
+      { german: "Wir lernen zusammen.", hungarian: "Együtt tanulunk.", swissGerman: "Mir lerned zäme." },
+    ],
+  });
+  await answerDrafts(
+    {
+      wordType: { lernen: "VERB" },
+      swissGerman: { lernen: "lärne" },
+      english: { lernen: "to study", "Wir lernen zusammen.": "We learn together." },
+    },
+    "gpt-5.6-sol",
+  );
+
+  await completeWortschatz(page);
+
+  await expect(notification(page, "1 card(s) completed")).toBeVisible();
+  expect(await getCard("lernen")).toMatchObject({
+    readiness: "IN_REVIEW",
+    data: {
+      translation: { hu: "tanulni", en: "to learn", ch: "lärne" },
+      examples: [
+        {
+          de: "Ich lerne Deutsch.",
+          translation: { hu: "Németül tanulok.", en: "I study German.", ch: "Ich lerne Düütsch." },
+        },
+        {
+          de: "Wir lernen zusammen.",
+          translation: { hu: "Együtt tanulunk.", en: "We learn together.", ch: "Mir lerned zäme." },
+        },
+      ],
+    },
+  });
+  // The English request holds the word, whose translation is there, only to tell what the example is about.
+  expect(await translationsByLanguage()).toEqual([
+    { language: "english", texts: ["Wir lernen zusammen."], prompt: expect.stringContaining('"lernen"') },
+    { language: "swissGerman", texts: ["lernen"], prompt: expect.stringContaining('"Wir lernen zusammen."') },
+  ]);
+});
+
+test("tells the models what a translation is for", async ({ page }) => {
+  await enableOnlySol();
+  await createSource(wortschatz);
+  await createVocabularyCard({
+    id: "kommen",
+    sourceId: "wortschatz",
+    readiness: "DRAFT",
+    word: "kommen",
+    examples: [{ german: "Der Wind kommt aus Osten." }],
+  });
+  await answerDrafts(
+    {
+      wordType: { kommen: "VERB" },
+      hungarian: { kommen: "jönni", "Der Wind kommt aus Osten.": "A szél keletről jön." },
+      swissGerman: { kommen: "cho", "Der Wind kommt aus Osten.": "De Wind chunt us em Oschte." },
+      english: { kommen: "to come", "Der Wind kommt aus Osten.": "The wind comes from the east." },
+    },
+    "gpt-5.6-sol",
+  );
+
+  await completeWortschatz(page);
+
+  await expect(notification(page, "1 card(s) completed")).toBeVisible();
+  const requests = await translationsByLanguage();
+  expect(requests.map(({ language }) => language)).toEqual(["english", "hungarian", "swissGerman"]);
+  for (const { prompt } of requests) {
+    expect(prompt).toContain('"kommen"');
+    expect(prompt).toContain('"Der Wind kommt aus Osten."');
+  }
+  const [, hungarian, swissGerman] = requests;
+  expect(hungarian.prompt).toContain("The learner sees the Hungarian and recalls the German");
+  expect(hungarian.prompt).toContain("as close to the German wording as possible");
+  expect(swissGerman.prompt).toContain("authentic dialect");
+  expect(await getCard("kommen")).toMatchObject({
+    data: { translation: { hu: "jönni" }, examples: [{ translation: { hu: "A szél keletről jön." } }] },
+  });
+});
+
+test("asks each task's own models", async ({ page }) => {
+  await enableModels([
+    { model: "gpt-5.6-sol", task: "CLASSIFICATION" },
+    { model: "gemini-3.1-pro-preview", task: "CLASSIFICATION", primary: true },
+    { model: "gemini-3.1-pro-preview", task: "TRANSLATION", primary: true },
+  ]);
+  await createHaus();
+  await answerDrafts(hausAnswers);
+
+  await completeWortschatz(page);
+
+  await expect(notification(page, "1 card(s) completed")).toBeVisible();
+  const calls = (await rememberedCalls()).map(({ model, task }) => `${task} by ${model}`);
+  expect(calls.toSorted()).toEqual([
+    "CLASSIFICATION by gemini-3.1-pro-preview",
+    "CLASSIFICATION by gemini-3.1-pro-preview",
+    "CLASSIFICATION by gpt-5.6-sol",
+    "CLASSIFICATION by gpt-5.6-sol",
+    "TRANSLATION by gemini-3.1-pro-preview",
+    "TRANSLATION by gemini-3.1-pro-preview",
+    "TRANSLATION by gemini-3.1-pro-preview",
+  ]);
+});
+
+test("a word without a primary model for Translation fails before any model is asked", async ({ page }) => {
+  await enableModels([{ model: "gpt-5.6-sol", task: "CLASSIFICATION", primary: true }]);
+  await createHaus();
+  await answerDrafts(hausAnswers);
+  const draft = await getCard("haus");
+
+  await completeWortschatz(page);
+
+  await expect(failures(page)).toHaveText(["haus: Error - No primary chat model configured for Translation"]);
+  expect(await getCard("haus")).toEqual(draft);
+  expect(await aiRequests()).toEqual([]);
+});
+
+test("passes over unusable answers", async ({ page }) => {
+  await enableModels([
+    { model: "gpt-5.6-sol", task: "CLASSIFICATION", primary: true },
+    { model: "grok-4.6", task: "CLASSIFICATION" },
+    { model: "gpt-5.6-sol", task: "TRANSLATION", primary: true },
+    { model: "grok-4.6", task: "TRANSLATION" },
+  ]);
+  await createSource(wortschatz);
+  await createVocabularyCard({
+    id: "baum",
+    sourceId: "wortschatz",
+    readiness: "DRAFT",
+    word: "Baum",
+    examples: [{ german: "Der Baum ist groß." }],
+  });
+  // No translation is arranged for the example, so the answers lack it.
+  await answerDrafts(
+    {
+      wordType: { Baum: "plant" },
+      gender: { Baum: "none" },
+      hungarian: { Baum: "élőfa" },
+      swissGerman: { Baum: "Bäumli" },
+      english: { Baum: "beam" },
+    },
+    "gpt-5.6-sol",
+  );
+  await answerDrafts(
+    {
+      wordType: { Baum: "NOUN" },
+      gender: { Baum: "MASCULINE" },
+      hungarian: { Baum: "fa", "Der Baum ist groß.": "A fa nagy." },
+      swissGerman: { Baum: "Baum", "Der Baum ist groß.": "De Baum isch gross." },
+      english: { Baum: "tree", "Der Baum ist groß.": "The tree is big." },
+    },
+    "grok-4.6",
+  );
+
+  await completeWortschatz(page);
+
+  await expect(notification(page, "1 card(s) completed")).toBeVisible();
+  const baum = await getCard("baum");
+  expect(baum?.readiness).toBe("IN_REVIEW");
+  expect(baum?.data).toEqual({
+    word: "Baum",
+    wordType: "NOUN",
+    gender: "MASCULINE",
+    translation: { hu: "fa", ch: "Baum", en: "tree" },
+    examples: [
+      {
+        de: "Der Baum ist groß.",
+        translation: { hu: "A fa nagy.", ch: "De Baum isch gross.", en: "The tree is big." },
+        isSelected: true,
+      },
+    ],
+    classificationModel: "grok-4.6",
+    translationModel: "grok-4.6",
+  });
+});
+
+test("names the steps of a vocabulary card", async ({ page }) => {
+  await enableOnlySol();
+  await createHaus();
+  await answerDrafts(hausAnswers, "gpt-5.6-sol");
+  const languages = ["hungarian", "swissGerman", "english"];
+  for (const name of ["wordType", "gender", ...languages]) await holdAnswers(name);
+
+  await completeWortschatz(page);
+  await mark(page, "haus").hover();
+
+  await expect(page.getByText("Haus: Detecting word type...", { exact: true })).toBeVisible();
+
+  await releaseAnswers("wordType");
+
+  await expect(page.getByText("Haus: Detecting gender...", { exact: true })).toBeVisible();
+
+  await releaseAnswers("gender");
+
+  await expect(page.getByText("Haus: Translating to multiple languages...", { exact: true })).toBeVisible();
+  // None is answered yet, so all languages are asked at the same time.
+  await expect.poll(translationRequests).toHaveLength(3);
+
+  for (const language of languages) await releaseAnswers(language);
+
+  await expect(page.getByText("Haus: Done", { exact: true })).toBeVisible();
+});
+
+test("logs the calls that complete a noun", async ({ page }) => {
+  await enableOnlySol();
+  await createHaus();
+  await answerDrafts(hausAnswers, "gpt-5.6-sol");
+  await useTokens({ chat: { input: 100, answer: 30, thinking: 20 } });
+
+  await completeWortschatz(page);
+  await expect(notification(page, "1 card(s) completed")).toBeVisible();
+  await page.goto("/model-usage");
+
+  const call = { Type: "CHAT", Model: "gpt-5.6-sol", Usage: "100 / 50 tokens", "Per $1": "500" };
+  const translation = { ...call, Operation: "Translation" };
+  const classification = { ...call, Operation: "Classification" };
+  const usageLogs = page.getByRole("table", { name: "Usage Logs", exact: true });
+  // Newest first.
+  await expect
+    .poll(() => tableColumns(usageLogs, ["Type", "Model", "Operation", "Usage", "Per $1"]))
+    .toEqual([translation, translation, translation, classification, classification]);
+});
+
+test("remembers the models that answered", async ({ page }) => {
+  await enableModels([
+    { model: "gpt-5.6-sol", task: "CLASSIFICATION", primary: true },
+    { model: "grok-4.6", task: "TRANSLATION", primary: true },
+    { model: "claude-sonnet-5", task: "TRANSLATION" },
+  ]);
+  await createSource(wortschatz);
+  await createVocabularyCard({ id: "laufen", sourceId: "wortschatz", readiness: "DRAFT", word: "laufen" });
+  await answerDrafts({ wordType: { laufen: "VERB" } }, "gpt-5.6-sol");
+  // Without an arranged answer, grok-4.6 refuses the Hungarian translation.
+  await answerDrafts({ swissGerman: { laufen: "laufe" }, english: { laufen: "to run" } }, "grok-4.6");
+  await answerDrafts(
+    { hungarian: { laufen: "futni" }, swissGerman: { laufen: "renne" }, english: { laufen: "to walk" } },
+    "claude-sonnet-5",
+  );
+
+  await completeWortschatz(page);
+
+  await expect(notification(page, "1 card(s) completed")).toBeVisible();
+  expect(await getCard("laufen")).toMatchObject({
+    readiness: "IN_REVIEW",
+    data: {
+      wordType: "VERB",
+      translation: { hu: "futni", ch: "laufe", en: "to run" },
+      translationModel: "claude-sonnet-5",
+      classificationModel: "gpt-5.6-sol",
+    },
+  });
 });
