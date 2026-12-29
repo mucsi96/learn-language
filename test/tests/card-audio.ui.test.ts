@@ -46,6 +46,10 @@ const finished = (page: Page, text: string) => audioDialog(page).getByText(text,
 /** How many texts are being read and how many wait for their turn. */
 const audioCalls = (page: Page) => audioDialog(page).getByRole("region", { name: "Audio API", exact: true });
 const germanWords = (page: Page) => page.getByRole("textbox", { name: "German translation", exact: true });
+/** The card headed by the German `word` on the Cards In Review page. */
+const reviewCard = (page: Page, word: string) => page.getByRole("article", { name: word, exact: true });
+const approveButton = (page: Page, word: string) =>
+  reviewCard(page, word).getByRole("button", { name: "Mark as reviewed", exact: true });
 const counter = (page: Page) => page.getByRole("status", { name: /^Remaining cards/ });
 const notifications = (page: Page) => page.getByRole("region", { name: /^Notifications/ });
 const notification = (page: Page, text: string) =>
@@ -109,6 +113,10 @@ const createVoicesOfBothProviders = () =>
 const createReviewed = (card: Parameters<typeof createVocabularyCard>[0]) =>
   createVocabularyCard({ readiness: "REVIEWED", ...card });
 
+/** Adds a vocabulary card that waits in review. */
+const createInReview = (card: Parameters<typeof createVocabularyCard>[0]) =>
+  createVocabularyCard({ readiness: "IN_REVIEW", ...card });
+
 /** Adds the source "Speech A1", which holds sentence cards. */
 const createSpeechA1 = () =>
   createSource({ id: "speech-a1", name: "Speech A1", languageLevel: "A1", cardTypes: "SPEECH" });
@@ -160,6 +168,21 @@ const hund = { id: "hund-kutya", word: "Hund", hungarian: "kutya" };
 const maus = { id: "maus-eger", word: "Maus", hungarian: "egér" };
 /** verstehen-erteni with a shorter example. */
 const ichVerstehe = { ...verstehen, examples: [{ german: "Ich verstehe.", hungarian: "Értem.", chosen: true }] };
+
+/** Can be approved as it is, once the pictures are stored. */
+const hoeren = {
+  id: "hoeren-hallani",
+  word: "hören",
+  hungarian: "hallani",
+  examples: [{ german: "Ich höre Musik.", chosen: true, pictures: [{ id: yellowPictureId, favourite: true }] }],
+};
+/** Can be approved as it is, once the pictures are stored. */
+const sehen = {
+  id: "sehen-latni",
+  word: "sehen",
+  hungarian: "látni",
+  examples: [{ german: "Ich sehe das Meer.", chosen: true, pictures: [{ id: yellowPictureId, favourite: true }] }],
+};
 
 const umfahren = {
   id: "umfahren-elut",
@@ -356,26 +379,79 @@ test("counts all kinds of cards together", async ({ page }) => {
 
 test("counts a card just approved when the page is opened again", async ({ page }) => {
   await createPictures();
-  await createVocabularyCard({
-    id: "hoeren-hallani",
-    readiness: "IN_REVIEW",
-    word: "hören",
-    hungarian: "hallani",
-    examples: [{ german: "Ich höre Musik.", chosen: true, pictures: [{ id: yellowPictureId, favourite: true }] }],
-  });
-  await createVocabularyCard({ id: "sehen-latni", readiness: "IN_REVIEW", word: "sehen", hungarian: "látni" });
+  await createInReview(hoeren);
+  await createInReview({ id: "sehen-latni", word: "sehen", hungarian: "látni" });
   await page.goto(reviewAddress);
 
-  await page
-    .getByRole("article", { name: "hören", exact: true })
-    .getByRole("button", { name: "Mark as reviewed", exact: true })
-    .click();
+  await approveButton(page, "hören").click();
   await expect(notification(page, "Card marked as reviewed")).toBeVisible();
   await page.reload();
 
   await expect(generateButton(page)).toHaveText("Generate audio for 1 cards");
   await expect(germanWords(page)).toHaveCount(1);
   await expect(germanWords(page)).toHaveValue("sehen");
+});
+
+test("the button appears once the only card is reviewed", async ({ page }) => {
+  await createPictures();
+  await createInReview({
+    id: "review-then-audio",
+    word: "hören",
+    hungarian: "hallani",
+    examples: [
+      {
+        german: "Ich höre Musik.",
+        hungarian: "Zenét hallgatok.",
+        chosen: true,
+        pictures: [{ id: yellowPictureId, favourite: false }],
+      },
+    ],
+  });
+  await openReviewPage(page);
+  await expect(approveButton(page, "hören")).toBeVisible();
+  await expect(generateButton(page)).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Toggle favorite", exact: true }).click();
+  await approveButton(page, "hören").click();
+
+  await expect(notification(page, "Card marked as reviewed")).toBeVisible();
+  await expect(generateButton(page)).toHaveText("Generate audio for 1 cards");
+});
+
+test("the button appears after the last of several cards", async ({ page }) => {
+  await createPictures();
+  await createInReview(hoeren);
+  await createInReview(sehen);
+  await openReviewPage(page);
+
+  await approveButton(page, "hören").click();
+
+  await expect(notification(page, "Card marked as reviewed")).toBeVisible();
+  await expect(counter(page)).toHaveText("1");
+  await expect(generateButton(page)).toHaveCount(0);
+
+  await approveButton(page, "sehen").click();
+
+  await expect(generateButton(page)).toHaveText("Generate audio for 2 cards");
+  await expect(counter(page)).toHaveCount(0);
+});
+
+test("the button appears once the last card left to approve is deleted", async ({ page }) => {
+  await createPictures();
+  await createInReview(hoeren);
+  await createInReview(sehen);
+  await openReviewPage(page);
+  await approveButton(page, "hören").click();
+  await expect(notification(page, "Card marked as reviewed")).toBeVisible();
+  await expect(generateButton(page)).toHaveCount(0);
+
+  await reviewCard(page, "sehen").getByRole("button", { name: "Delete card", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Confirmation", exact: true })
+    .getByRole("button", { name: "Yes", exact: true })
+    .click();
+
+  await expect(generateButton(page)).toHaveText("Generate audio for 1 cards");
 });
 
 test("reports that counting failed and keeps the page", async ({ page }) => {

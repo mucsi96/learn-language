@@ -251,6 +251,24 @@ export function useCardsInReview() {
 }
 
 /**
+ * Changes the cards the Cards In Review page lists, if it is open. When none is
+ * left to approve then, the cards missing audio are counted again, as the
+ * approved ones may be among them.
+ */
+function changeCardsInReview(
+  queryClient: QueryClient,
+  change: (cards: EditableCard[]) => EditableCard[]
+) {
+  const cards = queryClient.setQueryData<EditableCard[]>(
+    ["cards-in-review"],
+    (cards) => cards && change(cards)
+  )
+  if (cards && !cards.some((card) => card.readiness === "IN_REVIEW")) {
+    void queryClient.invalidateQueries({ queryKey: ["cards-missing-audio"] })
+  }
+}
+
+/**
  * The scope all saves of a card share, so they reach the server one after the
  * other: a save that starts when pictures are finished can meet another one,
  * and a card can be deleted while it is being saved.
@@ -338,8 +356,8 @@ export function useApproveCard(
         (card) => card && { ...card, readiness: "REVIEWED" }
       )
       // The Cards In Review page marks the card and counts those left.
-      queryClient.setQueryData<EditableCard[]>(["cards-in-review"], (cards) =>
-        cards?.map((card) =>
+      changeCardsInReview(queryClient, (cards) =>
+        cards.map((card) =>
           card.id === cardId ? { ...card, readiness: "REVIEWED" } : card
         )
       )
@@ -437,8 +455,8 @@ export function useDeleteReviewCard(sourceId: string, cardId: string) {
     mutationFn: () => deleteCard(sourceId, cardId),
     onSuccess: () => {
       toast.success("Card deleted", notice)
-      queryClient.setQueryData<EditableCard[]>(["cards-in-review"], (cards) =>
-        cards?.filter((card) => card.id !== cardId)
+      changeCardsInReview(queryClient, (cards) =>
+        cards.filter((card) => card.id !== cardId)
       )
       return refreshCard(queryClient, sourceId, cardId)
     },

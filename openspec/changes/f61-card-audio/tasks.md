@@ -4,7 +4,7 @@ Tests are in `test/tests/`: `joining` is the new `joining-cards.ui.test.ts`, `au
 
 ## 1. The button appears without reloading
 
-- [ ] 1.1 Client: count the cards missing audio again each time approving or deleting leaves no listed card to approve. Add `changeCardsInReview` to `cards/api.ts` and use it in `useApproveCard` and `useDeleteReviewCard`. Verify in `audio` with "the button appears once the only card is reviewed", "the button appears after the last of several cards" and "the button appears once the last card left to approve is deleted"; the tests of `card-approval.ui.test.ts` stay green. Scenarios: The button appears once the only card is reviewed; The button appears after the last of several cards; Deleting the last card left to approve; and, still passing with their existing tests, A card just approved is counted when the page is opened again; Counting fails.
+- [x] 1.1 Client: count the cards missing audio again each time approving or deleting leaves no listed card to approve. Add `changeCardsInReview` to `cards/api.ts` and use it in `useApproveCard` and `useDeleteReviewCard`. Verify in `audio` with "the button appears once the only card is reviewed", "the button appears after the last of several cards" and "the button appears once the last card left to approve is deleted"; the tests of `card-approval.ui.test.ts` stay green. Scenarios: The button appears once the only card is reviewed; The button appears after the last of several cards; Deleting the last card left to approve; and, still passing with their existing tests, A card just approved is counted when the page is opened again; Counting fails.
 
 ## 2. Cards join a session studied alone
 
