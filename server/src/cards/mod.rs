@@ -18,6 +18,7 @@ use crate::extract;
 use crate::sources::{self, CardType};
 use crate::study::{History, calendar_days, histories};
 
+mod completion;
 mod edit;
 mod health;
 pub mod store;
@@ -29,7 +30,7 @@ pub fn routes() -> Router<AppState> {
     // `/cards/complete`.
     Router::new()
         .route("/cards", get(list).post(create))
-        .route("/cards/complete", post(complete))
+        .route("/cards/complete", post(completion::complete))
         .route("/cards/delete", post(delete_all))
         .route("/cards/mark-known", post(mark_known))
         .route("/cards/mark-suggested-known", post(mark_suggested_known))
@@ -493,35 +494,6 @@ async fn create(
         ));
     }
     Ok((StatusCode::CREATED, Json(CreatedCard { id: card.id })))
-}
-
-/// The card a learner asks to make ready to study.
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct CardToComplete {
-    id: String,
-}
-
-#[derive(Serialize)]
-struct CompletedCard {
-    id: String,
-    readiness: Readiness,
-}
-
-/// Makes a simple draft ready to study, leaving its texts and schedule as
-/// they are. Any other card is no draft that can be completed here.
-async fn complete(
-    _: CreateDeck,
-    DbConn(mut conn): DbConn,
-    extract::Json(CardToComplete { id }): extract::Json<CardToComplete>,
-) -> Result<Json<CompletedCard>, AppError> {
-    if !store::make_ready(&mut conn, &id).await? {
-        return Err(AppError::NotFound);
-    }
-    Ok(Json(CompletedCard {
-        id,
-        readiness: Readiness::Ready,
-    }))
 }
 
 /// Longest card or source id, in characters, as the database stores it.

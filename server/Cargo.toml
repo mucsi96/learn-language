@@ -19,6 +19,7 @@ diesel = { version = "2", default-features = false, features = ["postgres_backen
 diesel-async = { version = "0.10", features = ["postgres", "bb8", "migrations"] }
 diesel_migrations = "2"
 fsrs = "7"
+futures-util = { version = "0.3", default-features = false }
 jsonwebtoken = { version = "12", default-features = false, features = ["rust_crypto"] }
 krilla = { version = "0.8", default-features = false, features = ["simple-text"] }
 percent-encoding = "2"

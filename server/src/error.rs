@@ -50,6 +50,32 @@ impl AppError {
     pub fn internal(source: impl Into<Source>) -> Self {
         Self::Internal(source.into())
     }
+
+    /// Logs a failure that is not the caller's and returns the status and the
+    /// message for the caller.
+    pub fn report(&self) -> (StatusCode, &str) {
+        match self {
+            Self::BadRequest => (StatusCode::BAD_REQUEST, "Bad request"),
+            Self::Invalid(message) => (StatusCode::BAD_REQUEST, *message),
+            Self::Unauthorized => (StatusCode::UNAUTHORIZED, "Unauthorized"),
+            Self::Forbidden => (StatusCode::FORBIDDEN, "Forbidden"),
+            Self::NotFound => (StatusCode::NOT_FOUND, "Not found"),
+            Self::Conflict(message) => (StatusCode::CONFLICT, message.as_ref()),
+            Self::PayloadTooLarge => (StatusCode::PAYLOAD_TOO_LARGE, "Request body too large"),
+            Self::BadGateway { message, source } => {
+                tracing::error!(?source, "{message}");
+                (StatusCode::BAD_GATEWAY, *message)
+            }
+            Self::Unavailable(_) => {
+                tracing::warn!(error = %self);
+                (StatusCode::SERVICE_UNAVAILABLE, "Service unavailable")
+            }
+            Self::Internal(_) => {
+                tracing::error!(error = %self);
+                (StatusCode::INTERNAL_SERVER_ERROR, "Internal server error")
+            }
+        }
+    }
 }
 
 /// No connection within the pool's timeout, or the database refused one.
@@ -99,27 +125,7 @@ struct ErrorBody<'a> {
 
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
-        let (status, error) = match &self {
-            Self::BadRequest => (StatusCode::BAD_REQUEST, "Bad request"),
-            Self::Invalid(message) => (StatusCode::BAD_REQUEST, *message),
-            Self::Unauthorized => (StatusCode::UNAUTHORIZED, "Unauthorized"),
-            Self::Forbidden => (StatusCode::FORBIDDEN, "Forbidden"),
-            Self::NotFound => (StatusCode::NOT_FOUND, "Not found"),
-            Self::Conflict(message) => (StatusCode::CONFLICT, message.as_ref()),
-            Self::PayloadTooLarge => (StatusCode::PAYLOAD_TOO_LARGE, "Request body too large"),
-            Self::BadGateway { message, source } => {
-                tracing::error!(?source, "{message}");
-                (StatusCode::BAD_GATEWAY, *message)
-            }
-            Self::Unavailable(_) => {
-                tracing::warn!(error = %self);
-                (StatusCode::SERVICE_UNAVAILABLE, "Service unavailable")
-            }
-            Self::Internal(_) => {
-                tracing::error!(error = %self);
-                (StatusCode::INTERNAL_SERVER_ERROR, "Internal server error")
-            }
-        };
+        let (status, error) = self.report();
         let body = Json(ErrorBody { error });
         if let Self::Unauthorized = self {
             (status, [(header::WWW_AUTHENTICATE, "Bearer")], body).into_response()
