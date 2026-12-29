@@ -17,9 +17,22 @@ import {
   type Recording,
 } from "./card-audio"
 
+/** How far a card in progress is: started, a text read last, or all texts read and being saved. */
+export type AudioStep =
+  { name: "started" } | { name: "read"; text: string } | { name: "saving" }
+
+/** A card in progress, with how many of its texts are being read and how many are not started yet. */
+type Working = {
+  state: "working"
+  step: AudioStep
+  reading: number
+  unstarted: number
+}
+
 /** How far a card is; a failed one says why. */
 type AudioState =
-  | { state: "waiting" | "working" | "completed" }
+  | { state: "waiting" | "completed" }
+  | Working
   | { state: "failed"; reason: string }
 
 export type CardProgress = Pick<CardMissingAudio, "id" | "word"> & AudioState
@@ -41,11 +54,11 @@ const readingFailed = "Audio generation failed"
  * Has the missing audio of cards made, text by text, and saves each card once
  * all its texts are read, so a card that fails stays as it was without stopping
  * the others. Once a text cannot be read, no further ones of its card are.
- * `progress` tells how far each card is, from `start` until `close`. When all
- * are finished, the learner is told how many got their audio and how many
- * failed, and `onDone` is called. Nothing is made, and the learner is told why,
- * when the voices cannot be loaded or a language of the cards has none. Leaving
- * the page gives up the cards not finished yet.
+ * `progress` tells how far each card and its texts are, from `start` until
+ * `close`. When all are finished, the learner is told how many got their audio
+ * and how many failed, and `onDone` is called. Nothing is made, and the learner
+ * is told why, when the voices cannot be loaded or a language of the cards has
+ * none. Leaving the page gives up the cards not finished yet.
  */
 export function useAudioMaking(onDone: () => void) {
   const queryClient = useQueryClient()
@@ -53,17 +66,23 @@ export function useAudioMaking(onDone: () => void) {
   const leaving = useRef<AbortController>(null)
   useEffect(() => () => leaving.current?.abort(), [])
 
-  function show(id: string, state: AudioState) {
+  function change(id: string, next: (card: CardProgress) => AudioState) {
     setProgress(
       (progress) =>
         progress && {
           ...progress,
           cards: progress.cards.map((card) =>
-            card.id === id ? { id, word: card.word, ...state } : card
+            card.id === id ? { id, word: card.word, ...next(card) } : card
           ),
         }
     )
   }
+  const show = (id: string, state: AudioState) => change(id, () => state)
+  /** Changes what is told about a card in progress. */
+  const advance = (id: string, next: (card: Working) => Partial<Working>) =>
+    change(id, (card) =>
+      card.state === "working" ? { ...card, ...next(card) } : card
+    )
 
   // A mutation per request: rate-limited ones are retried and those that fail
   // are reported as everywhere in the app.
@@ -115,15 +134,22 @@ export function useAudioMaking(onDone: () => void) {
       card: CardMissingAudio,
       { text, language }: MissingText
     ): Promise<Recording> => {
+      advance(card.id, ({ unstarted }) => ({ unstarted: unstarted - 1 }))
       // Reading is paid for, and this card fails anyway.
       if (unreadable.has(card)) throw new Error(readingFailed)
       // Every language of the cards has a voice, as checked above.
       const { id: voiceId } = voiceFor(voices, language)!
+      advance(card.id, ({ reading }) => ({ reading: reading + 1 }))
       const sound = await readAloud({ voiceId, text, signal }).catch(() => {
         unreadable.add(card)
+        advance(card.id, ({ reading }) => ({ reading: reading - 1 }))
         throw new Error(readingFailed)
       })
       if (!sound) throw signal.reason
+      advance(card.id, ({ reading }) => ({
+        step: { name: "read", text },
+        reading: reading - 1,
+      }))
       return { voiceId, text, sound }
     }
 
@@ -136,7 +162,9 @@ export function useAudioMaking(onDone: () => void) {
       await Promise.allSettled(recordings)
       if (signal.aborted) return false
       try {
-        await save({ card, recordings: await Promise.all(recordings), signal })
+        const made = await Promise.all(recordings)
+        advance(card.id, () => ({ step: { name: "saving" } }))
+        await save({ card, recordings: made, signal })
         show(card.id, { state: "completed" })
         return true
       } catch (error) {
@@ -156,7 +184,13 @@ export function useAudioMaking(onDone: () => void) {
     async function readWaiting() {
       for (const { card, recordings, text } of waiting) {
         if (signal.aborted) return
-        show(card.id, { state: "working" })
+        if (recordings.length === 0)
+          show(card.id, {
+            state: "working",
+            step: { name: "started" },
+            reading: 0,
+            unstarted: card.missing.length,
+          })
         const recording = record(card, text)
         recordings.push(recording)
         // Not waited for here, as saving a card reads nothing.
