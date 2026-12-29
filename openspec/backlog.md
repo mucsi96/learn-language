@@ -180,7 +180,7 @@ AI completes draft cards, and the learner illustrates, approves and voices them,
 - [x] **F51 `ai-usage-tracking` (new)** - AI usage log: the learner sees every AI call with its cost and time.
   - Scope: "Model usage" in the profile menu; log of chat, image and audio calls with model, task, usage, cost as calls "per $1" and seconds, sorting, filters by date, type and task, an expandable response, clearing a day's logs; model summary per task with calls, ratings and total cost.
   - Notes: Depends on: F49. Comes before the first AI calls ship, so every later item that makes AI calls logs them from its first release and states how their cost is worked out from the published prices of its models. Only calls the provider answered are logged, also when a chat answer turns out to be unusable (with an empty response).
-- [~] **F52 `card-images` (new)** - Image model settings: the learner chooses how many images each image model makes per example.
+- [x] **F52 `card-images` (new)** - Image model settings: the learner chooses how many images each image model makes per example.
   - Scope: "Image Models" settings page with the four GPT Image models (2.6 and 2.5, Sunburst and Flare) and an image count each; zero disables a model.
   - Notes: Depends on: F22.
 - [ ] **F53 `card-images` (extend)** - Illustrate examples: the learner generates images for an example and picks favourites.
