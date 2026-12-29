@@ -1,7 +1,9 @@
 import type { Locator, Page } from "@playwright/test";
 import { answerScenes, drawPicture, holdPictures, releasePictures } from "../ai.ts";
 import {
+  edges,
   expectNoSidewaysScrolling,
+  expectReadableTogether,
   expectWithinScreenWidth,
   goWithinApp,
   pictureColor,
@@ -60,6 +62,8 @@ const approved = (page: Page) => notice(page, "Card marked as reviewed");
 const deleted = (page: Page) => notice(page, "Card deleted");
 /** The mark an approved card has on the Cards In Review page. */
 const reviewedMark = (card: Locator) => card.getByText("Reviewed", { exact: true });
+/** The number of cards left to review, at the top of the Cards In Review page. */
+const counter = (page: Page) => page.getByRole("status", { name: /^Remaining cards/ });
 
 /** A vocabulary card's content as stored. */
 type StoredVocabulary = {
@@ -245,6 +249,12 @@ async function createTenCards({ lastFavourite = false } = {}): Promise<void> {
       { german: "Ich spreche Deutsch.", chosen: true, pictures: [{ id: yellowPictureId, favourite: lastFavourite }] },
     ],
   });
+}
+
+/** Checks that the counter shows `remaining` and is named by it. */
+async function expectCounter(page: Page, remaining: number): Promise<void> {
+  await expect(counter(page)).toHaveText(String(remaining));
+  await expect(counter(page)).toHaveAccessibleName(`Remaining cards: ${remaining}`);
 }
 
 /** Scrolls down until the card, now in view, is just out of view. */
@@ -1628,6 +1638,7 @@ test("scrolling past grammar and simple cards approves them", async ({ page }) =
   await expect(approved(page).first()).toBeVisible();
   await expect(reviewedMark(reviewCard(page, "Der Hund [läuft] schnell."))).toHaveCount(1);
   await expect(reviewedMark(reviewCard(page, "What is a Pod?"))).toHaveCount(1);
+  await expectCounter(page, 8);
   expect(await getCard("grammar-edit-card")).toEqual({ ...grammarBefore, readiness: "REVIEWED" });
   expect(await getCard("ckad-pod")).toEqual({ ...simpleBefore, readiness: "REVIEWED" });
 });
@@ -1660,6 +1671,207 @@ test("scrolling past a grammar card without a gap saves it", async ({ page }) =>
   await expect(saveButton(card)).toBeDisabled();
   await expect(notices(page)).toHaveCount(0);
   expect((await getCard("ohne-luecke"))?.readiness).toBe("IN_REVIEW");
+});
+
+test("the counter goes down with every approval", async ({ page }) => {
+  await createCardInReview({
+    id: "card-one",
+    due: daysAgo(2),
+    word: "eins",
+    wordType: "NOUN",
+    sentence: "Eins plus eins.",
+  });
+  await createVocabularyCard({
+    id: "card-two",
+    readiness: "IN_REVIEW",
+    due: daysAgo(1),
+    word: "zwei",
+    wordType: "NOUN",
+    examples: [{ german: "Zwei Tage.", chosen: true, pictures: [{ id: yellowPictureId, favourite: false }] }],
+  });
+  await page.goto(reviewAddress);
+  await expectCounter(page, 2);
+  const eins = reviewCard(page, "eins");
+
+  await eins.getByRole("button", { name: "Toggle favorite", exact: true }).click();
+  await approveButton(eins).click();
+
+  await expectCounter(page, 1);
+});
+
+test("the counter goes once all cards are reviewed", async ({ page }) => {
+  await createCardInReview({
+    id: "single-card",
+    word: "fertig",
+    wordType: "ADJECTIVE",
+    sentence: "Ich bin fertig.",
+  });
+  await page.goto(reviewAddress);
+  await expectCounter(page, 1);
+
+  await favouriteButton(page).click();
+  await approveButton(page).click();
+
+  await expect(approved(page)).toBeVisible();
+  await expect(counter(page)).toHaveCount(0);
+  await expect(reviewCard(page, "fertig")).toBeVisible();
+});
+
+test("shows no counter without cards in review", async ({ page }) => {
+  await page.goto(reviewAddress);
+
+  await expect(noCards(page)).toBeVisible();
+  await expect(counter(page)).toHaveCount(0);
+});
+
+test("shows the counter only once the cards have loaded", async ({ page }) => {
+  await createPodCard("IN_REVIEW");
+  let answer = () => {};
+  const answering = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/api/cards/in-review", async (route) => {
+    await answering;
+    await route.fallback();
+  });
+
+  await page.goto(reviewAddress);
+
+  await expect(placeholder(page)).toBeVisible();
+  await expect(counter(page)).toHaveCount(0);
+
+  answer();
+
+  await expectCounter(page, 1);
+});
+
+test("shows no counter when the cards cannot be loaded", async ({ page }) => {
+  await createPodCard("IN_REVIEW");
+  await page.route("**/api/cards/in-review", (route) =>
+    route.fulfill({ status: 503, json: { error: "Service unavailable" } }),
+  );
+
+  await page.goto(reviewAddress);
+
+  await expect(notices(page)).toHaveText(/^An error occurred\.\s*Service unavailable$/);
+  await expect(counter(page)).toHaveCount(0);
+});
+
+test("the counter follows deletions but not saves", async ({ page }) => {
+  await createCardInReview({
+    id: "eins",
+    due: daysAgo(3),
+    word: "eins",
+    sentence: "Es ist eins.",
+    favourite: true,
+  });
+  await createVocabularyCard({
+    id: "zwei",
+    readiness: "IN_REVIEW",
+    due: daysAgo(2),
+    word: "zwei",
+    hungarian: "kettő",
+  });
+  await createVocabularyCard({ id: "drei", readiness: "IN_REVIEW", due: daysAgo(1), word: "drei" });
+  await page.goto(reviewAddress);
+  const zwei = reviewCard(page, "zwei");
+  const words = page.getByRole("article").getByRole("heading", { level: 2 });
+  await approveButton(reviewCard(page, "eins")).click();
+  await expectCounter(page, 2);
+
+  await hungarian(zwei).fill("két");
+  await saveButton(zwei).click();
+
+  await expect.poll(async () => (await storedVocabulary("zwei")).translation.hu).toBe("két");
+  await expect(saveButton(zwei)).toBeDisabled();
+  await expectCounter(page, 2);
+
+  await answerDeleting(page, reviewCard(page, "eins"), "Yes");
+
+  await expect(words).toHaveText(["zwei", "drei"]);
+  await expectCounter(page, 2);
+
+  await answerDeleting(page, reviewCard(page, "drei"), "Yes");
+
+  await expect(words).toHaveText(["zwei"]);
+  await expectCounter(page, 1);
+});
+
+test("a failed approval keeps the counter", async ({ page }) => {
+  await createPodCard("IN_REVIEW");
+  await page.route("**/api/card/approve?*", (route) =>
+    route.fulfill({ status: 503, json: { error: "Service unavailable" } }),
+  );
+  await page.goto(reviewAddress);
+
+  await approveButton(page).click();
+
+  await expect(notices(page)).toHaveText(/^An error occurred\.\s*Service unavailable$/);
+  await expect(approveButton(page)).toBeEnabled();
+  await expectCounter(page, 1);
+});
+
+test.describe("the counter on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  /** Adds Goethe A1 with four cards waiting in review, the last one sprechen with a picture that is no favourite. */
+  async function createFourCards(): Promise<void> {
+    await createVerstehen();
+    await createWaitingWords(["lernen", "gehen"]);
+    await createVocabularyCard({
+      id: "sprechen-beszelni",
+      readiness: "IN_REVIEW",
+      due: daysAgo(1),
+      word: "sprechen",
+      wordType: "VERB",
+      forms: ["spricht", "sprach", "gesprochen"],
+      examples: [
+        { german: "Ich spreche Deutsch.", chosen: true, pictures: [{ id: yellowPictureId, favourite: false }] },
+      ],
+    });
+  }
+
+  /** Every field, choice and button of the card. */
+  const controls = (card: Locator) =>
+    card
+      .getByRole("textbox")
+      .or(card.getByRole("combobox"))
+      .or(card.getByRole("radio"))
+      .or(card.getByRole("button"));
+
+  test("the counter stays in view on a phone screen", async ({ page }) => {
+    await createFourCards();
+    await page.goto(reviewAddress);
+    const last = reviewCard(page, "sprechen");
+    await expectCounter(page, 4);
+    await expect(counter(page)).toBeInViewport({ ratio: 1 });
+    await expect(last).not.toBeInViewport();
+
+    await page.mouse.wheel(0, 100_000);
+
+    await expect(button(page, "Add example image").last()).toBeInViewport({ ratio: 1 });
+    await expectCounter(page, 4);
+    await expect(counter(page)).toBeInViewport({ ratio: 1 });
+    await expectReadableTogether([counter(page)]);
+    await expectNoSidewaysScrolling(page);
+    for (const control of await controls(last).all()) {
+      await control.evaluate((element) => element.scrollIntoView({ block: "center" }));
+      await expect(control).toBeInViewport({ ratio: 1 });
+      expect((await edges(control)).top).toBeGreaterThanOrEqual((await edges(counter(page))).bottom);
+    }
+  });
+
+  test("moving the focus back never leaves it under the counter", async ({ page }) => {
+    await createFourCards();
+    await page.goto(reviewAddress);
+    const last = reviewCard(page, "sprechen");
+    await button(page, "Add example image").last().focus();
+
+    // As many steps as the last card has controls, so the page has to scroll up on the way.
+    for (const _ of await controls(last).all()) {
+      await page.keyboard.press("Shift+Tab");
+      const focusedTop = await page.evaluate(() => document.activeElement!.getBoundingClientRect().top);
+      expect(focusedTop).toBeGreaterThanOrEqual((await edges(counter(page))).bottom);
+    }
+  });
 });
 
 test("approves a card on its Edit Card page", async ({ page }) => {
