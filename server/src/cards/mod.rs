@@ -32,6 +32,7 @@ pub fn routes() -> Router<AppState> {
         .route("/cards", get(list).post(create))
         .route("/cards/complete", post(completion::complete))
         .route("/cards/delete", post(delete_all))
+        .route("/cards/in-review", get(list_in_review))
         .route("/cards/mark-known", post(mark_known))
         .route("/cards/mark-suggested-known", post(mark_suggested_known))
         .route("/cards/move-to-draft", post(move_to_draft))
@@ -98,6 +99,29 @@ async fn show(
         readiness,
         content,
     }))
+}
+
+/// The vocabulary cards of all sources that wait in review, each with
+/// everything needed to edit it, earliest due first.
+async fn list_in_review(
+    _: CreateDeck,
+    DbConn(mut conn): DbConn,
+) -> Result<Json<Vec<edit::CardDetails>>, AppError> {
+    let cards = store::in_review(&mut conn)
+        .await?
+        .into_iter()
+        .map(|(id, source_id, flagged, data)| {
+            Ok(edit::CardDetails {
+                id,
+                source_id,
+                flagged,
+                readiness: Readiness::InReview,
+                content: edit::ContentDetails::new(CardType::Vocabulary, data)?,
+            })
+        })
+        .collect::<Result<_, edit::ContentError>>()
+        .map_err(AppError::internal)?;
+    Ok(Json(cards))
 }
 
 /// Saves a card's content as the Edit Card page shows it, keeping its

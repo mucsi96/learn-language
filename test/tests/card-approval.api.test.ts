@@ -1,6 +1,7 @@
-// Who may approve a card, and which: the browser tests stand in for the gateway
-// with a token that may create decks, and the page offers no approval without a
-// favourite picture, so these refusals can only be seen here.
+// Who may list the cards in review and approve a card, and which: the browser
+// tests stand in for the gateway with a token that may create decks, and the
+// page offers no approval without a favourite picture, so these refusals can
+// only be seen here.
 import { expect, test } from "vitest";
 import { getAccessToken, getReaderAccessToken } from "../auth.ts";
 import { createPictures, createVocabularyCard, yellowPictureId } from "../cards.ts";
@@ -20,19 +21,22 @@ async function createVerwalten({ favourite }: { favourite: boolean }): Promise<v
   });
 }
 
+/** The headers of a request the app sends from its own site. */
+function appHeaders(token: string): Record<string, string> {
+  return {
+    authorization: `Bearer ${token}`,
+    "sec-fetch-site": "same-origin",
+    "sec-fetch-mode": "cors",
+    "sec-fetch-dest": "empty",
+  };
+}
+
 /** Asks to approve verwalten-kezelni as the app does, from its own site, translated as "igazgatni". */
 function approveVerwalten(token: string, { favourite }: { favourite: boolean }): Promise<Response> {
   const query = new URLSearchParams({ sourceId: "goethe-a1", id: "verwalten-kezelni" });
   return fetch(`${pod.baseUrl}/api/card/approve?${query}`, {
     method: "POST",
-    headers: {
-      "content-type": "application/json",
-      authorization: `Bearer ${token}`,
-      "sec-fetch-site": "same-origin",
-      "sec-fetch-mode": "cors",
-      "sec-fetch-dest": "empty",
-      origin: pod.baseUrl,
-    },
+    headers: { ...appHeaders(token), "content-type": "application/json", origin: pod.baseUrl },
     body: JSON.stringify({
       type: "VOCABULARY",
       word: "verwalten",
@@ -49,6 +53,17 @@ function approveVerwalten(token: string, { favourite }: { favourite: boolean }):
     }),
   });
 }
+
+test("refuses to list cards in review without permission to create decks", async () => {
+  await createVerwalten({ favourite: true });
+
+  const response = await fetch(`${pod.baseUrl}/api/cards/in-review`, {
+    headers: appHeaders(await getReaderAccessToken()),
+  });
+
+  expect(response.status).toBe(403);
+  expect(await response.json()).toEqual({ error: "Forbidden" });
+});
 
 test("refuses to approve a card without permission to create decks", async () => {
   await createVerwalten({ favourite: true });
