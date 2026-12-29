@@ -5,6 +5,7 @@ use base64::prelude::BASE64_STANDARD;
 use serde_json::{Value, json};
 
 use super::{AiClient, AiError, token_count};
+use crate::chat_model_settings::Provider;
 use crate::image_model_settings::ImageModel;
 
 /// How long a picture may take before the learner is told that it failed.
@@ -45,7 +46,12 @@ impl AiClient {
             "output_compression": 80,
         });
         let answer = self
-            .post_openai("/v1/images/generations", &request, TIMEOUT)
+            .post(
+                Provider::OpenAi,
+                "/v1/images/generations",
+                &request,
+                TIMEOUT,
+            )
             .await?;
         Ok(Drawing {
             picture: picture(&answer),

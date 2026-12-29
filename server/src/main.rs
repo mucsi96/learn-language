@@ -68,7 +68,7 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
         pool,
         auth: Auth::connect(&config.oidc_issuer, &config.api_client_id).await?,
         token_cipher: TokenCipher::new(&config.token_encryption_key),
-        ai: AiClient::new(config.openai)?,
+        ai: AiClient::new(config.ai)?,
     };
     let app = app(state).layer(
         TraceLayer::new_for_http()

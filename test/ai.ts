@@ -22,9 +22,12 @@ export function drawPicture(model: string, picture: Picture): Promise<void> {
 /** What an image model reports to have used for one picture. */
 export type PictureTokens = { textInput: number; imageInput: number; output: number };
 
-/** Makes every image model report these tokens for each picture. */
-export function useTokens({ picture }: { picture: PictureTokens }): Promise<void> {
-  return post("control", { pictureTokens: picture });
+/** What a chat model reports to have used for one answer, each provider in its own way. */
+export type ChatTokens = { input: number; answer: number; thinking: number };
+
+/** Makes every chat model report the `chat` tokens for each answer, and every image model the `picture` tokens for each picture. */
+export function useTokens({ chat, picture }: { chat?: ChatTokens; picture?: PictureTokens }): Promise<void> {
+  return post("control", { chatTokens: chat, pictureTokens: picture });
 }
 
 /**

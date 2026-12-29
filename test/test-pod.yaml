@@ -133,6 +133,18 @@ spec:
           value: test-openai-key
         - name: OPENAI_BASE_URL
           value: http://localhost:8154/openai
+        - name: ANTHROPIC_API_KEY
+          value: test-anthropic-key
+        - name: ANTHROPIC_BASE_URL
+          value: http://localhost:8154/anthropic
+        - name: XAI_API_KEY
+          value: test-xai-key
+        - name: XAI_BASE_URL
+          value: http://localhost:8154/xai
+        - name: GEMINI_API_KEY
+          value: test-gemini-key
+        - name: GEMINI_BASE_URL
+          value: http://localhost:8154/gemini
       livenessProbe:
         exec:
           command: ["/app/learn-language-server", "--healthcheck"]

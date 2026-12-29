@@ -1,15 +1,15 @@
 // Stands in for the AI providers in the test pod, in the shape of their real
-// answers. OpenAI is served under /openai. The tests say what is answered
-// (POST /control) and read what was asked (GET /requests); until they say it,
-// a call is refused with 503.
+// answers. Each provider is served under its own name, such as /openai. The
+// tests say what is answered (POST /control) and read what was asked
+// (GET /requests); until they say it, a call is refused with 503.
 import { createServer } from "node:http";
 
 const port = 8154;
-const openAiKey = "test-openai-key";
 
 /**
  * @type {{
  *   text?: string,
+ *   chatTokens: { input: number, answer: number, thinking: number },
  *   pictures: Record<string, string>,
  *   pictureTokens: { textInput: number, imageInput: number, output: number },
  * }}
@@ -20,14 +20,20 @@ let requests;
 
 /** Forgets every answer and request. */
 function reset() {
-  answers = { pictures: {}, pictureTokens: { textInput: 20, imageInput: 0, output: 439 } };
+  answers = {
+    chatTokens: { input: 150, answer: 30, thinking: 20 },
+    pictures: {},
+    pictureTokens: { textInput: 20, imageInput: 0, output: 439 },
+  };
   requests = [];
 }
 reset();
 
-/** OpenAI's Responses API: the answer's text comes after what the model thought. */
-function openAiChat({ model }) {
-  if (answers.text === undefined) return refusal(503, "No chat answer was arranged");
+// In every chat answer the text comes after what the model thought.
+
+/** The Responses API of OpenAI and xAI, which differ in what they count as `outputTokens`. */
+function responsesApi(model, outputTokens) {
+  const { input, answer, thinking } = answers.chatTokens;
   return ok({
     id: "resp_1",
     object: "response",
@@ -44,11 +50,64 @@ function openAiChat({ model }) {
       },
     ],
     usage: {
-      input_tokens: 150,
+      input_tokens: input,
       input_tokens_details: { cached_tokens: 0 },
-      output_tokens: 50,
-      output_tokens_details: { reasoning_tokens: 20 },
-      total_tokens: 200,
+      output_tokens: outputTokens,
+      output_tokens_details: { reasoning_tokens: thinking },
+      total_tokens: input + answer + thinking,
+    },
+  });
+}
+
+/** OpenAI counts thinking among the output tokens. */
+const openAiChat = ({ model }) =>
+  responsesApi(model, answers.chatTokens.answer + answers.chatTokens.thinking);
+
+/** xAI leaves thinking out of the output tokens; only the total has it. */
+const xaiChat = ({ model }) => responsesApi(model, answers.chatTokens.answer);
+
+/** Anthropic's Messages API counts thinking among the output tokens. */
+function anthropicChat({ model }) {
+  const { input, answer, thinking } = answers.chatTokens;
+  return ok({
+    id: "msg_1",
+    type: "message",
+    role: "assistant",
+    model,
+    content: [
+      { type: "thinking", thinking: "Which scenes fit?", signature: "c2lnbmF0dXJl" },
+      { type: "text", text: answers.text },
+    ],
+    stop_reason: "end_turn",
+    stop_sequence: null,
+    usage: {
+      input_tokens: input,
+      cache_creation_input_tokens: 0,
+      cache_read_input_tokens: 0,
+      output_tokens: answer + thinking,
+    },
+  });
+}
+
+/** Google's Gemini API counts thinking on its own, and leaves the count out when there was none. */
+function geminiChat() {
+  const { input, answer, thinking } = answers.chatTokens;
+  return ok({
+    candidates: [
+      {
+        index: 0,
+        finishReason: "STOP",
+        content: {
+          role: "model",
+          parts: [{ text: "Which scenes fit?", thought: true }, { text: answers.text }],
+        },
+      },
+    ],
+    usageMetadata: {
+      promptTokenCount: input,
+      candidatesTokenCount: answer,
+      ...(thinking > 0 && { thoughtsTokenCount: thinking }),
+      totalTokenCount: input + answer + thinking,
     },
   });
 }
@@ -78,17 +137,46 @@ function openAiPicture({ model }) {
 const ok = (body) => ({ status: 200, body });
 const refusal = (status, message) => ({ status, body: { error: { message } } });
 
-const providerRoutes = {
-  "/openai/v1/responses": openAiChat,
-  "/openai/v1/images/generations": openAiPicture,
-};
+/** Answers with `chat` once the tests have said what the chat models answer. */
+const arranged = (chat) => (body) =>
+  answers.text === undefined ? refusal(503, "No chat answer was arranged") : chat(body);
 
-function answer(method, path, authorization, body) {
-  const provider = method === "POST" ? providerRoutes[path] : undefined;
-  if (provider) {
-    if (authorization !== `Bearer ${openAiKey}`) return refusal(401, "Incorrect API key provided");
+/** What each provider answers, by path, and the headers it asks for. */
+const providerRoutes = [
+  {
+    path: /^\/openai\/v1\/responses$/,
+    headers: { authorization: "Bearer test-openai-key" },
+    respond: arranged(openAiChat),
+  },
+  {
+    path: /^\/openai\/v1\/images\/generations$/,
+    headers: { authorization: "Bearer test-openai-key" },
+    respond: openAiPicture,
+  },
+  {
+    path: /^\/xai\/v1\/responses$/,
+    headers: { authorization: "Bearer test-xai-key" },
+    respond: arranged(xaiChat),
+  },
+  {
+    path: /^\/anthropic\/v1\/messages$/,
+    headers: { "x-api-key": "test-anthropic-key", "anthropic-version": "2026-10-21" },
+    respond: arranged(anthropicChat),
+  },
+  {
+    path: /^\/gemini\/v1beta\/models\/[^/:]+:generateContent$/,
+    headers: { "x-goog-api-key": "test-gemini-key" },
+    respond: arranged(geminiChat),
+  },
+];
+
+function answer(method, path, headers, body) {
+  const route = method === "POST" && providerRoutes.find((candidate) => candidate.path.test(path));
+  if (route) {
+    const wrong = Object.keys(route.headers).find((name) => headers[name] !== route.headers[name]);
+    if (wrong) return refusal(401, `Incorrect ${wrong} provided`);
     requests.push({ path, body });
-    return provider(body);
+    return route.respond(body);
   }
   switch (`${method} ${path}`) {
     case "GET /health":
@@ -113,7 +201,7 @@ async function readJson(request) {
 
 const server = createServer(async (request, response) => {
   const { status, body } = await readJson(request).then(
-    (json) => answer(request.method, request.url, request.headers.authorization, json),
+    (json) => answer(request.method, request.url, request.headers, json),
     () => refusal(400, "The request is not JSON"),
   );
   response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
