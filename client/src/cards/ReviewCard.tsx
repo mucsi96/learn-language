@@ -1,11 +1,13 @@
-import { useId } from "react"
+import { useId, useState } from "react"
 import { CheckmarkCircle02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { ConfirmationDialog } from "@/components/confirmation-dialog"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { wordTypeHeading } from "@/study/vocabulary"
 import {
   useApproveCard,
+  useDeleteReviewCard,
   useUpdateCard,
   type EditableVocabularyCard,
 } from "./api"
@@ -21,10 +23,10 @@ import { VocabularyFields } from "./VocabularyFields"
 
 /**
  * A card on the Cards In Review page: its German word and word type as last
- * saved, "Mark as reviewed", "Save card" and its fields. The changes, new
- * pictures included, stay here until one of the buttons saves them. Once
- * approved, the card stays, highlighted and marked "Reviewed", and can still be
- * changed and saved.
+ * saved, "Mark as reviewed", "Save card", "Delete card" and its fields. The
+ * changes, new pictures included, stay here until one of the first two buttons
+ * saves them. Once approved, the card stays, highlighted and marked "Reviewed",
+ * and can still be changed, saved and deleted.
  */
 export function ReviewCard({ card }: { card: EditableVocabularyCard }) {
   const headingId = useId()
@@ -38,8 +40,11 @@ export function ReviewCard({ card }: { card: EditableVocabularyCard }) {
     card.id,
     "Card marked as reviewed"
   )
+  const deletion = useDeleteReviewCard(card.sourceId, card.id)
+  const [confirming, setConfirming] = useState(false)
   const approved = approval.isSuccess
-  const saving = update.isPending || approval.isPending
+  // A card about to be deleted can no longer be saved either.
+  const busy = update.isPending || approval.isPending || deletion.isPending
   const { word, wordType } = lastSaved(state)
 
   function save() {
@@ -83,16 +88,23 @@ export function ReviewCard({ card }: { card: EditableVocabularyCard }) {
             Reviewed
           </p>
         ) : (
-          <Button onClick={approve} disabled={!canBeApproved(state) || saving}>
+          <Button onClick={approve} disabled={!canBeApproved(state) || busy}>
             Mark as reviewed
           </Button>
         )}
         <Button
           variant="outline"
           onClick={save}
-          disabled={!hasChanges(state) || saving}
+          disabled={!hasChanges(state) || busy}
         >
           Save card
+        </Button>
+        <Button
+          variant="destructive"
+          onClick={() => setConfirming(true)}
+          disabled={deletion.isPending}
+        >
+          Delete card
         </Button>
       </header>
       <VocabularyFields
@@ -100,6 +112,13 @@ export function ReviewCard({ card }: { card: EditableVocabularyCard }) {
         onChange={change}
         sectionLevel={3}
       />
+      <ConfirmationDialog
+        open={confirming}
+        onClose={() => setConfirming(false)}
+        onConfirm={() => deletion.mutate()}
+      >
+        Are you sure you want to delete this card?
+      </ConfirmationDialog>
     </article>
   )
 }
