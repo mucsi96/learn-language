@@ -32,7 +32,8 @@ export async function createSentenceCard({
   ...card
 }: {
   id: string;
-  german: string;
+  /** Left out for a card without a German sentence. */
+  german?: string;
   hungarian?: string;
   english?: string;
   chosen?: boolean;
@@ -61,7 +62,7 @@ export type CardExample = {
 };
 
 /** The example in the stored shape. */
-const storedExample = ({ german, hungarian, english, swissGerman, chosen, pictures }: CardExample) => ({
+const storedExample = ({ german, hungarian, english, swissGerman, chosen, pictures }: Partial<CardExample>) => ({
   de: german,
   translation: { hu: hungarian, en: english, ch: swissGerman },
   isSelected: chosen,

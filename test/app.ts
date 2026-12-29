@@ -292,3 +292,13 @@ export async function expectLeftToRight(counts: Locator): Promise<void> {
     expect(place.left).toBeGreaterThanOrEqual(places[i].right);
   }
 }
+
+/** Selects the first `words` in `field`, as a learner would with the mouse. */
+export async function selectWords(field: Locator, words: string): Promise<void> {
+  await expect(field).toHaveValue(new RegExp(words));
+  await field.evaluate((input: HTMLTextAreaElement, words) => {
+    const start = input.value.indexOf(words);
+    input.focus();
+    input.setSelectionRange(start, start + words.length);
+  }, words);
+}

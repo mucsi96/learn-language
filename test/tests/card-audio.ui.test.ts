@@ -5,10 +5,17 @@ import {
   expectNoSidewaysScrolling,
   expectNoSidewaysScrollingIn,
   expectReadableTogether,
+  selectWords,
   tableColumns,
 } from "../app.ts";
 import { playableSeconds } from "../audio.ts";
-import { createPictures, createSentenceCard, createVocabularyCard, yellowPictureId } from "../cards.ts";
+import {
+  createGrammarCard,
+  createPictures,
+  createSentenceCard,
+  createVocabularyCard,
+  yellowPictureId,
+} from "../cards.ts";
 import {
   cardAudio,
   createCard,
@@ -96,6 +103,21 @@ const createReviewed = (card: Parameters<typeof createVocabularyCard>[0]) =>
 const createSpeechA1 = () =>
   createSource({ id: "speech-a1", name: "Speech A1", languageLevel: "A1", cardTypes: "SPEECH" });
 
+/** Adds the source "Grammar A1", which holds grammar cards. */
+const createGrammarA1 = () =>
+  createSource({ id: "grammar-a1", name: "Grammar A1", languageLevel: "A1", cardTypes: "GRAMMAR" });
+
+/** Holds back saving the audio of cards until the function it returns is called. */
+async function holdSaving(page: Page): Promise<() => void> {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/card/audio?*", async (route) => {
+    await released;
+    await route.fallback();
+  });
+  return release;
+}
+
 const verstehen = {
   id: "verstehen-erteni",
   word: "verstehen",
@@ -113,6 +135,8 @@ const fahren = {
   word: "fahren",
   examples: [{ german: "Wir fahren morgen mit dem Zug nach Berlin.", chosen: true }],
 };
+const hundLaeuft = { id: "hund-laeuft", german: "Der Hund [läuft] schnell." };
+const gutenAbend = { id: "guten-abend", german: "Guten Abend!", hungarian: "Jó estét!" };
 const haus = { id: "haus-haz", word: "Haus", hungarian: "ház" };
 const hund = { id: "hund-kutya", word: "Hund", hungarian: "kutya" };
 
@@ -285,6 +309,27 @@ test("leaves out cards waiting in review", async ({ page }) => {
   await expect(generateButton(page)).toHaveCount(0);
 });
 
+test("counts all kinds of cards together", async ({ page }) => {
+  await createSpeechA1();
+  await createGrammarA1();
+  await createReviewed(haus);
+  await createSentenceCard({ ...gutenAbend, readiness: "REVIEWED" });
+  await createGrammarCard({ ...hundLaeuft, readiness: "REVIEWED" });
+  await createCard({
+    id: "ckad-pod",
+    sourceId: "goethe-a1",
+    readiness: "REVIEWED",
+    frontText: "What is a Pod?",
+    backText: "The smallest deployable unit.",
+  });
+  await createSentenceCard({ id: "danke", readiness: "DRAFT", german: "Vielen Dank!" });
+  await createGrammarCard({ id: "gehen-perfekt", readiness: "IN_REVIEW", german: "Ich bin nach Hause [gegangen]." });
+
+  await page.goto(reviewAddress);
+
+  await expect(generateButton(page)).toHaveText("Generate audio for 3 cards");
+});
+
 test("counts a card just approved when the page is opened again", async ({ page }) => {
   await createPictures();
   await createVocabularyCard({
@@ -439,6 +484,75 @@ test("reads only the first of several sentences", async ({ page }) => {
     ["Guten Morgen!", "de"],
     ["Jó reggelt!", "hu"],
   ]);
+});
+
+test("does not read the brackets of a gap", async ({ page }) => {
+  await createBothVoices();
+  await createGrammarA1();
+  await createGrammarCard({
+    id: "grammar-audio-strip",
+    sourcePageNumber: 3,
+    readiness: "REVIEWED",
+    german: "Ich gehe [jeden] Tag in die Schule.",
+    hungarian: "Minden nap iskolába megyek.",
+  });
+  const before = await getCard("grammar-audio-strip");
+
+  await generateAudio(page, 1);
+
+  await expectSuccess(page, 1);
+  expect(await readTexts("grammar-audio-strip")).toEqual([["Ich gehe jeden Tag in die Schule.", "de"]]);
+  await expectPlayable(page, "grammar-audio-strip");
+  expect(await rememberedUsage()).toMatchObject([{ type: "AUDIO", inputCharacters: 33 }]);
+  // Its sentence with the brackets among the rest.
+  expect(await getCard("grammar-audio-strip")).toEqual({ ...before, readiness: "READY" });
+});
+
+test("reads a grammar card with several gaps without a Hungarian voice", async ({ page }) => {
+  await createVoices([germanVoice]);
+  await createGrammarA1();
+  await createGrammarCard({
+    id: "perfekt-zwei",
+    readiness: "REVIEWED",
+    german: "Ich [habe] gestern Pizza [gegessen].",
+    hungarian: "Tegnap pizzát ettem.",
+    hint: "essen",
+  });
+
+  await generateAudio(page, 1);
+
+  await expectSuccess(page, 1);
+  expect(await readTexts("perfekt-zwei")).toEqual([["Ich habe gestern Pizza gegessen.", "de"]]);
+  expect(await readiness("perfekt-zwei")).toBe("READY");
+});
+
+test("changing only the gaps needs no new audio", async ({ page }) => {
+  await createGrammarA1();
+  await createGrammarCard({ id: "grammar-hint-edit-card", german: "Heute [bin] ich müde." });
+  await createCardAudio({ cardId: "grammar-hint-edit-card", text: "Heute bin ich müde.", language: "de" });
+  await page.goto("/sources/grammar-a1/cards/grammar-hint-edit-card");
+  const sentence = page.getByRole("textbox", { name: "German sentence", exact: true });
+
+  await selectWords(sentence, "müde");
+  await page.getByRole("button", { name: "Add Gap from Selection", exact: true }).click();
+  await expect(sentence).toHaveValue("Heute [bin] ich [müde].");
+  await page.getByRole("button", { name: "Update", exact: true }).click();
+  await expect(notification(page, "Card updated successfully")).toBeVisible();
+  await openReviewPage(page);
+
+  await expect(generateButton(page)).toHaveCount(0);
+});
+
+test("replaces audio that reads the brackets", async ({ page }) => {
+  await createVoices([germanVoice]);
+  await createGrammarA1();
+  await createGrammarCard(hundLaeuft);
+  await createCardAudio({ cardId: "hund-laeuft", text: "Der Hund [läuft] schnell.", language: "de" });
+
+  await generateAudio(page, 1);
+
+  await expectSuccess(page, 1);
+  expect(await readTexts("hund-laeuft")).toEqual([["Der Hund läuft schnell.", "de"]]);
 });
 
 test("makes only the missing audio", async ({ page }) => {
@@ -676,6 +790,25 @@ test("shows the progress of every card", async ({ page }) => {
   await expect(mark(page, "sprechen")).toHaveAccessibleDescription("Completed. sprechen: Done");
 });
 
+test("names the marks of all kinds of cards", async ({ page }) => {
+  await createBothVoices();
+  await createSpeechA1();
+  await createGrammarA1();
+  await createGrammarCard({ ...hundLaeuft, readiness: "REVIEWED", due: daysAgo(4) });
+  await createReviewed({ ...haus, due: daysAgo(3) });
+  await createSentenceCard({ ...gutenAbend, readiness: "REVIEWED", due: daysAgo(2) });
+  await createSentenceCard({ id: "ohne-deutsch", readiness: "REVIEWED", hungarian: "Szia!", due: daysAgo(1) });
+
+  await generateAudio(page, 4);
+
+  await expect(finished(page, "4 / 4")).toBeVisible();
+  const names = ["Der Hund [läuft] schnell.", "Haus", "Guten Abend!", "ohne-deutsch"];
+  await expect(marks(page)).toHaveCount(names.length);
+  for (const [index, name] of names.entries()) {
+    await expect(marks(page).nth(index)).toHaveAccessibleName(name);
+  }
+});
+
 test("reads at most three texts at once, card by card", async ({ page }) => {
   await createBothVoices();
   await createReviewed({ ...verstehen, due: daysAgo(2) });
@@ -707,12 +840,7 @@ test("names the steps of a card", async ({ page }) => {
   await createReviewed(fahren);
   await holdSpeech("fahren");
   await holdSpeech("Wir fahren morgen mit dem Zug nach Berlin.");
-  let save = () => {};
-  const saving = new Promise<void>((resolve) => (save = resolve));
-  await page.route("**/api/card/audio?*", async (route) => {
-    await saving;
-    await route.fallback();
-  });
+  const save = await holdSaving(page);
   const hint = (text: string) => page.getByText(text, { exact: true });
 
   await generateAudio(page, 1);
@@ -738,6 +866,37 @@ test("names the steps of a card", async ({ page }) => {
   await expect(closeButton(page)).toBeVisible();
   await mark(page, "fahren").hover();
   await expect(hint("fahren: Done")).toBeVisible();
+});
+
+test("names the steps of a grammar card", async ({ page }) => {
+  await createVoices([germanVoice]);
+  await createGrammarA1();
+  await createGrammarCard({ ...hundLaeuft, readiness: "REVIEWED" });
+  await holdSpeech("Der Hund läuft schnell.");
+  const save = await holdSaving(page);
+  const hint = (step: string) => page.getByText(`Der Hund [läuft] schnell.: ${step}`, { exact: true });
+  const markOfCard = mark(page, "Der Hund [läuft] schnell.");
+
+  await generateAudio(page, 1);
+  await markOfCard.hover();
+
+  await expect(hint("Generating audio...")).toBeVisible();
+  await expect(markOfCard).toHaveAccessibleDescription(
+    "In progress. Der Hund [läuft] schnell.: Generating audio...",
+  );
+
+  await releaseSpeech("Der Hund läuft schnell.");
+
+  await expect(hint("Updating card...")).toBeVisible();
+  await expect(markOfCard).toHaveAccessibleDescription("In progress. Der Hund [läuft] schnell.: Updating card...");
+
+  save();
+
+  await expect(markOfCard).toHaveAccessibleDescription("Completed. Der Hund [läuft] schnell.: Done");
+  // The dialog has grown by its button "Close", which moved the mark.
+  await expect(closeButton(page)).toBeVisible();
+  await markOfCard.hover();
+  await expect(hint("Done")).toBeVisible();
 });
 
 test("cuts a long text in the hint", async ({ page }) => {

@@ -18,7 +18,11 @@ use crate::voices;
 const NEEDING_AUDIO: [&str; 2] = [Readiness::Reviewed.as_str(), Readiness::Ready.as_str()];
 
 /// The kinds of cards that get audio.
-const TYPES_WITH_AUDIO: [&str; 2] = [CardType::Vocabulary.as_str(), CardType::Speech.as_str()];
+const TYPES_WITH_AUDIO: [&str; 3] = [
+    CardType::Vocabulary.as_str(),
+    CardType::Speech.as_str(),
+    CardType::Grammar.as_str(),
+];
 
 /// A card whose texts need audio, with what its existing audio reads.
 pub struct Candidate {

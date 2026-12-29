@@ -3,11 +3,13 @@
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::cards::gaps::without_gaps;
 use crate::cards::given;
 use crate::sources::CardType;
 use crate::voices::Language;
 
-/// A text of a card to be read aloud, exactly as it is stored.
+/// A text of a card to be read aloud, as it is stored except for the brackets of
+/// a grammar sentence's gaps.
 #[derive(Debug, PartialEq, Serialize)]
 pub struct CardText {
     pub text: String,
@@ -20,10 +22,15 @@ pub struct CardText {
 /// text needs none, and one that is on the card twice in a language, such as a
 /// word that is also its sentence, is read once.
 pub fn needed(card_type: CardType, data: &Value) -> Vec<CardText> {
+    let spoken_sentence;
     let texts = match card_type {
         CardType::Vocabulary => vocabulary_texts(data),
         CardType::Speech => sentence_texts(data),
-        CardType::Grammar | CardType::Simple => Vec::new(),
+        CardType::Grammar => {
+            spoken_sentence = spoken_grammar_sentence(data);
+            vec![(spoken_sentence.as_deref(), Language::German, None)]
+        }
+        CardType::Simple => Vec::new(),
     };
     let mut needed: Vec<CardText> = Vec::new();
     for (text, language, context) in texts {
@@ -82,13 +89,22 @@ fn sentence_texts(data: &Value) -> Vec<StoredText<'_>> {
     ]
 }
 
+/// The first German sentence with the words of its gaps in place, unless that
+/// leaves only white space.
+fn spoken_grammar_sentence(data: &Value) -> Option<String> {
+    given(&data["examples"][0]["de"])
+        .map(without_gaps)
+        .filter(|sentence| !sentence.trim().is_empty())
+}
+
 /// What the learner knows a card with the stored content `data` by: its German
-/// word, or its first German sentence. None when it is missing or blank.
+/// word, or its first German sentence, with the brackets of its gaps. None when
+/// it is missing or blank.
 pub fn name(card_type: CardType, data: &Value) -> Option<&str> {
     match card_type {
         CardType::Vocabulary => given(&data["word"]),
-        CardType::Speech => given(&data["examples"][0]["de"]),
-        CardType::Grammar | CardType::Simple => None,
+        CardType::Speech | CardType::Grammar => given(&data["examples"][0]["de"]),
+        CardType::Simple => None,
     }
 }
 
@@ -262,6 +278,61 @@ mod tests {
     }
 
     #[test]
+    fn a_grammar_card_needs_only_its_first_german_sentence_without_the_brackets() {
+        let cases = [
+            (
+                "several gaps, a translation, a hint and a topic",
+                json!({
+                    "examples": [{
+                        "de": "Ich [habe] Pizza [gegessen].",
+                        "translation": { "hu": "Pizzát ettem." },
+                        "isSelected": true,
+                    }],
+                    "hint": "essen",
+                    "grammarTopic": "Perfekt",
+                }),
+                vec![german("Ich habe Pizza gegessen.", None)],
+            ),
+            (
+                "several sentences",
+                json!({
+                    "examples": [
+                        { "de": "Der Hund [läuft]." },
+                        { "de": "Ich [bin] müde.", "isSelected": true },
+                    ],
+                }),
+                vec![german("Der Hund läuft.", None)],
+            ),
+            (
+                "a blank sentence before another",
+                json!({ "examples": [{ "de": " " }, { "de": "Ich [bin] müde." }] }),
+                vec![],
+            ),
+            (
+                "only a gap holding a space",
+                json!({ "examples": [{ "de": "[ ]" }] }),
+                vec![],
+            ),
+            (
+                "no German sentence",
+                json!({ "examples": [{ "translation": { "hu": "Pizzát ettem." } }] }),
+                vec![],
+            ),
+            ("no content", json!({}), vec![]),
+        ];
+        for (name, data, expected) in cases {
+            assert_eq!(needed(CardType::Grammar, &data), expected, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_simple_card_needs_no_audio() {
+        let data = json!({ "frontText": "What is a Pod?", "backText": "The smallest unit." });
+        assert_eq!(needed(CardType::Simple, &data), vec![]);
+        assert_eq!(name(CardType::Simple, &data), None);
+    }
+
+    #[test]
     fn names_a_card_by_its_german_word_or_first_sentence() {
         let word_and_sentence = json!({
             "word": "Haus",
@@ -270,6 +341,7 @@ mod tests {
         let several = json!({
             "examples": [{ "de": "Guten Morgen!" }, { "de": "Guten Abend!", "isSelected": true }],
         });
+        let gap = json!({ "examples": [{ "de": "Der Hund [läuft] schnell." }] });
         let blank = json!({ "word": " ", "examples": [{ "de": " " }, { "de": "Guten Abend!" }] });
         let cases = [
             (CardType::Vocabulary, &word_and_sentence, Some("Haus")),
@@ -278,6 +350,9 @@ mod tests {
             (CardType::Speech, &several, Some("Guten Morgen!")),
             (CardType::Speech, &blank, None),
             (CardType::Speech, &Value::Null, None),
+            (CardType::Grammar, &gap, Some("Der Hund [läuft] schnell.")),
+            (CardType::Grammar, &several, Some("Guten Morgen!")),
+            (CardType::Grammar, &blank, None),
         ];
         for (card_type, data, expected) in cases {
             assert_eq!(name(card_type, data), expected, "{data}");
