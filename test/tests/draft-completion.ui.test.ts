@@ -1,7 +1,13 @@
 import type { Page } from "@playwright/test";
-import { answerDrafts, holdAnswers, releaseAnswers, translationRequests } from "../ai.ts";
+import { aiRequests, answerDrafts, holdAnswers, releaseAnswers, translationRequests } from "../ai.ts";
 import { expectNoSidewaysScrolling, tableColumns } from "../app.ts";
-import { createGrammarCard, createSentenceCard } from "../cards.ts";
+import {
+  createGrammarCard,
+  createPictures,
+  createSentenceCard,
+  createVocabularyCard,
+  yellowPictureId,
+} from "../cards.ts";
 import { createCard, createSource, deleteCard, enableModels, getCard, rememberedCalls } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { whilePaused } from "../pod.ts";
@@ -25,6 +31,7 @@ async function closeProgress(page: Page): Promise<void> {
 }
 
 const grammatik = { id: "grammatik", name: "Grammatik", languageLevel: "A1", cardTypes: "GRAMMAR" };
+const wortschatz = { id: "wortschatz", name: "Wortschatz", languageLevel: "A1", cardTypes: "VOCABULARY" };
 const saetze = { id: "saetze", name: "Sätze", languageLevel: "A1", cardTypes: "SPEECH" };
 
 /** Selects all `count` cards of the open Cards page and completes them. */
@@ -724,4 +731,227 @@ test("a partly answered card stays unchanged and can be completed again", async 
     readiness: "IN_REVIEW",
     data: { examples: [{ translation: { hu: "Nagyon köszönöm!", en: "Thank you very much!" } }] },
   });
+});
+
+/** Makes "gpt-5.6-sol" the only enabled and primary model of Classification and of Translation. */
+function enableOnlySol(): Promise<void> {
+  return enableModels([
+    { model: "gpt-5.6-sol", task: "CLASSIFICATION", primary: true },
+    { model: "gpt-5.6-sol", task: "TRANSLATION", primary: true },
+  ]);
+}
+
+/** Opens the draft view of "Wortschatz" and completes its only card. */
+async function completeWortschatz(page: Page): Promise<void> {
+  await page.goto("/sources/wortschatz/cards?readiness=draft");
+  await completeAll(page, 1);
+}
+
+test("keeps a word's forms and pictures", async ({ page }) => {
+  await enableOnlySol();
+  await createSource(wortschatz);
+  await createPictures();
+  await createVocabularyCard({
+    id: "fahren",
+    sourceId: "wortschatz",
+    readiness: "DRAFT",
+    word: "fahren",
+    hungarian: "menni",
+    english: "to go",
+    swissGerman: "fahre",
+    forms: ["fährt", "fuhr", "gefahren"],
+    examples: [
+      {
+        german: "Wir fahren.",
+        hungarian: "Megyünk.",
+        english: "We are going.",
+        swissGerman: "Mir fahred.",
+        pictures: [{ id: yellowPictureId, favourite: true }],
+      },
+    ],
+  });
+  await answerDrafts({ wordType: { fahren: "VERB" } }, "gpt-5.6-sol");
+
+  await completeWortschatz(page);
+
+  await expect(notification(page, "1 card(s) completed")).toBeVisible();
+  const fahren = await getCard("fahren");
+  expect(fahren?.readiness).toBe("IN_REVIEW");
+  expect(fahren?.data).toEqual({
+    word: "fahren",
+    wordType: "VERB",
+    forms: ["fährt", "fuhr", "gefahren"],
+    translation: { hu: "menni", en: "to go", ch: "fahre" },
+    examples: [
+      {
+        de: "Wir fahren.",
+        translation: { hu: "Megyünk.", en: "We are going.", ch: "Mir fahred." },
+        isSelected: true,
+        images: [{ id: yellowPictureId, isFavorite: true }],
+      },
+    ],
+    classificationModel: "gpt-5.6-sol",
+  });
+});
+
+test("a word that is no noun has no gender", async ({ page }) => {
+  await enableOnlySol();
+  await createSource(wortschatz);
+  await createVocabularyCard({
+    id: "abfahren",
+    sourceId: "wortschatz",
+    readiness: "DRAFT",
+    word: "abfahren",
+    wordType: "NOUN",
+    gender: "FEMININE",
+    hungarian: "elindulni",
+    english: "to leave",
+    swissGerman: "abfahra",
+  });
+  await answerDrafts({ wordType: { abfahren: "VERB" } }, "gpt-5.6-sol");
+
+  await completeWortschatz(page);
+
+  await expect(notification(page, "1 card(s) completed")).toBeVisible();
+  expect((await getCard("abfahren"))?.data).toEqual({
+    word: "abfahren",
+    wordType: "VERB",
+    translation: { hu: "elindulni", en: "to leave", ch: "abfahra" },
+    examples: [],
+    classificationModel: "gpt-5.6-sol",
+  });
+  // The answered call for the word type is the only one that was made.
+  expect(await aiRequests()).toHaveLength(1);
+  expect(await rememberedCalls()).toEqual([{ model: "gpt-5.6-sol", type: "CHAT", task: "CLASSIFICATION" }]);
+});
+
+test("a noun keeps its article", async ({ page }) => {
+  await enableOnlySol();
+  await createSource(wortschatz);
+  await createVocabularyCard({
+    id: "haus",
+    sourceId: "wortschatz",
+    readiness: "DRAFT",
+    word: "das Haus",
+    hungarian: "ház",
+    english: "house",
+    swissGerman: "Huus",
+  });
+  await answerDrafts({ wordType: { "das Haus": "NOUN" }, gender: { "das Haus": "NEUTER" } }, "gpt-5.6-sol");
+  await holdAnswers("wordType");
+  await holdAnswers("gender");
+
+  await completeWortschatz(page);
+
+  await expect(mark(page, "haus")).toHaveAccessibleDescription("In progress. das Haus: Detecting word type...");
+
+  await releaseAnswers("wordType");
+
+  await expect(mark(page, "haus")).toHaveAccessibleDescription("In progress. das Haus: Detecting gender...");
+
+  await releaseAnswers("gender");
+
+  await expect(mark(page, "haus")).toHaveAccessibleDescription("Completed. das Haus: Done");
+  expect(await getCard("haus")).toMatchObject({
+    readiness: "IN_REVIEW",
+    data: { word: "das Haus", wordType: "NOUN", gender: "NEUTER" },
+  });
+});
+
+test("chooses the first example and drops empty ones", async ({ page }) => {
+  await enableOnlySol();
+  await createSource(wortschatz);
+  await createVocabularyCard({
+    id: "abfahren",
+    sourceId: "wortschatz",
+    readiness: "DRAFT",
+    word: "abfahren",
+    hungarian: "elindulni",
+    english: "to leave",
+    swissGerman: "abfahra",
+    examples: [
+      { german: "", hungarian: "Üres.", english: "Empty.", swissGerman: "Läär." },
+      {
+        german: "Wir fahren um zwölf Uhr ab.",
+        hungarian: "Tizenkettőkor indulunk.",
+        english: "We leave at twelve.",
+        swissGerman: "Mir fahred am zwölfi ab.",
+      },
+      {
+        german: "Wann fährt der Zug ab?",
+        hungarian: "Mikor indul a vonat?",
+        english: "When does the train leave?",
+        swissGerman: "Wenn fahrt de Zug ab?",
+        chosen: true,
+      },
+    ],
+  });
+  await answerDrafts({ wordType: { abfahren: "VERB" } }, "gpt-5.6-sol");
+
+  await completeWortschatz(page);
+
+  await expect(notification(page, "1 card(s) completed")).toBeVisible();
+  const { examples } = (await getCard("abfahren"))?.data as { examples: object[] };
+  expect(examples).toEqual([
+    {
+      de: "Wir fahren um zwölf Uhr ab.",
+      translation: {
+        hu: "Tizenkettőkor indulunk.",
+        en: "We leave at twelve.",
+        ch: "Mir fahred am zwölfi ab.",
+      },
+      isSelected: true,
+    },
+    {
+      de: "Wann fährt der Zug ab?",
+      translation: { hu: "Mikor indul a vonat?", en: "When does the train leave?", ch: "Wenn fahrt de Zug ab?" },
+      isSelected: false,
+    },
+  ]);
+});
+
+test("a word fails without a primary model for Classification", async ({ page }) => {
+  await enableModels([{ model: "gpt-5.6-sol", task: "TRANSLATION", primary: true }]);
+  await createSource(wortschatz);
+  await createVocabularyCard({
+    id: "haus",
+    sourceId: "wortschatz",
+    readiness: "DRAFT",
+    word: "Haus",
+    hungarian: "ház",
+    english: "house",
+    swissGerman: "Huus",
+  });
+  const draft = await getCard("haus");
+
+  await completeWortschatz(page);
+
+  await expect(failures(page)).toHaveText(["haus: Error - No primary chat model configured for Classification"]);
+  expect(await getCard("haus")).toEqual(draft);
+  expect(await aiRequests()).toEqual([]);
+});
+
+test("cards without a usable German text fail without asking a model", async ({ page }) => {
+  await enableOnlySol();
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY,SPEECH" });
+  await createVocabularyCard({ id: "ohne-wort", readiness: "DRAFT" });
+  await createSentenceCard({ id: "ohne-satz", sourceId: "goethe-a1", readiness: "DRAFT", german: "   " });
+  await createSentenceCard({ id: "zu-lang", sourceId: "goethe-a1", readiness: "DRAFT", german: "ä".repeat(1_001) });
+  const ids = ["ohne-wort", "ohne-satz", "zu-lang"];
+  const drafts = await Promise.all(ids.map(getCard));
+
+  await page.goto("/sources/goethe-a1/cards?readiness=draft");
+  await completeAll(page, 3);
+
+  await expect(failures(page)).toHaveCount(3);
+  for (const failure of [
+    "ohne-wort: Error - The card has no German word",
+    "ohne-satz: Error - The card has no German sentence",
+    "zu-lang: Error - The sentence is longer than 1,000 characters",
+  ]) {
+    await expect(progressDialog(page).getByText(failure, { exact: true })).toBeVisible();
+  }
+  expect(await Promise.all(ids.map(getCard))).toEqual(drafts);
+  expect(await aiRequests()).toEqual([]);
+  expect(await rememberedCalls()).toEqual([]);
 });

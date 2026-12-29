@@ -55,14 +55,15 @@ export type CardExample = {
   german: string;
   hungarian?: string;
   english?: string;
+  swissGerman?: string;
   chosen?: boolean;
   pictures?: ExamplePicture[];
 };
 
 /** The example in the stored shape. */
-const storedExample = ({ german, hungarian, english, chosen, pictures }: CardExample) => ({
+const storedExample = ({ german, hungarian, english, swissGerman, chosen, pictures }: CardExample) => ({
   de: german,
-  translation: { hu: hungarian, en: english },
+  translation: { hu: hungarian, en: english, ch: swissGerman },
   isSelected: chosen,
   images: pictures?.map(({ id, favourite, model }) => ({ id, isFavorite: favourite, model })),
 });
