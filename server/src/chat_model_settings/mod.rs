@@ -80,6 +80,35 @@ pub async fn primary_model(
     Ok(primary.and_then(|name| MODELS.iter().find(|model| model.name == name)))
 }
 
+/// The models a task is given to.
+pub struct TaskModels {
+    /// Every enabled model still offered, in the order of the Data Models page.
+    pub models: Vec<&'static ChatModel>,
+    /// The one of them whose answer counts.
+    pub primary: &'static ChatModel,
+}
+
+/// The models enabled for `task`. `None` without a primary one among them,
+/// whatever others are enabled.
+pub async fn task_models(
+    conn: &mut AsyncPgConnection,
+    task: ChatTask,
+) -> diesel::QueryResult<Option<TaskModels>> {
+    let mut enabled = store::enabled(conn).await?;
+    let choices: Vec<_> = MODELS
+        .iter()
+        .filter_map(|model| {
+            let is_primary = enabled.remove(&(model.name.to_owned(), task.as_str().to_owned()))?;
+            Some((model, is_primary))
+        })
+        .collect();
+    let primary = choices.iter().find(|(_, is_primary)| *is_primary);
+    Ok(primary.map(|&(primary, _)| TaskModels {
+        models: choices.iter().map(|&(model, _)| model).collect(),
+        primary,
+    }))
+}
+
 /// An offered chat model with the tasks it is enabled for and those it is the
 /// primary model of.
 #[derive(Serialize)]

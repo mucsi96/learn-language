@@ -1,9 +1,9 @@
 // Stands in for the AI providers in the test pod, in the shape of their real
 // answers. Each provider is served under its own name, such as /openai. The
 // tests say what is answered (POST /control) and read what was asked
-// (GET /requests); until they say it, a call is refused with 503, and the account
-// at ElevenLabs has no voices. POST /hold and POST /release decide when an image
-// model or a voice answers.
+// (GET /requests, and GET /translations for the drafts' texts); until they say it,
+// a call is refused with 503, and the account at ElevenLabs has no voices.
+// POST /hold and POST /release decide when a model or a voice answers.
 import { createServer } from "node:http";
 
 const port = 8154;
@@ -11,6 +11,7 @@ const port = 8154;
 /**
  * @type {{
  *   text?: string,
+ *   drafts: { model?: string, answers: Record<string, Record<string, string>> }[],
  *   chatTokens: { input: number, answer: number, thinking: number },
  *   pictures: Record<string, string>,
  *   pictureTokens: { textInput: number, imageInput: number, output: number },
@@ -22,14 +23,17 @@ const port = 8154;
 let answers;
 /** @type {{ path: string, body: any }[]} */
 let requests;
+/** @type {{ language: string, texts: string[], prompt: string }[]} */
+let translations;
 /**
- * The image models and voices, by the provider's name for them, whose answers
- * are held back until they are released.
+ * What is held back until it is released: the answers of a model or a voice, by
+ * the provider's name for it, or those about a draft, by the language or a text
+ * to translate.
  * @type {Map<string, PromiseWithResolvers<void>>}
  */
 const held = new Map();
 
-/** Lets the held back answers of an image model or a voice go. */
+/** Lets the answers held back under `name` go. */
 function release(name) {
   held.get(name)?.resolve();
   held.delete(name);
@@ -38,6 +42,7 @@ function release(name) {
 /** Forgets every answer and request. Answers still held back become refusals. */
 function reset() {
   answers = {
+    drafts: [],
     chatTokens: { input: 150, answer: 30, thinking: 20 },
     pictures: {},
     pictureTokens: { textInput: 20, imageInput: 0, output: 439 },
@@ -45,6 +50,7 @@ function reset() {
     voices: [],
   };
   requests = [];
+  translations = [];
   [...held.keys()].forEach(release);
 }
 reset();
@@ -52,7 +58,7 @@ reset();
 // In every chat answer the text comes after what the model thought.
 
 /** The Responses API of OpenAI and xAI, which differ in what they count as `outputTokens`. */
-function responsesApi(model, outputTokens) {
+function responsesApi(model, text, outputTokens) {
   const { input, answer, thinking } = answers.chatTokens;
   return ok({
     id: "resp_1",
@@ -66,7 +72,7 @@ function responsesApi(model, outputTokens) {
         type: "message",
         status: "completed",
         role: "assistant",
-        content: [{ type: "output_text", annotations: [], text: answers.text }],
+        content: [{ type: "output_text", annotations: [], text }],
       },
     ],
     usage: {
@@ -80,14 +86,14 @@ function responsesApi(model, outputTokens) {
 }
 
 /** OpenAI counts thinking among the output tokens. */
-const openAiChat = ({ model }) =>
-  responsesApi(model, answers.chatTokens.answer + answers.chatTokens.thinking);
+const openAiChat = (model, text) =>
+  responsesApi(model, text, answers.chatTokens.answer + answers.chatTokens.thinking);
 
 /** xAI leaves thinking out of the output tokens; only the total has it. */
-const xaiChat = ({ model }) => responsesApi(model, answers.chatTokens.answer);
+const xaiChat = (model, text) => responsesApi(model, text, answers.chatTokens.answer);
 
 /** Anthropic's Messages API counts thinking among the output tokens. */
-function anthropicChat({ model }) {
+function anthropicChat(model, text) {
   const { input, answer, thinking } = answers.chatTokens;
   return ok({
     id: "msg_1",
@@ -96,7 +102,7 @@ function anthropicChat({ model }) {
     model,
     content: [
       { type: "thinking", thinking: "Which scenes fit?", signature: "c2lnbmF0dXJl" },
-      { type: "text", text: answers.text },
+      { type: "text", text },
     ],
     stop_reason: "end_turn",
     stop_sequence: null,
@@ -110,7 +116,7 @@ function anthropicChat({ model }) {
 }
 
 /** Google's Gemini API counts thinking on its own, and leaves the count out when there was none. */
-function geminiChat() {
+function geminiChat(_model, text) {
   const { input, answer, thinking } = answers.chatTokens;
   return ok({
     candidates: [
@@ -119,7 +125,7 @@ function geminiChat() {
         finishReason: "STOP",
         content: {
           role: "model",
-          parts: [{ text: "Which scenes fit?", thought: true }, { text: answers.text }],
+          parts: [{ text: "Which scenes fit?", thought: true }, { text }],
         },
       },
     ],
@@ -241,20 +247,70 @@ async function geminiSpeech({ contents, generationConfig }) {
 const ok = (body) => ({ status: 200, body });
 const refusal = (status, message) => ({ status, body: { error: { message } } });
 
-/** Answers with `chat` once the tests have said what the chat models answer. */
-const arranged = (chat) => (body) =>
-  answers.text === undefined ? refusal(503, "No chat answer was arranged") : chat(body);
+/** A question to OpenAI or xAI. */
+const responsesQuestion = ({ model, input, text }) => ({ model, prompt: input, schema: text.format.schema });
+
+/** A question to Anthropic. */
+const messagesQuestion = ({ model, messages, output_config }) => ({
+  model,
+  prompt: messages[0].content,
+  schema: output_config.format.schema,
+});
+
+/** A question to Google, which has the model in the path. */
+const generateContentQuestion = ({ contents, generationConfig }, { path }) => ({
+  model: path.match(/([^/]+):generateContent$/)[1],
+  prompt: contents[0].parts[0].text,
+  schema: generationConfig.responseFormat.text.schema,
+});
+
+/**
+ * What a question about a draft asks to translate: its answer has one list,
+ * named by the language, and its last line is JSON with the texts.
+ */
+function translationAsked(prompt, schema) {
+  const card = prompt.split("\n").at(-1);
+  if (!card.startsWith("{")) return undefined;
+  return { language: Object.keys(schema.properties)[0], texts: JSON.parse(card).translate };
+}
+
+/** The model's translations, without the texts none was arranged for. The one arranged last counts. */
+function arrangedTranslations(model, { language, texts }) {
+  const translations = texts.flatMap((text) => {
+    const arranged = answers.drafts.findLast(
+      (draft) => (draft.model ?? model) === model && draft.answers[language]?.[text] !== undefined,
+    );
+    return arranged ? [arranged.answers[language][text]] : [];
+  });
+  return translations.length > 0 ? JSON.stringify({ [language]: translations }) : undefined;
+}
+
+/**
+ * Answers the question that `read` finds in a request with `chat`, once the
+ * tests have said what the chat models answer.
+ */
+const arranged = (read, chat) => async (body, address) => {
+  const { model, prompt, schema } = read(body, address);
+  const asked = translationAsked(prompt, schema);
+  if (asked) translations.push({ ...asked, prompt });
+  const holds = [model, ...(asked ? [asked.language, ...asked.texts] : [])];
+  await Promise.all(holds.map((name) => held.get(name)?.promise));
+  const text = (asked && arrangedTranslations(model, asked)) ?? answers.text;
+  return text === undefined ? refusal(503, "No chat answer was arranged") : chat(model, text);
+};
+
+const geminiAnswer = arranged(generateContentQuestion, geminiChat);
 
 /** Google's models all share one path: a request says when it wants to hear the answer. */
-const geminiContent = (body) =>
-  body.generationConfig.responseModalities?.includes("AUDIO") ? geminiSpeech(body) : arranged(geminiChat)(body);
+const geminiContent = (body, address) =>
+  body.generationConfig.responseModalities?.includes("AUDIO") ? geminiSpeech(body) : geminiAnswer(body, address);
 
 /** What each provider answers, by path, and the headers it asks for. */
 const providerRoutes = [
   {
     path: /^\/openai\/v1\/responses$/,
     headers: { authorization: "Bearer test-openai-key" },
-    respond: arranged(openAiChat),
+    respond: arranged(responsesQuestion, openAiChat),
   },
   {
     path: /^\/openai\/v1\/images\/generations$/,
@@ -264,12 +320,12 @@ const providerRoutes = [
   {
     path: /^\/xai\/v1\/responses$/,
     headers: { authorization: "Bearer test-xai-key" },
-    respond: arranged(xaiChat),
+    respond: arranged(responsesQuestion, xaiChat),
   },
   {
     path: /^\/anthropic\/v1\/messages$/,
     headers: { "x-api-key": "test-anthropic-key", "anthropic-version": "2026-10-21" },
-    respond: arranged(anthropicChat),
+    respond: arranged(messagesQuestion, anthropicChat),
   },
   {
     path: /^\/gemini\/v1beta\/models\/[^/:]+:generateContent$/,
@@ -299,11 +355,18 @@ function answer(method, url, headers, body) {
       return elevenLabsVoices(headers, query);
     case "GET /requests":
       return ok(requests);
+    case "GET /translations":
+      return ok(translations);
     case "POST /reset":
       reset();
       return ok({});
     case "POST /control":
-      answers = { ...answers, ...body, pictures: { ...answers.pictures, ...body.pictures } };
+      answers = {
+        ...answers,
+        ...body,
+        pictures: { ...answers.pictures, ...body.pictures },
+        drafts: [...answers.drafts, ...(body.drafts ?? [])],
+      };
       return ok({});
     case "POST /hold":
       held.set(body.name, Promise.withResolvers());

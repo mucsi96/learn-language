@@ -1,7 +1,8 @@
 import type { Page } from "@playwright/test";
-import { tableColumns } from "../app.ts";
-import { createSentenceCard } from "../cards.ts";
-import { createCard, createSource, deleteCard, getCard, rememberedCalls } from "../db.ts";
+import { answerDrafts, holdAnswers, releaseAnswers, translationRequests } from "../ai.ts";
+import { expectNoSidewaysScrolling, tableColumns } from "../app.ts";
+import { createGrammarCard, createSentenceCard } from "../cards.ts";
+import { createCard, createSource, deleteCard, enableModels, getCard, rememberedCalls } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { whilePaused } from "../pod.ts";
 
@@ -23,12 +24,37 @@ async function closeProgress(page: Page): Promise<void> {
   await expect(progressDialog(page)).toHaveCount(0);
 }
 
+const grammatik = { id: "grammatik", name: "Grammatik", languageLevel: "A1", cardTypes: "GRAMMAR" };
 const saetze = { id: "saetze", name: "Sätze", languageLevel: "A1", cardTypes: "SPEECH" };
 
 /** Selects all `count` cards of the open Cards page and completes them. */
 async function completeAll(page: Page, count: number): Promise<void> {
   await cardsTable(page).getByRole("checkbox", { name: `Select all ${count} cards`, exact: true }).click();
   await page.getByRole("button", { name: "Complete draft cards", exact: true }).click();
+}
+
+/** Adds the source "Grammatik" with the only card gehen-perfekt, a draft that misses its translation. */
+async function createGehenPerfekt(): Promise<void> {
+  await createSource(grammatik);
+  await createGrammarCard({
+    id: "gehen-perfekt",
+    sourceId: "grammatik",
+    readiness: "DRAFT",
+    german: "Ich bin nach Hause gegangen.",
+  });
+}
+
+/** Opens the draft view of "Grammatik" and completes all its `count` cards. */
+async function completeGrammatik(page: Page, count = 1): Promise<void> {
+  await page.goto("/sources/grammatik/cards?readiness=draft");
+  await completeAll(page, count);
+}
+
+/** The Hungarian translation gehen-perfekt has, with its readiness. */
+async function gehenPerfekt() {
+  const card = await getCard("gehen-perfekt");
+  const { examples } = card?.data as { examples: { translation: { hu?: string } }[] };
+  return { readiness: card?.readiness, hungarian: examples[0].translation.hu };
 }
 
 test("shows no failures when every card is completed", async ({ page }) => {
@@ -237,4 +263,241 @@ test("completes drafts of several card types together", async ({ page }) => {
     { ID: "pod", Readiness: "READY" },
     { ID: "tag", Readiness: "IN REVIEW" },
   ]);
+});
+
+test("a completed card waits in review and is not studied", async ({ page }) => {
+  const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  await enableModels([{ model: "gpt-5.6-sol", task: "TRANSLATION", primary: true }]);
+  await createSource(grammatik);
+  await createGrammarCard({
+    id: "gehen-perfekt",
+    sourceId: "grammatik",
+    readiness: "DRAFT",
+    german: "Ich bin nach Hause gegangen.",
+    flagged: true,
+    state: "NEW",
+    due: yesterday,
+  });
+  await answerDrafts({ hungarian: { "Ich bin nach Hause gegangen.": "Hazamentem." } }, "gpt-5.6-sol");
+
+  await completeGrammatik(page);
+
+  await expect(notification(page, "1 card(s) completed")).toBeVisible();
+  await closeProgress(page);
+  await expect.poll(() => tableColumns(cardsTable(page), ["ID"])).toEqual([]);
+
+  await page.goto("/sources/grammatik/cards");
+
+  await expect
+    .poll(() => tableColumns(cardsTable(page), ["ID", "Readiness", "State", "Reps"]))
+    .toEqual([{ ID: "gehen-perfekt", Readiness: "IN REVIEW", State: "NEW", Reps: "0" }]);
+  expect(await getCard("gehen-perfekt")).toMatchObject({ flagged: true, due: yesterday });
+
+  await page.goto("/");
+
+  const tile = page.getByRole("link", { name: "Grammatik", exact: true });
+  await expect(tile).toBeVisible();
+  await expect(tile.getByRole("listitem")).toHaveCount(0);
+});
+
+test("completes imported grammar drafts", async ({ page }) => {
+  await enableModels([{ model: "gpt-5.6-sol", task: "TRANSLATION", primary: true }]);
+  await createSource(grammatik);
+  await answerDrafts({ hungarian: { "Ich bin nach Hause gegangen.": "Hazamentem." } }, "gpt-5.6-sol");
+  await page.goto("/sources/grammatik/json");
+  await page.getByRole("button", { name: "Import JSON", exact: true }).click();
+  const importDialog = page.getByRole("dialog", { name: "Import cards from JSON" });
+  await importDialog.getByRole("textbox", { name: "Cards JSON", exact: true }).fill(
+    JSON.stringify([
+      {
+        id: "full",
+        sentence: "Ich gehe nach Hause.",
+        hu: "Saját magyar",
+        grammarTopic: "Präsens",
+        hint: "Mein Hinweis",
+      },
+      { id: "partial", sentence: "Ich bin nach Hause gegangen." },
+    ]),
+  );
+  await importDialog.getByRole("button", { name: "Import 2 cards", exact: true }).click();
+  await expect(notification(page, "Imported 2 cards as drafts")).toBeVisible();
+
+  await completeGrammatik(page, 2);
+
+  await expect(notification(page, "2 card(s) completed")).toBeVisible();
+  const full = await getCard("full");
+  expect(full?.readiness).toBe("IN_REVIEW");
+  expect(full?.data).toEqual({
+    examples: [{ de: "Ich gehe nach Hause.", translation: { hu: "Saját magyar" }, isSelected: true }],
+    grammarTopic: "Präsens",
+    hint: "Mein Hinweis",
+  });
+  const partial = await getCard("partial");
+  expect(partial?.readiness).toBe("IN_REVIEW");
+  expect(partial?.data).toEqual({
+    examples: [{ de: "Ich bin nach Hause gegangen.", translation: { hu: "Hazamentem." }, isSelected: true }],
+    translationModel: "gpt-5.6-sol",
+  });
+  expect(await translationRequests()).toMatchObject([
+    { language: "hungarian", texts: ["Ich bin nach Hause gegangen."] },
+  ]);
+});
+
+test("keeps the gaps of a grammar sentence", async ({ page }) => {
+  await enableModels([{ model: "gpt-5.6-sol", task: "TRANSLATION", primary: true }]);
+  await createSource(grammatik);
+  await createGrammarCard({
+    id: "hund-laeuft",
+    sourceId: "grammatik",
+    readiness: "DRAFT",
+    german: "Der Hund [läuft] schnell.",
+  });
+  // The brackets are the product's marks, so the model is asked without them.
+  await answerDrafts({ hungarian: { "Der Hund läuft schnell.": "A kutya gyorsan fut." } }, "gpt-5.6-sol");
+
+  await completeGrammatik(page);
+
+  await expect(mark(page, "hund-laeuft")).toHaveAccessibleDescription("Completed. Der Hund [läuft] schnell.: Done");
+  expect(await getCard("hund-laeuft")).toMatchObject({
+    readiness: "IN_REVIEW",
+    data: { examples: [{ de: "Der Hund [läuft] schnell.", translation: { hu: "A kutya gyorsan fut." } }] },
+  });
+});
+
+test("uses the primary model's answer", async ({ page }) => {
+  await enableModels([
+    { model: "gpt-5.6-sol", task: "TRANSLATION" },
+    { model: "gemini-3.1-pro-preview", task: "TRANSLATION", primary: true },
+    { model: "grok-4.6", task: "CLASSIFICATION" },
+  ]);
+  await createGehenPerfekt();
+  await answerDrafts({ hungarian: { "Ich bin nach Hause gegangen.": "Hazaértem." } }, "gpt-5.6-sol");
+  await answerDrafts({ hungarian: { "Ich bin nach Hause gegangen.": "Hazamentem." } }, "gemini-3.1-pro-preview");
+  await holdAnswers("gemini-3.1-pro-preview");
+
+  await completeGrammatik(page);
+
+  await expect
+    .poll(rememberedCalls)
+    .toEqual([{ model: "gpt-5.6-sol", type: "CHAT", task: "TRANSLATION" }]);
+
+  await releaseAnswers("gemini-3.1-pro-preview");
+
+  await expect(notification(page, "1 card(s) completed")).toBeVisible();
+  expect(await gehenPerfekt()).toEqual({ readiness: "IN_REVIEW", hungarian: "Hazamentem." });
+  expect(await rememberedCalls()).toEqual([
+    { model: "gpt-5.6-sol", type: "CHAT", task: "TRANSLATION" },
+    { model: "gemini-3.1-pro-preview", type: "CHAT", task: "TRANSLATION" },
+  ]);
+});
+
+test("another model takes over in the order of the Data Models page", async ({ page }) => {
+  await enableModels([
+    { model: "gpt-5.5", task: "TRANSLATION" },
+    { model: "claude-sonnet-5", task: "TRANSLATION" },
+    { model: "grok-4.6", task: "TRANSLATION", primary: true },
+  ]);
+  await createGehenPerfekt();
+  // Without an arranged answer, grok-4.6 refuses.
+  await answerDrafts({ hungarian: { "Ich bin nach Hause gegangen.": "Hazamentem." } }, "claude-sonnet-5");
+  await answerDrafts({ hungarian: { "Ich bin nach Hause gegangen.": "Hazaértem." } }, "gpt-5.5");
+  await holdAnswers("gpt-5.5");
+
+  await completeGrammatik(page);
+
+  await expect
+    .poll(rememberedCalls)
+    .toEqual([{ model: "claude-sonnet-5", type: "CHAT", task: "TRANSLATION" }]);
+
+  await releaseAnswers("gpt-5.5");
+
+  await expect(notification(page, "1 card(s) completed")).toBeVisible();
+  await expect(progressDialog(page).getByText("1 / 1", { exact: true })).toBeVisible();
+  await expect(failures(page)).toHaveCount(0);
+  expect(await gehenPerfekt()).toEqual({ readiness: "IN_REVIEW", hungarian: "Hazaértem." });
+});
+
+test("a card fails without a primary model for Translation", async ({ page }) => {
+  await enableModels([{ model: "gpt-5.6-sol", task: "TRANSLATION" }]);
+  await createGehenPerfekt();
+  await answerDrafts({ hungarian: { "Ich bin nach Hause gegangen.": "Hazamentem." } });
+  const draft = await getCard("gehen-perfekt");
+
+  await completeGrammatik(page);
+
+  await expect(failures(page)).toHaveText([
+    "gehen-perfekt: Error - No primary chat model configured for Translation",
+  ]);
+  expect(await getCard("gehen-perfekt")).toEqual(draft);
+  expect(await translationRequests()).toEqual([]);
+  expect(await rememberedCalls()).toEqual([]);
+});
+
+test("a card fails when every model fails", async ({ page }) => {
+  await enableModels([
+    { model: "gpt-5.6-sol", task: "TRANSLATION", primary: true },
+    { model: "grok-4.6", task: "TRANSLATION" },
+  ]);
+  await createGehenPerfekt();
+  const draft = await getCard("gehen-perfekt");
+
+  // Without an arranged answer, both models refuse.
+  await completeGrammatik(page);
+
+  await expect(failures(page)).toHaveText([
+    "gehen-perfekt: Error - Primary model gpt-5.6-sol failed and no other models succeeded",
+  ]);
+  expect(await getCard("gehen-perfekt")).toEqual(draft);
+  expect(await translationRequests()).toHaveLength(2);
+});
+
+test("many failures fit a phone screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await createSource(grammatik);
+  const ids = Array.from({ length: 60 }, (_, index) => `satz-${String(index + 1).padStart(2, "0")}`);
+  for (const id of ids) {
+    await createGrammarCard({ id, sourceId: "grammatik", readiness: "DRAFT", german: `Das ist ${id}.` });
+  }
+
+  await completeGrammatik(page, 60);
+
+  const dialog = progressDialog(page);
+  await expect(failures(page)).toHaveCount(60);
+  await expect(dialog.getByText("0 / 60", { exact: true })).toBeVisible();
+  const last = failures(page).last();
+  await expect(last).not.toBeInViewport();
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport({ ratio: 1 });
+  await expectNoSidewaysScrolling(page);
+  // Neither the dialog nor the part of it that scrolls.
+  expect(
+    await dialog.evaluate((element) =>
+      [element, ...element.querySelectorAll("*")]
+        .filter((part) => getComputedStyle(part).overflowX !== "visible")
+        .filter((part) => part.clientWidth > 0 && part.scrollWidth > part.clientWidth)
+        .map((part) => part.textContent),
+    ),
+  ).toEqual([]);
+  const close = dialog.getByRole("button", { name: "Close", exact: true });
+  await expect(close).toBeInViewport({ ratio: 1 });
+
+  await close.click();
+
+  await expect(dialog).toHaveCount(0);
+});
+
+test("does not log a refused call", async ({ page }) => {
+  await enableModels([
+    { model: "gpt-5.6-sol", task: "TRANSLATION", primary: true },
+    { model: "grok-4.6", task: "TRANSLATION" },
+  ]);
+  await createSource(grammatik);
+  await createGrammarCard({ id: "gehen", sourceId: "grammatik", readiness: "DRAFT", german: "Ich gehe." });
+  // Without an arranged answer, gpt-5.6-sol refuses.
+  await answerDrafts({ hungarian: { "Ich gehe.": "Megyek." } }, "grok-4.6");
+
+  await completeGrammatik(page);
+
+  await expect(notification(page, "1 card(s) completed")).toBeVisible();
+  expect(await rememberedCalls()).toEqual([{ model: "grok-4.6", type: "CHAT", task: "TRANSLATION" }]);
 });
