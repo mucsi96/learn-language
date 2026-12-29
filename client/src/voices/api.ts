@@ -33,6 +33,9 @@ type VoiceChange = { id: number } & (
 /** Names both the saved voices and the saving of changes. */
 const voicesKey = ["voices"]
 
+/** Saves one at a time, so the server too ends up with the last change. */
+const savingScope = { id: "voices" }
+
 function withChange(voices: Voice[], change: VoiceChange): Voice[] {
   return voices.map((voice) =>
     voice.id === change.id ? { ...voice, ...change } : voice
@@ -62,8 +65,7 @@ export function useChangeVoice() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationKey: voicesKey,
-    // One at a time, so the server too ends up with the last change.
-    scope: { id: "voices" },
+    scope: savingScope,
     mutationFn: ({ id, ...change }: VoiceChange) =>
       fetchApi<void>(`/api/voices/${id}`, {
         method: "PATCH",
@@ -76,6 +78,27 @@ export function useChangeVoice() {
       queryClient.setQueryData<Voice[]>(
         voicesKey,
         (voices) => voices && withChange(voices, change)
+      )
+    },
+  })
+}
+
+/**
+ * Deletes the voice `id` for good, after which `useVoices` no longer has it.
+ * One that is already gone counts as deleted.
+ */
+export function useDeleteVoice() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    // After the changes still being saved, which may be of this voice.
+    scope: savingScope,
+    mutationFn: (id: number) =>
+      fetchApi<void>(`/api/voices/${id}`, { method: "DELETE" }),
+    onSuccess: async (_, id) => {
+      // A read still under way may answer with the deleted voice.
+      await queryClient.cancelQueries({ queryKey: voicesKey })
+      queryClient.setQueryData<Voice[]>(voicesKey, (voices) =>
+        voices?.filter((voice) => voice.id !== id)
       )
     },
   })

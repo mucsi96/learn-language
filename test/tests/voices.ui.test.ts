@@ -11,7 +11,7 @@ const address = "/settings/voices";
 /** Where the app reads the learner's voices. */
 const voicesAddress = /\/api\/voices$/;
 
-/** Where the app saves a change of one voice. */
+/** Where the app changes and deletes one voice. */
 const voiceAddress = /\/api\/voices\/\d+$/;
 
 const heading = (page: Page) => page.getByRole("heading", { level: 1, name: "Voice", exact: true });
@@ -27,6 +27,10 @@ const disableSwitch = (row: Locator) => row.getByRole("switch", { name: "Disable
 /** The switch of a voice that is off. */
 const enableSwitch = (row: Locator) => row.getByRole("switch", { name: "Enable voice", exact: true });
 const genderChoice = (row: Locator) => row.getByRole("combobox", { name: "Voice gender", exact: true });
+const deleteButton = (row: Locator) => row.getByRole("button", { name: "Delete voice", exact: true });
+const confirmation = (page: Page) => page.getByRole("dialog", { name: "Confirmation", exact: true });
+const answerButton = (page: Page, answer: "Yes" | "No") =>
+  confirmation(page).getByRole("button", { name: answer, exact: true });
 const placeholderRows = (page: Page) =>
   page.getByRole("list", { name: "Loading voices", exact: true }).getByRole("listitem");
 const germanVoice = (page: Page) => page.getByText("German Voice", { exact: true });
@@ -364,4 +368,78 @@ test("disables a voice that is no longer offered", async ({ page }) => {
   await expect.poll(rememberedVoices).toEqual([{ ...retiredVoice, isEnabled: false }]);
   await expect(enableSwitch(row)).not.toBeChecked();
   await expect(errorNotification(page)).toHaveCount(0);
+});
+
+test("deletes a voice", async ({ page }) => {
+  await createVoices([{ voiceId: "voice-1", displayName: "Voice to Delete" }]);
+  await page.goto(address);
+  const button = deleteButton(voiceRow(page, "Voice to Delete"));
+
+  await button.hover();
+
+  await expect(page.getByText("Delete", { exact: true })).toBeVisible();
+
+  await button.click();
+
+  await expect(confirmation(page)).toBeVisible();
+  await expect(
+    confirmation(page).getByText('Delete voice "Voice to Delete" for German?', { exact: true }),
+  ).toBeVisible();
+
+  await answerButton(page, "Yes").click();
+
+  await expect(emptyState(page)).toBeVisible();
+  await expect(confirmation(page)).toHaveCount(0);
+  await expect(voiceRow(page, "Voice to Delete")).toHaveCount(0);
+  expect(await rememberedVoices()).toEqual([]);
+});
+
+test("answering No keeps the voice", async ({ page }) => {
+  await createVoices([{ voiceId: "voice-1", displayName: "Voice to Delete" }]);
+  const remembered = await rememberedVoices();
+  await page.goto(address);
+
+  await deleteButton(voiceRow(page, "Voice to Delete")).click();
+  await answerButton(page, "No").click();
+
+  await expect(confirmation(page)).toHaveCount(0);
+  await expect(voiceRow(page, "Voice to Delete")).toBeVisible();
+  expect(await rememberedVoices()).toEqual(remembered);
+});
+
+test("deleting a voice already deleted in another tab is no error", async ({ context, page: firstTab }) => {
+  await createVoices([{ voiceId: "voice-1", displayName: "Voice to Delete" }]);
+  const secondTab = await context.newPage();
+  for (const tab of [firstTab, secondTab]) {
+    await tab.goto(address);
+    await expect(voiceRow(tab, "Voice to Delete")).toBeVisible();
+  }
+  await deleteButton(voiceRow(firstTab, "Voice to Delete")).click();
+  await answerButton(firstTab, "Yes").click();
+  await expect(emptyState(firstTab)).toBeVisible();
+  await expect(voiceRow(secondTab, "Voice to Delete")).toBeVisible();
+
+  await deleteButton(voiceRow(secondTab, "Voice to Delete")).click();
+  await answerButton(secondTab, "Yes").click();
+
+  await expect(emptyState(secondTab)).toBeVisible();
+  await expect(errorNotification(secondTab)).toHaveCount(0);
+});
+
+test("a voice stays when deleting fails", async ({ page }) => {
+  await createVoices([{ voiceId: "voice-1", displayName: "Voice to Delete" }]);
+  const remembered = await rememberedVoices();
+  await page.route(voiceAddress, (route) =>
+    route.request().method() === "DELETE"
+      ? route.fulfill({ status: 503, json: { error: "Service unavailable" } })
+      : route.fallback(),
+  );
+  await page.goto(address);
+
+  await deleteButton(voiceRow(page, "Voice to Delete")).click();
+  await answerButton(page, "Yes").click();
+
+  await expect(errorNotification(page)).toHaveText(/An error occurred\.\s*Service unavailable/);
+  await expect(voiceRow(page, "Voice to Delete")).toBeVisible();
+  expect(await rememberedVoices()).toEqual(remembered);
 });
