@@ -91,7 +91,7 @@ export function ReviewCard<T extends EditableCardBase>({
         <div className="mr-auto flex min-w-0 flex-wrap items-baseline gap-x-3">
           <h2
             id={headingId}
-            className="min-w-0 font-heading text-xl font-semibold wrap-break-word text-strong-foreground"
+            className="min-w-0 font-heading text-xl font-semibold wrap-break-word whitespace-pre-wrap text-strong-foreground"
           >
             {text}
           </h2>

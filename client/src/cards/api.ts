@@ -237,9 +237,9 @@ export function useCard(sourceId: string, cardId: string) {
 }
 
 /**
- * The vocabulary and sentence cards of all sources that wait in review,
- * earliest due first. Loaded afresh on every visit of the page and never while
- * it is open, which would drop the learner's changes.
+ * The cards of all sources and kinds that wait in review, earliest due first.
+ * Loaded afresh on every visit of the page and never while it is open, which
+ * would drop the learner's changes.
  */
 export function useCardsInReview() {
   return useQuery({

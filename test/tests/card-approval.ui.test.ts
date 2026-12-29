@@ -218,6 +218,16 @@ async function createSprechen(): Promise<void> {
 }
 
 /**
+ * Adds a vocabulary card without pictures to Goethe A1 for each of up to nine
+ * words, waiting in review, due in the given order between 2 days ago and yesterday.
+ */
+async function createWaitingWords(words: string[]): Promise<void> {
+  for (const [index, word] of words.entries()) {
+    await createVocabularyCard({ id: word, readiness: "IN_REVIEW", due: daysAgo(1.9 - index / 10), word });
+  }
+}
+
+/**
  * Adds Goethe A1 with ten cards waiting in review: verstehen-erteni first,
  * whose chosen example has a yellow picture that is not a favourite, and
  * sprechen-beszelni last, whose chosen example has a favourite picture only if
@@ -225,10 +235,7 @@ async function createSprechen(): Promise<void> {
  */
 async function createTenCards({ lastFavourite = false } = {}): Promise<void> {
   await createVerstehen();
-  const others = ["lernen", "gehen", "kommen", "sehen", "lesen", "essen", "trinken", "schlafen"];
-  for (const [index, word] of others.entries()) {
-    await createVocabularyCard({ id: word, readiness: "IN_REVIEW", due: daysAgo(1.9 - index / 10), word });
-  }
+  await createWaitingWords(["lernen", "gehen", "kommen", "sehen", "lesen", "essen", "trinken", "schlafen"]);
   await createVocabularyCard({
     id: "sprechen-beszelni",
     readiness: "IN_REVIEW",
@@ -1306,6 +1313,355 @@ test("a sentence card's heading follows saved changes only", async ({ page }) =>
   await expect(card.getByRole("heading", { level: 2 })).toHaveText("Guten Abend, Anna!");
 });
 
+/** Adds Grammar A1 with the grammar card grammar-edit-card waiting in review, for "Der Hund [läuft] schnell." */
+async function createRunningDog(due = new Date()): Promise<void> {
+  await createSource(grammarA1);
+  await createGrammarCard({
+    id: "grammar-edit-card",
+    readiness: "IN_REVIEW",
+    due,
+    german: "Der Hund [läuft] schnell.",
+    hungarian: "A kutya gyorsan fut.",
+  });
+}
+
+/** The line below or beside a card's heading naming its kind. */
+const kindOf = (card: Locator, kind: string) => card.getByRole("paragraph").filter({ hasText: new RegExp(`^${kind}$`) });
+
+test("lists all kinds of cards, earliest due first", async ({ page }) => {
+  // Added latest due first, so the order on the page is not the order they were added in.
+  await createSource(speechA1);
+  await createSentenceCard({
+    id: "guten-abend",
+    readiness: "IN_REVIEW",
+    due: daysAgo(1),
+    german: "Guten Abend!",
+  });
+  await createRunningDog(daysAgo(2));
+  await createSource(goetheA1);
+  await createVocabularyCard({
+    id: "verstehen-erteni",
+    readiness: "IN_REVIEW",
+    due: daysAgo(3),
+    word: "verstehen",
+  });
+  await createPodCard("IN_REVIEW", daysAgo(4));
+
+  await page.goto(reviewAddress);
+
+  await expect(page.getByRole("article")).toHaveCount(4);
+  await expect(page.getByRole("article").getByRole("heading", { level: 2 })).toHaveText([
+    "What is a Pod?",
+    "verstehen",
+    "Der Hund [läuft] schnell.",
+    "Guten Abend!",
+  ]);
+});
+
+test("shows sentence, grammar and simple cards with their forms", async ({ page }) => {
+  await createSource(speechA1);
+  await createPictures();
+  await createSentenceCard({
+    id: "guten-abend",
+    readiness: "IN_REVIEW",
+    german: "Guten Abend!",
+    hungarian: "Jó estét!",
+    english: "Good evening!",
+    pictures: [{ id: yellowPictureId, favourite: false }],
+  });
+  await createSource(grammarA1);
+  await createGrammarCard({
+    id: "grammar-hint-edit-card",
+    readiness: "IN_REVIEW",
+    german: "Heute [bin] ich müde.",
+    hungarian: "Ma fáradt vagyok.",
+    hint: "sein",
+  });
+  await createSource(ckadPrep);
+  await createCard({
+    id: "ckad-pods-edit",
+    sourceId: "ckad-prep",
+    readiness: "IN_REVIEW",
+    frontText: "What is a **Pod**?",
+    backText: "The smallest deployable unit.",
+    topic: "Pods",
+    category: "Workloads",
+  });
+
+  await page.goto(reviewAddress);
+
+  const sentence = reviewCard(page, "Guten Abend!");
+  const grammar = reviewCard(page, "Heute [bin] ich müde.");
+  const simple = reviewCard(page, "What is a **Pod**?");
+  await expect(page.getByRole("article")).toHaveCount(3);
+  for (const { card, text, kind, fields } of [
+    {
+      card: sentence,
+      text: "Guten Abend!",
+      kind: "Sentence",
+      fields: {
+        "German sentence": "Guten Abend!",
+        "Hungarian translation": "Jó estét!",
+        "English translation": "Good evening!",
+      },
+    },
+    {
+      card: grammar,
+      text: "Heute [bin] ich müde.",
+      kind: "Grammar",
+      fields: {
+        "German sentence": "Heute [bin] ich müde.",
+        "Hungarian translation": "Ma fáradt vagyok.",
+        "Hint in German": "sein",
+      },
+    },
+    {
+      card: simple,
+      text: "What is a **Pod**?",
+      kind: "Simple",
+      fields: {
+        Category: "Workloads",
+        Topic: "Pods",
+        "Front text": "What is a **Pod**?",
+        "Back text": "The smallest deployable unit.",
+      },
+    },
+  ]) {
+    await expect(card.getByRole("heading", { level: 2 })).toHaveText(text);
+    await expect(kindOf(card, kind)).toBeVisible();
+    await expect(card.getByRole("button", { name: /^(Mark as reviewed|Save card|Delete card)$/ })).toHaveText([
+      "Mark as reviewed",
+      "Save card",
+      "Delete card",
+    ]);
+    for (const [name, value] of Object.entries(fields)) {
+      await expect(card.getByRole("textbox", { name, exact: true })).toHaveValue(value);
+    }
+  }
+  expect(await pictureColor(sentence.getByRole("img", { name: "Guten Abend!", exact: true }))).toBe(
+    yellowPicture.color,
+  );
+  await expect(sentence.getByRole("button", { name: "Add image", exact: true })).toBeVisible();
+  const gaps = grammar.getByRole("region", { name: "Gaps", exact: true }).getByRole("listitem");
+  await expect(gaps).toHaveCount(1);
+  await expect(gaps).toHaveAccessibleName("Gap: bin");
+  await expect(
+    grammar.getByRole("region", { name: "Preview (with gaps)", exact: true }).getByRole("paragraph"),
+  ).toHaveText("Heute ___ ich müde.");
+  await expect(simple.getByRole("region", { name: "Front preview", exact: true })).toHaveText("What is a Pod?");
+});
+
+test("heads each kind of card by its text and kind", async ({ page }) => {
+  await createSource(goetheA1);
+  await createVocabularyCard({ id: "verstehen", readiness: "IN_REVIEW", word: "verstehen", wordType: "VERB" });
+  await createVocabularyCard({ id: "doch", readiness: "IN_REVIEW", word: "doch" });
+  await createGutenAbend();
+  await createRunningDog();
+  await createSource(ckadPrep);
+  await createCard({
+    id: "ckad-pods-edit",
+    sourceId: "ckad-prep",
+    readiness: "IN_REVIEW",
+    frontText: "What is a **Pod**?",
+    backText: "The smallest deployable unit.",
+  });
+
+  await page.goto(reviewAddress);
+
+  await expect(page.getByRole("article")).toHaveCount(5);
+  for (const { text, kind } of [
+    { text: "verstehen", kind: "Ige" },
+    { text: "doch", kind: "-" },
+    { text: "Guten Abend!", kind: "Sentence" },
+    { text: "Der Hund [läuft] schnell.", kind: "Grammar" },
+    { text: "What is a **Pod**?", kind: "Simple" },
+  ]) {
+    const card = reviewCard(page, text);
+    await expect(card.getByRole("heading", { level: 2 })).toHaveText(text);
+    await expect(kindOf(card, kind)).toBeVisible();
+  }
+});
+
+test("a simple card's heading keeps the line breaks and spaces of its front", async ({ page }) => {
+  await createSource(ckadPrep);
+  await createCard({
+    id: "ckad-pod",
+    sourceId: "ckad-prep",
+    readiness: "IN_REVIEW",
+    frontText: "What is this?\n  kind: Pod",
+    backText: "The smallest deployable unit.",
+  });
+
+  await page.goto(reviewAddress);
+
+  const heading = page.getByRole("article").getByRole("heading", { level: 2 });
+  await expect(heading).toBeVisible();
+  // Read as laid out, because `toHaveText` ignores differences in white space.
+  expect(await heading.innerText()).toBe("What is this?\n  kind: Pod");
+});
+
+test("a grammar card can be approved once it has a gap", async ({ page }) => {
+  await createSource(grammarA1);
+  await createGrammarCard({
+    id: "gehen-perfekt",
+    readiness: "IN_REVIEW",
+    german: "Ich bin nach Hause gegangen.",
+    hungarian: "Hazamentem.",
+  });
+  const before = await getCard("gehen-perfekt");
+  await page.goto(reviewAddress);
+  await expect(approveButton(page)).toBeDisabled();
+
+  await selectWords(field(page, "German sentence"), "bin");
+  await button(page, "Add Gap from Selection").click();
+
+  await expect(approveButton(page)).toBeEnabled();
+
+  await approveButton(page).click();
+
+  await expect(approved(page)).toBeVisible();
+  expect(await getCard("gehen-perfekt")).toEqual({
+    ...before,
+    readiness: "REVIEWED",
+    data: {
+      examples: [
+        { de: "Ich [bin] nach Hause gegangen.", translation: { hu: "Hazamentem." }, isSelected: true },
+      ],
+    },
+  });
+});
+
+test("removing the last gap makes approval unavailable", async ({ page }) => {
+  await createSource(grammarA1);
+  await createGrammarCard({
+    id: "perfekt-zwei",
+    readiness: "IN_REVIEW",
+    german: "Ich [habe] gestern Pizza [gegessen].",
+  });
+  await page.goto(reviewAddress);
+  const removeGap = (words: string) =>
+    page
+      .getByRole("listitem", { name: `Gap: ${words}`, exact: true })
+      .getByRole("button", { name: "Remove gap", exact: true });
+  await expect(approveButton(page)).toBeEnabled();
+
+  await removeGap("gegessen").click();
+
+  await expect(field(page, "German sentence")).toHaveValue("Ich [habe] gestern Pizza gegessen.");
+  await expect(approveButton(page)).toBeEnabled();
+
+  await removeGap("habe").click();
+
+  await expect(approveButton(page)).toBeDisabled();
+});
+
+test("empty brackets do not make a grammar card approvable", async ({ page }) => {
+  await createRunningDog();
+  await page.goto(reviewAddress);
+  await expect(approveButton(page)).toBeEnabled();
+
+  await field(page, "German sentence").fill("Der Hund [] schnell.");
+
+  await expect(approveButton(page)).toBeDisabled();
+});
+
+test("approves a simple card as it is", async ({ page }) => {
+  await createSource({ id: "ckad-review", name: "CKAD Review", languageLevel: "A1", cardTypes: "SIMPLE" });
+  await createCard({
+    id: "ckad-pods-review",
+    sourceId: "ckad-review",
+    sourcePageNumber: 1,
+    readiness: "IN_REVIEW",
+    frontText: "What does `kubectl get pods` do?",
+    backText: "Lists pods in the current namespace.",
+    topic: "Pods",
+  });
+  const before = await getCard("ckad-pods-review");
+  await page.goto(reviewAddress);
+  await expect(field(page, "Front text")).toHaveValue("What does `kubectl get pods` do?");
+  await expect(field(page, "Back text")).toHaveValue("Lists pods in the current namespace.");
+  await expect(approveButton(page)).toBeEnabled();
+
+  await approveButton(page).click();
+
+  await expect(approved(page)).toBeVisible();
+  expect(await getCard("ckad-pods-review")).toEqual({ ...before, readiness: "REVIEWED" });
+});
+
+test("a simple card needs a front and a back", async ({ page }) => {
+  await createPodCard("IN_REVIEW");
+  await page.goto(reviewAddress);
+  await expect(approveButton(page)).toBeEnabled();
+
+  await field(page, "Back text").fill("");
+
+  await expect(approveButton(page)).toBeDisabled();
+
+  await field(page, "Back text").pressSequentially("   ");
+
+  await expect(field(page, "Back text")).toHaveValue("   ");
+  await expect(approveButton(page)).toBeDisabled();
+
+  await field(page, "Back text").fill("The smallest unit you can deploy.");
+
+  await expect(approveButton(page)).toBeEnabled();
+
+  await field(page, "Front text").fill("   ");
+
+  await expect(approveButton(page)).toBeDisabled();
+});
+
+test("scrolling past grammar and simple cards approves them", async ({ page }) => {
+  await createRunningDog(daysAgo(4));
+  await createPodCard("IN_REVIEW", daysAgo(3));
+  await createSource(goetheA1);
+  await createWaitingWords(["lernen", "gehen", "kommen", "sehen", "lesen", "essen", "trinken", "schlafen"]);
+  const grammarBefore = await getCard("grammar-edit-card");
+  const simpleBefore = await getCard("ckad-pod");
+  await page.goto(reviewAddress);
+  await expect(page.getByRole("article")).toHaveCount(10);
+
+  await scrollPast(page, reviewCard(page, "Der Hund [läuft] schnell."));
+  await scrollPast(page, reviewCard(page, "What is a Pod?"));
+
+  // Each approval shows its own message.
+  await expect(approved(page).first()).toBeVisible();
+  await expect(reviewedMark(reviewCard(page, "Der Hund [läuft] schnell."))).toHaveCount(1);
+  await expect(reviewedMark(reviewCard(page, "What is a Pod?"))).toHaveCount(1);
+  expect(await getCard("grammar-edit-card")).toEqual({ ...grammarBefore, readiness: "REVIEWED" });
+  expect(await getCard("ckad-pod")).toEqual({ ...simpleBefore, readiness: "REVIEWED" });
+});
+
+test("scrolling past a grammar card without a gap saves it", async ({ page }) => {
+  await createSource(grammarA1);
+  await createGrammarCard({
+    id: "ohne-luecke",
+    readiness: "IN_REVIEW",
+    due: daysAgo(3),
+    german: "Ich wohne in Berlin.",
+    hungarian: "Berlinben élek.",
+  });
+  await createSource(goetheA1);
+  await createWaitingWords(["lernen", "gehen", "kommen", "sehen", "lesen", "essen", "trinken", "schlafen", "sprechen"]);
+  await page.goto(reviewAddress);
+  await expect(page.getByRole("article")).toHaveCount(10);
+  const card = reviewCard(page, "Ich wohne in Berlin.");
+
+  await hungarian(card).fill("Berlinben lakom.");
+  await scrollPast(page, card);
+
+  await expect
+    .poll(async () => (await getCard("ohne-luecke"))?.data)
+    .toEqual({
+      examples: [{ de: "Ich wohne in Berlin.", translation: { hu: "Berlinben lakom." }, isSelected: true }],
+    });
+  await scrollBackTo(page, card);
+  await expect(approveButton(card)).toBeVisible();
+  await expect(saveButton(card)).toBeDisabled();
+  await expect(notices(page)).toHaveCount(0);
+  expect((await getCard("ohne-luecke"))?.readiness).toBe("IN_REVIEW");
+});
+
 test("approves a card on its Edit Card page", async ({ page }) => {
   await createSource(goetheA1);
   await createPictures();
@@ -1439,12 +1795,13 @@ test("approves a grammar card on its Edit Card page", async ({ page }) => {
 });
 
 /** Adds CKAD Prep with the simple card ckad-pod, "What is a Pod?", without topic or category. */
-async function createPodCard(readiness: string): Promise<void> {
+async function createPodCard(readiness: string, due = new Date()): Promise<void> {
   await createSource(ckadPrep);
   await createCard({
     id: "ckad-pod",
     sourceId: "ckad-prep",
     readiness,
+    due,
     frontText: "What is a Pod?",
     backText: "The smallest deployable unit.",
   });
