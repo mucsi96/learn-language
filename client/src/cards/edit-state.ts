@@ -3,7 +3,7 @@
  * "Update" saves - the last draft that could be saved, or the card as opened,
  * so a card never loses the fields it needs. `saved` is the version last
  * saved on this page, if any. `saveDue` asks for a save as by "Update" without
- * a click, because new pictures are finished.
+ * a click, because the new pictures of a click are finished.
  */
 export type EditState<T> = {
   draft: T
@@ -33,13 +33,9 @@ export function change<T>(
   }
 }
 
-/** The state once the page shows `draft`, with the new pictures if any were made: it is to be saved. */
-export function finishPictures<T>(
-  state: EditState<T>,
-  draft: T,
-  canSave: (draft: T) => boolean
-): EditState<T> {
-  return { ...change(state, draft, canSave), saveDue: true }
+/** The state once the new pictures of a click are finished: it is to be saved. */
+export function finishPictures<T>(state: EditState<T>): EditState<T> {
+  return { ...state, saveDue: true }
 }
 
 /** The state once the save that was due has begun. */

@@ -776,9 +776,11 @@ fn edit_shown_sentence(
 }
 
 /// Merges the `edited` pictures into those of a stored `example`: a picture it
-/// has stays in its place with every key and takes the edit's mark, one the
-/// edit does not name stays as it is, and the others are added at the end. So
-/// a page that does not know of a picture added meanwhile never removes it.
+/// has stays in its place with every key and takes the edit's mark, and one the
+/// edit does not name stays as it is, so a page that does not know of a picture
+/// added meanwhile never removes it. A new one goes before the first picture
+/// named after it that the example has, else at the end: it can be ready, and
+/// saved, only after pictures that come later in the order of the models.
 fn merge_pictures(
     example: &mut serde_json::Map<String, serde_json::Value>,
     edited: &[PictureEdit],
@@ -793,26 +795,34 @@ fn merge_pictures(
         .or_insert_with(|| json!([]))
         .as_array_mut()
         .ok_or(EditError::Unreadable)?;
-    for picture in edited {
-        let stored = images
-            .iter_mut()
-            .filter_map(Value::as_object_mut)
-            .find(|image| {
-                let id = image.get("id").and_then(Value::as_str);
-                id.and_then(|id| Uuid::parse_str(id).ok()) == Some(picture.id)
-            });
-        match stored {
-            Some(image) => {
+    for (index, picture) in edited.iter().enumerate() {
+        match position_of(images, picture.id) {
+            Some(position) => {
+                let image = &mut images[position];
                 // A picture stored without a mark is not a favourite.
                 let marked = image.get("isFavorite") == Some(&Value::Bool(true));
                 if marked != picture.is_favorite {
-                    image.insert("isFavorite".into(), json!(picture.is_favorite));
+                    image["isFavorite"] = json!(picture.is_favorite);
                 }
             }
-            None => images.push(json!(picture)),
+            None => {
+                let position = edited[index + 1..]
+                    .iter()
+                    .find_map(|later| position_of(images, later.id))
+                    .unwrap_or(images.len());
+                images.insert(position, json!(picture));
+            }
         }
     }
     Ok(())
+}
+
+/// Where the picture `id` is among the stored `images`, if it is there.
+fn position_of(images: &[serde_json::Value], id: Uuid) -> Option<usize> {
+    images.iter().position(|image| {
+        let stored = image.get("id").and_then(serde_json::Value::as_str);
+        stored.and_then(|stored| Uuid::parse_str(stored).ok()) == Some(id)
+    })
 }
 
 /// The stored simple card content `stored` with `edit` applied: front and
@@ -973,6 +983,7 @@ mod tests {
         const GREEN: &str = "3d4e5f60-7182-4a93-8b4c-5d6e7f809102";
         const YELLOW: &str = "8a9b0c1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d";
         const RED: &str = "2b3c4d5e-6f70-4a81-9b2c-3d4e5f607182";
+        const BLUE: &str = "5c6d7e8f-9a0b-4c1d-8e2f-3a4b5c6d7e8f";
         let cases = [
             (
                 "changes the marks, keeping the order and every other key",
@@ -1009,6 +1020,22 @@ mod tests {
                     { "id": GREEN, "isFavorite": true },
                     { "id": YELLOW, "isFavorite": false, "model": "GPT Image 2.6 Flare" },
                     { "id": RED, "isFavorite": true },
+                ]),
+            ),
+            (
+                "adds a new picture before the stored one the edit names after it",
+                json!([{ "id": GREEN, "isFavorite": false }, { "id": YELLOW, "isFavorite": true }]),
+                json!([
+                    { "id": GREEN, "isFavorite": false },
+                    { "id": RED, "isFavorite": false },
+                    { "id": BLUE, "isFavorite": false },
+                    { "id": YELLOW, "isFavorite": true },
+                ]),
+                json!([
+                    { "id": GREEN, "isFavorite": false },
+                    { "id": RED, "isFavorite": false },
+                    { "id": BLUE, "isFavorite": false },
+                    { "id": YELLOW, "isFavorite": true },
                 ]),
             ),
             (

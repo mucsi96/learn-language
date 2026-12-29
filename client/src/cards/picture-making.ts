@@ -16,34 +16,14 @@ type JobProgress = { id: string } & (
   { status: "PENDING" | "COMPLETED" } | { status: "FAILED"; error: string }
 )
 
-/** The place of a picture that is still being made. */
-export type PictureToCome = Job & { making: true }
+/** The place of a picture that is not among the example's yet, before those of its click that `before` identifies. */
+export type PictureToCome = Job & { making: true; before: string[] }
 
-/** The pictures of one click, in order, and those of them marked as favourites so far. */
-type Run = { jobs: Job[]; favourites: string[] }
+type RunAction = { type: "start"; jobs: Job[] } | { type: "end" }
 
-type RunAction =
-  | { type: "start"; jobs: Job[] }
-  | { type: "toggleFavourite"; id: string }
-  | { type: "end" }
-
-/** The run after `action`; `null` while no pictures are being made. */
-function runAfter(run: Run | null, action: RunAction): Run | null {
-  switch (action.type) {
-    case "start":
-      return { jobs: action.jobs, favourites: [] }
-    case "toggleFavourite":
-      return (
-        run && {
-          ...run,
-          favourites: run.favourites.includes(action.id)
-            ? run.favourites.filter((id) => id !== action.id)
-            : [...run.favourites, action.id],
-        }
-      )
-    case "end":
-      return null
-  }
+/** The pictures of one click, in order, after `action`; `null` while none are being made. */
+function runAfter(_run: Job[] | null, action: RunAction): Job[] | null {
+  return action.type === "start" ? action.jobs : null
 }
 
 const pollMs = 1000
@@ -52,20 +32,27 @@ const maxFailedReads = 30
 /**
  * Makes new pictures for an example with its German `sentence` as it reads at
  * the click, one click at a time. `start` does nothing for a blank sentence.
- * `slots` are the pictures of the click ready so far, which can already be
- * marked with `toggleFavourite`, and the places of those to come.
  *
- * Once all are finished, the slots are given up and `onFinished` gets the
- * pictures made: none when there was nothing to make. It is not called when
- * every picture failed or their state can no longer be read. Failures are
- * reported once per click. Leaving the page forgets the pictures.
+ * `onReady` gets each picture as soon as it is ready, unmarked, to be added to
+ * the example's `pictures`, with the identifiers of the click's later pictures,
+ * `before` which it belongs. `slots` are the places of those not added yet.
+ *
+ * `onFinished` is called after that, once all of the click are finished, also
+ * when there was nothing to make. It is not called when every picture failed or
+ * their state can no longer be read.
+ * Failures are reported once per click. Leaving the page forgets the pictures
+ * still to come.
  */
 export function usePictureMaking({
   sentence,
+  pictures,
+  onReady,
   onFinished,
 }: {
   sentence: string
-  onFinished: (pictures: EditablePicture[]) => void
+  pictures: EditablePicture[]
+  onReady: (picture: EditablePicture, before: string[]) => void
+  onFinished: () => void
 }) {
   const [run, dispatch] = useReducer(runAfter, null)
   const request = useMutation({
@@ -76,33 +63,46 @@ export function usePictureMaking({
         body: JSON.stringify({ sentence }),
       }),
   })
-  const { jobs, favourites } = run ?? { jobs: [], favourites: [] }
+  const jobs = run ?? []
   const { data: progress = [], isError: lostTrack } = useJobProgress(jobs)
 
-  const statusOf = (job: Job) =>
-    progress.find(({ id }) => id === job.id)?.status ?? "PENDING"
-  const slots = jobs.flatMap((job): (EditablePicture | PictureToCome)[] => {
-    switch (statusOf(job)) {
-      case "PENDING":
-        return [{ ...job, making: true }]
-      case "COMPLETED":
-        return [{ ...job, isFavorite: favourites.includes(job.id) }]
-      case "FAILED":
-        return []
+  const statusOf = (id: string) =>
+    progress.find((job) => job.id === id)?.status ?? "PENDING"
+  const slots = jobs.flatMap((job, index): PictureToCome[] =>
+    statusOf(job.id) === "FAILED" || pictures.some(({ id }) => id === job.id)
+      ? []
+      : [
+          {
+            ...job,
+            making: true,
+            before: jobs.slice(index + 1).map(({ id }) => id),
+          },
+        ]
+  )
+  const over =
+    run !== null &&
+    (lostTrack || jobs.every(({ id }) => statusOf(id) !== "PENDING"))
+
+  const handOverReady = useEffectEvent(() => {
+    for (const { id, model, before } of slots) {
+      if (statusOf(id) === "COMPLETED")
+        onReady({ id, model, isFavorite: false }, before)
     }
   })
-  const over = run !== null && (lostTrack || !slots.some(isToCome))
+  // After every render: a picture handed over is among `pictures` in the next one.
+  useEffect(() => handOverReady())
 
   const finish = useEffectEvent(() => {
     // Else the query client has reported why the jobs can no longer be followed.
     if (!lostTrack) {
-      const pictures = slots.flatMap((slot) => (isToCome(slot) ? [] : [slot]))
       const failure = progress.find((job) => job.status === "FAILED")
       if (failure) reportFailure(new Error(failure.error))
-      if (pictures.length > 0 || jobs.length === 0) onFinished(pictures)
+      const anyMade = jobs.some(({ id }) => statusOf(id) === "COMPLETED")
+      if (anyMade || jobs.length === 0) onFinished()
     }
     dispatch({ type: "end" })
   })
+  // Declared after handing over, so the last picture is there before `onFinished`.
   useEffect(() => {
     if (over) finish()
   }, [over])
@@ -116,7 +116,6 @@ export function usePictureMaking({
     },
     busy: request.isPending || run !== null,
     slots,
-    toggleFavourite: (id: string) => dispatch({ type: "toggleFavourite", id }),
   }
 }
 

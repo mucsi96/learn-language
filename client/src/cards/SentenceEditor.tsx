@@ -1,8 +1,8 @@
 import type { EditablePicture, EditableSentenceCard, SentenceEdit } from "./api"
 import { CardHeader } from "./CardHeader"
-import { toggleFavourite } from "./favourites"
 import { Section, TextField } from "./fields"
 import { PictureEditor } from "./PictureEditor"
+import { addPicture, toggleFavourite } from "./pictures"
 import { useCardEditor } from "./useCardEditor"
 
 type Sentence = EditableSentenceCard["sentence"]
@@ -28,7 +28,21 @@ export function SentenceEditor({
   )
   const { de, translation, pictures } = draft.sentence
   const changeSentence = (sentence: Partial<Sentence>) =>
-    change({ ...draft, sentence: { ...draft.sentence, ...sentence } })
+    change((draft) => ({
+      ...draft,
+      sentence: { ...draft.sentence, ...sentence },
+    }))
+  // From the latest pictures, as new ones arrive while the learner edits.
+  const changePictures = (
+    update: (pictures: EditablePicture[]) => EditablePicture[]
+  ) =>
+    change((draft) => ({
+      ...draft,
+      sentence: {
+        ...draft.sentence,
+        pictures: update(draft.sentence.pictures),
+      },
+    }))
 
   return (
     <>
@@ -68,30 +82,20 @@ export function SentenceEditor({
               sentence={de}
               addLabel="Add image"
               onToggleFavourite={(id) =>
-                changeSentence({ pictures: toggleFavourite(pictures, id) })
+                changePictures((pictures) => toggleFavourite(pictures, id))
               }
-              onPicturesFinished={(pictures) =>
-                finishPictures((draft) => addPictures(draft, pictures))
+              onPictureReady={(picture, before) =>
+                changePictures((pictures) =>
+                  addPicture(pictures, picture, before)
+                )
               }
+              onPicturesFinished={finishPictures}
             />
           </div>
         </Section>
       </div>
     </>
   )
-}
-
-/** The card with new pictures after those it has: the same one when there are none. */
-function addPictures(
-  card: EditableSentenceCard,
-  pictures: EditablePicture[]
-): EditableSentenceCard {
-  if (pictures.length === 0) return card
-  const { sentence } = card
-  return {
-    ...card,
-    sentence: { ...sentence, pictures: [...sentence.pictures, ...pictures] },
-  }
 }
 
 /** A sentence card cannot lose its German sentence. */

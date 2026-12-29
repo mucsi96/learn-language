@@ -26,7 +26,6 @@ import {
 } from "@/study/vocabulary"
 import type {
   EditableExample,
-  EditablePicture,
   EditableVocabularyCard,
   Translations,
 } from "./api"
@@ -130,11 +129,7 @@ export function VocabularyEditor({
                 example={example}
                 index={index}
                 dispatch={dispatch}
-                onPicturesFinished={(pictures) =>
-                  finishPictures((draft) =>
-                    applyAction(draft, { type: "addPictures", index, pictures })
-                  )
-                }
+                onPicturesFinished={finishPictures}
               />
             ))}
           </RadioGroup>
@@ -305,7 +300,8 @@ function FormFields({
 /**
  * One example: its radio button choosing it as the example studied, its German
  * sentence and translations, and its pictures, named by the sentence, with a
- * button making new ones, which `onPicturesFinished` takes.
+ * button making new ones; `onPicturesFinished` is called once those of a click
+ * are finished.
  */
 function ExampleFields({
   example,
@@ -316,7 +312,7 @@ function ExampleFields({
   example: EditableExample
   index: number
   dispatch: (action: VocabularyEditAction) => void
-  onPicturesFinished: (pictures: EditablePicture[]) => void
+  onPicturesFinished: () => void
 }) {
   const name = `Example ${index + 1}`
   const radioId = useId()
@@ -344,6 +340,9 @@ function ExampleFields({
           addLabel="Add example image"
           onToggleFavourite={(pictureId) =>
             dispatch({ type: "toggleFavourite", index, pictureId })
+          }
+          onPictureReady={(picture, before) =>
+            dispatch({ type: "addPicture", index, picture, before })
           }
           onPicturesFinished={onPicturesFinished}
         />
