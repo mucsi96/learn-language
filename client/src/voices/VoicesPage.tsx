@@ -24,7 +24,7 @@ export function VoicesPage() {
 
 /** The learner's voices, in a table per language that has any. */
 function VoiceGroups() {
-  const { data: voices, isPending } = useVoices()
+  const { voices, isPending } = useVoices()
 
   if (isPending) {
     return (
