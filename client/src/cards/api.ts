@@ -130,7 +130,7 @@ export type EditableExample = {
 }
 
 /** What the Edit Card page knows of every card, whatever its type. */
-type EditableCardBase = {
+export type EditableCardBase = {
   id: string
   sourceId: string
   /** Whether the learner marked it for a closer look. */

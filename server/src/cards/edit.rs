@@ -305,7 +305,8 @@ impl CardEdit {
                     .then_some(())
                     .ok_or("The sentence needs a gap")
             }
-            Self::Simple(_) => Err("Cards of this kind cannot be approved"),
+            // Its front and back were checked when the edit was read.
+            Self::Simple(_) => Ok(()),
         }
     }
 }

@@ -2,10 +2,8 @@ import { Spinner } from "@/components/ui/spinner"
 import { pageTitle } from "@/lib/title"
 import { wordTypeHeading } from "@/study/vocabulary"
 import { useCard, type EditableCard } from "./api"
-import { grammarForm, sentenceForm, vocabularyForm } from "./card-forms"
+import { withForm } from "./card-forms"
 import { CardEditor } from "./CardEditor"
-import { SimpleEditor } from "./SimpleEditor"
-import { vocabularyDraft } from "./vocabulary-edit"
 
 /**
  * A card's own page: a heading naming the card's kind, then its fields. A card
@@ -28,27 +26,11 @@ export function EditCardPage({
         <Spinner aria-label="Loading card" className="size-6 self-center" />
       ) : (
         card &&
-        (card.type === "VOCABULARY" ? (
+        withForm(card, (draft, form) => (
           <CardEditor
             key={card.id}
-            card={vocabularyDraft(card)}
-            form={vocabularyForm}
-            kind={kindName(card)}
-          />
-        ) : card.type === "SPEECH" ? (
-          <CardEditor
-            key={card.id}
-            card={card}
-            form={sentenceForm}
-            kind={kindName(card)}
-          />
-        ) : card.type === "SIMPLE" ? (
-          <SimpleEditor key={card.id} card={card} kind={kindName(card)} />
-        ) : (
-          <CardEditor
-            key={card.id}
-            card={card}
-            form={grammarForm}
+            card={draft}
+            form={form}
             kind={kindName(card)}
           />
         ))
