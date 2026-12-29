@@ -4,7 +4,7 @@
 // only be seen here.
 import { expect, test } from "vitest";
 import { getAccessToken, getReaderAccessToken } from "../auth.ts";
-import { createPictures, createVocabularyCard, yellowPictureId } from "../cards.ts";
+import { createPictures, createSentenceCard, createVocabularyCard, yellowPictureId } from "../cards.ts";
 import { createSource, getCard } from "../db.ts";
 import { pod } from "../pod.ts";
 
@@ -31,13 +31,21 @@ function appHeaders(token: string): Record<string, string> {
   };
 }
 
-/** Asks to approve verwalten-kezelni as the app does, from its own site, translated as "igazgatni". */
-function approveVerwalten(token: string, { favourite }: { favourite: boolean }): Promise<Response> {
-  const query = new URLSearchParams({ sourceId: "goethe-a1", id: "verwalten-kezelni" });
-  return fetch(`${pod.baseUrl}/api/card/approve?${query}`, {
+/** Asks to approve a card with the changes `edit` as the app does, from its own site. */
+function approve(token: string, card: { sourceId: string; id: string }, edit: object): Promise<Response> {
+  return fetch(`${pod.baseUrl}/api/card/approve?${new URLSearchParams(card)}`, {
     method: "POST",
     headers: { ...appHeaders(token), "content-type": "application/json", origin: pod.baseUrl },
-    body: JSON.stringify({
+    body: JSON.stringify(edit),
+  });
+}
+
+/** Asks to approve verwalten-kezelni, translated as "igazgatni". */
+function approveVerwalten(token: string, { favourite }: { favourite: boolean }): Promise<Response> {
+  return approve(
+    token,
+    { sourceId: "goethe-a1", id: "verwalten-kezelni" },
+    {
       type: "VOCABULARY",
       word: "verwalten",
       forms: [],
@@ -50,8 +58,8 @@ function approveVerwalten(token: string, { favourite }: { favourite: boolean }):
           pictures: [{ id: yellowPictureId, isFavorite: favourite }],
         },
       ],
-    }),
-  });
+    },
+  );
 }
 
 test("refuses to list cards in review without permission to create decks", async () => {
@@ -87,4 +95,33 @@ test("refuses to approve a card without a favourite picture", async () => {
   expect(await response.json()).toEqual({ error: "The chosen example needs a favourite picture" });
   expect(before?.readiness).toBe("IN_REVIEW");
   expect(await getCard("verwalten-kezelni")).toEqual(before);
+});
+
+test("refuses to approve a sentence card without a favourite picture", async () => {
+  await createSource({ id: "speech-a1", name: "Speech A1", languageLevel: "A1", cardTypes: "SPEECH" });
+  await createPictures();
+  await createSentenceCard({
+    id: "guten-abend",
+    readiness: "IN_REVIEW",
+    german: "Guten Abend!",
+    hungarian: "Jó estét!",
+    pictures: [{ id: yellowPictureId, favourite: false }],
+  });
+  const before = await getCard("guten-abend");
+
+  const response = await approve(
+    await getAccessToken(),
+    { sourceId: "speech-a1", id: "guten-abend" },
+    {
+      type: "SPEECH",
+      de: "Guten Abend!",
+      translation: { hu: "Szép estét!" },
+      pictures: [{ id: yellowPictureId, isFavorite: false }],
+    },
+  );
+
+  expect(response.status).toBe(400);
+  expect(await response.json()).toEqual({ error: "The sentence needs a favourite picture" });
+  expect(before?.readiness).toBe("IN_REVIEW");
+  expect(await getCard("guten-abend")).toEqual(before);
 });

@@ -71,3 +71,15 @@ export function lastSaved<T>({ opened, saved }: EditState<T>): T {
 export function hasChanges<T>(state: EditState<T>): boolean {
   return state.saveable !== lastSaved(state)
 }
+
+/**
+ * Whether the card can be approved: `canApprove` holds both for the draft and
+ * for the version that would be saved, which differ only while the draft cannot
+ * be saved.
+ */
+export function canBeApproved<T>(
+  { draft, saveable }: EditState<T>,
+  canApprove: (draft: T) => boolean
+): boolean {
+  return canApprove(draft) && canApprove(saveable)
+}

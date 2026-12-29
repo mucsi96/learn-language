@@ -165,20 +165,15 @@ async fn save_edit(
 }
 
 /// Approves a card waiting in review and saves its content exactly as `update`
-/// does, all or nothing. The chosen example needs a favourite picture. A card
-/// the source does not hold is not found; one that does not wait in review is
-/// refused.
+/// does, all or nothing. A card the source does not hold is not found; one that
+/// does not meet the rule of its kind, or does not wait in review, is refused.
 async fn approve(
     _: CreateDeck,
     DbConn(mut conn): DbConn,
     extract::Query(CardQuery { source_id, id }): extract::Query<CardQuery>,
     extract::Json(edit): extract::Json<edit::CardEdit>,
 ) -> Result<StatusCode, AppError> {
-    if !edit.has_chosen_favourite() {
-        return Err(AppError::Invalid(
-            "The chosen example needs a favourite picture",
-        ));
-    }
+    edit.check_approval().map_err(AppError::Invalid)?;
     conn.transaction(async |conn| {
         save_edit(conn, &source_id, &id, &edit).await?;
         if !store::approve(conn, &id).await? {

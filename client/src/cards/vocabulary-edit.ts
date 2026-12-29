@@ -6,8 +6,7 @@ import type {
   Translations,
   VocabularyEdit,
 } from "./api"
-import type { EditState } from "./edit-state"
-import { addPicture, toggleFavourite } from "./pictures"
+import { addPicture, hasFavourite, toggleFavourite } from "./pictures"
 
 /** A language a German text is translated into, by its code. */
 export type TranslationLanguage = keyof Translations
@@ -81,22 +80,10 @@ export function hasWord(draft: VocabularyDraft): boolean {
   return draft.word.trim() !== ""
 }
 
-/**
- * Whether the card can be approved: its chosen example has a favourite picture,
- * both as shown and in the version that would be saved, which differ only while
- * the German word is empty.
- */
-export function canBeApproved({
-  draft,
-  saveable,
-}: EditState<VocabularyDraft>): boolean {
-  return hasChosenFavourite(draft) && hasChosenFavourite(saveable)
-}
-
-function hasChosenFavourite({ examples }: VocabularyDraft): boolean {
+/** Whether the example the card shows while studying has a favourite picture. */
+export function hasChosenFavourite({ examples }: VocabularyDraft): boolean {
   return examples.some(
-    ({ isSelected, pictures }) =>
-      isSelected && pictures.some(({ isFavorite }) => isFavorite)
+    ({ isSelected, pictures }) => isSelected && hasFavourite(pictures)
   )
 }
 
