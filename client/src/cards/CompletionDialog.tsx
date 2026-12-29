@@ -49,6 +49,7 @@ const looks = {
 /** What the learner reads while the models are asked for each step. */
 const stepTexts: Record<CompletionStep, string> = {
   HUNGARIAN: "Translating to Hungarian...",
+  ENGLISH: "Translating to English...",
 }
 
 /** What is happening to the draft, or what became of it. */

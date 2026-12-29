@@ -62,7 +62,7 @@ pub struct AllFailed {
 pub async fn best_answer<T: Send + 'static>(
     ai: &AiClient,
     pool: &DbPool,
-    TaskModels { models, primary }: TaskModels,
+    TaskModels { models, primary }: &TaskModels,
     task: ChatTask,
     question: Question,
     read: impl FnOnce(&str) -> Option<T> + Copy + Send + 'static,
@@ -70,8 +70,8 @@ pub async fn best_answer<T: Send + 'static>(
     let question = Arc::new(question);
     // Tasks of their own go on when this future is dropped.
     let calls: Vec<_> = models
-        .into_iter()
-        .map(|model| {
+        .iter()
+        .map(|&model| {
             let (ai, pool, question) = (ai.clone(), pool.clone(), question.clone());
             tokio::spawn(async move {
                 logged_answer(&ai, &pool, model, task, &question, read)

@@ -10,6 +10,7 @@ use tokio::sync::mpsc;
 use tokio::task::JoinSet;
 
 use self::draft::Draft;
+use self::questions::Language;
 use super::{Readiness, UnknownStoredValue, store};
 use crate::ai::AiClient;
 use crate::auth::CreateDeck;
@@ -55,6 +56,16 @@ enum CompletionEvent {
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 enum Step {
     Hungarian,
+    English,
+}
+
+impl From<Language> for Step {
+    fn from(language: Language) -> Self {
+        match language {
+            Language::Hungarian => Self::Hungarian,
+            Language::English => Self::English,
+        }
+    }
 }
 
 /// Completes a draft. Whatever keeps it from being completed is told as an
@@ -87,7 +98,7 @@ pub async fn complete(
 }
 
 /// Completes the draft `id`: a simple one is ready to study as it is, any other
-/// gets the translation it misses and waits in review. Each step is told to
+/// gets the translations it misses and waits in review. Each step is told to
 /// `events` as it begins. Returns what the learner knows the card by.
 async fn complete_draft(
     ai: &AiClient,
@@ -111,23 +122,38 @@ async fn complete_draft(
         Draft::read(card_type, &data).map_err(|reason| AppError::Conflict(reason.into()))?;
     // Not kept while the models think.
     drop(conn);
-    let hungarian = match draft.without_hungarian() {
-        Some(sentence) => {
-            let models = translation_models(pool).await?;
-            let progress = CompletionEvent::Progress {
-                text: draft.sentence().to_owned(),
-                step: Step::Hungarian,
-            };
-            // Fails only when nobody listens any more.
-            let _ = events.send(progress).await;
-            Some(translate_to_hungarian(ai, pool, models, &sentence).await?)
-        }
-        None => None,
-    };
-    let completed = draft.completed(hungarian.as_ref());
+    let translations = missing_translations(ai, pool, &draft, events).await?;
+    let completed = draft.completed(&translations);
     let mut conn = pool.get().await?;
     store::complete(&mut conn, id, &data, &completed, Readiness::InReview).await?;
     Ok(draft.sentence().to_owned())
+}
+
+/// Has the models translate the draft's sentence into each language it misses,
+/// one after the other: the learner sees each step, and a failed one saves the
+/// calls of the next.
+async fn missing_translations(
+    ai: &AiClient,
+    pool: &DbPool,
+    draft: &Draft<'_>,
+    events: &mpsc::Sender<CompletionEvent>,
+) -> Result<Vec<(Language, BestAnswer<String>)>, AppError> {
+    if draft.missing().is_empty() {
+        return Ok(Vec::new());
+    }
+    let models = translation_models(pool).await?;
+    let mut translations = Vec::new();
+    for &language in draft.missing() {
+        let progress = CompletionEvent::Progress {
+            text: draft.sentence().to_owned(),
+            step: language.into(),
+        };
+        // Fails only when nobody listens any more.
+        let _ = events.send(progress).await;
+        let translation = translate(ai, pool, &models, language, draft.question_text()).await?;
+        translations.push((language, translation));
+    }
+    Ok(translations)
 }
 
 /// The models enabled for Translation, of which one has to be the primary one.
@@ -140,16 +166,18 @@ async fn translation_models(pool: &DbPool) -> Result<TaskModels, AppError> {
         ))
 }
 
-/// Has all `models` translate the German `sentence`.
-async fn translate_to_hungarian(
+/// Has all `models` translate the German `sentence` into `language`.
+async fn translate(
     ai: &AiClient,
     pool: &DbPool,
-    models: TaskModels,
+    models: &TaskModels,
+    language: Language,
     sentence: &str,
 ) -> Result<BestAnswer<String>, AppError> {
     let task = ChatTask::Translation;
-    let question = questions::hungarian(sentence);
-    chat_answers::best_answer(ai, pool, models, task, question, questions::read_hungarian)
+    let question = questions::translation(language, sentence);
+    let read = move |text: &str| questions::read_translation(language, text);
+    chat_answers::best_answer(ai, pool, models, task, question, read)
         .await
         .map_err(|failed| AppError::Conflict(failed.to_string().into()))
 }

@@ -21,7 +21,7 @@ export function answerText(text: string): Promise<void> {
 }
 
 /** What models answer about drafts: by language, the translation of each German text. */
-export type DraftAnswers = { hungarian?: Record<string, string> };
+export type DraftAnswers = { hungarian?: Record<string, string>; english?: Record<string, string> };
 
 /**
  * Makes every chat model answer questions about drafts with `answers`, or only `model`. A text arranged before
