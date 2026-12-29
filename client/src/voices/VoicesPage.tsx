@@ -20,14 +20,18 @@ import {
   languages,
   useAddVoice,
   useDeleteVoice,
+  usePreviewCards,
   useVoices,
   type Voice,
 } from "./api"
+import { VoicePreview } from "./VoicePreview"
 import { VoiceTable } from "./VoiceTable"
 
 /** The settings page with the voices that read cards aloud. */
 export function VoicesPage() {
   const { voices, isPending } = useVoices()
+  const { data: previewCards, isFetching: isLoadingPreview } = usePreviewCards()
+  const [previewIndex, setPreviewIndex] = useState(0)
   const [adding, setAdding] = useState(false)
   const [deleting, setDeleting] = useState<Voice | null>(null)
   // Held here, not in the dialogs, which close before their requests finish.
@@ -44,12 +48,22 @@ export function VoicesPage() {
         {/* Only once there is a list for the new voice to appear in. */}
         <AddButton disabled={!voices} onClick={() => setAdding(true)} />
       </header>
-      <VoiceGroups
-        voices={voices}
-        isPending={isPending}
-        onAdd={() => setAdding(true)}
-        onDelete={setDeleting}
-      />
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-8 xl:grid-cols-[minmax(0,1fr)_18rem]">
+        <div className="flex min-w-0 flex-col gap-6">
+          <VoiceGroups
+            voices={voices}
+            isPending={isPending}
+            onAdd={() => setAdding(true)}
+            onDelete={setDeleting}
+          />
+        </div>
+        <VoicePreview
+          cards={previewCards}
+          isLoading={isLoadingPreview}
+          index={previewIndex}
+          onMove={setPreviewIndex}
+        />
+      </div>
       <AddVoiceDialog
         open={adding}
         onClose={() => setAdding(false)}
