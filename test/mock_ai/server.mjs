@@ -206,12 +206,32 @@ function elevenLabsSpeech({ text }, { path, query }) {
   return { status: 200, audio: speech(decodeURIComponent(path.split("/").at(-1)), text) };
 }
 
+/** Google's Gemini API answers with the samples as text. The voice is in the request. */
+function geminiSpeech({ contents, generationConfig }) {
+  if (answers.speech === undefined) return refusal(503, "No speech was arranged");
+  const { voiceName } = generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig;
+  const data = speech(voiceName, contents[0].parts[0].text).toString("base64");
+  return ok({
+    candidates: [
+      {
+        index: 0,
+        finishReason: "STOP",
+        content: { role: "model", parts: [{ inlineData: { mimeType: "audio/L16;codec=pcm;rate=24000", data } }] },
+      },
+    ],
+  });
+}
+
 const ok = (body) => ({ status: 200, body });
 const refusal = (status, message) => ({ status, body: { error: { message } } });
 
 /** Answers with `chat` once the tests have said what the chat models answer. */
 const arranged = (chat) => (body) =>
   answers.text === undefined ? refusal(503, "No chat answer was arranged") : chat(body);
+
+/** Google's models all share one path: a request says when it wants to hear the answer. */
+const geminiContent = (body) =>
+  body.generationConfig.responseModalities?.includes("AUDIO") ? geminiSpeech(body) : arranged(geminiChat)(body);
 
 /** What each provider answers, by path, and the headers it asks for. */
 const providerRoutes = [
@@ -238,7 +258,7 @@ const providerRoutes = [
   {
     path: /^\/gemini\/v1beta\/models\/[^/:]+:generateContent$/,
     headers: { "x-goog-api-key": "test-gemini-key" },
-    respond: arranged(geminiChat),
+    respond: geminiContent,
   },
   {
     path: /^\/elevenlabs\/v1\/text-to-speech\/[^/]+$/,

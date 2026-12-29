@@ -55,6 +55,14 @@ impl Language {
         }
     }
 
+    /// Its English name, for a model that is told in words what to read.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::German => "German",
+            Self::Hungarian => "Hungarian",
+        }
+    }
+
     /// The language a code names, if voices can be chosen for it.
     fn parse(code: &str) -> Option<Self> {
         Self::ALL

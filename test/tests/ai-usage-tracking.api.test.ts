@@ -14,7 +14,7 @@ import {
 } from "../db.ts";
 import { redPicture } from "../pictures.ts";
 import { pod } from "../pod.ts";
-import { testVoiceDe } from "../voices.ts";
+import { geminiModel, kore, testVoiceDe } from "../voices.ts";
 
 const callsUrl = `${pod.baseUrl}/api/model-usage-logs`;
 
@@ -172,13 +172,14 @@ test("rounds each part of a chat call's cost", async () => {
     .toEqual([sceneCall("grok-4.3", { inputTokens: 3, outputTokens: 1, costUsd: 0.000007 })]);
 });
 
-for (const { model, costUsd } of [
-  { model: "eleven_v4", costUsd: 0.02 },
-  { model: "eleven_v3", costUsd: 0.05 },
-  { model: "eleven_turbo_v2_5", costUsd: 0.05 },
+for (const { model, voiceId, costUsd } of [
+  { model: "eleven_v4", voiceId: testVoiceDe.id, costUsd: 0.02 },
+  { model: "eleven_v3", voiceId: testVoiceDe.id, costUsd: 0.05 },
+  { model: "eleven_turbo_v2_5", voiceId: testVoiceDe.id, costUsd: 0.05 },
+  { model: geminiModel.name, voiceId: kore.id, costUsd: 0.005 },
 ]) {
   test(`prices an audio call by ${model}`, async () => {
-    await createVoices([{ voiceId: testVoiceDe.id, model }]);
+    await createVoices([{ voiceId, model }]);
     await answerSpeech();
 
     // 250 characters, which take more bytes than that.
