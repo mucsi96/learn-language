@@ -32,8 +32,9 @@ export type Recording = {
 
 /**
  * The cards of all sources that miss audio, earliest due first. They are asked
- * for each time the page is opened and again with `countAgain`. `cards` is
- * `undefined` while they are loading and when loading failed, also again.
+ * for each time the page is opened, again once no listed card is left to
+ * approve, and again with `countAgain`. `cards` is `undefined` while they are
+ * loading and when loading failed, also again.
  */
 export function useCardsMissingAudio() {
   const { data, isFetching, isError, refetch } = useQuery({
