@@ -6,6 +6,7 @@ import {
   type QueryClient,
 } from "@tanstack/react-query"
 import { fetchApi } from "@/lib/api"
+import type { Gender as GrammaticalGender } from "@/study/api"
 
 /** A language voices are chosen for, by its code. */
 export type Language = "de" | "hu"
@@ -70,6 +71,19 @@ type Offer = {
   models: VoiceModel[]
 }
 
+/** What the preview shows of one of the learner's vocabulary cards. No text in it is blank. */
+export type PreviewCard = {
+  id: string
+  /** The German word. */
+  word: string
+  gender: GrammaticalGender | null
+  forms: string[]
+  hungarian: string | null
+  /** The chosen example's, as is its translation. */
+  germanSentence: string | null
+  hungarianSentence: string | null
+}
+
 /** A voice to add. */
 export type NewVoice = {
   voiceId: string
@@ -126,6 +140,21 @@ export function useOfferedVoices() {
     // Not below `voicesKey`, whose reads are cancelled when a voice changes.
     queryKey: ["offered-voices"],
     queryFn: () => fetchApi<Offer>("/api/voices/offered"),
+    staleTime: Infinity,
+    gcTime: 0,
+  })
+}
+
+/**
+ * The learner's cards to compare voices on, in the order they are shown. They
+ * are asked for once each time the page is opened, so they stay the same while
+ * voices are compared.
+ */
+export function usePreviewCards() {
+  return useQuery({
+    // Not below `voicesKey`, whose reads are cancelled when a voice changes.
+    queryKey: ["preview-cards"],
+    queryFn: () => fetchApi<PreviewCard[]>("/api/voices/preview-cards"),
     staleTime: Infinity,
     gcTime: 0,
   })

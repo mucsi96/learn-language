@@ -87,7 +87,8 @@ export async function createVocabularyCard({
 }: {
   id: string;
   sourceId?: string;
-  word: string;
+  /** Left out for a card without a German word. */
+  word?: string;
   hungarian?: string;
   english?: string;
   swissGerman?: string;
