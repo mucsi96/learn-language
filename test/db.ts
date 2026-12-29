@@ -227,6 +227,53 @@ export async function forgetImageCountSetup(): Promise<void> {
   await forgetMigration(imageCountSetupVersion);
 }
 
+/** A voice chosen to read cards aloud, as stored. */
+export type VoiceRow = {
+  /** Its identifier at ElevenLabs. */
+  voiceId: string;
+  /** `de` or `hu`. */
+  language: string;
+  /** ElevenLabs' name of the voice model, such as `eleven_v3`. */
+  model: string;
+  displayName: string | null;
+  /** `male`, `female` or, when the learner has yet to choose, `null`. */
+  gender: string | null;
+  isEnabled: boolean;
+};
+
+/**
+ * Makes the product remember voices, added in the given order: by default German, male and enabled ones
+ * of the model `eleven_v3`, without a display name.
+ */
+export async function createVoices(voices: (Pick<VoiceRow, "voiceId"> & Partial<VoiceRow>)[]): Promise<void> {
+  for (const voice of voices) {
+    const { voiceId, language, model, displayName, gender, isEnabled }: VoiceRow = {
+      language: "de",
+      model: "eleven_v3",
+      displayName: null,
+      gender: "male",
+      isEnabled: true,
+      ...voice,
+    };
+    await pool.query(
+      `INSERT INTO learn_language.voice_configurations
+         (voice_id, language, model, display_name, gender, is_enabled)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [voiceId, language, model, displayName, gender, isEnabled],
+    );
+  }
+}
+
+/** Every voice the product remembers, in the order they were added. */
+export async function rememberedVoices(): Promise<VoiceRow[]> {
+  const { rows } = await pool.query<VoiceRow>(
+    `SELECT voice_id AS "voiceId", language, model, display_name AS "displayName", gender,
+            is_enabled AS "isEnabled"
+     FROM learn_language.voice_configurations ORDER BY id`,
+  );
+  return rows;
+}
+
 /** An AI call as the tests arrange it: by default a chat call for `TRANSLATION`, made just now. */
 export type CallRow = {
   model: string;

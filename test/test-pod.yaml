@@ -145,6 +145,10 @@ spec:
           value: test-gemini-key
         - name: GEMINI_BASE_URL
           value: http://localhost:8154/gemini
+        - name: ELEVENLABS_API_KEY
+          value: test-elevenlabs-key
+        - name: ELEVENLABS_BASE_URL
+          value: http://localhost:8154/elevenlabs
       livenessProbe:
         exec:
           command: ["/app/learn-language-server", "--healthcheck"]

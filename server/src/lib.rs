@@ -31,6 +31,7 @@ mod source_groups;
 mod sources;
 mod study;
 mod telemetry;
+mod voices;
 
 /// What handlers share. Each field is extracted on its own with `State<T>`.
 #[derive(Clone, FromRef)]
@@ -65,6 +66,7 @@ pub fn app(state: AppState) -> Router {
         .merge(sources::routes())
         .merge(study::routes())
         .merge(telemetry::routes())
+        .merge(voices::routes())
         .layer(
             SecFetchLayer::new(|policy| {
                 policy.reject_missing_metadata();
