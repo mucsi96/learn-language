@@ -441,12 +441,11 @@ when a session is started or continued.
 
 ### Requirement: One session per source per day
 
-A study session SHALL belong to one source and to one day of the learner, counted in the learner's
-time zone from midnight to midnight. A source SHALL have at most one study session per day at a
-time, and sessions of different sources are independent of each other. Until the learner discards
-it (see "Discarding all study sessions"), continuing on the same day SHALL resume that same session,
-with the cards it took in when it started and in the order it has reached, instead of building a new
-one.
+A study session SHALL belong to one source and one day of the learner, from midnight to midnight in
+their time zone. A source SHALL have at most one session per day at a time, independent of other
+sources. Until it is discarded (see "Discarding all study sessions"), continuing that day SHALL resume
+it in the order it has reached, with the cards it started with and those that joined since. Cards
+join only when audio is made for cards (see "Newly ready cards join today's session" in `card-audio`).
 
 #### Scenario: Continuing resumes the session where it was left
 
@@ -1325,8 +1324,9 @@ limit while more cards are due.
 ### Requirement: Limits apply when a session starts
 
 The card limit and the new-card limit SHALL be applied when a day's session starts. Changing them
-later SHALL NOT change a session already started that day; a session of a later day follows the
-limits as they are then.
+later SHALL NOT add cards to a session already started that day or take any out; they then only count
+for cards that join it afterwards (see "Limits for cards joining today's session" in `card-audio`). A
+session of a later day follows the limits as they are then.
 
 #### Scenario: Changing the limits does not change a session already started
 
