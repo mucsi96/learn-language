@@ -2,7 +2,7 @@ import type { EditableSentenceCard, SentenceEdit } from "./api"
 import { CardHeader } from "./CardHeader"
 import { toggleFavourite } from "./favourites"
 import { TextField } from "./fields"
-import { PictureEditor } from "./PictureEditor"
+import { PictureGrid } from "./PictureEditor"
 import { useCardEditor } from "./useCardEditor"
 
 type Sentence = EditableSentenceCard["sentence"]
@@ -61,7 +61,7 @@ export function SentenceEditor({
           />
         </div>
         <div className="max-w-md">
-          <PictureEditor
+          <PictureGrid
             pictures={pictures}
             name={de}
             onToggleFavourite={(id) =>

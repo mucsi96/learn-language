@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { answerScenes, drawPicture, makePictures, useTokens } from "../ai.ts";
+import { answerScenes, answerText, drawPicture, makePictures, useTokens } from "../ai.ts";
 import {
   chooseOption,
   edges,
@@ -11,7 +11,8 @@ import {
   textLines,
   timeZoneWhereItIs,
 } from "../app.ts";
-import { enableModels, rememberCalls, rememberedCalls, rememberedUsage, setImageCounts } from "../db.ts";
+import { createVocabularyCard } from "../cards.ts";
+import { createSource, enableModels, rememberCalls, rememberedCalls, rememberedUsage, setImageCounts } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { redPicture } from "../pictures.ts";
 import { restart } from "../pod.ts";
@@ -198,6 +199,75 @@ test("shows and remembers the cost of a picture", async ({ page }) => {
         Seconds: expect.stringMatching(/^\d/),
       })),
     );
+});
+
+/**
+ * Has pictures made for "Wann fährt der Zug ab?" on the Edit Card page of
+ * abfahren-elindulni, one by each of `imageModels`, with "gpt-5.6-sol"
+ * describing the scenes.
+ */
+async function addExampleImage(page: Page, imageModels: string[]): Promise<void> {
+  await setImageCounts(imageModels.map((model) => ({ model: `${model}-medium`, count: 1 })));
+  await enableModels([{ model: "gpt-5.6-sol", task: "IMAGE_DESCRIPTION", primary: true }]);
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" });
+  await createVocabularyCard({
+    id: "abfahren-elindulni",
+    word: "abfahren",
+    examples: [{ german: "Wann fährt der Zug ab?", chosen: true }],
+  });
+  await page.goto("/sources/goethe-a1/cards/abfahren-elindulni");
+  await page.getByRole("button", { name: "Add example image", exact: true }).click();
+}
+
+for (const version of ["2.6", "2.5"]) {
+  test(`logs the calls that make pictures with version ${version}`, async ({ page }) => {
+    const flare = `gpt-image-${version}-flare`;
+    const sunburst = `gpt-image-${version}-sunburst`;
+    const scenes = ["A woman asks a conductor beside a waiting train", "A man checks his watch on an empty platform"];
+    await answerScenes(scenes);
+    await drawPicture(flare, redPicture);
+    await drawPicture(sunburst, redPicture);
+
+    await addExampleImage(page, [sunburst, flare]);
+    await expect(page.getByRole("img", { name: "Wann fährt der Zug ab?", exact: true })).toHaveCount(2);
+    await page.goto(address);
+    await sortButton(page, "Model").click();
+
+    await expect
+      .poll(() => tableColumns(usageTable(page), ["Type", "Model", "Operation"]))
+      .toEqual([
+        { Type: "CHAT", Model: "gpt-5.6-sol", Operation: "Image Description" },
+        { Type: "IMAGE", Model: `${flare}-medium`, Operation: "Image Generation" },
+        { Type: "IMAGE", Model: `${sunburst}-medium`, Operation: "Image Generation" },
+      ]);
+    expect((await column(page, "Usage")).slice(1)).toEqual(["1 image(s)", "1 image(s)"]);
+
+    await expandButton(callRow(page, "gpt-5.6-sol")).click();
+
+    for (const scene of scenes) await expect(response(page)).toContainText(scene);
+  });
+}
+
+test("logs an unreadable answer with an empty response", async ({ page }) => {
+  await answerText("Sorry, I cannot help with that.");
+  await drawPicture("gpt-image-2.6-flare", redPicture);
+
+  await addExampleImage(page, ["gpt-image-2.6-flare"]);
+
+  await expect(notification(page)).toHaveText(/^An error occurred\./);
+  expect(await rememberedUsage()).toEqual([
+    expect.objectContaining({ model: "gpt-5.6-sol", type: "CHAT", task: "IMAGE_DESCRIPTION", response: "" }),
+  ]);
+});
+
+test("does not log a refused image call", async ({ page }) => {
+  await answerScenes(["A woman asks a conductor beside a waiting train"]);
+  // No picture is arranged, so the image provider refuses to make it.
+
+  await addExampleImage(page, ["gpt-image-2.6-flare"]);
+
+  await expect(notification(page)).toHaveText(/^An error occurred\.\s*Image generation failed$/);
+  expect(await rememberedCalls()).toEqual([{ model: "gpt-5.6-sol", type: "CHAT", task: "IMAGE_DESCRIPTION" }]);
 });
 
 test("calls of models and tasks no longer offered stay", async ({ page }) => {

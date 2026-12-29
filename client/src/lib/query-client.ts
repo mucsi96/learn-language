@@ -3,8 +3,8 @@ import { toast } from "sonner"
 import { ApiError } from "./api"
 import { retryDelay, shouldRetry } from "./rate-limit"
 
-/** Reports a data request that failed for good, after any retries. */
-function reportFailure(error: Error) {
+/** Tells the learner that something failed for good, such as a data request after any retries. */
+export function reportFailure(error: Error) {
   toast.error("An error occurred.", { description: error.message })
 }
 

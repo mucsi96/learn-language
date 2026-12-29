@@ -239,6 +239,14 @@ export function useCard(sourceId: string, cardId: string) {
 }
 
 /**
+ * The scope all saves of a card share, so they reach the server one after the
+ * other: a save that starts when pictures are finished can meet another one.
+ */
+function savesOf(sourceId: string, cardId: string) {
+  return { id: JSON.stringify(["save-card", sourceId, cardId]) }
+}
+
+/**
  * Saves the card's content as the edit says, keeping its pictures, readiness
  * and learning progress. A failure is reported by the app's notification and
  * changes nothing.
@@ -246,6 +254,7 @@ export function useCard(sourceId: string, cardId: string) {
 export function useUpdateCard(sourceId: string, cardId: string) {
   const queryClient = useQueryClient()
   return useMutation({
+    scope: savesOf(sourceId, cardId),
     mutationFn: (edit: CardEdit) =>
       fetchApi<void>(
         `/api/card?${new URLSearchParams({ sourceId, id: cardId })}`,
@@ -279,6 +288,7 @@ export function useUpdateCard(sourceId: string, cardId: string) {
 export function useRemoveFlag(sourceId: string, cardId: string) {
   const queryClient = useQueryClient()
   return useMutation({
+    scope: savesOf(sourceId, cardId),
     mutationFn: (edit?: CardEdit) =>
       fetchApi<void>(
         `/api/card/flag?${new URLSearchParams({ sourceId, id: cardId })}`,

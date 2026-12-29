@@ -147,6 +147,28 @@ export async function expectWithinScreenWidth(page: Page, elements: Locator[]): 
   }
 }
 
+/**
+ * Checks that all of `texts` can be read at the same moment: each is fully
+ * opaque and nothing covers its centre. Playwright's own visibility also holds
+ * for text that is transparent or behind something else.
+ */
+export async function expectReadableTogether(texts: Locator[]): Promise<void> {
+  await expect
+    .poll(async () => (await Promise.all(texts.map(isReadable))).every(Boolean))
+    .toBe(true);
+}
+
+/** Whether the one element `text` finds is opaque, as are all around it, and on top at its centre. */
+async function isReadable(text: Locator): Promise<boolean> {
+  return text.evaluate((element) => {
+    const { left, top, width, height } = element.getBoundingClientRect();
+    const onTop = document.elementFromPoint(left + width / 2, top + height / 2);
+    const opaque = (part: Element | null): boolean =>
+      part === null || (getComputedStyle(part).opacity === "1" && opaque(part.parentElement));
+    return element.contains(onTop) && opaque(element);
+  });
+}
+
 /** Checks that the page is exactly as wide and as high as the screen, and has not scrolled. */
 export async function expectPageFillsScreen(page: Page): Promise<void> {
   await expect

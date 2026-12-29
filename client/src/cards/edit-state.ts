@@ -2,13 +2,19 @@
  * A card being edited: `draft` is what the page shows, `saveable` what
  * "Update" saves - the last draft that could be saved, or the card as opened,
  * so a card never loses the fields it needs. `saved` is the version last
- * saved on this page, if any.
+ * saved on this page, if any. `saveDue` asks for a save as by "Update" without
+ * a click, because new pictures are finished.
  */
-export type EditState<T> = { draft: T; saveable: T; saved?: T }
+export type EditState<T> = {
+  draft: T
+  saveable: T
+  saved?: T
+  saveDue: boolean
+}
 
 /** The editing state of a card just opened: nothing saved yet. */
 export function startEditing<T>(card: T): EditState<T> {
-  return { draft: card, saveable: card }
+  return { draft: card, saveable: card, saveDue: false }
 }
 
 /**
@@ -25,6 +31,20 @@ export function change<T>(
     draft,
     saveable: canSave(draft) ? draft : state.saveable,
   }
+}
+
+/** The state once the page shows `draft`, with the new pictures if any were made: it is to be saved. */
+export function finishPictures<T>(
+  state: EditState<T>,
+  draft: T,
+  canSave: (draft: T) => boolean
+): EditState<T> {
+  return { ...change(state, draft, canSave), saveDue: true }
+}
+
+/** The state once the save that was due has begun. */
+export function startDueSave<T>(state: EditState<T>): EditState<T> {
+  return { ...state, saveDue: false }
 }
 
 /** The state once `card`, a version "Update" sent, has been saved. */

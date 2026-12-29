@@ -26,6 +26,7 @@ import {
 } from "@/study/vocabulary"
 import type {
   EditableExample,
+  EditablePicture,
   EditableVocabularyCard,
   Translations,
 } from "./api"
@@ -57,8 +58,8 @@ const genderItems = Object.entries(genderNames).map(([value, label]) => ({
  * A vocabulary card's heading row and fields: its German word and
  * translations, word type and, for a noun, gender, its forms, and its examples
  * with the one it shows while studying and their pictures with their favourite
- * marks. The changes stay here until "Update" or "Remove flag" saves them;
- * `kind` is the heading, from the saved card.
+ * marks. The changes stay here until "Update", "Remove flag" or finished new
+ * pictures save them; `kind` is the heading, from the saved card.
  */
 export function VocabularyEditor({
   card,
@@ -67,7 +68,7 @@ export function VocabularyEditor({
   card: EditableVocabularyCard
   kind: string
 }) {
-  const { draft, change, headerProps } = useCardEditor(
+  const { draft, change, finishPictures, headerProps } = useCardEditor(
     vocabularyDraft(card),
     hasWord,
     vocabularyEdit
@@ -129,6 +130,11 @@ export function VocabularyEditor({
                 example={example}
                 index={index}
                 dispatch={dispatch}
+                onPicturesFinished={(pictures) =>
+                  finishPictures((draft) =>
+                    applyAction(draft, { type: "addPictures", index, pictures })
+                  )
+                }
               />
             ))}
           </RadioGroup>
@@ -298,16 +304,19 @@ function FormFields({
 
 /**
  * One example: its radio button choosing it as the example studied, its German
- * sentence and translations, and its pictures, named by the sentence.
+ * sentence and translations, and its pictures, named by the sentence, with a
+ * button making new ones, which `onPicturesFinished` takes.
  */
 function ExampleFields({
   example,
   index,
   dispatch,
+  onPicturesFinished,
 }: {
   example: EditableExample
   index: number
   dispatch: (action: VocabularyEditAction) => void
+  onPicturesFinished: (pictures: EditablePicture[]) => void
 }) {
   const name = `Example ${index + 1}`
   const radioId = useId()
@@ -331,10 +340,12 @@ function ExampleFields({
       <div className="max-w-md">
         <PictureEditor
           pictures={example.pictures}
-          name={example.de}
+          sentence={example.de}
+          addLabel="Add example image"
           onToggleFavourite={(pictureId) =>
             dispatch({ type: "toggleFavourite", index, pictureId })
           }
+          onPicturesFinished={onPicturesFinished}
         />
       </div>
     </fieldset>
