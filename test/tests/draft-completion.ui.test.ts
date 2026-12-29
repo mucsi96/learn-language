@@ -33,6 +33,16 @@ async function completeAll(page: Page, count: number): Promise<void> {
   await page.getByRole("button", { name: "Complete draft cards", exact: true }).click();
 }
 
+/** Imports `cards` as drafts on the JSON page of the source. */
+async function importDrafts(page: Page, sourceId: string, cards: object[]): Promise<void> {
+  await page.goto(`/sources/${sourceId}/json`);
+  await page.getByRole("button", { name: "Import JSON", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Import cards from JSON" });
+  await dialog.getByRole("textbox", { name: "Cards JSON", exact: true }).fill(JSON.stringify(cards));
+  await dialog.getByRole("button", { name: `Import ${cards.length} cards`, exact: true }).click();
+  await expect(notification(page, `Imported ${cards.length} cards as drafts`)).toBeVisible();
+}
+
 /** Adds the source "Grammatik" with the only card gehen-perfekt, a draft that misses its translation. */
 async function createGehenPerfekt(): Promise<void> {
   await createSource(grammatik);
@@ -304,23 +314,16 @@ test("completes imported grammar drafts", async ({ page }) => {
   await enableModels([{ model: "gpt-5.6-sol", task: "TRANSLATION", primary: true }]);
   await createSource(grammatik);
   await answerDrafts({ hungarian: { "Ich bin nach Hause gegangen.": "Hazamentem." } }, "gpt-5.6-sol");
-  await page.goto("/sources/grammatik/json");
-  await page.getByRole("button", { name: "Import JSON", exact: true }).click();
-  const importDialog = page.getByRole("dialog", { name: "Import cards from JSON" });
-  await importDialog.getByRole("textbox", { name: "Cards JSON", exact: true }).fill(
-    JSON.stringify([
-      {
-        id: "full",
-        sentence: "Ich gehe nach Hause.",
-        hu: "Saját magyar",
-        grammarTopic: "Präsens",
-        hint: "Mein Hinweis",
-      },
-      { id: "partial", sentence: "Ich bin nach Hause gegangen." },
-    ]),
-  );
-  await importDialog.getByRole("button", { name: "Import 2 cards", exact: true }).click();
-  await expect(notification(page, "Imported 2 cards as drafts")).toBeVisible();
+  await importDrafts(page, "grammatik", [
+    {
+      id: "full",
+      sentence: "Ich gehe nach Hause.",
+      hu: "Saját magyar",
+      grammarTopic: "Präsens",
+      hint: "Mein Hinweis",
+    },
+    { id: "partial", sentence: "Ich bin nach Hause gegangen." },
+  ]);
 
   await completeGrammatik(page, 2);
 
@@ -603,4 +606,122 @@ test("a card stays a draft when the page is reloaded meanwhile", async ({ page }
     .poll(() => tableColumns(cardsTable(page), ["ID", "Readiness"]))
     .toEqual([{ ID: "gehen-perfekt", Readiness: "DRAFT" }]);
   expect(await getCard("gehen-perfekt")).toEqual(draft);
+});
+
+test("completes imported sentence drafts", async ({ page }) => {
+  await enableModels([{ model: "gpt-5.6-sol", task: "TRANSLATION", primary: true }]);
+  await createSource(saetze);
+  await answerDrafts({ english: { "Guten Abend!": "Good evening!" } }, "gpt-5.6-sol");
+  await importDrafts(page, "saetze", [
+    { id: "full", sentence: "Guten Tag!", hu: "Saját magyar", en: "My English", ch: "Mis Schwiizerdütsch" },
+    { id: "partial", sentence: "Guten Abend!", hu: "Másik saját magyar", ch: "Guete Abig!" },
+  ]);
+
+  await page.goto("/sources/saetze/cards?readiness=draft");
+  await completeAll(page, 2);
+
+  await expect(notification(page, "2 card(s) completed")).toBeVisible();
+  const full = await getCard("full");
+  expect(full?.readiness).toBe("IN_REVIEW");
+  expect(full?.data).toEqual({
+    examples: [
+      {
+        de: "Guten Tag!",
+        translation: { hu: "Saját magyar", en: "My English", ch: "Mis Schwiizerdütsch" },
+        isSelected: true,
+      },
+    ],
+  });
+  const partial = await getCard("partial");
+  expect(partial?.readiness).toBe("IN_REVIEW");
+  expect(partial?.data).toEqual({
+    examples: [
+      {
+        de: "Guten Abend!",
+        translation: { hu: "Másik saját magyar", en: "Good evening!", ch: "Guete Abig!" },
+        isSelected: true,
+      },
+    ],
+    translationModel: "gpt-5.6-sol",
+  });
+  expect(await translationRequests()).toMatchObject([{ language: "english", texts: ["Guten Abend!"] }]);
+});
+
+test("translates a sentence into Hungarian and English", async ({ page }) => {
+  await enableModels([{ model: "gpt-5.6-sol", task: "TRANSLATION", primary: true }]);
+  await createSource(saetze);
+  await createSentenceCard({ id: "danke", sourceId: "saetze", readiness: "DRAFT", german: "Vielen Dank!" });
+  await answerDrafts(
+    { hungarian: { "Vielen Dank!": "Nagyon köszönöm!" }, english: { "Vielen Dank!": "Thank you very much!" } },
+    "gpt-5.6-sol",
+  );
+  await holdAnswers("hungarian");
+  await holdAnswers("english");
+
+  await page.goto("/sources/saetze/cards?readiness=draft");
+  await completeAll(page, 1);
+
+  await expect(mark(page, "danke")).toHaveAccessibleDescription(
+    "In progress. Vielen Dank!: Translating to Hungarian...",
+  );
+
+  await releaseAnswers("hungarian");
+
+  await expect(mark(page, "danke")).toHaveAccessibleDescription(
+    "In progress. Vielen Dank!: Translating to English...",
+  );
+
+  await releaseAnswers("english");
+
+  await expect(mark(page, "danke")).toHaveAccessibleDescription("Completed. Vielen Dank!: Done");
+  const danke = await getCard("danke");
+  expect(danke?.readiness).toBe("IN_REVIEW");
+  expect(danke?.data).toEqual({
+    examples: [
+      {
+        de: "Vielen Dank!",
+        translation: { hu: "Nagyon köszönöm!", en: "Thank you very much!" },
+        isSelected: true,
+      },
+    ],
+    translationModel: "gpt-5.6-sol",
+  });
+});
+
+test("a partly answered card stays unchanged and can be completed again", async ({ page }) => {
+  await enableModels([{ model: "gpt-5.6-sol", task: "TRANSLATION", primary: true }]);
+  await createSource(saetze);
+  await createSentenceCard({ id: "danke", sourceId: "saetze", readiness: "DRAFT", german: "Vielen Dank!" });
+  await createSentenceCard({ id: "tag", sourceId: "saetze", readiness: "DRAFT", german: "Guten Tag!" });
+  // Without an arranged answer, the English translation of "Vielen Dank!" is refused.
+  await answerDrafts(
+    {
+      hungarian: { "Guten Tag!": "Jó napot!", "Vielen Dank!": "Nagyon köszönöm!" },
+      english: { "Guten Tag!": "Good day!" },
+    },
+    "gpt-5.6-sol",
+  );
+  const draft = await getCard("danke");
+
+  await page.goto("/sources/saetze/cards?readiness=draft");
+  await completeAll(page, 2);
+
+  await expect(notification(page, "1 card(s) completed")).toBeVisible();
+  await expect(failures(page)).toHaveText([
+    "danke: Error - Primary model gpt-5.6-sol failed and no other models succeeded",
+  ]);
+  // The Hungarian translation had arrived before the English one was refused.
+  expect(await rememberedCalls()).toHaveLength(3);
+  expect((await getCard("tag"))?.readiness).toBe("IN_REVIEW");
+  expect(await getCard("danke")).toEqual(draft);
+
+  await answerDrafts({ english: { "Vielen Dank!": "Thank you very much!" } }, "gpt-5.6-sol");
+  await closeProgress(page);
+  await completeAll(page, 1);
+
+  await expect(mark(page, "danke")).toHaveAccessibleDescription("Completed. Vielen Dank!: Done");
+  expect(await getCard("danke")).toMatchObject({
+    readiness: "IN_REVIEW",
+    data: { examples: [{ translation: { hu: "Nagyon köszönöm!", en: "Thank you very much!" } }] },
+  });
 });

@@ -2,6 +2,7 @@
 
 use serde_json::{Value, json};
 
+use super::questions::Language;
 use crate::chat_answers::BestAnswer;
 use crate::sources::CardType;
 
@@ -18,33 +19,40 @@ pub struct Draft<'a> {
     data: &'a Value,
     /// Its first German sentence, never blank.
     sentence: &'a str,
-    misses_hungarian: bool,
+    /// The same sentence as the models are asked about it.
+    question_text: String,
+    missing: Vec<Language>,
 }
 
 impl<'a> Draft<'a> {
     /// Reads the stored content `data` of a draft of type `card_type`, or tells
     /// the learner why it cannot be completed.
     pub fn read(card_type: CardType, data: &'a Value) -> Result<Self, &'static str> {
-        let is_sentence_card = match card_type {
-            CardType::Speech => true,
-            CardType::Grammar => false,
+        let needed: &[Language] = match card_type {
+            CardType::Speech => &[Language::Hungarian, Language::English],
+            CardType::Grammar => &[Language::Hungarian],
             CardType::Vocabulary | CardType::Simple => return Err(NOT_YET),
         };
         let first = &data["examples"][0];
         let sentence = given(&first["de"]).ok_or("The card has no German sentence")?;
-        let misses = |language: &str| given(&first["translation"][language]).is_none();
-        let misses_hungarian = misses("hu");
-        let misses_any = misses_hungarian || (is_sentence_card && misses("en"));
-        if misses_any && sentence.chars().count() > LONGEST_SENTENCE {
+        let missing: Vec<_> = needed
+            .iter()
+            .copied()
+            .filter(|language| given(&first["translation"][stored_key(*language)]).is_none())
+            .collect();
+        if !missing.is_empty() && sentence.chars().count() > LONGEST_SENTENCE {
             return Err("The sentence is longer than 1,000 characters");
         }
-        if misses_any && is_sentence_card {
-            return Err(NOT_YET);
-        }
+        let question_text = match card_type {
+            // The brackets around the gaps are the product's marks, not German.
+            CardType::Grammar => sentence.replace(['[', ']'], ""),
+            _ => sentence.to_owned(),
+        };
         Ok(Self {
             data,
             sentence,
-            misses_hungarian,
+            question_text,
+            missing,
         })
     }
 
@@ -53,27 +61,42 @@ impl<'a> Draft<'a> {
         self.sentence
     }
 
-    /// The sentence to ask the Hungarian translation of, if it is missing. The
-    /// brackets around a grammar sentence's gaps are left out: they are the
-    /// product's marks, not German.
-    pub fn without_hungarian(&self) -> Option<String> {
-        self.misses_hungarian
-            .then(|| self.sentence.replace(['[', ']'], ""))
+    /// The German text to ask the missing translations of: the sentence without
+    /// the marks of a grammar card's gaps.
+    pub fn question_text(&self) -> &str {
+        &self.question_text
+    }
+
+    /// The languages the sentence has yet to be translated into, in the order
+    /// to ask for them.
+    pub fn missing(&self) -> &[Language] {
+        &self.missing
     }
 
     /// The content to store: only the first sentence stays, as the chosen one,
-    /// with the `hungarian` translation if one was asked for. The card then
-    /// remembers the model that gave it. Everything else is as it was.
-    pub fn completed(&self, hungarian: Option<&BestAnswer<String>>) -> Value {
+    /// with the `translations` that were asked for, in the order asked. The card
+    /// remembers the model that gave the first of them. Everything else is as it
+    /// was.
+    pub fn completed(&self, translations: &[(Language, BestAnswer<String>)]) -> Value {
         let mut data = self.data.clone();
         let mut first = data["examples"][0].take();
-        if let Some(BestAnswer { model, content }) = hungarian {
-            first["translation"]["hu"] = json!(content);
-            data["translationModel"] = json!(model.name);
+        for (language, answer) in translations {
+            first["translation"][stored_key(*language)] = json!(answer.content);
+        }
+        if let Some((_, answer)) = translations.first() {
+            data["translationModel"] = json!(answer.model.name);
         }
         first["isSelected"] = json!(true);
         data["examples"] = json!([first]);
         data
+    }
+}
+
+/// What a translation into `language` is stored under.
+fn stored_key(language: Language) -> &'static str {
+    match language {
+        Language::Hungarian => "hu",
+        Language::English => "en",
     }
 }
 
@@ -147,67 +170,118 @@ mod tests {
             ),
         ];
         for (name, card_type, data, expected) in cases {
-            let completed = Draft::read(card_type, &data).map(|draft| draft.completed(None));
+            let completed = Draft::read(card_type, &data).map(|draft| draft.completed(&[]));
             assert_eq!(completed, Ok(expected), "{name}");
         }
     }
 
     #[test]
-    fn asks_for_a_missing_hungarian_translation_only() {
+    fn asks_only_for_the_missing_translations_a_card_needs() {
+        use CardType::{Grammar, Speech};
+        use Language::{English, Hungarian};
         let longest = "ä".repeat(1_000);
         let too_long = "ä".repeat(1_001);
-        let cases = [
-            ("absent", "A", json!({}), Some("A")),
-            ("null", "A", json!({ "hu": null }), Some("A")),
-            ("blank", "A", json!({ "hu": " \n" }), Some("A")),
-            ("present", "A", json!({ "hu": "a" }), None),
+        let cases: [(_, _, _, _, &[Language]); 9] = [
+            ("absent", Speech, "A", json!({}), &[Hungarian, English]),
             (
-                "gaps",
-                "Der [Hund] [läuft].",
-                json!({}),
-                Some("Der Hund läuft."),
+                "null and blank",
+                Speech,
+                "A",
+                json!({ "hu": null, "en": " \n" }),
+                &[Hungarian, English],
             ),
             (
-                "1,000 characters",
-                longest.as_str(),
+                "only English",
+                Speech,
+                "A",
+                json!({ "hu": "a" }),
+                &[English],
+            ),
+            (
+                "only Hungarian",
+                Speech,
+                "A",
+                json!({ "en": "a", "ch": "a" }),
+                &[Hungarian],
+            ),
+            (
+                "no Swiss German",
+                Speech,
+                "A",
+                json!({ "hu": "a", "en": "a" }),
+                &[],
+            ),
+            (
+                "no English for grammar",
+                Grammar,
+                "A",
                 json!({}),
-                Some(longest.as_str()),
+                &[Hungarian],
+            ),
+            ("grammar", Grammar, "A", json!({ "hu": "a" }), &[]),
+            (
+                "1,000 characters",
+                Speech,
+                &longest,
+                json!({}),
+                &[Hungarian, English],
             ),
             (
                 "1,001 characters, translated",
-                too_long.as_str(),
+                Grammar,
+                &too_long,
                 json!({ "hu": "a" }),
-                None,
+                &[],
             ),
         ];
-        for (name, german, translation, asked) in cases {
+        for (name, card_type, german, translation, missing) in cases {
             let data = json!({ "examples": [{ "de": german, "translation": translation }] });
-            let draft = Draft::read(CardType::Grammar, &data).expect(name);
-            assert_eq!(draft.without_hungarian().as_deref(), asked, "{name}");
+            let draft = Draft::read(card_type, &data).expect(name);
+            assert_eq!(draft.missing(), missing, "{name}");
         }
     }
 
     #[test]
-    fn stores_the_answer_with_its_model() {
-        static MODEL: ChatModel = ChatModel {
-            name: "gpt-5.6-sol",
-            provider: Provider::OpenAi,
-            price: TokenPrice {
-                input: 0,
-                output: 0,
-            },
+    fn asks_about_a_grammar_sentence_without_its_gaps() {
+        let data = json!({ "examples": [{ "de": "Der [Hund] [läuft]." }] });
+        let cases = [
+            (CardType::Grammar, "Der Hund läuft."),
+            (CardType::Speech, "Der [Hund] [läuft]."),
+        ];
+        for (card_type, asked) in cases {
+            let draft = Draft::read(card_type, &data).expect(asked);
+            assert_eq!(draft.question_text(), asked);
+        }
+    }
+
+    #[test]
+    fn stores_the_answers_and_the_model_of_the_first() {
+        const fn model(name: &'static str) -> ChatModel {
+            ChatModel {
+                name,
+                provider: Provider::OpenAi,
+                price: TokenPrice {
+                    input: 0,
+                    output: 0,
+                },
+            }
+        }
+        static SOL: ChatModel = model("gpt-5.6-sol");
+        static GROK: ChatModel = model("grok-4.6");
+        let answer = |language, model, content: &str| {
+            let content = content.to_owned();
+            (language, BestAnswer { model, content })
         };
-        let answer = BestAnswer {
-            model: &MODEL,
-            content: "Megyek.".to_owned(),
-        };
+        let hungarian = || answer(Language::Hungarian, &SOL, "Megyek.");
+        let english = || answer(Language::English, &GROK, "I go.");
         let cases = [
             (
                 json!({ "examples": [{ "de": "Ich gehe." }] }),
+                vec![hungarian(), english()],
                 json!({
                     "examples": [{
                         "de": "Ich gehe.",
-                        "translation": { "hu": "Megyek." },
+                        "translation": { "hu": "Megyek.", "en": "I go." },
                         "isSelected": true,
                     }],
                     "translationModel": "gpt-5.6-sol",
@@ -215,24 +289,25 @@ mod tests {
             ),
             (
                 json!({
-                    "hint": "gehen",
-                    "examples": [{ "de": "Ich gehe.", "translation": { "hu": null, "x": 1 } }],
-                    "translationModel": "grok-4.6",
+                    "audio": "a1",
+                    "examples": [{ "de": "Ich gehe.", "translation": { "hu": "Én megyek.", "en": null, "x": 1 } }],
+                    "translationModel": "gpt-5.6-sol",
                 }),
+                vec![english()],
                 json!({
-                    "hint": "gehen",
+                    "audio": "a1",
                     "examples": [{
                         "de": "Ich gehe.",
-                        "translation": { "hu": "Megyek.", "x": 1 },
+                        "translation": { "hu": "Én megyek.", "en": "I go.", "x": 1 },
                         "isSelected": true,
                     }],
-                    "translationModel": "gpt-5.6-sol",
+                    "translationModel": "grok-4.6",
                 }),
             ),
         ];
-        for (data, expected) in cases {
+        for (data, translations, expected) in cases {
             let completed =
-                Draft::read(CardType::Grammar, &data).map(|draft| draft.completed(Some(&answer)));
+                Draft::read(CardType::Speech, &data).map(|draft| draft.completed(&translations));
             assert_eq!(completed, Ok(expected));
         }
     }
@@ -240,6 +315,7 @@ mod tests {
     #[test]
     fn tells_why_a_draft_cannot_be_completed() {
         const NO_SENTENCE: &str = "The card has no German sentence";
+        const TOO_LONG: &str = "The sentence is longer than 1,000 characters";
         let sentence = |de: Value, translation: Value| json!({ "examples": [{ "de": de, "translation": translation }] });
         let translated = json!({ "hu": "a", "en": "a" });
         let cases = [
@@ -269,33 +345,20 @@ mod tests {
                 NO_SENTENCE,
             ),
             (
-                "no translations",
-                CardType::Speech,
-                json!({ "examples": [{ "de": "A" }] }),
-                NOT_YET,
+                "1,001 characters without a translation",
+                CardType::Grammar,
+                sentence(json!("ä".repeat(1_001)), json!({})),
+                TOO_LONG,
             ),
             (
-                "an English translation that is null",
+                "1,001 characters without only the English translation",
                 CardType::Speech,
-                sentence(json!("A"), json!({ "hu": "a", "en": null })),
-                NOT_YET,
-            ),
-            (
-                "a blank Hungarian translation",
-                CardType::Speech,
-                sentence(json!("A"), json!({ "hu": " \n", "en": "a" })),
-                NOT_YET,
+                sentence(json!("ä".repeat(1_001)), json!({ "hu": "a" })),
+                TOO_LONG,
             ),
         ];
-        let too_long = sentence(json!("ä".repeat(1_001)), json!({}));
-        let cases = cases.into_iter().chain([(
-            "1,001 characters without a translation",
-            CardType::Grammar,
-            too_long,
-            "The sentence is longer than 1,000 characters",
-        )]);
         for (name, card_type, data, reason) in cases {
-            let read = Draft::read(card_type, &data).map(|draft| draft.completed(None));
+            let read = Draft::read(card_type, &data).map(|draft| draft.completed(&[]));
             assert_eq!(read, Err(reason), "{name}");
         }
     }
