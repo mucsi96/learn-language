@@ -7,6 +7,7 @@ import { KnownWordsPage } from "@/known-words/KnownWordsPage"
 import { LearningPartnersPage } from "@/learning-partners/LearningPartnersPage"
 import { SourceGroupsPage } from "@/source-groups/SourceGroupsPage"
 import { DailySessionsPage } from "@/study/DailySessionsPage"
+import { VoicesPage } from "@/voices/VoicesPage"
 
 /** The settings pages, in the order the navigation lists them. */
 export const settingsPages: {
@@ -14,6 +15,11 @@ export const settingsPages: {
   label: string
   render: () => ReactNode
 }[] = [
+  {
+    path: "/settings/voices",
+    label: "Voices",
+    render: () => <VoicesPage />,
+  },
   {
     path: "/settings/data-models",
     label: "Data Models",

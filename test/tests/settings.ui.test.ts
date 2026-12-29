@@ -16,8 +16,20 @@ test("the profile menu leads to the Settings area", async ({ page }) => {
   await settingsEntry.click();
 
   await expect(settingsNavigation(page)).toBeVisible();
-  await expect(dataModelsLink(page)).toHaveAttribute("aria-current", "page");
-  await expect(dataModelsHeading(page)).toBeVisible();
+  await expect(settingsNavigation(page).getByRole("link").first()).toHaveText("Voices");
+  await expect(voicesLink(page)).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("heading", { level: 1, name: "Voice", exact: true })).toBeVisible();
+});
+
+test("the settings navigation starts with Voices and Data Models", async ({ page }) => {
+  await page.goto("/settings");
+
+  await expect(settingsNavigation(page)).toBeVisible();
+  await expect(voicesLink(page)).toBeVisible();
+  await expect(dataModelsLink(page)).toBeVisible();
+  await expect(settingsNavigation(page).getByRole("link").first()).toHaveText("Voices");
+  expect((await edges(voicesLink(page))).bottom).toBeLessThanOrEqual((await edges(dataModelsLink(page))).top);
+  await expect(voicesLink(page)).toHaveAttribute("aria-current", "page");
 });
 
 test("the settings navigation links to Data Models above Known Words", async ({ page }) => {
@@ -94,6 +106,7 @@ test("the settings navigation links to Source Groups between Learning Partners a
   await page.goto("/settings");
 
   await expect(settingsNavigation(page).getByRole("link")).toHaveText([
+    "Voices",
     "Data Models",
     "Image Models",
     "Known Words",
@@ -275,6 +288,10 @@ async function expectBesideModelNames(page: Page, modelSwitch: Locator) {
 
 function settingsNavigation(page: Page) {
   return page.getByRole("navigation", { name: "Settings navigation", exact: true });
+}
+
+function voicesLink(page: Page) {
+  return settingsNavigation(page).getByRole("link", { name: "Voices", exact: true });
 }
 
 function dataModelsLink(page: Page) {

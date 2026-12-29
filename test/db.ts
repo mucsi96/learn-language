@@ -241,6 +241,17 @@ export type VoiceRow = {
   isEnabled: boolean;
 };
 
+/** The version Diesel records for the migration `create_voice_configurations`. */
+const voiceSetupVersion = "202612290409000000";
+
+/**
+ * Makes the product forget that it has been set up to remember voices, so the
+ * next start of the server sets that up again on the voices stored by then.
+ */
+export async function forgetVoiceSetup(): Promise<void> {
+  await forgetMigration(voiceSetupVersion);
+}
+
 /**
  * Makes the product remember voices, added in the given order: by default German, male and enabled ones
  * of the model `eleven_v3`, without a display name.

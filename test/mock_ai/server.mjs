@@ -14,7 +14,7 @@ const port = 8154;
  *   chatTokens: { input: number, answer: number, thinking: number },
  *   pictures: Record<string, string>,
  *   pictureTokens: { textInput: number, imageInput: number, output: number },
- *   voices: { id: string, name: string, category: string, verifiedLanguages: string[], labelLanguage?: string }[],
+ *   voices: { id: string, name: string, category: string, verifiedLanguages: string[], labelLanguage?: string }[] | null,
  * }}
  */
 let answers;
@@ -157,6 +157,7 @@ const voicesPerPage = 2;
 /** ElevenLabs' list of the account's voices, one page at a time. It is not among the recorded requests. */
 function elevenLabsVoices(headers, query) {
   if (headers["xi-api-key"] !== "test-elevenlabs-key") return refusal(401, "Incorrect xi-api-key provided");
+  if (answers.voices === null) return refusal(503, "The voices were arranged to fail");
   // The token is opaque to the server: here, where the page starts.
   const start = Number(Buffer.from(query.get("next_page_token") ?? "", "base64").toString());
   const end = start + voicesPerPage;

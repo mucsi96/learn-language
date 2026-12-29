@@ -40,6 +40,11 @@ export function offerVoices(voices: AccountVoice[]): Promise<void> {
   return post("control", { voices });
 }
 
+/** Makes ElevenLabs answer every request for the account's voices with a failure. */
+export function failVoices(): Promise<void> {
+  return post("control", { voices: null });
+}
+
 /** What an image model reports to have used for one picture. */
 export type PictureTokens = { textInput: number; imageInput: number; output: number };
 
