@@ -158,8 +158,9 @@ defaults of a new source).
 
 Once a source has a study session of the learner's current day, its counts SHALL cover that
 session's own cards that are still ready to study and still due before the end of the learner's
-current day, each under its current learning state; cards made ready after the session started are
-not counted. A session of one source SHALL NOT change the counts of another.
+current day, each under its current learning state. Cards that joined the session after it started
+(see "Newly ready cards join today's session" in `card-audio`) are counted; other cards made ready
+since are not. A session of one source SHALL NOT change the counts of another.
 
 #### Scenario: Due card counts are independent per source when study session exists
 
@@ -189,6 +190,13 @@ not counted. A session of one source SHALL NOT change the counts of another.
 - **GIVEN** a signed-in learner with the JSON source "Goethe A1" (identifier goethe-a1, card type Simple) holding two ready simple cards in the new state, due two days ago
 - **AND** the learner started a study session of goethe-a1 yesterday in their time zone holding only one of them
 - **WHEN** the learner opens the home page today
+- **THEN** the "Goethe A1" tile shows a count of 2 labelled "New"
+
+#### Scenario: A card that joined the session is counted
+
+- **GIVEN** a signed-in learner with enabled male voices for German and Hungarian, and the source "Goethe A1" (identifier goethe-a1, card limit 50, new-card limit 50) with the ready vocabulary card lesen for "lesen" (Hungarian "olvasni") with all its audio and the reviewed vocabulary card verstehen for "verstehen" (Hungarian "érteni") without examples and audio, both in the new state and due yesterday
+- **AND** a study session of goethe-a1 started today, holding only lesen
+- **WHEN** the learner opens the Cards In Review page, clicks "Generate audio for 1 cards", clicks "Close" once the card is finished and follows the link "Learn language"
 - **THEN** the "Goethe A1" tile shows a count of 2 labelled "New"
 
 ### Requirement: Opening study from a tile

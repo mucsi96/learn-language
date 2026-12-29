@@ -210,7 +210,7 @@ AI completes draft cards, and the learner illustrates, approves and voices them,
 - [x] **F60 `card-audio` (extend)** - Voices and card types in audio generation.
   - Scope: only enabled voices; one voice per language within a card, round-robin across cards; every voice model works; sentence and grammar cards (gap markers removed).
   - Notes: Depends on: F59, F58.
-- [~] **F61 `card-audio` (extend)** - Newly ready cards join today's session.
+- [x] **F61 `card-audio` (extend)** - Newly ready cards join today's session.
   - Scope: cards made ready join today's existing session within its limits; no session is no error; the audio action appears once every card in review is reviewed.
   - Notes: Depends on: F59, F20.
 
