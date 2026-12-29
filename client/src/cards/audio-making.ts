@@ -6,7 +6,7 @@ import {
   languages,
   makeSpeech,
   savedVoices,
-  voiceFor,
+  voicesFor,
   type Language,
   type Voice,
 } from "@/voices/api"
@@ -53,7 +53,9 @@ const readingFailed = "Audio generation failed"
 /**
  * Has the missing audio of cards made, text by text, and saves each card once
  * all its texts are read, so a card that fails stays as it was without stopping
- * the others. Once a text cannot be read, no further ones of its card are.
+ * the others. Once a text cannot be read, no further ones of its card are. The
+ * voices of a language take turns from card to card, starting with the first
+ * one each time, and none steps in for another that cannot read.
  * `progress` tells how far each card and its texts are, from `start` until
  * `close`. When all are finished, the learner is told how many got their audio
  * and how many failed, and `onDone` is called. Nothing is made, and the learner
@@ -134,13 +136,15 @@ export function useAudioMaking(onDone: () => void) {
 
     const record = async (
       card: CardMissingAudio,
+      turn: number,
       { text, language, context }: MissingText
     ): Promise<Recording> => {
       advance(card.id, ({ unstarted }) => ({ unstarted: unstarted - 1 }))
       // Reading is paid for, and this card fails anyway.
       if (unreadable.has(card)) throw new Error(readingFailed)
       // Every language of the cards has a voice, as checked above.
-      const { id: voiceId } = voiceFor(voices, language)!
+      const usable = voicesFor(voices, language)
+      const { id: voiceId } = usable[turn % usable.length]
       advance(card.id, ({ reading }) => ({ reading: reading + 1 }))
       const sound = await readAloud({ voiceId, text, context, signal }).catch(
         () => {
@@ -179,14 +183,18 @@ export function useAudioMaking(onDone: () => void) {
 
     // One list for all, so a card's turn comes once the texts before it are started.
     const waiting = cards
-      .map((card) => ({ card, recordings: [] as Promise<Recording>[] }))
-      .flatMap(({ card, recordings }) =>
-        card.missing.map((text) => ({ card, recordings, text }))
+      .map((card, turn) => ({
+        card,
+        turn,
+        recordings: [] as Promise<Recording>[],
+      }))
+      .flatMap(({ card, turn, recordings }) =>
+        card.missing.map((text) => ({ card, turn, recordings, text }))
       )
       .values()
     const finishing: Promise<boolean>[] = []
     async function readWaiting() {
-      for (const { card, recordings, text } of waiting) {
+      for (const { card, turn, recordings, text } of waiting) {
         if (signal.aborted) return
         if (recordings.length === 0)
           show(card.id, {
@@ -195,7 +203,7 @@ export function useAudioMaking(onDone: () => void) {
             reading: 0,
             unstarted: card.missing.length,
           })
-        const recording = record(card, text)
+        const recording = record(card, turn, text)
         recordings.push(recording)
         // Not waited for here, as saving a card reads nothing.
         if (recordings.length === card.missing.length)
@@ -247,7 +255,7 @@ function languagesWithoutVoice(
     .filter(
       (language) =>
         cards.some((card) => card.languages.includes(language)) &&
-        !voiceFor(voices, language)
+        voicesFor(voices, language).length === 0
     )
 }
 

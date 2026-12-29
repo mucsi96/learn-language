@@ -28,7 +28,7 @@ import {
   rememberedUsage,
 } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
-import { accountVoices, testVoiceDe, testVoiceHu } from "../voices.ts";
+import { accountVoices, geminiModel, kore, multilingualVoice, puck, testVoiceDe, testVoiceHu } from "../voices.ts";
 
 const reviewAddress = "/cards-in-review";
 
@@ -94,6 +94,16 @@ async function closeDialog(page: Page): Promise<void> {
 const createBothVoices = () => createVoices([germanVoice, { voiceId: testVoiceHu.id, language: "hu" }]);
 
 const germanVoice = { voiceId: testVoiceDe.id, language: "de" };
+const germanVoiceA = { ...germanVoice, displayName: "German Voice A" };
+const germanVoiceB = { voiceId: multilingualVoice.id, language: "de", displayName: "German Voice B" };
+const hungarianVoice = { voiceId: testVoiceHu.id, language: "hu", displayName: "Hungarian Voice" };
+
+/** Adds two German voices of different providers, first Test Voice DE and then Kore. */
+const createVoicesOfBothProviders = () =>
+  createVoices([
+    { ...germanVoice, model: "eleven_v4" },
+    { voiceId: kore.id, model: geminiModel.name, gender: "female" },
+  ]);
 
 /** Adds a vocabulary card that is reviewed unless told otherwise. */
 const createReviewed = (card: Parameters<typeof createVocabularyCard>[0]) =>
@@ -106,6 +116,13 @@ const createSpeechA1 = () =>
 /** Adds the source "Grammar A1", which holds grammar cards. */
 const createGrammarA1 = () =>
   createSource({ id: "grammar-a1", name: "Grammar A1", languageLevel: "A1", cardTypes: "GRAMMAR" });
+
+/** Adds the reviewed sentence cards morgen, whose turn comes first, and abend. */
+async function createMorgenAndAbend(): Promise<void> {
+  await createSpeechA1();
+  await createSentenceCard({ id: "morgen", readiness: "REVIEWED", german: "Guten Morgen!", due: daysAgo(2) });
+  await createSentenceCard({ id: "abend", readiness: "REVIEWED", german: "Guten Abend!", due: daysAgo(1) });
+}
 
 /** Holds back saving the audio of cards until the function it returns is called. */
 async function holdSaving(page: Page): Promise<() => void> {
@@ -137,8 +154,12 @@ const fahren = {
 };
 const hundLaeuft = { id: "hund-laeuft", german: "Der Hund [läuft] schnell." };
 const gutenAbend = { id: "guten-abend", german: "Guten Abend!", hungarian: "Jó estét!" };
+const perfektZwei = { id: "perfekt-zwei", german: "Ich [habe] gestern Pizza [gegessen]." };
 const haus = { id: "haus-haz", word: "Haus", hungarian: "ház" };
 const hund = { id: "hund-kutya", word: "Hund", hungarian: "kutya" };
+const maus = { id: "maus-eger", word: "Maus", hungarian: "egér" };
+/** verstehen-erteni with a shorter example. */
+const ichVerstehe = { ...verstehen, examples: [{ german: "Ich verstehe.", hungarian: "Értem.", chosen: true }] };
 
 const umfahren = {
   id: "umfahren-elut",
@@ -161,6 +182,9 @@ async function createAllAudioOfVerstehen(model?: string): Promise<void> {
 
 /** What the card's audio reads in which language, in ascending order of the text. */
 const readTexts = async (cardId: string) => (await cardAudio(cardId)).map(({ text, language }) => [text, language]);
+
+/** Which voice, by its identifier at its provider, read each text of the card, in ascending order of the text. */
+const readers = async (cardId: string) => (await cardAudio(cardId)).map(({ text, voiceId }) => [text, voiceId]);
 
 /** What ElevenLabs was asked to read, in ascending order of the text, each with the context it was given, if any. */
 async function askedToRead() {
@@ -512,9 +536,8 @@ test("reads a grammar card with several gaps without a Hungarian voice", async (
   await createVoices([germanVoice]);
   await createGrammarA1();
   await createGrammarCard({
-    id: "perfekt-zwei",
+    ...perfektZwei,
     readiness: "REVIEWED",
-    german: "Ich [habe] gestern Pizza [gegessen].",
     hungarian: "Tegnap pizzát ettem.",
     hint: "essen",
   });
@@ -597,20 +620,194 @@ test("passes over disabled voices and voices without a gender", async ({ page })
     { voiceId: "voice-d", displayName: "Voice D", model: "eleven_v3" },
     { voiceId: "voice-e", displayName: "Voice E", language: "hu", model: "eleven_turbo_v2_5" },
   ]);
-  await createReviewed(haus);
+  await createReviewed({ ...haus, due: daysAgo(3) });
+  await createReviewed({ ...hund, due: daysAgo(2) });
+  await createReviewed({ ...maus, due: daysAgo(1) });
 
-  await generateAudio(page, 1);
+  await generateAudio(page, 3);
 
-  await expectSuccess(page, 1);
+  await expectSuccess(page, 3);
   expect(await cardAudio("haus-haz")).toMatchObject([
     { text: "Haus", voiceId: "voice-c", model: "eleven_v4" },
     { text: "ház", voiceId: "voice-e", model: "eleven_turbo_v2_5" },
   ]);
+  expect(await cardAudio("hund-kutya")).toMatchObject([
+    { text: "Hund", voiceId: "voice-d", model: "eleven_v3" },
+    { text: "kutya", voiceId: "voice-e", model: "eleven_turbo_v2_5" },
+  ]);
+  expect(await cardAudio("maus-eger")).toMatchObject([
+    { text: "Maus", voiceId: "voice-c", model: "eleven_v4" },
+    { text: "egér", voiceId: "voice-e", model: "eleven_turbo_v2_5" },
+  ]);
   const asked = (await aiRequests()).map(({ path, body }) => [body.text, path.split("/").at(-1), body.model_id]);
   expect(asked.toSorted()).toEqual([
     ["Haus", "voice-c", "eleven_v4"],
+    ["Hund", "voice-d", "eleven_v3"],
+    ["Maus", "voice-c", "eleven_v4"],
+    ["egér", "voice-e", "eleven_turbo_v2_5"],
     ["ház", "voice-e", "eleven_turbo_v2_5"],
+    ["kutya", "voice-e", "eleven_turbo_v2_5"],
   ]);
+});
+
+test("voices take turns from card to card", async ({ page }) => {
+  await createVoices([germanVoiceA, germanVoiceB, hungarianVoice]);
+  await createReviewed({ ...verstehen, due: daysAgo(2) });
+  await createReviewed({ ...sprechen, due: daysAgo(1) });
+
+  await generateAudio(page, 2);
+
+  await expectSuccess(page, 2);
+  expect(await readers("verstehen-erteni")).toEqual([
+    ["Ich verstehe Deutsch.", germanVoiceA.voiceId],
+    ["verstehen", germanVoiceA.voiceId],
+    ["Értem a németet.", hungarianVoice.voiceId],
+    ["érteni", hungarianVoice.voiceId],
+  ]);
+  expect(await readers("sprechen-beszelni")).toEqual([
+    ["Ich spreche Deutsch.", germanVoiceB.voiceId],
+    ["Németül beszélek.", hungarianVoice.voiceId],
+    ["beszélni", hungarianVoice.voiceId],
+    ["sprechen", germanVoiceB.voiceId],
+  ]);
+});
+
+test("voices take turns across kinds of cards", async ({ page }) => {
+  const hungarianVoiceA = { ...hungarianVoice, displayName: "Hungarian Voice A" };
+  const hungarianVoiceB = { voiceId: multilingualVoice.id, language: "hu", displayName: "Hungarian Voice B" };
+  await createVoices([germanVoiceA, germanVoiceB, hungarianVoiceA, hungarianVoiceB]);
+  await createSpeechA1();
+  await createGrammarA1();
+  await createReviewed({ ...haus, due: daysAgo(3) });
+  await createGrammarCard({ ...hundLaeuft, readiness: "REVIEWED", due: daysAgo(2) });
+  await createSentenceCard({ ...gutenAbend, readiness: "REVIEWED", due: daysAgo(1) });
+
+  await generateAudio(page, 3);
+
+  await expectSuccess(page, 3);
+  expect(await readers("haus-haz")).toEqual([
+    ["Haus", germanVoiceA.voiceId],
+    ["ház", hungarianVoiceA.voiceId],
+  ]);
+  expect(await readers("hund-laeuft")).toEqual([["Der Hund läuft schnell.", germanVoiceB.voiceId]]);
+  // The grammar card took the turn of Hungarian Voice B, although it needs no Hungarian audio.
+  expect(await readers("guten-abend")).toEqual([
+    ["Guten Abend!", germanVoiceA.voiceId],
+    ["Jó estét!", hungarianVoiceA.voiceId],
+  ]);
+});
+
+test("a voice with two models takes two turns", async ({ page }) => {
+  await createVoices([
+    { ...germanVoice, model: "eleven_v3" },
+    { ...germanVoice, model: "eleven_v4" },
+  ]);
+  await createGrammarA1();
+  await createGrammarCard({ ...hundLaeuft, readiness: "REVIEWED", due: daysAgo(2) });
+  await createGrammarCard({ ...perfektZwei, readiness: "REVIEWED", due: daysAgo(1) });
+
+  await generateAudio(page, 2);
+
+  await expectSuccess(page, 2);
+  expect(await cardAudio("hund-laeuft")).toMatchObject([
+    { text: "Der Hund läuft schnell.", voiceId: testVoiceDe.id, model: "eleven_v3" },
+  ]);
+  expect(await cardAudio("perfekt-zwei")).toMatchObject([
+    { text: "Ich habe gestern Pizza gegessen.", voiceId: testVoiceDe.id, model: "eleven_v4" },
+  ]);
+});
+
+test("every click starts with the first voice", async ({ page }) => {
+  await createVoicesOfBothProviders();
+  await createMorgenAndAbend();
+  await refuseSpeech([kore.id]);
+
+  await generateAudio(page, 2);
+
+  await expect(notification(page, "Failed to generate audio for 1 card.")).toBeVisible();
+
+  await closeDialog(page);
+  await expect(generateButton(page)).toHaveText("Generate audio for 1 cards");
+  await generateButton(page).click();
+
+  await expect(finished(page, "1 / 1")).toBeVisible();
+  expect(await readers("abend")).toEqual([["Guten Abend!", testVoiceDe.id]]);
+  expect(await readiness("abend")).toBe("READY");
+});
+
+test("one voice reads all texts of a language within a card", async ({ page }) => {
+  await createVoices([germanVoiceA, germanVoiceB, hungarianVoice]);
+  await createReviewed(verstehen);
+
+  await generateAudio(page, 1);
+
+  await expectSuccess(page, 1);
+  const german = (await cardAudio("verstehen-erteni")).filter(({ language }) => language === "de");
+  expect(german.map(({ text, voiceId }) => [text, voiceId])).toEqual([
+    ["Ich verstehe Deutsch.", germanVoiceA.voiceId],
+    ["verstehen", germanVoiceA.voiceId],
+  ]);
+});
+
+test("keeps audio by another voice", async ({ page }) => {
+  await createVoices([germanVoiceA, germanVoiceB]);
+  await createReviewed({ id: "haus", word: "Haus", examples: [{ german: "Das Haus ist groß.", chosen: true }] });
+  await createCardAudio({ cardId: "haus", text: "Haus", language: "de", voiceId: germanVoiceB.voiceId });
+  const [existing] = await cardAudio("haus");
+
+  await generateAudio(page, 1);
+
+  await expectSuccess(page, 1);
+  expect(await readers("haus")).toEqual([
+    ["Das Haus ist groß.", germanVoiceA.voiceId],
+    ["Haus", germanVoiceB.voiceId],
+  ]);
+  expect(await cardAudio("haus")).toContainEqual(existing);
+});
+
+for (const { name: model, label } of [
+  { name: "eleven_v3", label: "Eleven v3" },
+  { name: "eleven_v4", label: "Eleven v4" },
+  { name: "eleven_turbo_v2_5", label: "Eleven Turbo v2.5" },
+]) {
+  test(`makes audio with ${label}`, async ({ page }) => {
+    await createVoices([
+      { ...germanVoice, displayName: "German Voice", model },
+      { ...hungarianVoice, model },
+    ]);
+    await createReviewed(ichVerstehe);
+
+    await generateAudio(page, 1);
+
+    await expectSuccess(page, 1);
+    expect(await cardAudio("verstehen-erteni")).toMatchObject([
+      { text: "Ich verstehe.", voiceId: testVoiceDe.id, model },
+      { text: "verstehen", voiceId: testVoiceDe.id, model },
+      { text: "Értem.", voiceId: testVoiceHu.id, model },
+      { text: "érteni", voiceId: testVoiceHu.id, model },
+    ]);
+    await expectPlayable(page, "verstehen-erteni");
+  });
+}
+
+test("makes audio with Gemini voices", async ({ page }) => {
+  const model = geminiModel.name;
+  await createVoices([
+    { voiceId: kore.id, language: "de", model, gender: "female" },
+    { voiceId: puck.id, language: "hu", model, gender: "male" },
+  ]);
+  await createReviewed(ichVerstehe);
+
+  await generateAudio(page, 1);
+
+  await expectSuccess(page, 1);
+  expect(await cardAudio("verstehen-erteni")).toMatchObject([
+    { text: "Ich verstehe.", voiceId: kore.id, model },
+    { text: "verstehen", voiceId: kore.id, model },
+    { text: "Értem.", voiceId: puck.id, model },
+    { text: "érteni", voiceId: puck.id, model },
+  ]);
+  await expectPlayable(page, "verstehen-erteni");
 });
 
 test("gives the sentence as context for a word", async ({ page }) => {
@@ -1014,6 +1211,42 @@ test("a card that failed can be tried again", async ({ page }) => {
   await expect(generateButton(page)).toHaveCount(0);
 });
 
+test("one provider refuses and the other still reads", async ({ page }) => {
+  await createVoicesOfBothProviders();
+  await createMorgenAndAbend();
+  await refuseSpeech([kore.id]);
+
+  await generateAudio(page, 2);
+
+  await expectSuccess(page, 1);
+  await expect(notification(page, "Failed to generate audio for 1 card.")).toBeVisible();
+  expect(await readers("morgen")).toEqual([["Guten Morgen!", testVoiceDe.id]]);
+  expect(await readiness("morgen")).toBe("READY");
+  expect(await cardAudio("abend")).toEqual([]);
+  expect(await readiness("abend")).toBe("REVIEWED");
+});
+
+test("a voice whose model is not offered fails its card", async ({ page }) => {
+  await createVoices([
+    { voiceId: multilingualVoice.id, displayName: "Voice D", model: "eleven_v1" },
+    { ...germanVoice, model: "eleven_v4" },
+  ]);
+  await createMorgenAndAbend();
+
+  await generateAudio(page, 2);
+
+  await expectSuccess(page, 1);
+  await expect(notification(page, "Failed to generate audio for 1 card.")).toBeVisible();
+  await mark(page, "Guten Morgen!").hover();
+  await expect(page.getByText("Guten Morgen!: Error - Audio generation failed", { exact: true })).toBeVisible();
+  expect(await readers("abend")).toEqual([["Guten Abend!", testVoiceDe.id]]);
+  expect(await readiness("abend")).toBe("READY");
+  expect(await cardAudio("morgen")).toEqual([]);
+  expect(await readiness("morgen")).toBe("REVIEWED");
+  expect((await aiRequests()).map(({ body }) => body.text)).toEqual(["Guten Abend!"]);
+  expect(await rememberedCalls()).toHaveLength(1);
+});
+
 test("a failed card keeps the audio it had", async ({ page }) => {
   await createVoices([germanVoice]);
   await createReviewed({
@@ -1110,10 +1343,7 @@ test("makes nothing without a Hungarian voice", async ({ page }) => {
     { ...germanVoice, displayName: "Enabled German Voice" },
     { voiceId: testVoiceHu.id, language: "hu", displayName: "Disabled Hungarian Voice", isEnabled: false },
   ]);
-  await createReviewed({
-    ...verstehen,
-    examples: [{ german: "Ich verstehe.", hungarian: "Értem.", chosen: true }],
-  });
+  await createReviewed(ichVerstehe);
 
   await generateAudio(page, 1);
 

@@ -220,17 +220,18 @@ function speech(voice, text) {
 /** Waits until neither the voice nor the text is held back. */
 const speechReleased = (voice, text) => Promise.all([voice, text].map((name) => held.get(name)?.promise));
 
-/** Why `text` is not read, if it is not. */
-function speechRefusal(text) {
+/** Why `voice` does not read `text`, if it does not. */
+function speechRefusal(voice, text) {
   if (answers.speech === undefined) return refusal(503, "No speech was arranged");
-  if (answers.refusedSpeech.includes(text)) return refusal(400, "The text was arranged to be refused");
+  if ([voice, text].some((name) => answers.refusedSpeech.includes(name)))
+    return refusal(400, "The voice or the text was arranged to be refused");
 }
 
 /** ElevenLabs' speech: nothing but the samples. The voice is in the path. */
 async function elevenLabsSpeech({ text }, { path, query }) {
   const voice = decodeURIComponent(path.split("/").at(-1));
   await speechReleased(voice, text);
-  const refused = speechRefusal(text);
+  const refused = speechRefusal(voice, text);
   if (refused) return refused;
   if (query.get("output_format") !== "pcm_24000") return refusal(400, "Only pcm_24000 is stood in for");
   return { status: 200, audio: speech(voice, text) };
@@ -243,7 +244,7 @@ async function geminiSpeech({ contents, generationConfig }) {
   // The text to read is the last line, after the directions.
   const text = prompt.split("\n").at(-1);
   await speechReleased(voiceName, text);
-  const refused = speechRefusal(text);
+  const refused = speechRefusal(voiceName, text);
   if (refused) return refused;
   const data = speech(voiceName, prompt).toString("base64");
   return ok({
