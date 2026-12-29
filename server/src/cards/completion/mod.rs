@@ -14,7 +14,7 @@ use super::{Readiness, UnknownStoredValue, store};
 use crate::ai::AiClient;
 use crate::auth::CreateDeck;
 use crate::chat_answers::{self, BestAnswer};
-use crate::chat_model_settings::{self, ChatTask};
+use crate::chat_model_settings::{self, ChatTask, TaskModels};
 use crate::db::DbPool;
 use crate::error::AppError;
 use crate::extract;
@@ -31,19 +31,30 @@ pub struct CardToComplete {
 }
 
 /// What the learner is told about a card's completion. Every stream ends with
-/// `Completed` or `Failed`.
+/// `Completed` or `Failed`. A card's `text` is what the learner knows it by:
+/// its German sentence, or a simple card's front.
 #[derive(Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 enum CompletionEvent {
+    /// The models are being asked for `step`.
+    Progress {
+        text: String,
+        step: Step,
+    },
     Completed {
-        /// What the learner knows the card by: its German sentence,
-        /// or a simple card's front.
         text: String,
     },
     Failed {
         /// Why the card stays an unchanged draft, as shown to the learner.
         reason: String,
     },
+}
+
+/// What the models are asked for while the learner waits.
+#[derive(Serialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+enum Step {
+    Hungarian,
 }
 
 /// Completes a draft. Whatever keeps it from being completed is told as an
@@ -58,7 +69,7 @@ pub async fn complete(
     let (sender, events) = mpsc::channel(1);
     let mut work = JoinSet::new();
     work.spawn(async move {
-        let outcome = match complete_draft(&ai, &pool, &id).await {
+        let outcome = match complete_draft(&ai, &pool, &id, &sender).await {
             Ok(text) => CompletionEvent::Completed { text },
             Err(error) => CompletionEvent::Failed {
                 reason: error.report().1.to_owned(),
@@ -76,9 +87,14 @@ pub async fn complete(
 }
 
 /// Completes the draft `id`: a simple one is ready to study as it is, any other
-/// gets the translation it misses and waits in review. Returns what the learner
-/// knows the card by.
-async fn complete_draft(ai: &AiClient, pool: &DbPool, id: &str) -> Result<String, AppError> {
+/// gets the translation it misses and waits in review. Each step is told to
+/// `events` as it begins. Returns what the learner knows the card by.
+async fn complete_draft(
+    ai: &AiClient,
+    pool: &DbPool,
+    id: &str,
+    events: &mpsc::Sender<CompletionEvent>,
+) -> Result<String, AppError> {
     let mut conn = pool.get().await?;
     let store::Draft { card_type, data } = store::find_draft(&mut conn, id).await?;
     let card_type = CardType::parse(&card_type)
@@ -96,7 +112,16 @@ async fn complete_draft(ai: &AiClient, pool: &DbPool, id: &str) -> Result<String
     // Not kept while the models think.
     drop(conn);
     let hungarian = match draft.without_hungarian() {
-        Some(sentence) => Some(translate_to_hungarian(ai, pool, &sentence).await?),
+        Some(sentence) => {
+            let models = translation_models(pool).await?;
+            let progress = CompletionEvent::Progress {
+                text: draft.sentence().to_owned(),
+                step: Step::Hungarian,
+            };
+            // Fails only when nobody listens any more.
+            let _ = events.send(progress).await;
+            Some(translate_to_hungarian(ai, pool, models, &sentence).await?)
+        }
         None => None,
     };
     let completed = draft.completed(hungarian.as_ref());
@@ -105,20 +130,24 @@ async fn complete_draft(ai: &AiClient, pool: &DbPool, id: &str) -> Result<String
     Ok(draft.sentence().to_owned())
 }
 
-/// Has every model enabled for Translation translate the German `sentence`.
+/// The models enabled for Translation, of which one has to be the primary one.
+async fn translation_models(pool: &DbPool) -> Result<TaskModels, AppError> {
+    let mut conn = pool.get().await?;
+    chat_model_settings::task_models(&mut conn, ChatTask::Translation)
+        .await?
+        .ok_or(AppError::Conflict(
+            "No primary chat model configured for Translation".into(),
+        ))
+}
+
+/// Has all `models` translate the German `sentence`.
 async fn translate_to_hungarian(
     ai: &AiClient,
     pool: &DbPool,
+    models: TaskModels,
     sentence: &str,
 ) -> Result<BestAnswer<String>, AppError> {
     let task = ChatTask::Translation;
-    let models = {
-        let mut conn = pool.get().await?;
-        chat_model_settings::task_models(&mut conn, task).await?
-    }
-    .ok_or(AppError::Conflict(
-        "No primary chat model configured for Translation".into(),
-    ))?;
     let question = questions::hungarian(sentence);
     chat_answers::best_answer(ai, pool, models, task, question, questions::read_hungarian)
         .await

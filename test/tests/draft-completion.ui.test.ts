@@ -501,3 +501,106 @@ test("does not log a refused call", async ({ page }) => {
   await expect(notification(page, "1 card(s) completed")).toBeVisible();
   expect(await rememberedCalls()).toEqual([{ model: "grok-4.6", type: "CHAT", task: "TRANSLATION" }]);
 });
+
+test("shows the progress of every card", async ({ page }) => {
+  await enableModels([{ model: "gpt-5.6-sol", task: "TRANSLATION", primary: true }]);
+  await createSource(grammatik);
+  await createGrammarCard({ id: "eins", sourceId: "grammatik", readiness: "DRAFT", german: "Ich gehe." });
+  await createGrammarCard({ id: "zwei", sourceId: "grammatik", readiness: "DRAFT", german: "Du gehst." });
+  await createGrammarCard({
+    id: "drei",
+    sourceId: "grammatik",
+    readiness: "DRAFT",
+    german: "Er geht.",
+    hungarian: "Megy.",
+  });
+  // Without an arranged answer, "Du gehst." is refused.
+  await answerDrafts({ hungarian: { "Ich gehe.": "Megyek." } }, "gpt-5.6-sol");
+  await holdAnswers("Ich gehe.");
+
+  await completeGrammatik(page, 3);
+
+  const dialog = progressDialog(page);
+  await expect(mark(page, "drei")).toHaveAccessibleDescription("Completed. Er geht.: Done");
+  await expect(mark(page, "zwei")).toHaveAccessibleDescription(
+    "Failed. zwei: Error - Primary model gpt-5.6-sol failed and no other models succeeded",
+  );
+  await expect(mark(page, "eins")).toHaveAccessibleDescription(
+    "In progress. Ich gehe.: Translating to Hungarian...",
+  );
+  await expect(dialog.getByText("1 / 3", { exact: true })).toBeVisible();
+
+  await releaseAnswers("Ich gehe.");
+
+  await expect(dialog.getByText("2 / 3", { exact: true })).toBeVisible();
+  await expect(mark(page, "eins")).toHaveAccessibleDescription("Completed. Ich gehe.: Done");
+});
+
+/** Adds the source "Grammatik" with the only card gehen, a draft whose translation is held back until it is released. */
+async function createSlowGehen(): Promise<void> {
+  await enableModels([{ model: "gpt-5.6-sol", task: "TRANSLATION", primary: true }]);
+  await createSource(grammatik);
+  await createGrammarCard({ id: "gehen", sourceId: "grammatik", readiness: "DRAFT", german: "Ich gehe." });
+  await answerDrafts({ hungarian: { "Ich gehe.": "Megyek." } }, "gpt-5.6-sol");
+  await holdAnswers("gpt-5.6-sol");
+}
+
+test("names the step of a grammar card", async ({ page }) => {
+  await createSlowGehen();
+
+  await completeGrammatik(page);
+  await mark(page, "gehen").hover();
+
+  await expect(page.getByText("Ich gehe.: Translating to Hungarian...", { exact: true })).toBeVisible();
+
+  await releaseAnswers("gpt-5.6-sol");
+
+  await expect(page.getByText("Ich gehe.: Done", { exact: true })).toBeVisible();
+});
+
+test("the dialog cannot be closed until all cards are finished", async ({ page }) => {
+  await createSlowGehen();
+  await completeGrammatik(page);
+  const dialog = progressDialog(page);
+  const close = dialog.getByRole("button", { name: "Close", exact: true });
+  await expect(mark(page, "gehen")).toHaveAccessibleDescription(/^In progress\./);
+
+  await page.keyboard.press("Escape");
+  await page.mouse.click(5, 5);
+
+  await expect(dialog).toBeVisible();
+  await expect(close).toHaveCount(0);
+
+  await releaseAnswers("gpt-5.6-sol");
+
+  await expect(notification(page, "1 card(s) completed")).toBeVisible();
+  await expect(close).toBeVisible();
+  await expect(dialog).toBeVisible();
+
+  await close.click();
+
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(() => tableColumns(cardsTable(page), ["ID"])).toEqual([]);
+  await expect(page.getByRole("button", { name: /^(Delete|Complete)/ })).toHaveCount(0);
+});
+
+test("a card stays a draft when the page is reloaded meanwhile", async ({ page }) => {
+  await enableModels([{ model: "gpt-5.6-sol", task: "TRANSLATION", primary: true }]);
+  await createGehenPerfekt();
+  await answerDrafts({ hungarian: { "Ich bin nach Hause gegangen.": "Hazamentem." } }, "gpt-5.6-sol");
+  await holdAnswers("gpt-5.6-sol");
+  const draft = await getCard("gehen-perfekt");
+  await completeGrammatik(page);
+  await expect.poll(translationRequests).toHaveLength(1);
+
+  await page.reload();
+  await releaseAnswers("gpt-5.6-sol");
+  // The call goes on without the learner and is logged once it is answered.
+  await expect.poll(rememberedCalls).toEqual([{ model: "gpt-5.6-sol", type: "CHAT", task: "TRANSLATION" }]);
+  await page.goto("/sources/grammatik/cards?readiness=draft");
+
+  await expect
+    .poll(() => tableColumns(cardsTable(page), ["ID", "Readiness"]))
+    .toEqual([{ ID: "gehen-perfekt", Readiness: "DRAFT" }]);
+  expect(await getCard("gehen-perfekt")).toEqual(draft);
+});

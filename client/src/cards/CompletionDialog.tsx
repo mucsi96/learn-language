@@ -4,6 +4,7 @@ import {
   CancelCircleIcon,
   CheckmarkCircle02Icon,
   Clock01Icon,
+  Loading03Icon,
 } from "@hugeicons/core-free-icons"
 import { Button } from "@/components/ui/button"
 import {
@@ -19,7 +20,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
-import type { DraftProgress } from "./draft-completion"
+import type { CompletionStep, DraftProgress } from "./draft-completion"
 
 /** How a mark tells each state: by its look, and in words for assistive technology. */
 const looks = {
@@ -27,6 +28,11 @@ const looks = {
     label: "Waiting",
     icon: Clock01Icon,
     className: "text-muted-foreground",
+  },
+  working: {
+    label: "In progress",
+    icon: Loading03Icon,
+    className: "text-strong-foreground [&_svg]:animate-spin",
   },
   completed: {
     label: "Completed",
@@ -40,11 +46,18 @@ const looks = {
   },
 }
 
+/** What the learner reads while the models are asked for each step. */
+const stepTexts: Record<CompletionStep, string> = {
+  HUNGARIAN: "Translating to Hungarian...",
+}
+
 /** What is happening to the draft, or what became of it. */
 function hint(draft: DraftProgress): string {
   switch (draft.state) {
     case "waiting":
       return `${draft.id}: Queued`
+    case "working":
+      return `${draft.text}: ${stepTexts[draft.step]}`
     case "completed":
       return `${draft.text}: Done`
     case "failed":

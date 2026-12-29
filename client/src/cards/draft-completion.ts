@@ -4,18 +4,30 @@ import { toast } from "sonner"
 import { fetchEvents } from "@/lib/api"
 import { notice } from "@/lib/notice"
 
-/** How a draft's completion ended; a failed one says why. */
-type CompletionEvent =
-  { type: "completed"; text: string } | { type: "failed"; reason: string }
+/** What the models are asked for while the learner waits. */
+export type CompletionStep = "HUNGARIAN"
 
 /**
- * How far a draft's completion is. A completed one is told by its `text`, what
- * the learner knows the card by.
+ * What the server tells about a draft's completion: the steps as they begin,
+ * then how it ended. A failed one says why.
+ */
+type CompletionEvent =
+  | { type: "progress"; text: string; step: CompletionStep }
+  | { type: "completed"; text: string }
+  | { type: "failed"; reason: string }
+
+/** How a draft's completion ended. */
+type CompletionOutcome =
+  { state: "completed"; text: string } | { state: "failed"; reason: string }
+
+/**
+ * How far a draft's completion is. Its `text` is what the learner knows the
+ * card by.
  */
 type CompletionState =
   | { state: "waiting" }
-  | { state: "completed"; text: string }
-  | { state: "failed"; reason: string }
+  | { state: "working"; text: string; step: CompletionStep }
+  | CompletionOutcome
 
 export type DraftProgress = { id: string } & CompletionState
 
@@ -39,6 +51,15 @@ export function useDraftCompletion(sourceId: string, onDone: () => void) {
   const leaving = useRef<AbortController>(null)
   useEffect(() => () => leaving.current?.abort(), [])
 
+  function show(id: string, state: CompletionState) {
+    setProgress(
+      (progress) =>
+        progress?.map((draft) =>
+          draft.id === id ? { id, ...state } : draft
+        ) ?? null
+    )
+  }
+
   // A mutation per card: rate-limited requests are retried and requests that
   // fail are reported as everywhere in the app.
   const { mutateAsync: complete } = useMutation({
@@ -50,7 +71,7 @@ export function useDraftCompletion(sourceId: string, onDone: () => void) {
       signal: AbortSignal
     }): Promise<CompletionState> => {
       try {
-        return await completeDraft(id, signal)
+        return await completeDraft(id, signal, (state) => show(id, state))
       } catch (error) {
         // Given up on purpose, which is no failure to report.
         if (signal.aborted) return { state: "waiting" }
@@ -74,12 +95,7 @@ export function useDraftCompletion(sourceId: string, onDone: () => void) {
           })
         )
         if (outcome.state === "completed") completed += 1
-        setProgress(
-          (progress) =>
-            progress?.map((draft) =>
-              draft.id === id ? { id, ...outcome } : draft
-            ) ?? null
-        )
+        show(id, outcome)
       }
     }
     await Promise.all(Array.from({ length: cardsAtOnce }, completeWaiting))
@@ -102,11 +118,15 @@ export function useDraftCompletion(sourceId: string, onDone: () => void) {
   return { progress, start, close: () => setProgress(null) }
 }
 
-/** Has the draft completed. Resolves to how that ended. */
+/**
+ * Has the draft completed. Calls `onStep` with each step as it begins, and
+ * resolves to how the completion ended.
+ */
 async function completeDraft(
   id: string,
-  signal: AbortSignal
-): Promise<CompletionState> {
+  signal: AbortSignal,
+  onStep: (state: CompletionState) => void
+): Promise<CompletionOutcome> {
   const events = fetchEvents<CompletionEvent>("/api/cards/complete", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -114,9 +134,15 @@ async function completeDraft(
     signal,
   })
   for await (const event of events) {
-    return event.type === "completed"
-      ? { state: "completed", text: event.text }
-      : { state: "failed", reason: event.reason }
+    switch (event.type) {
+      case "progress":
+        onStep({ state: "working", text: event.text, step: event.step })
+        break
+      case "completed":
+        return { state: "completed", text: event.text }
+      case "failed":
+        return { state: "failed", reason: event.reason }
+    }
   }
   throw new Error("The connection was lost")
 }
