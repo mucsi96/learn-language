@@ -11,6 +11,9 @@ See `proposal.md` for the motivation and `specs/` for the requirements. What the
 - **Editing a card.** `VocabularyEditor` holds the heading row and all fields. `useCardEditor` keeps the draft,
   saves it, and saves by itself when new pictures are finished. `edit-state.ts` knows the last version that can
   be saved, so a card never loses its German word.
+- **Making pictures.** `usePictureMaking` shows each picture of a click as soon as it is ready, but keeps it and its
+  favourite mark to itself until all of the click are finished. Only then does the card get them.
+- **Storing pictures.** `merge_pictures` in `edit.rs` keeps the stored pictures in place and adds new ones at the end.
 - **Completing drafts.** `CompletionDialog` offers "Close" once all cards are finished.
 
 ## Goals / Non-Goals
@@ -57,10 +60,37 @@ All in `server/src/cards/`:
 - **`mod.rs`**: the handlers `list_in_review` and `approve`. `approve` checks the favourite, then runs
   `save_edit` and `store::approve` in one transaction.
 
+- **`edit.rs`, `merge_pictures`**: a new picture goes right before the first stored picture that the edit names
+  after it, else at the end. Stored pictures keep their order. Reason: when the second picture of a click was
+  saved before the first was ready, the first still has to come before it, in the order of the models.
+
+### Client: a picture belongs to the card once it is ready
+
+This holds on both pages and for sentence cards too. Reason: what is shown and can be marked has to count for
+"Mark as reviewed" and be part of every save, and one rule is simpler than one per page.
+
+- **`usePictureMaking`** gets the example's `pictures` and calls `onReady(picture, before)` for each finished
+  picture that is not among them yet; `before` holds the identifiers of the click's later pictures. Its `slots`
+  are only the places of pictures still to come, and its own favourite marks go: a ready picture is marked in the
+  draft like any other. Asking what is missing from `pictures` makes handing over safe to repeat.
+- **`addPicture(pictures, picture, before)`**, next to `toggleFavourite` in `favourites.ts` (renamed to
+  `pictures.ts`), puts the picture before the first of `before` that is there, else at the end, and changes nothing
+  when it is there already. The edit action `addPicture` replaces `addPictures`; `SentenceEditor` uses the
+  function too.
+- **`PictureEditor`** shows the pictures and places of a click in the order of the models, also when a later one
+  is ready first.
+- **`onPicturesFinished()`** no longer carries pictures. It is called after the last `onReady`, once all pictures
+  of the click are finished and at least one was made, or when there was nothing to make. It only asks for the
+  save, so `finishPictures` in `edit-state.ts` no longer takes a draft. The Edit Card page therefore still saves
+  by itself only then, with its one message.
+- **On the Edit Card page**, "Update", "Remove flag", "Mark as reviewed" and the save for another example's
+  finished pictures include the pictures ready by then. A ready favourite makes "Mark as reviewed" available there
+  as well; the pictures that follow are saved when the click is finished, and the card stays reviewed.
+
 ### Client: one form for both pages
 
 - **`VocabularyFields.tsx`**, taken out of `VocabularyEditor.tsx`: the fields, examples and pictures of a draft,
-  with `draft`, `onChange`, `onPicturesFinished` and the level of its headings. `VocabularyEditor` keeps the
+  with `draft`, `onChange`, an optional `onPicturesFinished` and the level of its headings. `VocabularyEditor` keeps the
   heading row. Reason: both pages must offer the same fields.
 - **`useCardDraft(card, canSave)`**, taken out of `useCardEditor`: the reducer over `edit-state.ts`.
   `useCardEditor` stays the Edit Card page's hook for all four card types and builds on it.
@@ -84,7 +114,10 @@ All in `server/src/cards/`:
   draft and whether it was approved here. Reason: cards cannot touch each other.
   - An approved card has a border in the success colour and the text "Reviewed" with a tick in place of the
     button. Reason: the state never depends on colour alone.
-  - Finished pictures only change the draft.
+  - Each picture changes the draft as soon as it is ready. The page passes no `onPicturesFinished`, so nothing is
+    saved by itself. "Save card", "Mark as reviewed" and scrolling past include every ready picture and leave out
+    those still being made. A picture that becomes ready later, also during or after such a save, is a change that
+    is not saved yet, so "Save card" is available again, on an approved card too.
   - The buttons for approving and saving are disabled while either request runs.
   - "Delete card" uses the existing `ConfirmationDialog`. `useDeleteReviewCard` removes the card from the cached
     list, so the others keep their state, and shows "Card deleted".
@@ -139,7 +172,7 @@ All in `server/src/cards/`:
 | Leaving discards the changes | `approval`: "leaving the page discards unsaved changes" |
 | A card with a favourite is approved by scrolling on | `approval`: "scrolling past a card with a favourite approves it" |
 | A card that cannot be approved is saved by scrolling on | `approval`: "scrolling past a card without a favourite saves it" |
-| A new picture is approved with the card | `approval`: "a new picture is saved only with the approval" |
+| A new picture is approved with the card | `approval`: "a new picture is saved only with the approval" and "approves a card while another picture is still being made" |
 | Deleting the only card | `approval`: "deletes the only card in review" |
 | Declining keeps the card | `approval`: "declining the confirmation keeps the card in review" |
 | Other cards are not touched | `approval`: "deleting a card leaves the others as they are" |
@@ -150,8 +183,20 @@ All in `server/src/cards/`:
 | Approving on a phone-sized screen | `approval`: "approves a card on a phone screen" |
 | Reviewing requires permission to create decks | `approval api`: "refuses to list cards in review without permission to create decks" and "refuses to approve a card without permission to create decks" (api: the server's own check) |
 
-Two more tests cover rules of this design: `approval api` "refuses to approve a card without a favourite picture"
-(no page sends such a request) and `approval` "a card that no longer waits in review is not approved".
+More tests cover rules of this design:
+
+- `approval api`: "refuses to approve a card without a favourite picture" (no page sends such a request).
+- `approval`: "a card that no longer waits in review is not approved".
+- `approval`: "approves a card while another picture is still being made". GPT Image 2.6 Sunburst and Flare have the
+  count 1 and Sunburst is held (`holdPictures`). The learner marks Flare's picture, and "Mark as reviewed" is
+  available; after clicking it the card is reviewed with only this picture, as favourite. Once Sunburst is
+  released, its picture is shown first and not saved yet; "Save card" saves it, and the card is still reviewed,
+  with Sunburst's picture before Flare's favourite.
+- `approval`: "a ready favourite counts on the Edit Card page while another picture is being made", arranged the same
+  way. After the approval and the release the card is saved by itself with both pictures and stays reviewed.
+- `card-images.ui.test.ts`: "Update saves a ready picture while another is being made", also checking the order and
+  the favourite mark once both are saved.
+- The unit test of `merge_pictures` gets the case "adds a new picture before the stored one the edit names after it".
 
 ### card-editing
 
@@ -193,8 +238,14 @@ These scenarios are unchanged, and so are their tests in `editing`, which guard 
 - **An empty German word**: the last version that had one is saved, as with "Update". While nothing else can be
   saved, "Save card" is unavailable. A favourite marked while the word is empty makes approval available once the
   word is filled again.
-- **A favourite among pictures of a click that is not finished**: it counts once all pictures of that click are
-  finished. Until then they do not belong to the card, as on the Edit Card page.
+- **Leaving the Edit Card page before a click is finished**: leaving itself adds no picture, so the card stays as
+  last saved (`card-images`). A ready picture the learner had already saved, such as with "Update" or "Mark as
+  reviewed", stays saved, as both save the card as shown.
+- **The state of the pictures can no longer be read**: those ready by then stay on the page as changes that are
+  not saved.
+- **"Add example image" while no image model is enabled** changes and saves nothing on the Cards In Review page.
+- **A picture that becomes ready after its card was scrolled past** is saved with "Save card" or when the card is
+  passed again.
 - **Cards due at the same moment**: ordered by identifier.
 - **A flagged card**: the page neither shows the flag nor offers to remove it, and approving keeps it.
 - **"Remove flag" on the Edit Card page** stays right after "Delete card", so "Mark as reviewed" comes after it.
