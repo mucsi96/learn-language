@@ -37,16 +37,21 @@ struct Answer {
     scenes: Vec<String>,
 }
 
-/// The scenes in the answered `text`: exactly `count`, none of them empty and
-/// no two the same but for case and surrounding spaces.
-pub fn parse_scenes(text: &str, count: usize) -> Result<Vec<String>, &'static str> {
-    let answer: Answer =
-        serde_json::from_str(text).map_err(|_| "the answer is not a list of scenes")?;
-    let scenes: Vec<String> = answer
+/// The scenes in the answered `text`, without surrounding spaces. `None` when
+/// it is not a list of scenes.
+pub fn read_scenes(text: &str) -> Option<Vec<String>> {
+    let answer: Answer = serde_json::from_str(text).ok()?;
+    let scenes = answer
         .scenes
         .iter()
         .map(|scene| scene.trim().to_owned())
         .collect();
+    Some(scenes)
+}
+
+/// The scenes if pictures can be drawn from them: exactly `count`, none of them
+/// empty and no two the same but for case.
+pub fn check_scenes(scenes: Vec<String>, count: usize) -> Result<Vec<String>, &'static str> {
     let different: HashSet<String> = scenes.iter().map(|scene| scene.to_lowercase()).collect();
     if scenes.len() != count {
         Err("the answer has too few or too many scenes")

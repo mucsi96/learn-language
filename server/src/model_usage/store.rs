@@ -4,8 +4,8 @@ use diesel::dsl::{count, count_star, sum};
 use diesel::pg::Pg;
 use diesel::sql_types::Bool;
 use diesel::{
-    BoolExpressionMethods, BoxableExpression, ExpressionMethods, IntoSql, QueryDsl, Queryable,
-    Selectable, SelectableHelper,
+    BoolExpressionMethods, BoxableExpression, ExpressionMethods, Insertable, IntoSql, QueryDsl,
+    Queryable, Selectable, SelectableHelper,
 };
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 
@@ -29,6 +29,32 @@ pub struct StoredCall {
     pub response_content: Option<String>,
     /// UTC.
     pub created_at: NaiveDateTime,
+}
+
+/// A call to remember. What does not apply to its type or is not known is `None`.
+#[derive(Insertable)]
+#[diesel(table_name = model_usage_logs)]
+#[diesel(check_for_backend(Pg))]
+pub struct NewCall<'a> {
+    pub model_name: &'a str,
+    pub model_type: &'a str,
+    pub operation_type: &'a str,
+    pub input_tokens: Option<i64>,
+    pub output_tokens: Option<i64>,
+    pub image_count: Option<i32>,
+    pub cost_usd: Option<BigDecimal>,
+    pub processing_time_ms: i64,
+    pub response_content: Option<&'a str>,
+    /// UTC.
+    pub created_at: NaiveDateTime,
+}
+
+pub async fn add(conn: &mut AsyncPgConnection, call: NewCall<'_>) -> diesel::QueryResult<()> {
+    diesel::insert_into(model_usage_logs::table)
+        .values(call)
+        .execute(conn)
+        .await?;
+    Ok(())
 }
 
 /// The condition a call meets when it matches everything given, both to be

@@ -1,8 +1,10 @@
 // The usage log routes' own checks: learners without the needed permission, and wishes to clear
-// that the page never sends.
+// that the page never sends. Also the exact cost of a call, which no page shows.
 import { expect, test } from "vitest";
+import { answerScenes, drawPicture, makePictures, useTokens } from "../ai.ts";
 import { getAccessToken, getReaderAccessToken } from "../auth.ts";
-import { rememberCalls, rememberedCalls } from "../db.ts";
+import { enableModels, rememberCalls, rememberedCalls, rememberedUsage, setImageCounts } from "../db.ts";
+import { redPicture } from "../pictures.ts";
 import { pod } from "../pod.ts";
 
 const callsUrl = `${pod.baseUrl}/api/model-usage-logs`;
@@ -66,4 +68,29 @@ test("refuses to clear without a valid day, type and task", async () => {
     expect(await response.json()).toEqual({ error: "Bad request" });
   }
   expect(await rememberedCalls()).toEqual([{ model: "gpt-5.6-sol", type: "CHAT", task: "TRANSLATION" }]);
+});
+
+test("prices image input tokens on their own", async () => {
+  await setImageCounts([{ model: "gpt-image-2.6-flare-medium", count: 1 }]);
+  await enableModels([{ model: "gpt-5.6-sol", task: "IMAGE_DESCRIPTION", primary: true }]);
+  await answerScenes(["A woman asks a conductor beside a waiting train"]);
+  await drawPicture("gpt-image-2.6-flare", redPicture);
+  await useTokens({ picture: { textInput: 20, imageInput: 100, output: 1756 } });
+
+  await makePictures("Wann fährt der Zug ab?");
+
+  await expect
+    .poll(async () => (await rememberedUsage()).filter(({ type }) => type === "IMAGE"), { timeout: 3000 })
+    .toEqual([
+      {
+        model: "gpt-image-2.6-flare-medium",
+        type: "IMAGE",
+        task: "IMAGE_GENERATION",
+        imageCount: 1,
+        inputTokens: 120,
+        outputTokens: 1756,
+        costUsd: 0.05358,
+        response: null,
+      },
+    ]);
 });

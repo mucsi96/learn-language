@@ -4,7 +4,7 @@ use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 use serde_json::{Value, json};
 
-use super::{AiClient, AiError};
+use super::{AiClient, AiError, token_count};
 use crate::image_model_settings::ImageModel;
 
 /// How long a picture may take before the learner is told that it failed.
@@ -14,6 +14,16 @@ const TIMEOUT: Duration = Duration::from_mins(10);
 pub struct Drawing {
     /// `None` when the answer holds no picture that can be read.
     pub picture: Option<Picture>,
+    /// `None` when the provider does not report them.
+    pub tokens: Option<ImageTokens>,
+}
+
+/// The tokens an image call used, by what they are charged as.
+#[derive(Clone, Copy)]
+pub struct ImageTokens {
+    pub text_input: u32,
+    pub image_input: u32,
+    pub output: u32,
 }
 
 /// A picture's bytes and their media type.
@@ -39,6 +49,7 @@ impl AiClient {
             .await?;
         Ok(Drawing {
             picture: picture(&answer),
+            tokens: tokens(&answer["usage"]),
         })
     }
 }
@@ -51,5 +62,14 @@ fn picture(answer: &Value) -> Option<Picture> {
     Some(Picture {
         content_type: format!("image/{format}"),
         data,
+    })
+}
+
+fn tokens(usage: &Value) -> Option<ImageTokens> {
+    let input = &usage["input_tokens_details"];
+    Some(ImageTokens {
+        text_input: token_count(&input["text_tokens"])?,
+        image_input: token_count(&input["image_tokens"])?,
+        output: token_count(&usage["output_tokens"])?,
     })
 }

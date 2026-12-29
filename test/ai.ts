@@ -1,5 +1,6 @@
 // The AI providers' stand-in in the test pod (mock_ai/server.mjs): what the
 // models answer, and what they were asked.
+import { getAccessToken } from "./auth.ts";
 import type { Picture } from "./pictures.ts";
 import { pod } from "./pod.ts";
 
@@ -16,6 +17,34 @@ export function answerScenes(scenes: string[]): Promise<void> {
 /** Makes the image model draw `picture`, by the provider's name for it, such as `gpt-image-2.6-flare`. */
 export function drawPicture(model: string, picture: Picture): Promise<void> {
   return post("control", { pictures: { [model]: picture.png.toString("base64") } });
+}
+
+/** What an image model reports to have used for one picture. */
+export type PictureTokens = { textInput: number; imageInput: number; output: number };
+
+/** Makes every image model report these tokens for each picture. */
+export function useTokens({ picture }: { picture: PictureTokens }): Promise<void> {
+  return post("control", { pictureTokens: picture });
+}
+
+/**
+ * Has pictures made for a sentence as the app does, for tests about the AI calls and not the page.
+ * The calls follow in the background, so what they lead to has to be polled for.
+ */
+export async function makePictures(sentence: string): Promise<void> {
+  const response = await fetch(`${pod.baseUrl}/api/image-generation-jobs`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      authorization: `Bearer ${await getAccessToken()}`,
+      "sec-fetch-site": "same-origin",
+      "sec-fetch-mode": "cors",
+      "sec-fetch-dest": "empty",
+      origin: pod.baseUrl,
+    },
+    body: JSON.stringify({ sentence }),
+  });
+  if (!response.ok) throw new Error(`Making pictures failed: ${response.status}`);
 }
 
 /** A request to a provider: the path under the mock, which starts with the provider's name, and the JSON sent. */
