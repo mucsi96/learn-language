@@ -1,6 +1,16 @@
 import type { Locator, Page } from "@playwright/test";
-import { chooseOption, edges, sortDirections, tableColumns, tableData, textLines, timeZoneWhereItIs } from "../app.ts";
-import { rememberCalls } from "../db.ts";
+import {
+  chooseOption,
+  edges,
+  expectNoSidewaysScrolling,
+  expectWithinScreenWidth,
+  sortDirections,
+  tableColumns,
+  tableData,
+  textLines,
+  timeZoneWhereItIs,
+} from "../app.ts";
+import { rememberCalls, rememberedCalls } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { restart } from "../pod.ts";
 
@@ -29,6 +39,8 @@ const filterSelect = (page: Page, name: string) => page.getByRole("combobox", { 
 const dateFilter = (page: Page) => filterSelect(page, "Filter by date");
 const typeFilter = (page: Page) => filterSelect(page, "Filter by type");
 const operationFilter = (page: Page) => filterSelect(page, "Filter by operation");
+
+const clearButton = (page: Page) => page.getByRole("button", { name: "Clear logs", exact: true });
 
 const callRow = (page: Page, model: string) =>
   usageTable(page)
@@ -304,6 +316,21 @@ test.describe("in Europe/Budapest", () => {
     await chooseOption(page, dateFilter(page), "Yesterday");
 
     await expect.poll(() => column(page, "Model")).toEqual(["grok-4.6"]);
+  });
+
+  test("clears the learner's day", async ({ page }) => {
+    await page.clock.setFixedTime("2026-03-05T10:00:00+01:00");
+    await rememberCalls([
+      { model: "grok-4.6", createdAt: new Date("2026-03-04T23:59:00+01:00") },
+      { model: "gpt-5.6-sol", createdAt: new Date("2026-03-05T00:00:00+01:00") },
+    ]);
+    await page.goto(address);
+    await expect.poll(() => column(page, "Model")).toEqual(["gpt-5.6-sol"]);
+
+    await clearButton(page).click();
+
+    await expectNoCalls(page);
+    expect(await rememberedCalls()).toEqual([{ model: "grok-4.6", type: "CHAT", task: "TRANSLATION" }]);
   });
 
   test("today becomes the new day when the learner comes back after midnight", async ({ page }) => {
@@ -691,6 +718,91 @@ test("calls without a response cannot be opened", async ({ page }) => {
   }
 });
 
+test("clears today's calls", async ({ page }) => {
+  await rememberCalls([
+    {
+      model: "gpt-5.6-sol",
+      task: "TRANSLATION",
+      inputTokens: 100,
+      outputTokens: 50,
+      costUsd: 0.002,
+      processingTimeMs: 1000,
+      response: '{"translation": "test"}',
+    },
+  ]);
+  const hint = page.getByText("Clear filtered logs", { exact: true });
+  await page.goto(address);
+  // The summary is read before clearing, so it has to follow.
+  await tab(page, "Model Summary").click();
+  await expect(summaryTable(page, "Translation")).toBeVisible();
+  await tab(page, "Usage Logs").click();
+  await expect.poll(() => column(page, "Model")).toEqual(["gpt-5.6-sol"]);
+  await expect(hint).toHaveCount(0);
+
+  await clearButton(page).hover();
+
+  await expect(hint).toBeVisible();
+
+  await clearButton(page).click();
+
+  await expectNoCalls(page);
+  expect(await rememberedCalls()).toEqual([]);
+
+  await tab(page, "Model Summary").click();
+
+  await expect(noSummary(page)).toBeVisible();
+});
+
+test("clears only the calls that match the filters", async ({ page }) => {
+  await rememberCalls([
+    { model: "grok-4.6", task: "TRANSLATION", createdAt: daysAgo(1) },
+    { model: "grok-4.6", task: "CLASSIFICATION", createdAt: daysAgo(1) },
+    { model: "gpt-5.6-sol", task: "TRANSLATION" },
+    { model: "gpt-5.6-sol", task: "CLASSIFICATION" },
+    { model: "ideogram-4", type: "IMAGE", task: "IMAGE_GENERATION" },
+  ]);
+  await page.goto(address);
+  await chooseOption(page, dateFilter(page), "Yesterday");
+  await chooseOption(page, typeFilter(page), "CHAT");
+  await chooseOption(page, operationFilter(page), "Translation");
+  await expect.poll(() => column(page, "Model")).toEqual(["grok-4.6"]);
+
+  await clearButton(page).click();
+
+  await expectNoCalls(page);
+
+  await chooseOption(page, dateFilter(page), "All dates");
+  await chooseOption(page, typeFilter(page), "All types");
+  await chooseOption(page, operationFilter(page), "All operations");
+
+  await expect
+    .poll(() => tableColumns(usageTable(page), ["Model", "Operation"]))
+    .toEqual([
+      { Model: "ideogram-4", Operation: "Image Generation" },
+      { Model: "gpt-5.6-sol", Operation: "Classification" },
+      { Model: "gpt-5.6-sol", Operation: "Translation" },
+      { Model: "grok-4.6", Operation: "Classification" },
+    ]);
+  await expect(clearButton(page)).toHaveCount(0);
+});
+
+test("reports that clearing failed and keeps the calls", async ({ page }) => {
+  await rememberCalls([{ model: "gpt-5.6-sol" }]);
+  await page.route(/\/api\/model-usage-logs\?/, (route) =>
+    route.request().method() === "DELETE"
+      ? route.fulfill({ status: 503, json: { error: "Service unavailable" } })
+      : route.fallback(),
+  );
+  await page.goto(address);
+  await expect.poll(() => column(page, "Model")).toEqual(["gpt-5.6-sol"]);
+
+  await clearButton(page).click();
+
+  await expect(notification(page)).toHaveText(/^An error occurred\.\s*Service unavailable$/);
+  await expect.poll(() => column(page, "Model")).toEqual(["gpt-5.6-sol"]);
+  await expect(clearButton(page)).toBeEnabled();
+});
+
 test("summarizes the models of a task", async ({ page }) => {
   await rememberCalls([
     { model: "gpt-5.6-sol", task: "TRANSLATION", costUsd: 0.002, rating: 5 },
@@ -795,4 +907,47 @@ test("a summary that failed to load does not claim that there is no data", async
   await expect(notification(page)).toHaveText(/^An error occurred\.\s*Service unavailable$/);
   await expect(noSummary(page)).toHaveCount(0);
   await expect(page.getByRole("table")).toHaveCount(0);
+});
+
+test("the Model Usage page fits a phone screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await rememberCalls([
+    { model: "gemini-3.1-pro-preview", task: "TRANSLATION", processingTimeMs: 1200, response: "x".repeat(300) },
+  ]);
+
+  await page.goto(address);
+
+  await expectWithinScreenWidth(page, [
+    mainHeading(page),
+    tab(page, "Usage Logs"),
+    tab(page, "Model Summary"),
+    dateFilter(page),
+    typeFilter(page),
+    operationFilter(page),
+    clearButton(page),
+  ]);
+  await expectNoSidewaysScrolling(page);
+
+  const row = callRow(page, "gemini-3.1-pro-preview");
+  const seconds = row.getByRole("cell", { name: "1.2", exact: true });
+  await seconds.scrollIntoViewIfNeeded();
+  await expectWithinScreenWidth(page, [seconds]);
+  await expectNoSidewaysScrolling(page);
+
+  await row.click();
+
+  const text = page.getByText("x".repeat(300), { exact: true });
+  await text.scrollIntoViewIfNeeded();
+  await expect(text).toBeInViewport({ ratio: 1 });
+  // No line runs out of the place in view, so neither does the end of the text.
+  expect(await text.evaluate((place) => place.scrollWidth - place.clientWidth)).toBeLessThanOrEqual(0);
+  await expectNoSidewaysScrolling(page);
+
+  await tab(page, "Model Summary").click();
+
+  // Its cost is not known, which counts as nothing.
+  const totalCost = summaryTable(page, "Translation").getByRole("cell", { name: "$0.0000", exact: true });
+  await totalCost.scrollIntoViewIfNeeded();
+  await expectWithinScreenWidth(page, [totalCost]);
+  await expectNoSidewaysScrolling(page);
 });

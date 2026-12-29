@@ -137,6 +137,16 @@ export async function expectNoSidewaysScrolling(page: Page): Promise<void> {
     .toBeLessThanOrEqual(0);
 }
 
+/** Checks that each of `elements` is shown between the left and right edges of the screen. */
+export async function expectWithinScreenWidth(page: Page, elements: Locator[]): Promise<void> {
+  for (const element of elements) {
+    await expect(element).toBeVisible();
+    const { left, right } = await edges(element);
+    expect(left).toBeGreaterThanOrEqual(0);
+    expect(right).toBeLessThanOrEqual(page.viewportSize()!.width);
+  }
+}
+
 /** Checks that the page is exactly as wide and as high as the screen, and has not scrolled. */
 export async function expectPageFillsScreen(page: Page): Promise<void> {
   await expect

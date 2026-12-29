@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { fetchApi } from "@/lib/api"
 import type { Task } from "./tasks"
 
@@ -33,6 +33,9 @@ export type CallFilter = {
   task: Task | null
 }
 
+/** Which calls to clear: always those of one day, never the whole log. */
+export type ClearFilter = CallFilter & { day: NonNullable<CallFilter["day"]> }
+
 /** How a model did at a task, over all its remembered calls. */
 export type ModelSummary = {
   /** See `taskName`. */
@@ -46,19 +49,42 @@ export type ModelSummary = {
   totalCostUsd: `${number}`
 }
 
+const modelUsageKey = ["model-usage"]
+
 /** The remembered calls that match the filter, newest first. */
 export function useCalls(filter: CallFilter) {
   return useQuery({
-    queryKey: ["model-usage", "calls", filter],
+    queryKey: [...modelUsageKey, "calls", filter],
     queryFn: () =>
       fetchApi<Call[]>(`/api/model-usage-logs?${filterQuery(filter)}`),
+  })
+}
+
+/**
+ * Clears the calls that match the filter for good; pending until what is on
+ * screen is refreshed. When it fails, everything stays as it is.
+ */
+export function useClearCalls() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (filter: ClearFilter) =>
+      fetchApi<void>(`/api/model-usage-logs?${filterQuery(filter)}`, {
+        method: "DELETE",
+      }),
+    onSuccess: async () => {
+      // No other filter and no summary may show the cleared calls when opened next.
+      queryClient.removeQueries({ queryKey: modelUsageKey, type: "inactive" })
+      // A read still under way may answer with the calls just cleared.
+      await queryClient.cancelQueries({ queryKey: modelUsageKey })
+      await queryClient.invalidateQueries({ queryKey: modelUsageKey })
+    },
   })
 }
 
 /** Every model at every task it was called for, best rated first. */
 export function useModelSummaries() {
   return useQuery({
-    queryKey: ["model-usage", "summary"],
+    queryKey: [...modelUsageKey, "summary"],
     queryFn: () => fetchApi<ModelSummary[]>("/api/model-usage-logs/summary"),
   })
 }
