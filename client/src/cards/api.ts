@@ -337,6 +337,12 @@ export function useApproveCard(
         ["card", sourceId, cardId],
         (card) => card && { ...card, readiness: "REVIEWED" }
       )
+      // The Cards In Review page marks the card and counts those left.
+      queryClient.setQueryData<EditableCard[]>(["cards-in-review"], (cards) =>
+        cards?.map((card) =>
+          card.id === cardId ? { ...card, readiness: "REVIEWED" } : card
+        )
+      )
       return refreshCard(queryClient, sourceId, cardId)
     },
   })

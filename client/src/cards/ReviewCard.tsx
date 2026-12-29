@@ -16,13 +16,13 @@ import { useCardDraft } from "./useCardDraft"
 import { useScrolledPast } from "./useScrolledPast"
 
 /**
- * A card on the Cards In Review page, starting from `card`: its text and kind
- * as last saved, "Mark as reviewed", "Save card", "Delete card" and the fields
- * of its `form`. The changes, new pictures included, stay here until one of the
- * first two buttons saves them, or scrolling past the card, which approves it if
- * it can be approved. Once approved, the card stays, highlighted and marked
- * "Reviewed", and can still be changed, saved and deleted, but only with the
- * buttons.
+ * A card on the Cards In Review page: its text and kind as last saved, "Mark as
+ * reviewed", "Save card", "Delete card" and the fields of its `form`. The
+ * changes start from `card` and stay here, new pictures included, until one of
+ * the first two buttons saves them, or scrolling past the card, which approves
+ * it if it can be approved. Once `card` is a reviewed one, it stays,
+ * highlighted and marked "Reviewed", and can still be changed, saved and
+ * deleted, but only with the buttons.
  */
 export function ReviewCard<T extends EditableCardBase>({
   card,
@@ -45,9 +45,11 @@ export function ReviewCard<T extends EditableCardBase>({
   const [confirming, setConfirming] = useState(false)
   // Whether the card was scrolled past and that is still to be acted on.
   const passedRef = useRef(false)
-  const approved = approval.isSuccess
+  const approved = card.readiness === "REVIEWED"
+  // The request ends a moment before `card` tells that it is reviewed.
+  const approving = approval.isPending || (approval.isSuccess && !approved)
   // A card about to be deleted can no longer be saved either.
-  const busy = update.isPending || approval.isPending || deletion.isPending
+  const busy = update.isPending || approving || deletion.isPending
   const approvable = canBeApproved(state, canApprove)
   const { text, kind } = heading(lastSaved(state))
 
