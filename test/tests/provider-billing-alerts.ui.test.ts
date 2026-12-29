@@ -72,13 +72,30 @@ for (const [provider, refusals] of Object.entries(billingRefusals) as [BillingPr
       await arrangeWork(provider);
       await refuseWork(refusedWork[provider], refusal);
 
-      await failWork(page, provider, provider === "ElevenLabs" ? ordinaryReason[provider] : billingReason(provider));
+      await failWork(page, provider, billingReason(provider));
 
       await page.reload();
       await expect(billingAlertHeadings(page)).toHaveText([`${provider} billing needs attention`]);
     });
   }
 }
+
+test("refusing the list of voices raises the alert", async ({ page }) => {
+  await refuseWork("voices", billingRefusals.ElevenLabs.quota_exceeded);
+  await page.clock.install();
+  const heading = (name: string) => page.getByRole("heading", { level: 1, name, exact: true });
+  await openWithoutTrouble(page, "/settings/data-models", heading("Data Models"));
+  await stopRegularChecks(page);
+
+  await page
+    .getByRole("navigation", { name: "Settings navigation", exact: true })
+    .getByRole("link", { name: "Voices", exact: true })
+    .click();
+
+  await expectAlertAtOnce(page, "ElevenLabs");
+  await expect(heading("Voice")).toBeVisible();
+  await expect(notifications(page)).toHaveText(failureNotice(billingReason("ElevenLabs")));
+});
 
 test("temporary rate limiting raises no alert", async ({ page }) => {
   await arrangeWork("OpenAI");
@@ -215,6 +232,36 @@ test("raises the alert when a card is completed without its picture", async ({ p
 
   // Nothing but the readiness has changed, so the card has no pictures.
   expect(await getCard("tag")).toEqual({ ...draft, readiness: "IN_REVIEW" });
+});
+
+test("providers are resolved independently", async ({ page }) => {
+  await enableModels([{ model: "claude-sonnet-5", task: "TRANSLATION", primary: true }]);
+  await createDraft("abfahren", "Wann fährt der Zug ab?");
+  await arrangeWork("ElevenLabs");
+  await refuseWork("claude-sonnet-5", billingRefusals.Anthropic["low credit balance"]);
+  await refuseWork(testVoiceDe.id, billingRefusals.ElevenLabs.quota_exceeded);
+  await page.clock.install();
+  await completeDraft(page);
+  await expectDraftFailed(page, "abfahren", billingReason("Anthropic"));
+  await closeProgress(page);
+
+  await openVoicesPage(page);
+  await expect(billingAlertHeadings(page)).toHaveText(["Anthropic billing needs attention"]);
+  await stopRegularChecks(page);
+  await previewButton(page).click();
+
+  await expectAlertAtOnce(page, "ElevenLabs");
+  await expect(billingAlertHeadings(page)).toHaveText([
+    "Anthropic billing needs attention",
+    "ElevenLabs billing needs attention",
+  ]);
+
+  await page.clock.resume();
+  await resolveButton(billingAlert(page, "Anthropic")).click();
+
+  await expect(billingAlertHeadings(page)).toHaveText(["ElevenLabs billing needs attention"]);
+  await page.reload();
+  await expect(billingAlertHeadings(page)).toHaveText(["ElevenLabs billing needs attention"]);
 });
 
 test.describe("in Budapest", () => {
@@ -598,17 +645,28 @@ async function arrangeWork(provider: BillingProvider): Promise<void> {
  */
 async function failWork(page: Page, provider: BillingProvider, reason: string): Promise<void> {
   if (provider === "ElevenLabs") {
-    await page.goto("/settings/voices");
-    await expect(
-      page.getByRole("region", { name: "Preview", exact: true }).getByRole("heading", { name: "Haus", exact: true }),
-    ).toBeVisible();
-    await page.getByRole("button", { name: "Preview voice", exact: true }).click();
-    await expect(notifications(page)).toHaveText(new RegExp(`^An error occurred\\.\\s*${reason}$`));
+    await openVoicesPage(page);
+    await previewButton(page).click();
+    await expect(notifications(page)).toHaveText(failureNotice(reason));
   } else {
     await completeDraft(page);
     await expectDraftFailed(page, "gehen", reason);
     await closeProgress(page);
   }
+}
+
+/** The notification that something failed for `reason`. */
+const failureNotice = (reason: string) => new RegExp(`^An error occurred\\.\\s*${reason}$`);
+
+/** The button of the only voice on the Voices page that has it read the card shown. */
+const previewButton = (page: Page) => page.getByRole("button", { name: "Preview voice", exact: true });
+
+/** Opens the Voices page and waits until the card for "Haus" is shown for the preview. */
+async function openVoicesPage(page: Page): Promise<void> {
+  await page.goto("/settings/voices");
+  await expect(
+    page.getByRole("region", { name: "Preview", exact: true }).getByRole("heading", { name: "Haus", exact: true }),
+  ).toBeVisible();
 }
 
 /** Adds the source "Grammatik" with a single card, a draft for the `german` sentence that misses its translation. */
@@ -733,9 +791,9 @@ async function stopRegularChecks(page: Page): Promise<void> {
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
 }
 
-/** Checks that the alert of OpenAI appears at once. */
-async function expectAlertAtOnce(page: Page): Promise<void> {
-  await expectAtOnce(page, () => expect(billingAlert(page, "OpenAI")).toBeVisible({ timeout: 100 }));
+/** Checks that the alert of `provider` appears at once. */
+async function expectAlertAtOnce(page: Page, provider: BillingProvider = "OpenAI"): Promise<void> {
+  await expectAtOnce(page, () => expect(billingAlert(page, provider)).toBeVisible({ timeout: 100 }));
 }
 
 /**

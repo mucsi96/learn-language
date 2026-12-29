@@ -1,5 +1,6 @@
 import { useMutation } from "@tanstack/react-query"
 import { useEffect, useRef, useState } from "react"
+import { isBillingRefusal } from "@/provider-billing/api"
 import { makeSpeech } from "./api"
 
 /** The voice being previewed, and whether its audio is still being made or heard. */
@@ -76,8 +77,11 @@ export function useVoicePreview() {
   return { preview, start, stop }
 }
 
-/** Has the voice read all `texts` at the same time, but for those in `made`. */
-function soundsOf({
+/**
+ * Has the voice read all `texts` at the same time, but for those in `made`. It
+ * fails once all are settled, with a billing refusal before any other failure.
+ */
+async function soundsOf({
   context,
   made,
   voiceId,
@@ -88,20 +92,24 @@ function soundsOf({
   voiceId: number
   texts: string[]
 }): Promise<AudioBuffer[]> {
-  return Promise.all(
-    texts.map((text) => {
-      const key = `${voiceId}: ${text}`
-      const known = made.get(key)
-      if (known) return known
-      const sound = makeSpeech(voiceId, text).then((file) =>
-        context.decodeAudioData(file)
-      )
-      made.set(key, sound)
-      // A failed one is asked for again the next time.
-      sound.catch(() => made.delete(key))
-      return sound
-    })
+  const sounds = texts.map((text) => {
+    const key = `${voiceId}: ${text}`
+    const known = made.get(key)
+    if (known) return known
+    const sound = makeSpeech(voiceId, text).then((file) =>
+      context.decodeAudioData(file)
+    )
+    made.set(key, sound)
+    // A failed one is asked for again the next time.
+    sound.catch(() => made.delete(key))
+    return sound
+  })
+  const billingRefusal = (await Promise.allSettled(sounds)).find(
+    (outcome) =>
+      outcome.status === "rejected" && isBillingRefusal(outcome.reason)
   )
+  if (billingRefusal?.status === "rejected") throw billingRefusal.reason
+  return Promise.all(sounds)
 }
 
 /** Plays `sound` until it ends or `signal` is aborted, which silences it at once. */

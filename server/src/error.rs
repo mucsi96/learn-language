@@ -9,6 +9,7 @@ use diesel_async::pooled_connection::bb8::RunError;
 use serde::Serialize;
 use tokio::task::JoinError;
 
+use crate::ai::AiError;
 use crate::provider_billing::BillingProvider;
 
 type Source = Box<dyn std::error::Error + Send + Sync>;
@@ -68,6 +69,7 @@ impl AppError {
             Self::Conflict(message) => (StatusCode::CONFLICT, message.as_ref()),
             Self::PayloadTooLarge => (StatusCode::PAYLOAD_TOO_LARGE, "Request body too large"),
             Self::ProviderBilling(provider) => {
+                tracing::warn!(error = %self);
                 return (StatusCode::PAYMENT_REQUIRED, provider.reason().into());
             }
             Self::BadGateway { message, source } => {
@@ -91,6 +93,15 @@ impl AppError {
 impl From<RunError> for AppError {
     fn from(error: RunError) -> Self {
         Self::unavailable(error)
+    }
+}
+
+impl From<AiError> for AppError {
+    fn from(error: AiError) -> Self {
+        match error {
+            AiError::Billing { provider, .. } => Self::ProviderBilling(provider),
+            AiError::Unanswered(_) => Self::unavailable(error),
+        }
     }
 }
 
