@@ -5,6 +5,7 @@ import {
   answerText,
   drawPicture,
   holdPictures,
+  refuseWork,
   releasePictures,
 } from "../ai.ts";
 import {
@@ -26,6 +27,7 @@ import {
 } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { bluePicture, greenPicture, redPicture, yellowPicture } from "../pictures.ts";
+import { billingReason, billingRefusals, openAiRefusal } from "../provider-billing.ts";
 
 const goetheA1 = { id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" };
 const speechA1 = { id: "speech-a1", name: "Speech A1", languageLevel: "A1", cardTypes: "SPEECH" };
@@ -720,6 +722,44 @@ test("reports once when every picture fails", async ({ page }) => {
   await expectColors(page, zugAb, [bluePicture.color]);
   expect((await aiRequests()).filter(({ body }) => body.model === flare)).toHaveLength(2);
 });
+
+test("names billing as the reason when one of the pictures is refused for it", async ({ page }) => {
+  await arrangeModels({ [sunburst]: 1, [flare]: 1 });
+  const ownFault = openAiRefusal(500, "server_error", null, "The server had an error while processing your request.");
+  await refuseWork(sunburst, ownFault);
+  await refuseWork(flare, billingRefusals.OpenAI.insufficient_quota);
+  await holdPictures(flare);
+  await createAbfahren([{ german: zugAb, chosen: true }]);
+  await openAbfahren(page);
+
+  await addButton(page).click();
+  // The ordinary failure comes first, and is not the one told.
+  await expect(placeholders(page)).toHaveText(["GPT Image 2.6 Flare"]);
+  await releasePictures(flare);
+
+  await expectOnlyBillingFailure(page);
+});
+
+test("names billing as the reason when the scene is refused", async ({ page }) => {
+  await arrangeModels({ [sunburst]: 1 }, "gpt-5.6-sol");
+  await drawPicture(sunburst, redPicture);
+  await refuseWork("gpt-5.6-sol", billingRefusals.OpenAI.insufficient_quota);
+  await createAbfahren([{ german: zugAb, chosen: true }]);
+  await openAbfahren(page);
+
+  await addButton(page).click();
+
+  await expectOnlyBillingFailure(page);
+});
+
+/** Checks that a click made no picture, and that OpenAI's billing refusal is all that is told about it. */
+async function expectOnlyBillingFailure(page: Page): Promise<void> {
+  await expect(notifications(page).getByRole("listitem")).toHaveText([
+    new RegExp(`^An error occurred\\.\\s*${billingReason("OpenAI")}$`),
+  ]);
+  await expect(addButton(page)).toBeEnabled();
+  await expect(figures(page)).toHaveCount(0);
+}
 
 test("marks a new picture as favourite", async ({ page }) => {
   await arrangeModels({ [sunburst]: 1, [flare]: 3 });
