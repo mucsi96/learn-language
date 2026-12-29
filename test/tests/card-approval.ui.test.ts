@@ -7,6 +7,7 @@ import {
   expectWithinScreenWidth,
   goWithinApp,
   pictureColor,
+  selectWords,
   tableColumns,
   themeColor,
 } from "../app.ts";
@@ -1958,16 +1959,6 @@ test("approves a sentence card on its Edit Card page", async ({ page }) => {
     },
   });
 });
-
-/** Selects the first `words` in `field`, as a learner would with the mouse. */
-async function selectWords(field: Locator, words: string): Promise<void> {
-  await expect(field).toHaveValue(new RegExp(words));
-  await field.evaluate((input: HTMLTextAreaElement, words) => {
-    const start = input.value.indexOf(words);
-    input.focus();
-    input.setSelectionRange(start, start + words.length);
-  }, words);
-}
 
 test("approves a grammar card on its Edit Card page", async ({ page }) => {
   await createSource(grammarA1);
