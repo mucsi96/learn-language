@@ -2,6 +2,7 @@
 //! then image models draw them.
 
 use diesel_async::AsyncPgConnection;
+use tokio::sync::watch;
 use uuid::Uuid;
 
 use super::scenes;
@@ -31,18 +32,36 @@ pub async fn pictures_to_make(
         .collect())
 }
 
+/// A picture being drawn, counted from its creation until it is dropped, so it
+/// counts no longer however the drawing ends.
+struct ActiveDrawing(watch::Sender<usize>);
+
+impl ActiveDrawing {
+    fn begin(active: &watch::Sender<usize>) -> Self {
+        active.send_modify(|count| *count += 1);
+        Self(active.clone())
+    }
+}
+
+impl Drop for ActiveDrawing {
+    fn drop(&mut self) {
+        self.0.send_modify(|count| *count -= 1);
+    }
+}
+
 /// Makes the pictures of `sentence`, one by each of `models`, in their order.
 /// All are drawn at the same time, the n-th from the n-th scene `chat_model`
 /// describes. A picture that fails is left out, and without usable scenes there
 /// is none; the reasons are in the server's log. When the caller gives up
 /// waiting, calls already made are still logged, because they are paid for, but
-/// no further one is made.
+/// no further one is made. `active` holds how many pictures are being drawn.
 pub async fn illustrate(
     ai: &AiClient,
     pool: &DbPool,
     chat_model: &'static ChatModel,
     models: &[&'static ImageModel],
     sentence: &str,
+    active: &watch::Sender<usize>,
 ) -> Vec<NewPicture> {
     // Tasks of their own go on when this future is dropped.
     let description = tokio::spawn({
@@ -64,7 +83,9 @@ pub async fn illustrate(
         .zip(scenes)
         .map(|(&model, scene)| {
             let (ai, pool) = (ai.clone(), pool.clone());
+            let drawing = ActiveDrawing::begin(active);
             tokio::spawn(async move {
+                let _drawing = drawing;
                 draw(&ai, &pool, model, &scene)
                     .await
                     .map(|picture| NewPicture {

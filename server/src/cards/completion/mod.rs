@@ -10,7 +10,7 @@ use chrono::Utc;
 use futures_util::{Stream, future, stream};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tokio::task::JoinSet;
 
 use self::draft::{Classification, SentenceDraft, WordDraft};
@@ -43,12 +43,19 @@ pub struct CardToComplete {
 /// `Completed` or `Failed`. A card's `text` is what the learner knows it by:
 /// its German word or sentence, or a simple card's front.
 #[derive(Serialize)]
-#[serde(tag = "type", rename_all = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 enum CompletionEvent {
-    /// The models are being asked for `step`.
+    /// The models are being asked for `step`. Told again whenever the number of
+    /// pictures being drawn changes.
     Progress {
         text: String,
         step: Step,
+        /// How many pictures of the card are being drawn.
+        active_images: usize,
     },
     Completed {
         text: String,
@@ -153,9 +160,23 @@ async fn complete_draft(
 /// Tells the learner that the models are about to be asked for `step` of the
 /// card known by `text`.
 async fn begin(events: &mpsc::Sender<CompletionEvent>, text: &str, step: Step) {
-    let text = text.to_owned();
+    tell_progress(events, text, step, 0).await;
+}
+
+/// Tells the learner how far `step` of the card known by `text` is.
+async fn tell_progress(
+    events: &mpsc::Sender<CompletionEvent>,
+    text: &str,
+    step: Step,
+    active_images: usize,
+) {
+    let progress = CompletionEvent::Progress {
+        text: text.to_owned(),
+        step,
+        active_images,
+    };
     // Fails only when nobody listens any more.
-    let _ = events.send(CompletionEvent::Progress { text, step }).await;
+    let _ = events.send(progress).await;
 }
 
 /// Has the models classify the draft's word and then translate what it misses.
@@ -257,7 +278,8 @@ async fn translate_sentence(
 
 /// Makes the pictures of a card's `sentence` with every enabled image model.
 /// There are none when no model is enabled or none can describe the scenes,
-/// which does not keep the card from being completed.
+/// which does not keep the card from being completed. Tells `events` how many
+/// are being drawn, whenever that changes.
 async fn make_pictures(
     ai: &AiClient,
     pool: &DbPool,
@@ -276,8 +298,23 @@ async fn make_pictures(
     };
     // Not kept while the models work.
     drop(conn);
-    begin(events, sentence, Step::Images).await;
-    Ok(images::illustrate(ai, pool, chat_model, &models, sentence).await)
+    let (active, mut changes) = watch::channel(0);
+    // Owns `active`, so the changes end with the last drawing.
+    let illustrate = async {
+        let active = active;
+        images::illustrate(ai, pool, chat_model, &models, sentence, &active).await
+    };
+    let tell_changes = async {
+        loop {
+            let count = *changes.borrow_and_update();
+            tell_progress(events, sentence, Step::Images, count).await;
+            if changes.changed().await.is_err() {
+                break;
+            }
+        }
+    };
+    let (pictures, ()) = tokio::join!(illustrate, tell_changes);
+    Ok(pictures)
 }
 
 /// The models enabled for `task`, of which one has to be the primary one:

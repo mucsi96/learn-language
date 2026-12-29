@@ -82,9 +82,14 @@ export function CompletionDialog({
   onClose: () => void
 }) {
   const headingId = useId()
+  const imagesHeadingId = useId()
   const popup = useRef<HTMLDivElement>(null)
   const completed = progress.filter((draft) => draft.state === "completed")
   const failed = progress.filter((draft) => draft.state === "failed")
+  const activeImages = progress.reduce(
+    (sum, draft) => sum + (draft.state === "working" ? draft.activeImages : 0),
+    0
+  )
   const finished = completed.length + failed.length === progress.length
 
   return (
@@ -122,6 +127,22 @@ export function CompletionDialog({
                 </li>
               ))}
             </ul>
+          </section>
+          <section
+            aria-labelledby={imagesHeadingId}
+            className="mt-6 flex flex-wrap items-baseline justify-between gap-2"
+          >
+            <h3
+              id={imagesHeadingId}
+              className="font-medium text-strong-foreground"
+            >
+              Image API
+            </h3>
+            <div className="flex flex-wrap gap-x-4 text-muted-foreground tabular-nums">
+              <p>{activeImages} active</p>
+              {/* None ever waits: a picture is asked for as soon as its scene is known. */}
+              <p>0 waiting</p>
+            </div>
           </section>
           {/* Always there: only what is added to a known log is announced. */}
           <div role="log">
