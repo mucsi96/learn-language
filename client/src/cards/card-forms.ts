@@ -1,6 +1,8 @@
 import type { ComponentType } from "react"
-import type { CardEdit, EditableSentenceCard } from "./api"
+import { gapWords } from "@/study/gaps"
+import type { CardEdit, EditableGrammarCard, EditableSentenceCard } from "./api"
 import type { SectionLevel } from "./fields"
+import { GrammarFields } from "./GrammarFields"
 import { hasFavourite } from "./pictures"
 import { SentenceFields } from "./SentenceFields"
 import {
@@ -43,4 +45,12 @@ export const sentenceForm: CardForm<EditableSentenceCard> = {
   canSave: ({ sentence }) => sentence.de.trim() !== "",
   canApprove: ({ sentence }) => hasFavourite(sentence.pictures),
   toEdit: ({ sentence }) => ({ type: "SPEECH", ...sentence }),
+}
+
+export const grammarForm: CardForm<EditableGrammarCard> = {
+  Fields: GrammarFields,
+  canSave: ({ sentence }) => sentence.de.trim() !== "",
+  canApprove: ({ sentence }) => gapWords(sentence.de).length > 0,
+  // The hint goes as typed; the server trims it.
+  toEdit: ({ sentence, hint }) => ({ type: "GRAMMAR", ...sentence, hint }),
 }

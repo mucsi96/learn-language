@@ -20,8 +20,11 @@ use crate::study::{History, calendar_days, histories};
 
 mod completion;
 mod edit;
+mod gaps;
 mod health;
 pub mod store;
+
+pub(crate) use gaps::blank_gaps;
 
 pub fn routes() -> Router<AppState> {
     // The source identifier travels in the query: an empty one is allowed,

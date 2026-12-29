@@ -1,10 +1,16 @@
 // Who may list the cards in review and approve a card, and which: the browser
 // tests stand in for the gateway with a token that may create decks, and the
-// page offers no approval without a favourite picture, so these refusals can
-// only be seen here.
+// page offers no approval while the rule of the card's kind is not met, so these
+// refusals can only be seen here.
 import { expect, test } from "vitest";
 import { getAccessToken, getReaderAccessToken } from "../auth.ts";
-import { createPictures, createSentenceCard, createVocabularyCard, yellowPictureId } from "../cards.ts";
+import {
+  createGrammarCard,
+  createPictures,
+  createSentenceCard,
+  createVocabularyCard,
+  yellowPictureId,
+} from "../cards.ts";
 import { createSource, getCard } from "../db.ts";
 import { pod } from "../pod.ts";
 
@@ -124,4 +130,26 @@ test("refuses to approve a sentence card without a favourite picture", async () 
   expect(await response.json()).toEqual({ error: "The sentence needs a favourite picture" });
   expect(before?.readiness).toBe("IN_REVIEW");
   expect(await getCard("guten-abend")).toEqual(before);
+});
+
+test("refuses to approve a grammar card without a gap", async () => {
+  await createSource({ id: "grammar-a1", name: "Grammar A1", languageLevel: "A1", cardTypes: "GRAMMAR" });
+  await createGrammarCard({
+    id: "gehen-perfekt",
+    readiness: "IN_REVIEW",
+    german: "Ich bin nach Hause gegangen.",
+    hungarian: "Hazamentem.",
+  });
+  const before = await getCard("gehen-perfekt");
+
+  const response = await approve(
+    await getAccessToken(),
+    { sourceId: "grammar-a1", id: "gehen-perfekt" },
+    { type: "GRAMMAR", de: "Ich bin [] nach Hause gegangen.", translation: { hu: "Hazamentem." } },
+  );
+
+  expect(response.status).toBe(400);
+  expect(await response.json()).toEqual({ error: "The sentence needs a gap" });
+  expect(before?.readiness).toBe("IN_REVIEW");
+  expect(await getCard("gehen-perfekt")).toEqual(before);
 });
