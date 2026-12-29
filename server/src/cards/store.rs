@@ -1,10 +1,12 @@
 use chrono::NaiveDateTime;
+use diesel::collation::C;
 use diesel::dsl::count;
 use diesel::upsert::excluded;
 use diesel::{
     AggregateExpressionMethods, AnyJsonExpressionMethods, AsChangeset, BoolExpressionMethods,
     ExpressionMethods, Insertable, OptionalExtension, PgSortExpressionMethods,
     PgTextExpressionMethods, QueryDsl, Queryable, Selectable, SelectableHelper,
+    TextExpressionMethods,
 };
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 use serde::Serialize;
@@ -330,6 +332,21 @@ pub async fn find(
         .first(conn)
         .await
         .optional()
+}
+
+/// The identifier, source, flag and content of every vocabulary card waiting in
+/// review, whatever its source: the earliest due first, then by identifier by
+/// code point.
+pub async fn in_review(
+    conn: &mut AsyncPgConnection,
+) -> diesel::QueryResult<Vec<(String, String, bool, serde_json::Value)>> {
+    cards::table
+        .filter(cards::readiness.eq(IN_REVIEW))
+        .filter(cards::type_.eq(CardType::Vocabulary.as_str()))
+        .order((cards::due, cards::id.collate(C)))
+        .select((cards::id, cards::source_id, cards::flagged, cards::data))
+        .load(conn)
+        .await
 }
 
 /// The stored type and content of the source's card `id`, like `find`, but
