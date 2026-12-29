@@ -7,14 +7,20 @@ import { createServer } from "node:http";
 const port = 8154;
 const openAiKey = "test-openai-key";
 
-/** @type {{ text?: string, pictures: Record<string, string> }} */
+/**
+ * @type {{
+ *   text?: string,
+ *   pictures: Record<string, string>,
+ *   pictureTokens: { textInput: number, imageInput: number, output: number },
+ * }}
+ */
 let answers;
 /** @type {{ path: string, body: any }[]} */
 let requests;
 
 /** Forgets every answer and request. */
 function reset() {
-  answers = { pictures: {} };
+  answers = { pictures: {}, pictureTokens: { textInput: 20, imageInput: 0, output: 439 } };
   requests = [];
 }
 reset();
@@ -51,6 +57,8 @@ function openAiChat({ model }) {
 function openAiPicture({ model }) {
   const picture = answers.pictures[model];
   if (picture === undefined) return refusal(503, `No picture was arranged for ${model}`);
+  const { textInput, imageInput, output } = answers.pictureTokens;
+  const input = textInput + imageInput;
   return ok({
     created: 1767225600,
     background: "opaque",
@@ -59,10 +67,10 @@ function openAiPicture({ model }) {
     size: "1024x1024",
     data: [{ b64_json: picture }],
     usage: {
-      input_tokens: 20,
-      input_tokens_details: { text_tokens: 20, image_tokens: 0 },
-      output_tokens: 439,
-      total_tokens: 459,
+      input_tokens: input,
+      input_tokens_details: { text_tokens: textInput, image_tokens: imageInput },
+      output_tokens: output,
+      total_tokens: input + output,
     },
   });
 }

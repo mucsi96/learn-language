@@ -18,7 +18,7 @@ use crate::extract;
 mod models;
 mod store;
 
-pub use models::{ChatModel, Provider};
+pub use models::{ChatModel, Provider, TokenPrice};
 use models::{MODELS, ModelName};
 
 pub fn routes() -> Router<AppState> {
@@ -56,7 +56,7 @@ impl ChatTask {
     ];
 
     /// The task as the database stores it.
-    fn as_str(self) -> &'static str {
+    pub fn as_str(self) -> &'static str {
         match self {
             Self::Translation => "TRANSLATION",
             Self::Extraction => "EXTRACTION",
@@ -103,7 +103,7 @@ async fn list(_: CreateDeck, DbConn(mut conn): DbConn) -> Result<Json<Vec<ModelT
     };
     let models = MODELS
         .iter()
-        .map(|&ChatModel { name, provider }| ModelTasks {
+        .map(|&ChatModel { name, provider, .. }| ModelTasks {
             name,
             provider,
             enabled_tasks: ChatTask::ALL

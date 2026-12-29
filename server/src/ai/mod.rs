@@ -10,7 +10,8 @@ use crate::chat_model_settings::Provider;
 mod chat;
 mod image;
 
-pub use image::Picture;
+pub use chat::Tokens;
+pub use image::{ImageTokens, Picture};
 
 /// Where a provider is reached, and the key it knows the product by.
 #[derive(Clone)]
@@ -34,6 +35,11 @@ pub enum AiError {
     Unanswered(#[from] reqwest::Error),
     #[error("{0:?} cannot be asked")]
     UnsupportedProvider(Provider),
+}
+
+/// A number of tokens as a provider reports it, if it does.
+fn token_count(reported: &Value) -> Option<u32> {
+    reported.as_u64()?.try_into().ok()
 }
 
 impl AiClient {

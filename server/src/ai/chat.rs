@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use super::{AiClient, AiError};
+use super::{AiClient, AiError, token_count};
 use crate::chat_model_settings::{ChatModel, Provider};
 
 /// Leaves room for models that think before they answer.
@@ -12,6 +12,16 @@ const TIMEOUT: Duration = Duration::from_mins(5);
 pub struct ChatAnswer {
     /// `None` when the answer holds no text, as when the model declines.
     pub text: Option<String>,
+    /// `None` when the provider does not report them.
+    pub tokens: Option<Tokens>,
+}
+
+/// The tokens a chat call used.
+#[derive(Clone, Copy)]
+pub struct Tokens {
+    pub input: u32,
+    /// Includes those spent on thinking.
+    pub output: u32,
 }
 
 impl AiClient {
@@ -42,6 +52,7 @@ impl AiClient {
                 let answer = self.post_openai("/v1/responses", &request, TIMEOUT).await?;
                 Ok(ChatAnswer {
                     text: response_text(&answer),
+                    tokens: response_tokens(&answer["usage"]),
                 })
             }
             provider @ (Provider::Anthropic | Provider::Xai | Provider::Google) => {
@@ -64,4 +75,15 @@ fn response_text(answer: &Value) -> Option<String> {
         .filter_map(|part| part["text"].as_str())
         .collect();
     (!parts.is_empty()).then(|| parts.concat())
+}
+
+/// The tokens of a Responses API answer. All but the input is output: not every
+/// provider counts thinking among its `output_tokens`, but the total has it.
+fn response_tokens(usage: &Value) -> Option<Tokens> {
+    let input = token_count(&usage["input_tokens"])?;
+    let total = token_count(&usage["total_tokens"])?;
+    Some(Tokens {
+        input,
+        output: total.checked_sub(input)?,
+    })
 }

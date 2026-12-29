@@ -286,6 +286,28 @@ export async function rememberedCalls(): Promise<StoredCall[]> {
   return rows;
 }
 
+/** A remembered AI call with what it used, its cost in US dollars and what a chat model answered. */
+export type StoredUsage = StoredCall & {
+  imageCount: number | null;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  costUsd: number | null;
+  response: string | null;
+};
+
+/** What every remembered AI call used, in ascending order of type, then model. */
+export async function rememberedUsage(): Promise<StoredUsage[]> {
+  const { rows } = await pool.query<StoredUsage>(
+    `SELECT model_name AS model, model_type AS type, operation_type AS task,
+            image_count AS "imageCount", input_tokens::int AS "inputTokens",
+            output_tokens::int AS "outputTokens", cost_usd::float8 AS "costUsd",
+            response_content AS response
+     FROM learn_language.model_usage_logs
+     ORDER BY model_type COLLATE "C", model_name COLLATE "C", id`,
+  );
+  return rows;
+}
+
 /** An API token as the tests arrange it. */
 export type ApiTokenRow = {
   name: string;

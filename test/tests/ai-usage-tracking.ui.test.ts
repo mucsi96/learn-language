@@ -1,4 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
+import { answerScenes, drawPicture, makePictures, useTokens } from "../ai.ts";
 import {
   chooseOption,
   edges,
@@ -10,8 +11,9 @@ import {
   textLines,
   timeZoneWhereItIs,
 } from "../app.ts";
-import { rememberCalls, rememberedCalls } from "../db.ts";
+import { enableModels, rememberCalls, rememberedCalls, rememberedUsage, setImageCounts } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
+import { redPicture } from "../pictures.ts";
 import { restart } from "../pod.ts";
 
 const address = "/model-usage";
@@ -139,6 +141,63 @@ test("remembered calls survive a restart", async ({ page }) => {
         Seconds: "1.2",
       },
     ]);
+});
+
+test("shows and remembers the cost of a picture", async ({ page }) => {
+  const imageModels = ["gpt-image-2.5-flare", "gpt-image-2.5-sunburst", "gpt-image-2.6-flare", "gpt-image-2.6-sunburst"];
+  const scenes = [
+    "A woman asks a conductor beside a waiting train",
+    "A man with a suitcase looks up at a station clock",
+    "Two friends run along a platform",
+    "A child waves from the window of a train",
+  ];
+  await setImageCounts(imageModels.map((model) => ({ model: `${model}-medium`, count: 1 })));
+  await enableModels([{ model: "gpt-5.6-sol", task: "IMAGE_DESCRIPTION", primary: true }]);
+  await answerScenes(scenes);
+  for (const model of imageModels) await drawPicture(model, redPicture);
+  await useTokens({ picture: { textInput: 20, imageInput: 0, output: 439 } });
+
+  await makePictures("Wann fährt der Zug ab?");
+
+  await expect.poll(rememberedUsage).toEqual([
+    {
+      model: "gpt-5.6-sol",
+      type: "CHAT",
+      task: "IMAGE_DESCRIPTION",
+      imageCount: null,
+      inputTokens: 150,
+      outputTokens: 50,
+      costUsd: 0.00225,
+      response: JSON.stringify({ scenes }),
+    },
+    ...imageModels.map((model) => ({
+      model: `${model}-medium`,
+      type: "IMAGE",
+      task: "IMAGE_GENERATION",
+      imageCount: 1,
+      inputTokens: 20,
+      outputTokens: 439,
+      costUsd: 0.01327,
+      response: null,
+    })),
+  ]);
+
+  await page.goto(address);
+  await chooseOption(page, typeFilter(page), "IMAGE");
+  await sortButton(page, "Model").click();
+
+  await expect
+    .poll(() => callsShown(page))
+    .toEqual(
+      imageModels.map((model) => ({
+        Type: "IMAGE",
+        Model: `${model}-medium`,
+        Operation: "Image Generation",
+        Usage: "1 image(s)",
+        "Per $1": "75",
+        Seconds: expect.stringMatching(/^\d/),
+      })),
+    );
 });
 
 test("calls of models and tasks no longer offered stay", async ({ page }) => {

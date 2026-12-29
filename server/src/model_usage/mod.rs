@@ -1,24 +1,103 @@
 //! The log of every AI call the product made, with its usage, cost and time.
 
+use std::time::{Duration, Instant};
+
 use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Json, Router};
 use bigdecimal::{BigDecimal, ToPrimitive};
 use chrono::{DateTime, TimeDelta, Utc};
+use diesel_async::AsyncPgConnection;
 use serde::{Deserialize, Serialize};
 
 use crate::AppState;
+use crate::ai::{ImageTokens, Tokens};
 use crate::auth::CreateDeck;
+use crate::chat_model_settings::{ChatModel, ChatTask};
 use crate::db::DbConn;
 use crate::error::AppError;
 use crate::extract;
+use crate::image_model_settings::ImageModel;
 
+mod cost;
 mod store;
 
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/model-usage-logs", get(list).delete(clear))
         .route("/model-usage-logs/summary", get(summary))
+}
+
+/// When an AI call was made and how long it took.
+#[derive(Clone, Copy)]
+pub struct CallTime {
+    began: DateTime<Utc>,
+    took: Duration,
+}
+
+impl CallTime {
+    fn took_ms(self) -> i64 {
+        i64::try_from(self.took.as_millis()).unwrap_or(i64::MAX)
+    }
+}
+
+/// Makes an AI call and measures its time, to log the call with.
+pub async fn timed<T>(call: impl Future<Output = T>) -> (T, CallTime) {
+    let began = Utc::now();
+    let clock = Instant::now();
+    let answer = call.await;
+    let took = clock.elapsed();
+    (answer, CallTime { began, took })
+}
+
+/// Remembers a chat call the provider answered. `response` is the answer, empty
+/// when it cannot be read as what was asked for. Without reported `tokens` the
+/// cost is not known either.
+pub async fn log_chat(
+    conn: &mut AsyncPgConnection,
+    model: &ChatModel,
+    task: ChatTask,
+    tokens: Option<Tokens>,
+    response: &str,
+    time: CallTime,
+) -> diesel::QueryResult<()> {
+    let call = store::NewCall {
+        model_name: model.name,
+        model_type: CallType::Chat.as_str(),
+        operation_type: task.as_str(),
+        input_tokens: tokens.map(|tokens| tokens.input.into()),
+        output_tokens: tokens.map(|tokens| tokens.output.into()),
+        image_count: None,
+        cost_usd: tokens.map(|tokens| cost::of_chat(&model.price, tokens)),
+        processing_time_ms: time.took_ms(),
+        response_content: Some(response),
+        created_at: time.began.naive_utc(),
+    };
+    store::add(conn, call).await
+}
+
+/// Remembers a call for one picture the provider answered. Without reported
+/// `tokens` the cost is not known either.
+pub async fn log_image(
+    conn: &mut AsyncPgConnection,
+    model: &ImageModel,
+    tokens: Option<ImageTokens>,
+    time: CallTime,
+) -> diesel::QueryResult<()> {
+    let call = store::NewCall {
+        model_name: model.name,
+        model_type: CallType::Image.as_str(),
+        operation_type: Task::ImageGeneration.as_str(),
+        input_tokens: tokens
+            .map(|tokens| i64::from(tokens.text_input) + i64::from(tokens.image_input)),
+        output_tokens: tokens.map(|tokens| tokens.output.into()),
+        image_count: Some(1),
+        cost_usd: tokens.map(cost::of_picture),
+        processing_time_ms: time.took_ms(),
+        response_content: None,
+        created_at: time.began.naive_utc(),
+    };
+    store::add(conn, call).await
 }
 
 /// The kind of model a call was made to, as stored and on the wire.

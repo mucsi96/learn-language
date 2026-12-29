@@ -21,6 +21,7 @@ use crate::db::{DbConn, DbPool};
 use crate::error::AppError;
 use crate::extract;
 use crate::image_model_settings::{self, ImageModel};
+use crate::model_usage;
 
 /// What the learner is told when there is no picture.
 const DESCRIPTION_FAILED: &str = "Image description failed";
@@ -127,7 +128,7 @@ async fn make_pictures(
     sentence: String,
     jobs: Vec<Job>,
 ) {
-    let scenes = match describe_scenes(&ai, chat_model, &sentence, jobs.len()).await {
+    let scenes = match describe_scenes(&ai, &pool, chat_model, &sentence, jobs.len()).await {
         Ok(scenes) => scenes,
         Err(error) => {
             tracing::error!(?error, model = chat_model.name, "describing scenes failed");
@@ -143,17 +144,34 @@ async fn make_pictures(
     while drawings.join_next().await.is_some() {}
 }
 
+/// Asks for the scenes and logs the call, whether or not they can be used.
 async fn describe_scenes(
     ai: &AiClient,
+    pool: &DbPool,
     model: &ChatModel,
     sentence: &str,
     count: usize,
 ) -> Result<Vec<String>, Failure> {
-    let answer = ai
-        .ask(model, &scenes::prompt(sentence, count), &scenes::schema())
-        .await?;
-    let text = answer.text.ok_or("the answer has no text")?;
-    Ok(scenes::parse_scenes(&text, count)?)
+    let prompt = scenes::prompt(sentence, count);
+    let schema = scenes::schema();
+    let (answer, time) = model_usage::timed(ai.ask(model, &prompt, &schema)).await;
+    let answer = answer?;
+    let text = answer.text.unwrap_or_default();
+    let scenes = scenes::read_scenes(&text);
+    let response = if scenes.is_some() { &text } else { "" };
+    // Only now: a connection is not kept while the model thinks.
+    let mut conn = pool.get().await?;
+    model_usage::log_chat(
+        &mut conn,
+        model,
+        ChatTask::ImageDescription,
+        answer.tokens,
+        response,
+        time,
+    )
+    .await?;
+    let scenes = scenes.ok_or("the answer is not a list of scenes")?;
+    Ok(scenes::check_scenes(scenes, count)?)
 }
 
 /// Draws the job's picture from `scene` and finishes the job either way.
@@ -164,6 +182,8 @@ async fn make_picture(ai: AiClient, pool: DbPool, job: Job, scene: String) {
     }
 }
 
+/// Draws the job's picture, logs the call, whether or not it brought a picture,
+/// and stores the picture.
 async fn draw_and_store(
     ai: &AiClient,
     pool: &DbPool,
@@ -173,10 +193,12 @@ async fn draw_and_store(
     let prompt = format!(
         "A photorealistic image without any text, letters, numbers or signs in it.\n\nScene: {scene}"
     );
-    let drawing = ai.draw(job.model, &prompt).await?;
-    let picture = drawing.picture.ok_or("the answer has no picture")?;
+    let (drawing, time) = model_usage::timed(ai.draw(job.model, &prompt)).await;
+    let drawing = drawing?;
     // Only now: a connection is not kept while the model draws.
     let mut conn = pool.get().await?;
+    model_usage::log_image(&mut conn, job.model, drawing.tokens, time).await?;
+    let picture = drawing.picture.ok_or("the answer has no picture")?;
     store::complete_job(&mut conn, job.id, &picture, Utc::now().naive_utc()).await?;
     Ok(())
 }
