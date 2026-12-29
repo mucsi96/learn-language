@@ -120,6 +120,7 @@ const pictures = (page: Page) => page.getByRole("main").getByRole("img");
 const picture = (page: Page, name: string) => page.getByRole("img", { name, exact: true });
 const notifications = (page: Page) => page.getByRole("region", { name: /^Notifications/ });
 const updateButton = (page: Page) => page.getByRole("button", { name: "Update", exact: true });
+const favouriteButtons = (page: Page) => page.getByRole("button", { name: "Toggle favorite", exact: true });
 const deleteButton = (page: Page) => page.getByRole("button", { name: "Delete card", exact: true });
 
 test("the Edit Card page opened by its address shows its title", async ({ page }) => {
@@ -213,7 +214,12 @@ type StoredVocabulary = {
   word: string;
   forms: string[];
   translation: { hu?: string; en?: string; ch?: string };
-  examples: { de: string; translation: { hu?: string }; isSelected?: boolean; images?: { id: string }[] }[];
+  examples: {
+    de: string;
+    translation: { hu?: string };
+    isSelected?: boolean;
+    images?: { id: string; isFavorite?: boolean }[];
+  }[];
 };
 
 /** The vocabulary card's content as stored. */
@@ -905,6 +911,32 @@ test("saves a sentence card's changed translations and keeps its picture", async
   expect(examples[0].images).toEqual([{ id: yellowPictureId, isFavorite: true }]);
 });
 
+test("saves a sentence card's changed favourite marks", async ({ page }) => {
+  await createSource(speechA1);
+  await createExampleImage({ id: greenPictureId, png: greenPicture.png });
+  await createExampleImage({ id: yellowPictureId, png: yellowPicture.png });
+  await createSentenceCard({
+    id: "wetter-heute",
+    german: "Das Wetter ist heute sehr schön.",
+    pictures: [
+      { id: greenPictureId, favourite: true },
+      { id: yellowPictureId, favourite: false },
+    ],
+  });
+  await openCard(page, "speech-a1", "wetter-heute");
+
+  await favouriteButtons(page).nth(0).click();
+  await favouriteButtons(page).nth(1).click();
+  await updateButton(page).click();
+
+  await expect(updated(page)).toBeVisible();
+  const [sentence] = (await storedSentenceCard("wetter-heute")).examples;
+  expect(sentence.images).toEqual([
+    { id: greenPictureId, isFavorite: false },
+    { id: yellowPictureId, isFavorite: true },
+  ]);
+});
+
 test("saving makes the sentence the one studied", async ({ page }) => {
   await createSource(speechA1);
   await createSentenceCard({ id: "saetze-abend", german: "Guten Abend!", hungarian: "Jó estét!", chosen: false });
@@ -1169,6 +1201,29 @@ test("Update again without a change saves nothing", async ({ page }) => {
   await expect.poll(async () => (await storedSimpleCard("ckad-pod")).backText).toBe("The smallest deployable unit.");
   expect(saves).toHaveLength(2);
   await expect(updated(page)).toHaveCount(1);
+});
+
+test("a changed favourite mark can be saved again", async ({ page }) => {
+  await createSource(goetheA1);
+  await createExampleImage({ id: bluePictureId, png: bluePicture.png });
+  await createVocabularyCard({
+    id: "abfahren-elindulni",
+    word: "abfahren",
+    examples: [{ german: "Wann fährt der Zug ab?", chosen: true, pictureIds: [bluePictureId] }],
+  });
+  await openCard(page, "goethe-a1", "abfahren-elindulni");
+  await updateButton(page).click();
+  await expect(updated(page)).toBeVisible();
+  await notifications(page).getByRole("button", { name: "Dismiss" }).click();
+  await expect(updated(page)).toHaveCount(0);
+
+  await favouriteButtons(page).click();
+  await updateButton(page).click();
+
+  await expect(updated(page)).toBeVisible();
+  expect((await storedData("abfahren-elindulni")).examples[0].images).toEqual([
+    { id: bluePictureId, isFavorite: true },
+  ]);
 });
 
 const grammarA1 = { id: "grammar-a1", name: "Grammar A1", languageLevel: "A1", cardTypes: "GRAMMAR" };

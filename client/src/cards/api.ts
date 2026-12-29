@@ -194,15 +194,11 @@ export type VocabularyEdit = {
   gender?: Gender
   forms: string[]
   translation: Translations
-  examples: Pick<EditableExample, "de" | "translation" | "isSelected">[]
+  examples: EditableExample[]
 }
 
-/** What "Update" sends for a sentence card: its sentence and translations. */
-export type SentenceEdit = {
-  type: "SPEECH"
-  de: string
-  translation: Pick<Translations, "hu" | "en">
-}
+/** What "Update" sends for a sentence card: its sentence, translations and pictures. */
+export type SentenceEdit = { type: "SPEECH" } & EditableSentenceCard["sentence"]
 
 /** What "Update" sends for a simple card: its texts as typed. */
 export type SimpleEdit = Omit<EditableSimpleCard, "id" | "sourceId" | "flagged">

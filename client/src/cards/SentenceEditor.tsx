@@ -1,5 +1,6 @@
 import type { EditableSentenceCard, SentenceEdit } from "./api"
 import { CardHeader } from "./CardHeader"
+import { toggleFavourite } from "./favourites"
 import { TextField } from "./fields"
 import { PictureEditor } from "./PictureEditor"
 import { useCardEditor } from "./useCardEditor"
@@ -9,8 +10,8 @@ type Sentence = EditableSentenceCard["sentence"]
 /**
  * A sentence card's heading row, its German sentence with the Hungarian and
  * English translations, and below them every picture the sentence has, named
- * by the German sentence as typed. The changes stay here until "Update" saves
- * them; `kind` is the heading.
+ * by the German sentence as typed, with its favourite mark. The changes stay
+ * here until "Update" saves them; `kind` is the heading.
  */
 export function SentenceEditor({
   card,
@@ -60,7 +61,13 @@ export function SentenceEditor({
           />
         </div>
         <div className="max-w-md">
-          <PictureEditor pictures={pictures} name={de} />
+          <PictureEditor
+            pictures={pictures}
+            name={de}
+            onToggleFavourite={(id) =>
+              changeSentence({ pictures: toggleFavourite(pictures, id) })
+            }
+          />
         </div>
       </div>
     </>
@@ -73,5 +80,5 @@ function hasGermanSentence(card: EditableSentenceCard): boolean {
 }
 
 function sentenceEdit({ sentence }: EditableSentenceCard): SentenceEdit {
-  return { type: "SPEECH", de: sentence.de, translation: sentence.translation }
+  return { type: "SPEECH", ...sentence }
 }

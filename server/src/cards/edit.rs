@@ -1,6 +1,7 @@
 //! A single card as the Edit Card page shows it.
 
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 use super::{Gender, WordType};
 use crate::sources::CardType;
@@ -339,16 +340,30 @@ pub struct VocabularyEdit {
     examples: Vec<ExampleEdit>,
 }
 
-/// An example as saved: its sentence, translations and whether the card shows
-/// it while studying.
+/// An example as saved: its sentence, translations, whether the card shows it
+/// while studying, and its pictures.
 struct ExampleEdit {
     de: String,
     translation: Translations,
     is_selected: bool,
+    pictures: Vec<PictureEdit>,
+}
+
+/// A picture of an example as saved: which one it is, whether the learner
+/// marked it as a favourite, and the name of the model that made it. A picture
+/// the example does not have yet is stored just as it is sent.
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct PictureEdit {
+    id: Uuid,
+    is_favorite: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    model: Option<String>,
 }
 
 /// A sentence card's sentence as the learner saves it: the German sentence as
-/// typed and its Hungarian and English translations, blank ones left out.
+/// typed, its Hungarian and English translations, blank ones left out, and its
+/// pictures.
 #[derive(Deserialize)]
 #[serde(try_from = "SentenceEditInput")]
 pub struct SentenceEdit {
@@ -356,6 +371,7 @@ pub struct SentenceEdit {
     de: String,
     /// Never holds a Swiss German translation: the page does not show one.
     translation: Translations,
+    pictures: Vec<PictureEdit>,
 }
 
 /// A grammar card as the learner saves it: the German sentence as typed, its
@@ -402,6 +418,7 @@ struct ExampleEditInput {
     de: String,
     translation: TranslationsInput,
     is_selected: bool,
+    pictures: Vec<PictureEdit>,
 }
 
 #[derive(Deserialize)]
@@ -418,6 +435,7 @@ struct TranslationsInput {
 struct SentenceEditInput {
     de: String,
     translation: SentenceTranslationsInput,
+    pictures: Vec<PictureEdit>,
 }
 
 #[derive(Deserialize)]
@@ -507,6 +525,7 @@ impl TryFrom<VocabularyEditInput> for VocabularyEdit {
                     de: example.de,
                     translation: example.translation.into(),
                     is_selected: example.is_selected,
+                    pictures: example.pictures,
                 })
                 .collect(),
         })
@@ -517,7 +536,11 @@ impl TryFrom<SentenceEditInput> for SentenceEdit {
     type Error = &'static str;
 
     fn try_from(
-        SentenceEditInput { de, translation }: SentenceEditInput,
+        SentenceEditInput {
+            de,
+            translation,
+            pictures,
+        }: SentenceEditInput,
     ) -> Result<Self, Self::Error> {
         if de.trim().is_empty() {
             return Err("a sentence card needs a German sentence");
@@ -529,6 +552,7 @@ impl TryFrom<SentenceEditInput> for SentenceEdit {
                 en: given(translation.en),
                 ch: None,
             },
+            pictures,
         })
     }
 }
@@ -625,8 +649,9 @@ pub fn apply_edit(
 
 /// The stored vocabulary content `stored` with `edit` applied: the word,
 /// word type, gender, forms and translations replaced, and each example's
-/// sentence, translations and choice replaced while it keeps every other key
-/// it has, its pictures included. Any other key of the card stays too.
+/// sentence, translations and choice replaced and its pictures merged as
+/// [`merge_pictures`] does, while it keeps every other key it has. Any other
+/// key of the card stays too.
 fn apply_vocabulary_edit(
     stored: serde_json::Value,
     edit: &VocabularyEdit,
@@ -657,6 +682,7 @@ fn apply_vocabulary_edit(
             example.insert("de".into(), json!(edited.de));
             example.insert("translation".into(), json!(edited.translation));
             example.insert("isSelected".into(), json!(edited.is_selected));
+            merge_pictures(&mut example, &edited.pictures)?;
             Ok(Value::Object(example))
         })
         .collect::<Result<Vec<_>, _>>()?;
@@ -686,7 +712,7 @@ fn apply_sentence_edit(
     let serde_json::Value::Object(mut data) = stored else {
         return Err(EditError::Unreadable);
     };
-    edit_shown_sentence(&mut data, &edit.de, &edit.translation)?;
+    edit_shown_sentence(&mut data, &edit.de, &edit.translation, &edit.pictures)?;
     Ok(serde_json::Value::Object(data))
 }
 
@@ -703,7 +729,7 @@ fn apply_grammar_edit(
     let Value::Object(mut data) = stored else {
         return Err(EditError::Unreadable);
     };
-    edit_shown_sentence(&mut data, &edit.de, &edit.translation)?;
+    edit_shown_sentence(&mut data, &edit.de, &edit.translation, &[])?;
     match &edit.hint {
         Some(hint) => data.insert("hint".into(), json!(hint)),
         None => data.remove("hint"),
@@ -714,13 +740,14 @@ fn apply_grammar_edit(
 /// Edits, in a card's stored content `data`, the sentence it shows (the first
 /// chosen example, else the first): its German sentence set to `de` and its
 /// translations replaced by `translation`, so any other goes, and made the
-/// chosen one, keeping its pictures and every other key. The speaker gender
-/// noted for it goes when the German sentence changed. The card holds one
-/// sentence, so the other examples go.
+/// chosen one, its `pictures` merged as [`merge_pictures`] does, keeping every
+/// other key. The speaker gender noted for it goes when the German sentence
+/// changed. The card holds one sentence, so the other examples go.
 fn edit_shown_sentence(
     data: &mut serde_json::Map<String, serde_json::Value>,
     de: &str,
     translation: &Translations,
+    pictures: &[PictureEdit],
 ) -> Result<(), EditError> {
     use serde_json::{Value, json};
 
@@ -743,7 +770,48 @@ fn edit_shown_sentence(
     example.insert("de".into(), json!(de));
     example.insert("translation".into(), json!(translation));
     example.insert("isSelected".into(), json!(true));
+    merge_pictures(&mut example, pictures)?;
     data.insert("examples".into(), json!([example]));
+    Ok(())
+}
+
+/// Merges the `edited` pictures into those of a stored `example`: a picture it
+/// has stays in its place with every key and takes the edit's mark, one the
+/// edit does not name stays as it is, and the others are added at the end. So
+/// a page that does not know of a picture added meanwhile never removes it.
+fn merge_pictures(
+    example: &mut serde_json::Map<String, serde_json::Value>,
+    edited: &[PictureEdit],
+) -> Result<(), EditError> {
+    use serde_json::{Value, json};
+
+    if edited.is_empty() {
+        return Ok(());
+    }
+    let images = example
+        .entry("images")
+        .or_insert_with(|| json!([]))
+        .as_array_mut()
+        .ok_or(EditError::Unreadable)?;
+    for picture in edited {
+        let stored = images
+            .iter_mut()
+            .filter_map(Value::as_object_mut)
+            .find(|image| {
+                let id = image.get("id").and_then(Value::as_str);
+                id.and_then(|id| Uuid::parse_str(id).ok()) == Some(picture.id)
+            });
+        match stored {
+            Some(image) => {
+                // A picture stored without a mark is not a favourite.
+                let marked = image.get("isFavorite") == Some(&Value::Bool(true));
+                if marked != picture.is_favorite {
+                    image.insert("isFavorite".into(), json!(picture.is_favorite));
+                }
+            }
+            None => images.push(json!(picture)),
+        }
+    }
     Ok(())
 }
 
@@ -807,8 +875,8 @@ mod tests {
                     ],
                 }),
                 edit_with_examples(json!([
-                    { "de": "Wir fahren um eins ab.", "translation": { "hu": "Egykor indulunk." }, "isSelected": false },
-                    { "de": "Fährt er ab?", "translation": {}, "isSelected": true },
+                    { "de": "Wir fahren um eins ab.", "translation": { "hu": "Egykor indulunk." }, "isSelected": false, "pictures": [] },
+                    { "de": "Fährt er ab?", "translation": {}, "isSelected": true, "pictures": [] },
                 ])),
                 Ok(json!({
                     "word": "abfahren",
@@ -839,8 +907,8 @@ mod tests {
                     "forms": [],
                     "translation": {},
                     "examples": [
-                        { "de": "A", "translation": {}, "isSelected": false },
-                        { "de": "B", "translation": {}, "isSelected": true },
+                        { "de": "A", "translation": {}, "isSelected": false, "pictures": [] },
+                        { "de": "B", "translation": {}, "isSelected": true, "pictures": [] },
                     ],
                 })),
                 Ok(json!({
@@ -868,7 +936,7 @@ mod tests {
                     "word": "lernen",
                     "forms": [],
                     "translation": { "hu": "tanulni", "en": "  ", "ch": "" },
-                    "examples": [{ "de": "Ich lerne.", "translation": { "hu": "" }, "isSelected": false }],
+                    "examples": [{ "de": "Ich lerne.", "translation": { "hu": "" }, "isSelected": false, "pictures": [] }],
                 })),
                 Ok(json!({
                     "word": "lernen",
@@ -880,7 +948,9 @@ mod tests {
             (
                 "refuses an edit with fewer examples than stored",
                 json!({ "word": "lernen", "examples": [{ "de": "A" }, { "de": "B" }] }),
-                edit_with_examples(json!([{ "de": "A", "translation": {}, "isSelected": false }])),
+                edit_with_examples(
+                    json!([{ "de": "A", "translation": {}, "isSelected": false, "pictures": [] }]),
+                ),
                 Err(EditError::ExampleCount {
                     stored: 2,
                     edited: 1,
@@ -895,6 +965,78 @@ mod tests {
         ];
         for (name, stored, edit, expected) in cases {
             assert_eq!(apply_edit("VOCABULARY", stored, &edit), expected, "{name}");
+        }
+    }
+
+    #[test]
+    fn merges_edited_pictures_into_the_stored_ones() {
+        const GREEN: &str = "3d4e5f60-7182-4a93-8b4c-5d6e7f809102";
+        const YELLOW: &str = "8a9b0c1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d";
+        const RED: &str = "2b3c4d5e-6f70-4a81-9b2c-3d4e5f607182";
+        let cases = [
+            (
+                "changes the marks, keeping the order and every other key",
+                json!([
+                    { "id": GREEN, "isFavorite": true, "model": "GPT Image 1", "note": 1 },
+                    { "id": YELLOW },
+                ]),
+                json!([{ "id": YELLOW, "isFavorite": true }, { "id": GREEN, "isFavorite": false }]),
+                json!([
+                    { "id": GREEN, "isFavorite": false, "model": "GPT Image 1", "note": 1 },
+                    { "id": YELLOW, "isFavorite": true },
+                ]),
+            ),
+            (
+                "leaves a picture stored without a mark as it is while it is not marked",
+                json!([{ "id": GREEN }]),
+                json!([{ "id": GREEN, "isFavorite": false }]),
+                json!([{ "id": GREEN }]),
+            ),
+            (
+                "keeps the stored model",
+                json!([{ "id": GREEN, "isFavorite": false, "model": "GPT Image 1" }]),
+                json!([{ "id": GREEN, "isFavorite": false, "model": "Gemini 3 Pro" }]),
+                json!([{ "id": GREEN, "isFavorite": false, "model": "GPT Image 1" }]),
+            ),
+            (
+                "keeps a picture the edit does not name and adds new ones at the end",
+                json!([{ "id": GREEN, "isFavorite": true }]),
+                json!([
+                    { "id": YELLOW, "isFavorite": false, "model": "GPT Image 2.6 Flare" },
+                    { "id": RED, "isFavorite": true },
+                ]),
+                json!([
+                    { "id": GREEN, "isFavorite": true },
+                    { "id": YELLOW, "isFavorite": false, "model": "GPT Image 2.6 Flare" },
+                    { "id": RED, "isFavorite": true },
+                ]),
+            ),
+            (
+                "adds the first pictures",
+                Value::Null,
+                json!([{ "id": RED, "isFavorite": false }]),
+                json!([{ "id": RED, "isFavorite": false }]),
+            ),
+        ];
+        for (name, stored, pictures, expected) in cases {
+            let mut example = json!({ "de": "Guten Abend!", "isSelected": true });
+            if !stored.is_null() {
+                example["images"] = stored;
+            }
+            let stored = json!({ "word": "Abend", "examples": [example] });
+            let sentence = edit(json!({
+                "type": "SPEECH", "de": "Guten Abend!", "translation": {}, "pictures": pictures,
+            }));
+            let vocabulary = edit_with_examples(json!([
+                { "de": "Guten Abend!", "translation": {}, "isSelected": true, "pictures": pictures },
+            ]));
+            for (card_type, edit) in [("SPEECH", sentence), ("VOCABULARY", vocabulary)] {
+                let saved = apply_edit(card_type, stored.clone(), &edit).expect("a saved card");
+                assert_eq!(
+                    saved["examples"][0]["images"], expected,
+                    "{name} ({card_type})"
+                );
+            }
         }
     }
 
@@ -995,7 +1137,7 @@ mod tests {
     #[test]
     fn applies_sentence_edits_to_stored_content() {
         let sentence_edit = |de: &str, translation: Value| {
-            edit(json!({ "type": "SPEECH", "de": de, "translation": translation }))
+            edit(json!({ "type": "SPEECH", "de": de, "translation": translation, "pictures": [] }))
         };
         let cases = [
             (
@@ -1266,7 +1408,9 @@ mod tests {
 
     #[test]
     fn refuses_an_edit_of_another_kind_of_card() {
-        let sentence = edit(json!({ "type": "SPEECH", "de": "Guten Abend!", "translation": {} }));
+        let sentence = edit(
+            json!({ "type": "SPEECH", "de": "Guten Abend!", "translation": {}, "pictures": [] }),
+        );
         let vocabulary = edit_with_examples(json!([]));
         let simple =
             edit(json!({ "type": "SIMPLE", "frontText": "What is a Pod?", "backText": "A unit." }));
@@ -1330,8 +1474,8 @@ mod tests {
                     "forms": [],
                     "translation": {},
                     "examples": [
-                        { "de": "A", "translation": {}, "isSelected": true },
-                        { "de": "B", "translation": {}, "isSelected": true },
+                        { "de": "A", "translation": {}, "isSelected": true, "pictures": [] },
+                        { "de": "B", "translation": {}, "isSelected": true, "pictures": [] },
                     ],
                 }),
             ),
@@ -1353,15 +1497,29 @@ mod tests {
             ),
             (
                 "a blank German sentence",
-                json!({ "type": "SPEECH", "de": "  ", "translation": { "hu": "Tanultam." } }),
+                json!({ "type": "SPEECH", "de": "  ", "translation": { "hu": "Tanultam." }, "pictures": [] }),
             ),
             (
                 "a Swiss German translation of a sentence",
-                json!({ "type": "SPEECH", "de": "Guten Abend!", "translation": { "ch": "Guete Abig!" } }),
+                json!({ "type": "SPEECH", "de": "Guten Abend!", "translation": { "ch": "Guete Abig!" }, "pictures": [] }),
             ),
             (
-                "a sentence's pictures",
-                json!({ "type": "SPEECH", "de": "Guten Abend!", "translation": {}, "pictures": [] }),
+                "a sentence without its pictures",
+                json!({ "type": "SPEECH", "de": "Guten Abend!", "translation": {} }),
+            ),
+            (
+                "an example without its pictures",
+                json!({
+                    "type": "VOCABULARY",
+                    "word": "lernen",
+                    "forms": [],
+                    "translation": {},
+                    "examples": [{ "de": "Ich lerne.", "translation": {}, "isSelected": true }],
+                }),
+            ),
+            (
+                "a picture whose id is no UUID",
+                json!({ "type": "SPEECH", "de": "Guten Abend!", "translation": {}, "pictures": [{ "id": "p1", "isFavorite": true }] }),
             ),
             (
                 "a blank front",

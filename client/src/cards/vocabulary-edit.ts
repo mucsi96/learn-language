@@ -5,7 +5,7 @@ import type {
   Translations,
   VocabularyEdit,
 } from "./api"
-import * as editing from "./edit-state"
+import { toggleFavourite } from "./favourites"
 
 /** A language a German text is translated into, by its code. */
 export type TranslationLanguage = keyof Translations
@@ -21,12 +21,6 @@ export type VocabularyDraft = Omit<EditableVocabularyCard, "forms"> & {
   forms: FormField[]
 }
 
-/**
- * A vocabulary card being edited. Only a draft whose German word is filled in
- * can be saved, so a card never loses its word.
- */
-export type VocabularyEditState = editing.EditState<VocabularyDraft>
-
 /** A change the learner makes on the page. */
 export type VocabularyEditAction =
   | { type: "changeWord"; word: string }
@@ -41,26 +35,25 @@ export type VocabularyEditAction =
       text: string
     }
   | { type: "chooseExample"; index: number }
+  /** Marks a picture of the example at `index` as a favourite, or takes the mark away. */
+  | { type: "toggleFavourite"; index: number; pictureId: string }
   /** Inserts an empty form with `key` so that it becomes the form at `index`. */
   | { type: "insertForm"; index: number; key: string }
   | { type: "changeForm"; index: number; value: string }
   | { type: "removeForm"; index: number }
-  /** `card`, a version "Update" sent, has been saved. */
-  | { type: "saved"; card: VocabularyDraft }
 
-/** The editing state of a card just opened. */
-export function startEditing(
-  card: EditableVocabularyCard
-): VocabularyEditState {
-  return editing.startEditing({
+/** The card as the page starts editing it. */
+export function vocabularyDraft(card: EditableVocabularyCard): VocabularyDraft {
+  return {
     ...card,
     forms: card.forms.map((value, index) => ({ key: String(index), value })),
-  })
+  }
 }
 
 /**
  * What "Update" sends for a draft: its word, translations, word type, gender,
- * forms (the fields' values in order) and examples with the chosen one.
+ * forms (the fields' values in order) and examples with the chosen one and
+ * their pictures.
  */
 export function vocabularyEdit(draft: VocabularyDraft): VocabularyEdit {
   return {
@@ -70,30 +63,19 @@ export function vocabularyEdit(draft: VocabularyDraft): VocabularyEdit {
     gender: draft.gender,
     forms: draft.forms.map((form) => form.value),
     translation: draft.translation,
-    examples: draft.examples.map(({ de, translation, isSelected }) => ({
-      de,
-      translation,
-      isSelected,
-    })),
+    examples: draft.examples,
   }
 }
 
-export function vocabularyEditReducer(
-  state: VocabularyEditState,
-  action: VocabularyEditAction
-): VocabularyEditState {
-  return action.type === "saved"
-    ? editing.markSaved(state, action.card)
-    : editing.change(state, applyAction(state.draft, action), hasWord)
-}
-
-function hasWord(draft: VocabularyDraft): boolean {
+/** A vocabulary card cannot lose its German word. */
+export function hasWord(draft: VocabularyDraft): boolean {
   return draft.word.trim() !== ""
 }
 
-function applyAction(
+/** The draft once the learner made the change `action`. */
+export function applyAction(
   card: VocabularyDraft,
-  action: Exclude<VocabularyEditAction, { type: "saved" }>
+  action: VocabularyEditAction
 ): VocabularyDraft {
   switch (action.type) {
     case "changeWord":
@@ -125,6 +107,11 @@ function applyAction(
           isSelected: index === action.index,
         })),
       }
+    case "toggleFavourite":
+      return updateExample(card, action.index, (example) => ({
+        ...example,
+        pictures: toggleFavourite(example.pictures, action.pictureId),
+      }))
     case "insertForm":
       return {
         ...card,
