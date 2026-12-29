@@ -38,15 +38,19 @@ export type Voice = {
   isEnabled: boolean
 }
 
-/** A voice of the learner's ElevenLabs account that can be added. */
+/** Whose voice it is, and which voices a model can read with. */
+type VoiceProvider = "elevenlabs" | "google"
+
+/** A voice that can be added: of the learner's ElevenLabs account or a Gemini voice. */
 export type OfferedVoice = {
-  /** Its identifier at ElevenLabs. */
+  /** Its identifier at its provider. */
   voiceId: string
   name: string
   /** ElevenLabs' own word, such as "premade"; `null` for a voice without one. */
   category: string | null
   /** Those of the languages it speaks, at least one. */
   languages: Language[]
+  provider: VoiceProvider
 }
 
 export type VoiceModel = {
@@ -54,12 +58,15 @@ export type VoiceModel = {
   name: string
   /** The name to show. */
   label: string
+  /** Only this provider's voices can be read by it. */
+  provider: VoiceProvider
 }
 
 /** What a voice can be added with. */
 type Offer = {
+  /** Never empty: the Gemini voices are always there. */
   voices: OfferedVoice[]
-  /** The first is the default. */
+  /** The first of a provider is the default for its voices. */
   models: VoiceModel[]
 }
 
@@ -67,10 +74,10 @@ type Offer = {
 export type NewVoice = {
   voiceId: string
   language: Language
-  /** The name of an offered model. */
+  /** The name of an offered model of the voice's provider. */
   model: string
   gender: Gender
-  /** Empty for a voice that goes by its name at ElevenLabs. */
+  /** Empty for a voice that goes by its name at its provider. */
   displayName: string
   isEnabled: boolean
 }

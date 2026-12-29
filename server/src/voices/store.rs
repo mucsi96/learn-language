@@ -12,7 +12,7 @@ use crate::schema::learn_language::voice_configurations;
 #[diesel(check_for_backend(diesel::pg::Pg))]
 pub struct StoredVoice {
     pub id: i32,
-    /// Its identifier at ElevenLabs.
+    /// Its identifier at its provider.
     pub voice_id: String,
     pub model: String,
     pub language: String,

@@ -5,7 +5,7 @@ import { offerVoices } from "../ai.ts";
 import { getAccessToken, getReaderAccessToken } from "../auth.ts";
 import { createVoices, rememberedVoices, type VoiceRow } from "../db.ts";
 import { pod } from "../pod.ts";
-import { accountVoices, testVoiceDe, testVoiceHu } from "../voices.ts";
+import { accountVoices, geminiModel, kore, testVoiceDe, testVoiceHu } from "../voices.ts";
 
 const voicesUrl = `${pod.baseUrl}/api/voices`;
 
@@ -100,6 +100,21 @@ test("refuses voices, languages and models that are not offered", async () => {
   expect(await rememberedVoices()).toEqual([]);
 });
 
+test("refuses a model of another provider", async () => {
+  await offerVoices(accountVoices);
+  const token = await getAccessToken();
+  const female: VoiceRow = { ...storedVoice, gender: "female" };
+
+  for (const pair of [
+    { voiceId: kore.id, model: "eleven_v4" },
+    { voiceId: testVoiceDe.id, model: geminiModel.name },
+  ]) {
+    await expectRefusedAsInvalid(await send("POST", voicesUrl, token, { ...female, ...pair }));
+  }
+
+  expect(await rememberedVoices()).toEqual([]);
+});
+
 test("refuses to switch a voice without a gender, even together with choosing one", async () => {
   const withoutGender: VoiceRow = { ...storedVoice, gender: null };
   await createVoices([withoutGender]);
@@ -139,19 +154,51 @@ test("refuses learners without permission to create decks", async () => {
     },
   ]);
   expect(offered.status).toBe(200);
-  expect(await offered.json()).toEqual({
-    voices: [
-      { voiceId: "test-voice-de", name: "Test Voice DE", category: "premade", languages: ["de"] },
-      { voiceId: "test-voice-hu", name: "Test Voice HU", category: "cloned", languages: ["hu"] },
-      { voiceId: "multilingual-voice", name: "Multilingual Voice", category: "premade", languages: ["de", "hu"] },
-      { voiceId: "label-voice", name: "Label Voice", category: "professional", languages: ["de"] },
-    ],
-    models: [
-      { name: "eleven_v4", label: "Eleven v4" },
-      { name: "eleven_v3", label: "Eleven v3" },
-      { name: "eleven_turbo_v2_5", label: "Eleven Turbo v2.5" },
-    ],
-  });
+  const { voices: offeredVoices, models } = await offered.json();
+  // The page's own tests show that all 30 Gemini voices follow.
+  expect(offeredVoices.slice(0, 5)).toEqual([
+    {
+      voiceId: "test-voice-de",
+      name: "Test Voice DE",
+      category: "premade",
+      languages: ["de"],
+      provider: "elevenlabs",
+    },
+    {
+      voiceId: "test-voice-hu",
+      name: "Test Voice HU",
+      category: "cloned",
+      languages: ["hu"],
+      provider: "elevenlabs",
+    },
+    {
+      voiceId: "multilingual-voice",
+      name: "Multilingual Voice",
+      category: "premade",
+      languages: ["de", "hu"],
+      provider: "elevenlabs",
+    },
+    {
+      voiceId: "label-voice",
+      name: "Label Voice",
+      category: "professional",
+      languages: ["de"],
+      provider: "elevenlabs",
+    },
+    {
+      voiceId: "Zephyr",
+      name: "Zephyr (Bright)",
+      category: null,
+      languages: ["de", "hu"],
+      provider: "google",
+    },
+  ]);
+  expect(models).toEqual([
+    { name: "eleven_v4", label: "Eleven v4", provider: "elevenlabs" },
+    { name: "eleven_v3", label: "Eleven v3", provider: "elevenlabs" },
+    { name: "eleven_turbo_v2_5", label: "Eleven Turbo v2.5", provider: "elevenlabs" },
+    { name: "gemini-3.1-flash-tts-preview", label: "Gemini 3.1 Flash TTS", provider: "google" },
+  ]);
   const [added, ...changed] = await changeVoices(token);
   expect(added.status).toBe(201);
   expect(await added.json()).toEqual({
