@@ -35,6 +35,7 @@ import { PictureEditor } from "./PictureEditor"
 import { useCardEditor } from "./useCardEditor"
 import {
   applyAction,
+  canBeApproved,
   hasWord,
   vocabularyDraft,
   vocabularyEdit,
@@ -57,8 +58,9 @@ const genderItems = Object.entries(genderNames).map(([value, label]) => ({
  * A vocabulary card's heading row and fields: its German word and
  * translations, word type and, for a noun, gender, its forms, and its examples
  * with the one it shows while studying and their pictures with their favourite
- * marks. The changes stay here until "Update", "Remove flag" or finished new
- * pictures save them; `kind` is the heading, from the saved card.
+ * marks. The changes stay here until "Update", "Remove flag", "Mark as reviewed",
+ * offered while the card waits in review, or finished new pictures save them;
+ * `kind` is the heading, from the saved card.
  */
 export function VocabularyEditor({
   card,
@@ -67,18 +69,26 @@ export function VocabularyEditor({
   card: EditableVocabularyCard
   kind: string
 }) {
-  const { draft, change, finishPictures, headerProps } = useCardEditor(
-    vocabularyDraft(card),
-    hasWord,
-    vocabularyEdit
-  )
+  const { state, draft, change, finishPictures, approve, headerProps } =
+    useCardEditor(vocabularyDraft(card), hasWord, vocabularyEdit)
   const dispatch = (action: VocabularyEditAction) =>
     change((draft) => applyAction(draft, action))
   const chosen = draft.examples.findIndex((example) => example.isSelected)
 
   return (
     <>
-      <CardHeader {...headerProps} kind={kind} />
+      <CardHeader
+        {...headerProps}
+        kind={kind}
+        approval={
+          card.readiness === "IN_REVIEW"
+            ? {
+                available: canBeApproved(state),
+                onApprove: approve,
+              }
+            : undefined
+        }
+      />
       <div className="flex flex-col gap-8">
         <TranslationFields
           german={draft.word}

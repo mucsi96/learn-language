@@ -6,6 +6,7 @@ import type {
   Translations,
   VocabularyEdit,
 } from "./api"
+import type { EditState } from "./edit-state"
 import { addPicture, toggleFavourite } from "./pictures"
 
 /** A language a German text is translated into, by its code. */
@@ -78,6 +79,25 @@ export function vocabularyEdit(draft: VocabularyDraft): VocabularyEdit {
 /** A vocabulary card cannot lose its German word. */
 export function hasWord(draft: VocabularyDraft): boolean {
   return draft.word.trim() !== ""
+}
+
+/**
+ * Whether the card can be approved: its chosen example has a favourite picture,
+ * both as shown and in the version that would be saved, which differ only while
+ * the German word is empty.
+ */
+export function canBeApproved({
+  draft,
+  saveable,
+}: EditState<VocabularyDraft>): boolean {
+  return hasChosenFavourite(draft) && hasChosenFavourite(saveable)
+}
+
+function hasChosenFavourite({ examples }: VocabularyDraft): boolean {
+  return examples.some(
+    ({ isSelected, pictures }) =>
+      isSelected && pictures.some(({ isFavorite }) => isFavorite)
+  )
 }
 
 /** The draft once the change `action` is made. */

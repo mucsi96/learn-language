@@ -37,6 +37,7 @@ pub fn routes() -> Router<AppState> {
         .route("/cards/move-to-draft", post(move_to_draft))
         .route("/cards/suggested-known", get(count_suggested_known))
         .route("/card", get(show).put(update).delete(remove))
+        .route("/card/approve", post(approve))
         .route("/card/flag", put(set_flag))
 }
 
@@ -85,12 +86,18 @@ async fn show(
     DbConn(mut conn): DbConn,
     extract::Query(CardQuery { source_id, id }): extract::Query<CardQuery>,
 ) -> Result<Json<edit::CardDetails>, AppError> {
-    let (flagged, card_type, data) = store::find(&mut conn, &source_id, &id)
+    let (flagged, readiness, card_type, data) = store::find(&mut conn, &source_id, &id)
         .await?
         .ok_or(AppError::NotFound)?;
-    let card = edit::CardDetails::new(id, source_id, flagged, &card_type, data)
-        .map_err(AppError::internal)?;
-    Ok(Json(card))
+    let (readiness, card_type) = parse_stored(readiness, card_type).map_err(AppError::internal)?;
+    let content = edit::ContentDetails::new(card_type, data).map_err(AppError::internal)?;
+    Ok(Json(edit::CardDetails {
+        id,
+        source_id,
+        flagged,
+        readiness,
+        content,
+    }))
 }
 
 /// Saves a card's content as the Edit Card page shows it, keeping its
@@ -131,6 +138,34 @@ async fn save_edit(
     })?;
     store::replace_data(conn, id, data).await?;
     Ok(())
+}
+
+/// Approves a card waiting in review and saves its content exactly as `update`
+/// does, all or nothing. The chosen example needs a favourite picture. A card
+/// the source does not hold is not found; one that does not wait in review is
+/// refused.
+async fn approve(
+    _: CreateDeck,
+    DbConn(mut conn): DbConn,
+    extract::Query(CardQuery { source_id, id }): extract::Query<CardQuery>,
+    extract::Json(edit): extract::Json<edit::CardEdit>,
+) -> Result<StatusCode, AppError> {
+    if !edit.has_chosen_favourite() {
+        return Err(AppError::Invalid(
+            "The chosen example needs a favourite picture",
+        ));
+    }
+    conn.transaction(async |conn| {
+        save_edit(conn, &source_id, &id, &edit).await?;
+        if !store::approve(conn, &id).await? {
+            return Err(AppError::Conflict(
+                "The card does not wait in review".into(),
+            ));
+        }
+        Ok(())
+    })
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// The mark a learner sets on a card for a closer look later, with the

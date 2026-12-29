@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query"
 import { toast } from "sonner"
 import { fetchApi } from "@/lib/api"
 import { navigate } from "@/lib/location"
@@ -124,13 +129,18 @@ export type EditableExample = {
   pictures: EditablePicture[]
 }
 
-/** A vocabulary card as the Edit Card page shows it. */
-export type EditableVocabularyCard = {
-  type: "VOCABULARY"
+/** What the Edit Card page knows of every card, whatever its type. */
+type EditableCardBase = {
   id: string
   sourceId: string
   /** Whether the learner marked it for a closer look. */
   flagged: boolean
+  readiness: Readiness
+}
+
+/** A vocabulary card as the Edit Card page shows it. */
+export type EditableVocabularyCard = EditableCardBase & {
+  type: "VOCABULARY"
   /** The German word. */
   word: string
   wordType?: WordType
@@ -141,12 +151,8 @@ export type EditableVocabularyCard = {
 }
 
 /** A sentence card as the Edit Card page shows it. */
-export type EditableSentenceCard = {
+export type EditableSentenceCard = EditableCardBase & {
   type: "SPEECH"
-  id: string
-  sourceId: string
-  /** Whether the learner marked it for a closer look. */
-  flagged: boolean
   /** The sentence the card shows while studying, with every picture it has. */
   sentence: {
     /** The German sentence. */
@@ -157,12 +163,8 @@ export type EditableSentenceCard = {
 }
 
 /** A grammar card as the Edit Card page shows it. */
-export type EditableGrammarCard = {
+export type EditableGrammarCard = EditableCardBase & {
   type: "GRAMMAR"
-  id: string
-  sourceId: string
-  /** Whether the learner marked it for a closer look. */
-  flagged: boolean
   /** The sentence the card shows while studying. */
   sentence: {
     /** The German sentence, its gaps in square brackets. */
@@ -174,12 +176,8 @@ export type EditableGrammarCard = {
 }
 
 /** A simple card as the Edit Card page shows it: its texts, front and back in Markdown. */
-export type EditableSimpleCard = {
+export type EditableSimpleCard = EditableCardBase & {
   type: "SIMPLE"
-  id: string
-  sourceId: string
-  /** Whether the learner marked it for a closer look. */
-  flagged: boolean
   frontText: string
   backText: string
   topic?: string
@@ -201,7 +199,7 @@ export type VocabularyEdit = {
 export type SentenceEdit = { type: "SPEECH" } & EditableSentenceCard["sentence"]
 
 /** What "Update" sends for a simple card: its texts as typed. */
-export type SimpleEdit = Omit<EditableSimpleCard, "id" | "sourceId" | "flagged">
+export type SimpleEdit = Omit<EditableSimpleCard, keyof EditableCardBase>
 
 /**
  * What "Update" sends for a grammar card: its sentence with the gaps in
@@ -246,6 +244,23 @@ function savesOf(sourceId: string, cardId: string) {
   return { id: JSON.stringify(["save-card", sourceId, cardId]) }
 }
 
+/** Refreshes everything that shows a card or counts it, once its content is saved. */
+function refreshSavedCard(
+  queryClient: QueryClient,
+  sourceId: string,
+  cardId: string
+) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: ["card", sourceId, cardId] }),
+    // Forgotten, so the Cards page never shows the outdated content first.
+    queryClient.resetQueries({ queryKey: ["cards", sourceId] }),
+    // The Sources page counts the cards by readiness and those that miss information.
+    queryClient.invalidateQueries({ queryKey: ["sources"] }),
+    // The flashcard shows the saved content.
+    queryClient.invalidateQueries({ queryKey: ["study"] }),
+  ])
+}
+
 /**
  * Saves the card's content as the edit says, keeping its pictures, readiness
  * and learning progress. A failure is reported by the app's notification and
@@ -266,17 +281,37 @@ export function useUpdateCard(sourceId: string, cardId: string) {
       ),
     onSuccess: () => {
       toast.success("Card updated successfully", notice)
-      return Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: ["card", sourceId, cardId],
-        }),
-        // Forgotten, so the Cards page never shows the outdated content first.
-        queryClient.resetQueries({ queryKey: ["cards", sourceId] }),
-        // The Sources page counts the cards that miss information.
-        queryClient.invalidateQueries({ queryKey: ["sources"] }),
-        // The flashcard shows the saved content.
-        queryClient.invalidateQueries({ queryKey: ["study"] }),
-      ])
+      return refreshSavedCard(queryClient, sourceId, cardId)
+    },
+  })
+}
+
+/**
+ * Saves the card's content like `useUpdateCard` and makes the card, which
+ * waits in review, a reviewed one, all or nothing. A failure is reported by
+ * the app's notification and changes nothing.
+ */
+export function useApproveCard(sourceId: string, cardId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    scope: savesOf(sourceId, cardId),
+    mutationFn: (edit: CardEdit) =>
+      fetchApi<void>(
+        `/api/card/approve?${new URLSearchParams({ sourceId, id: cardId })}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(edit),
+        }
+      ),
+    onSuccess: () => {
+      toast.success("Card marked as reviewed successfully", notice)
+      // At once, so the page never offers to approve the card again.
+      queryClient.setQueryData<EditableCard>(
+        ["card", sourceId, cardId],
+        (card) => card && { ...card, readiness: "REVIEWED" }
+      )
+      return refreshSavedCard(queryClient, sourceId, cardId)
     },
   })
 }

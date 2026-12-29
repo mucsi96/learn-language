@@ -22,6 +22,12 @@ const DRAFT: &str = Readiness::Draft.as_str();
 /// A card offered for study.
 const READY: &str = Readiness::Ready.as_str();
 
+/// A card waiting for the learner's approval.
+const IN_REVIEW: &str = Readiness::InReview.as_str();
+
+/// A card the learner approved, which is not offered for study yet.
+const REVIEWED: &str = Readiness::Reviewed.as_str();
+
 /// A card the learner knows, which is no longer offered for study.
 const KNOWN: &str = Readiness::Known.as_str();
 
@@ -310,17 +316,17 @@ pub async fn save(
     Ok(written == 1)
 }
 
-/// Whether the source's card `id` is flagged, with its stored type and
-/// content, or `None` when the source holds no such card.
+/// Whether the source's card `id` is flagged, with its stored readiness, type
+/// and content, or `None` when the source holds no such card.
 pub async fn find(
     conn: &mut AsyncPgConnection,
     source_id: &str,
     id: &str,
-) -> diesel::QueryResult<Option<(bool, String, serde_json::Value)>> {
+) -> diesel::QueryResult<Option<(bool, String, String, serde_json::Value)>> {
     cards::table
         .filter(cards::id.eq(id))
         .filter(cards::source_id.eq(source_id))
-        .select((cards::flagged, cards::type_, cards::data))
+        .select((cards::flagged, cards::readiness, cards::type_, cards::data))
         .first(conn)
         .await
         .optional()
@@ -368,6 +374,17 @@ pub async fn set_flagged(
         .execute(conn)
         .await?;
     Ok(())
+}
+
+/// Makes the card `id` reviewed, touching nothing else of it. Returns false,
+/// writing nothing, when it does not wait in review.
+pub async fn approve(conn: &mut AsyncPgConnection, id: &str) -> diesel::QueryResult<bool> {
+    let approved = diesel::update(cards::table.find(id))
+        .filter(cards::readiness.eq(IN_REVIEW))
+        .set(cards::readiness.eq(REVIEWED))
+        .execute(conn)
+        .await?;
+    Ok(approved == 1)
 }
 
 /// Deletes the cards `ids` for good, with their learning history; the study

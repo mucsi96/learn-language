@@ -11,10 +11,17 @@ import {
 } from "@/components/ui/dialog"
 import { useDeleteCard } from "./api"
 
+/** Approving a card: whether it can be approved as shown, and what does it. */
+type CardApproval = {
+  available: boolean
+  onApprove: () => void
+}
+
 /**
  * The Edit Card page's heading row: the card's kind, then "Delete card",
- * "Remove flag" for a flagged card, and "Update". Without `onUpdate` the card
- * has nothing to save, so "Update" is disabled.
+ * "Remove flag" for a flagged card, "Mark as reviewed" for a card that can be
+ * approved here, and "Update". Without `onUpdate` the card has nothing to save,
+ * so "Update" is disabled.
  */
 export function CardHeader({
   sourceId,
@@ -25,6 +32,7 @@ export function CardHeader({
   removingFlag = false,
   onUpdate,
   updating = false,
+  approval,
 }: {
   sourceId: string
   cardId: string
@@ -34,8 +42,11 @@ export function CardHeader({
   removingFlag?: boolean
   onUpdate?: () => void
   updating?: boolean
+  /** Left out for a card that does not wait for approval. */
+  approval?: CardApproval
 }) {
   const [confirming, setConfirming] = useState(false)
+  const saving = updating || removingFlag
 
   return (
     <header className="flex flex-wrap items-center gap-3">
@@ -46,18 +57,20 @@ export function CardHeader({
         Delete card
       </Button>
       {flagged && (
-        <Button
-          variant="outline"
-          onClick={onRemoveFlag}
-          disabled={removingFlag || updating}
-        >
+        <Button variant="outline" onClick={onRemoveFlag} disabled={saving}>
           Remove flag
         </Button>
       )}
-      <Button
-        onClick={onUpdate}
-        disabled={!onUpdate || updating || removingFlag}
-      >
+      {approval && (
+        <Button
+          variant="outline"
+          onClick={approval.onApprove}
+          disabled={!approval.available || saving}
+        >
+          Mark as reviewed
+        </Button>
+      )}
+      <Button onClick={onUpdate} disabled={!onUpdate || saving}>
         Update
       </Button>
       <Dialog open={confirming} onOpenChange={setConfirming}>
