@@ -36,6 +36,8 @@ const marks = (page: Page) =>
 const mark = (page: Page, word: string) => audioDialog(page).getByRole("button", { name: word, exact: true });
 /** How many of the cards are completed, such as "1 / 2". */
 const finished = (page: Page, text: string) => audioDialog(page).getByText(text, { exact: true });
+/** How many texts are being read and how many wait for their turn. */
+const audioCalls = (page: Page) => audioDialog(page).getByRole("region", { name: "Audio API", exact: true });
 const germanWords = (page: Page) => page.getByRole("textbox", { name: "German translation", exact: true });
 const counter = (page: Page) => page.getByRole("status", { name: /^Remaining cards/ });
 const notifications = (page: Page) => page.getByRole("region", { name: /^Notifications/ });
@@ -60,6 +62,12 @@ async function generateAudio(page: Page, count: number): Promise<void> {
   await page.goto(reviewAddress);
   await expect(generateButton(page)).toHaveText(`Generate audio for ${count} cards`);
   await generateButton(page).click();
+}
+
+/** Checks how many texts are being read and how many wait for their turn. */
+async function expectAudioCalls(page: Page, active: number, waiting: number): Promise<void> {
+  await expect(audioCalls(page).getByText(`${active} active`, { exact: true })).toBeVisible();
+  await expect(audioCalls(page).getByText(`${waiting} waiting`, { exact: true })).toBeVisible();
 }
 
 /** Waits for the message that `count` cards got their audio. */
@@ -96,6 +104,11 @@ const sprechen = {
   hungarian: "beszélni",
   examples: [{ german: "Ich spreche Deutsch.", hungarian: "Németül beszélek.", chosen: true }],
 };
+const fahren = {
+  id: "fahren",
+  word: "fahren",
+  examples: [{ german: "Wir fahren morgen mit dem Zug nach Berlin.", chosen: true }],
+};
 const haus = { id: "haus-haz", word: "Haus", hungarian: "ház" };
 const hund = { id: "hund-kutya", word: "Hund", hungarian: "kutya" };
 
@@ -126,6 +139,7 @@ async function expectNothingMade(page: Page, reason: string): Promise<void> {
   await expect(notification(page, `Batch audio creation failed: ${reason}`)).toHaveAttribute("data-type", "error");
   await expect(failures(page)).toHaveCount(0);
   await expect(marks(page)).toHaveCount(0);
+  await expectAudioCalls(page, 0, 0);
   await expect(closeButton(page)).toBeVisible();
   expect(await aiRequests()).toEqual([]);
   expect(await rememberedCalls()).toEqual([]);
@@ -540,6 +554,83 @@ test("reads at most three texts at once, card by card", async ({ page }) => {
   await releaseSpeech(testVoiceDe.id);
 
   await expect(finished(page, "2 / 2")).toBeVisible();
+});
+
+test("names the steps of a card", async ({ page }) => {
+  await createVoices([germanVoice]);
+  await createReviewed(fahren);
+  await holdSpeech("fahren");
+  await holdSpeech("Wir fahren morgen mit dem Zug nach Berlin.");
+  let save = () => {};
+  const saving = new Promise<void>((resolve) => (save = resolve));
+  await page.route("**/api/card/audio?*", async (route) => {
+    await saving;
+    await route.fallback();
+  });
+  const hint = (text: string) => page.getByText(text, { exact: true });
+
+  await generateAudio(page, 1);
+  await mark(page, "fahren").hover();
+
+  await expect(hint("fahren: Generating audio...")).toBeVisible();
+  await expect(mark(page, "fahren")).toHaveAccessibleDescription("In progress. fahren: Generating audio...");
+
+  await releaseSpeech("fahren");
+
+  await expect(hint('fahren: Generated "fahren"')).toBeVisible();
+  await expect(mark(page, "fahren")).toHaveAccessibleDescription('In progress. fahren: Generated "fahren"');
+
+  await releaseSpeech("Wir fahren morgen mit dem Zug nach Berlin.");
+
+  await expect(hint("fahren: Updating card...")).toBeVisible();
+  await expect(mark(page, "fahren")).toHaveAccessibleDescription("In progress. fahren: Updating card...");
+
+  save();
+
+  await expect(mark(page, "fahren")).toHaveAccessibleDescription("Completed. fahren: Done");
+  // The dialog has grown by its button "Close", which moved the mark.
+  await expect(closeButton(page)).toBeVisible();
+  await mark(page, "fahren").hover();
+  await expect(hint("fahren: Done")).toBeVisible();
+});
+
+test("cuts a long text in the hint", async ({ page }) => {
+  await createVoices([germanVoice]);
+  await createReviewed(fahren);
+  await holdSpeech("fahren");
+  await holdSpeech("Wir fahren morgen mit dem Zug nach Berlin.");
+
+  await generateAudio(page, 1);
+  await mark(page, "fahren").hover();
+  await releaseSpeech("Wir fahren morgen mit dem Zug nach Berlin.");
+
+  await expect(page.getByText('fahren: Generated "Wir fahren morgen mit dem Zug ..."', { exact: true })).toBeVisible();
+
+  await releaseSpeech("fahren");
+
+  await expectSuccess(page, 1);
+});
+
+test("counts running and waiting texts", async ({ page }) => {
+  await createBothVoices();
+  await createReviewed({ ...verstehen, due: daysAgo(2) });
+  await createReviewed({ ...sprechen, examples: [], due: daysAgo(1) });
+  await holdSpeech(testVoiceDe.id);
+  await holdSpeech(testVoiceHu.id);
+
+  await generateAudio(page, 2);
+
+  await expectAudioCalls(page, 3, 1);
+  await expect(mark(page, "verstehen")).toHaveAccessibleDescription(/^In progress\./);
+  await expect(mark(page, "sprechen")).toHaveAccessibleDescription("Waiting. sprechen: Queued");
+  await mark(page, "sprechen").hover();
+  await expect(page.getByText("sprechen: Queued", { exact: true })).toBeVisible();
+
+  await releaseSpeech(testVoiceDe.id);
+  await releaseSpeech(testVoiceHu.id);
+
+  await expect(finished(page, "2 / 2")).toBeVisible();
+  await expectAudioCalls(page, 0, 0);
 });
 
 test("the dialog stays until all cards are finished", async ({ page }) => {
