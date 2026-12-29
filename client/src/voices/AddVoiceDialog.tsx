@@ -68,13 +68,18 @@ type Details = {
   isEnabled: boolean
 }
 
+/** Those of the models that can read with `voice`; the first is the default. */
+function modelsFor(voice: OfferedVoice, models: VoiceModel[]): VoiceModel[] {
+  return models.filter(({ provider }) => provider === voice.provider)
+}
+
 /** What the details are when `voice` has just been chosen. */
 function startingDetails(voice: OfferedVoice, models: VoiceModel[]): Details {
   return {
     voice,
     gender: null,
     language: voice.languages.length === 1 ? voice.languages[0] : null,
-    model: models[0].name,
+    model: modelsFor(voice, models)[0].name,
     displayName: voice.name,
     isEnabled: true,
   }
@@ -107,8 +112,8 @@ function AddVoiceForm({ onAdd }: { onAdd: (voice: NewVoice) => void }) {
       <FieldGroup className="-mx-1 min-h-0 overflow-y-auto px-1">
         <ChoiceField
           label="Voice"
-          placeholder={voicePlaceholder(offer?.voices, isPending)}
-          disabled={!offer?.voices.length}
+          placeholder={voicePlaceholder(offer !== undefined, isPending)}
+          disabled={!offer}
           options={(offer?.voices ?? []).map((voice) => ({
             value: voice.voiceId,
             label: voice.name,
@@ -127,7 +132,7 @@ function AddVoiceForm({ onAdd }: { onAdd: (voice: NewVoice) => void }) {
         {offer && details && (
           <DetailFields
             details={details}
-            models={offer.models}
+            models={modelsFor(details.voice, offer.models)}
             onChange={(changes) => setDetails({ ...details, ...changes })}
           />
         )}
@@ -149,6 +154,7 @@ function DetailFields({
   onChange,
 }: {
   details: Details
+  /** Those the chosen voice can be read by. */
   models: VoiceModel[]
   onChange: (changes: Partial<Details>) => void
 }) {
@@ -176,7 +182,7 @@ function DetailFields({
         options={models.map(({ name, label }, index) => ({
           value: name,
           label,
-          note: index === 0 ? "(default)" : undefined,
+          note: index === 0 && models.length > 1 ? "(default)" : undefined,
         }))}
         value={details.model}
         onChoose={(model) => onChange({ model })}
@@ -248,14 +254,10 @@ function ChoiceField<Value extends string>({
   )
 }
 
-/** What "Voice" shows while none is chosen; `voices` is `undefined` when they could not be loaded. */
-function voicePlaceholder(
-  voices: OfferedVoice[] | undefined,
-  isPending: boolean
-): string {
+/** What "Voice" shows while none is chosen. */
+function voicePlaceholder(isLoaded: boolean, isPending: boolean): string {
   if (isPending) return "Loading voices"
-  if (!voices) return "Voices could not be loaded"
-  return voices.length ? "Select a voice" : "No voices for German or Hungarian"
+  return isLoaded ? "Select a voice" : "Voices could not be loaded"
 }
 
 /** The kind of voice, when it is worth telling, and the languages it speaks. */

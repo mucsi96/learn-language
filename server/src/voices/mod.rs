@@ -1,5 +1,5 @@
-//! The voices the learner chose to read cards aloud, and those ElevenLabs
-//! offers to choose from.
+//! The voices the learner chose to read cards aloud, and those of ElevenLabs
+//! and Google to choose from.
 
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -8,12 +8,17 @@ use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 
 use crate::AppState;
-use crate::ai::{AccountVoice, AiClient};
+use crate::ai::{AccountVoice, AiClient, AiError};
 use crate::auth::CreateDeck;
 use crate::db::{DbConn, DbPool};
 use crate::error::AppError;
 use crate::extract;
 
+use gemini::GeminiVoice;
+use models::{ChosenModel, MODELS, VoiceModel, VoiceProvider};
+
+mod gemini;
+mod models;
 mod store;
 
 pub fn routes() -> Router<AppState> {
@@ -87,31 +92,52 @@ impl Gender {
     }
 }
 
-/// A voice model the product offers.
+/// A voice as its provider knows it.
 #[derive(Serialize)]
-struct VoiceModel {
-    /// ElevenLabs' name for it.
-    name: &'static str,
-    /// What the learner sees.
-    label: &'static str,
+#[serde(rename_all = "camelCase")]
+struct ProviderVoice {
+    /// Its identifier at the provider.
+    voice_id: String,
+    name: String,
+    /// ElevenLabs' own word; a Gemini voice has none.
+    category: Option<String>,
+    /// Those it speaks of the languages voices can be chosen for.
+    languages: Vec<Language>,
+    provider: VoiceProvider,
 }
 
-/// Every offered voice model, in the order they are offered. The first is the
-/// default.
-static MODELS: [VoiceModel; 3] = [
-    VoiceModel {
-        name: "eleven_v4",
-        label: "Eleven v4",
-    },
-    VoiceModel {
-        name: "eleven_v3",
-        label: "Eleven v3",
-    },
-    VoiceModel {
-        name: "eleven_turbo_v2_5",
-        label: "Eleven Turbo v2.5",
-    },
-];
+impl From<AccountVoice> for ProviderVoice {
+    fn from(voice: AccountVoice) -> Self {
+        Self {
+            languages: Language::spoken_by(&voice),
+            name: voice.name.unwrap_or_else(|| voice.id.clone()),
+            voice_id: voice.id,
+            category: voice.category,
+            provider: VoiceProvider::ElevenLabs,
+        }
+    }
+}
+
+impl From<&GeminiVoice> for ProviderVoice {
+    fn from(voice: &GeminiVoice) -> Self {
+        Self {
+            voice_id: voice.name.to_owned(),
+            name: format!("{} ({})", voice.name, voice.style),
+            category: None,
+            languages: Language::ALL.to_vec(),
+            provider: VoiceProvider::Google,
+        }
+    }
+}
+
+/// Every voice of the ElevenLabs account, in ElevenLabs' order and whatever it
+/// speaks, and then the Gemini voices.
+async fn catalogue(ai: &AiClient) -> Result<Vec<ProviderVoice>, AiError> {
+    let account = ai.voices().await?.into_iter().map(ProviderVoice::from);
+    Ok(account
+        .chain(gemini::VOICES.iter().map(ProviderVoice::from))
+        .collect())
+}
 
 /// One of the learner's voices as the Voices page shows it.
 #[derive(Serialize)]
@@ -120,7 +146,7 @@ struct Voice {
     id: i32,
     language: Language,
     name: String,
-    /// ElevenLabs' own word; none for a voice it no longer offers.
+    /// None for a voice without one or no longer offered.
     category: Option<String>,
     /// The model's label, or its stored name when it is not offered.
     model: String,
@@ -130,17 +156,19 @@ struct Voice {
 }
 
 impl Voice {
-    /// The `stored` voice, which is for `language`, with what ElevenLabs tells
-    /// about it.
-    fn new(stored: store::StoredVoice, language: Language, account: &[AccountVoice]) -> Self {
-        let listed = account.iter().find(|voice| voice.id == stored.voice_id);
-        let model = MODELS.iter().find(|model| model.name == stored.model);
+    /// The `stored` voice, which is for `language`, with what the `catalogue`
+    /// tells about it.
+    fn new(stored: store::StoredVoice, language: Language, catalogue: &[ProviderVoice]) -> Self {
+        let listed = catalogue
+            .iter()
+            .find(|voice| voice.voice_id == stored.voice_id);
+        let model = models::find(&stored.model);
         Self {
             id: stored.id,
             language,
             name: stored
                 .display_name
-                .or_else(|| listed?.name.clone())
+                .or_else(|| listed.map(|voice| voice.name.clone()))
                 .unwrap_or(stored.voice_id),
             category: listed.and_then(|voice| voice.category.clone()),
             model: model.map_or(stored.model, |model| model.label.to_owned()),
@@ -160,12 +188,12 @@ async fn list(
     let stored = store::list(&mut conn).await?;
     // Returned to the pool: a connection is not kept while ElevenLabs answers.
     drop(conn);
-    let account = ai.voices().await.map_err(AppError::unavailable)?;
+    let catalogue = catalogue(&ai).await.map_err(AppError::unavailable)?;
     let voices = stored
         .into_iter()
         .filter_map(|voice| {
             let language = Language::parse(&voice.language)?;
-            Some(Voice::new(voice, language, &account))
+            Some(Voice::new(voice, language, &catalogue))
         })
         .collect();
     Ok(Json(voices))
@@ -174,64 +202,28 @@ async fn list(
 /// What the learner can choose from to add a voice.
 #[derive(Serialize)]
 struct Offer {
-    voices: Vec<OfferedVoice>,
+    voices: Vec<ProviderVoice>,
     models: &'static [VoiceModel],
 }
 
-/// A voice of the ElevenLabs account that speaks at least one of the languages.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct OfferedVoice {
-    voice_id: String,
-    name: String,
-    category: Option<String>,
-    languages: Vec<Language>,
-}
-
-impl OfferedVoice {
-    /// None when `voice` speaks none of the languages.
-    fn new(voice: AccountVoice) -> Option<Self> {
-        let languages = Language::spoken_by(&voice);
-        (!languages.is_empty()).then(|| Self {
-            name: voice.name.unwrap_or_else(|| voice.id.clone()),
-            voice_id: voice.id,
-            category: voice.category,
-            languages,
-        })
-    }
-}
-
-/// The voices and voice models offered, in the order they are offered.
+/// The voices that speak at least one of the languages, and the voice models,
+/// each in the order they are offered.
 async fn offered(_: CreateDeck, State(ai): State<AiClient>) -> Result<Json<Offer>, AppError> {
-    let account = ai.voices().await.map_err(AppError::unavailable)?;
+    let catalogue = catalogue(&ai).await.map_err(AppError::unavailable)?;
     Ok(Json(Offer {
-        voices: account.into_iter().filter_map(OfferedVoice::new).collect(),
+        voices: catalogue
+            .into_iter()
+            .filter(|voice| !voice.languages.is_empty())
+            .collect(),
         models: &MODELS,
     }))
-}
-
-/// ElevenLabs' name of an offered voice model.
-#[derive(Deserialize)]
-#[serde(try_from = "String")]
-struct ModelName(String);
-
-impl TryFrom<String> for ModelName {
-    type Error = &'static str;
-
-    fn try_from(name: String) -> Result<Self, Self::Error> {
-        if MODELS.iter().any(|model| model.name == name) {
-            Ok(Self(name))
-        } else {
-            Err("not a voice model the product offers")
-        }
-    }
 }
 
 /// Longest display name, in characters, as the database stores it.
 const MAX_DISPLAY_NAME_LEN: usize = 255;
 
 /// What the learner calls a voice, without surrounding whitespace. None when
-/// nothing is left: the voice then goes by its name at ElevenLabs.
+/// nothing is left: the voice then goes by its name at its provider.
 #[derive(Deserialize)]
 #[serde(try_from = "Option<String>")]
 struct DisplayName(Option<String>);
@@ -259,22 +251,26 @@ impl TryFrom<Option<String>> for DisplayName {
 struct NewVoice {
     voice_id: String,
     language: Language,
-    model: ModelName,
+    model: ChosenModel,
     gender: Gender,
     display_name: DisplayName,
     is_enabled: bool,
 }
 
-/// Adds a voice that ElevenLabs offers, for a language it speaks.
+/// Adds an offered voice, for a language it speaks and with a model of its
+/// provider.
 async fn add(
     _: CreateDeck,
     State(ai): State<AiClient>,
     State(pool): State<DbPool>,
     extract::Json(new): extract::Json<NewVoice>,
 ) -> Result<(StatusCode, Json<Voice>), AppError> {
-    let account = ai.voices().await.map_err(AppError::unavailable)?;
-    let is_offered = account.iter().any(|voice| {
-        voice.id == new.voice_id && Language::spoken_by(voice).contains(&new.language)
+    let catalogue = catalogue(&ai).await.map_err(AppError::unavailable)?;
+    let ChosenModel(model) = new.model;
+    let is_offered = catalogue.iter().any(|voice| {
+        voice.voice_id == new.voice_id
+            && voice.languages.contains(&new.language)
+            && voice.provider == model.provider
     });
     if !is_offered {
         return Err(AppError::BadRequest);
@@ -284,7 +280,7 @@ async fn add(
     let mut conn = pool.get().await?;
     let voice = store::NewVoice {
         voice_id: &new.voice_id,
-        model: &new.model.0,
+        model: model.name,
         language: new.language.as_str(),
         display_name: new.display_name.0.as_deref(),
         is_enabled: new.is_enabled,
@@ -295,7 +291,7 @@ async fn add(
         .ok_or(AppError::Conflict(
             "This voice has already been added for this language and model".into(),
         ))?;
-    let added = Voice::new(added, new.language, &account);
+    let added = Voice::new(added, new.language, &catalogue);
     Ok((StatusCode::CREATED, Json(added)))
 }
 
@@ -308,7 +304,7 @@ enum Change {
     Enabled { is_enabled: bool },
 }
 
-/// Changes a voice, also one that ElevenLabs no longer offers. One without a
+/// Changes a voice, also one that is no longer offered. One without a
 /// gender cannot be enabled or disabled until it has one.
 async fn change(
     _: CreateDeck,

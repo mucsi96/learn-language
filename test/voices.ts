@@ -1,4 +1,5 @@
-// The voices of the learner's ElevenLabs account, for `offerVoices` in ai.ts.
+// The voices the tests use: those of the learner's ElevenLabs account, for
+// `offerVoices` in ai.ts, and Gemini voices, which are always offered.
 
 /** A voice as ElevenLabs lists it. Languages are codes, such as `de`. */
 export type AccountVoice = {
@@ -53,3 +54,13 @@ export const englishVoice: AccountVoice = {
 
 /** Every voice of the account, in the order ElevenLabs lists them. */
 export const accountVoices = [testVoiceDe, testVoiceHu, multilingualVoice, labelVoice, englishVoice];
+
+/** A Gemini voice: its name at Google, and with its style, as the app shows it. */
+export type GeminiVoice = { id: string; name: string };
+
+export const kore: GeminiVoice = { id: "Kore", name: "Kore (Firm)" };
+
+export const puck: GeminiVoice = { id: "Puck", name: "Puck (Upbeat)" };
+
+/** What the app calls the only model of the Gemini voices, and how it is stored. */
+export const geminiModel = { name: "gemini-3.1-flash-tts-preview", label: "Gemini 3.1 Flash TTS" };

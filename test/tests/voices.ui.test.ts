@@ -4,7 +4,17 @@ import { chooseOption, edges, tableColumns } from "../app.ts";
 import { createVoices, forgetVoiceSetup, rememberedVoices, voicesForAudio } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { restart } from "../pod.ts";
-import { accountVoices, multilingualVoice, testVoiceDe, testVoiceHu, type AccountVoice } from "../voices.ts";
+import {
+  accountVoices,
+  geminiModel,
+  kore,
+  multilingualVoice,
+  puck,
+  testVoiceDe,
+  testVoiceHu,
+  type AccountVoice,
+  type GeminiVoice,
+} from "../voices.ts";
 
 const address = "/settings/voices";
 
@@ -13,6 +23,40 @@ const voicesAddress = /\/api\/voices$/;
 
 /** Where the app changes and deletes one voice. */
 const voiceAddress = /\/api\/voices\/\d+$/;
+
+/** The options of the Gemini voices, in the order they are offered. */
+const geminiOptions = [
+  "Zephyr (Bright)",
+  "Puck (Upbeat)",
+  "Charon (Informative)",
+  "Kore (Firm)",
+  "Fenrir (Excitable)",
+  "Leda (Youthful)",
+  "Orus (Firm)",
+  "Aoede (Breezy)",
+  "Callirrhoe (Easy-going)",
+  "Autonoe (Bright)",
+  "Enceladus (Breathy)",
+  "Iapetus (Clear)",
+  "Umbriel (Easy-going)",
+  "Algieba (Smooth)",
+  "Despina (Smooth)",
+  "Erinome (Clear)",
+  "Algenib (Gravelly)",
+  "Rasalgethi (Informative)",
+  "Laomedeia (Upbeat)",
+  "Achernar (Soft)",
+  "Alnilam (Firm)",
+  "Schedar (Even)",
+  "Gacrux (Mature)",
+  "Pulcherrima (Forward)",
+  "Achird (Friendly)",
+  "Zubenelgenubi (Casual)",
+  "Vindemiatrix (Gentle)",
+  "Sadachbia (Lively)",
+  "Sadaltager (Knowledgeable)",
+  "Sulafat (Warm)",
+].map((name) => `${name} (German, Hungarian)`);
 
 const heading = (page: Page) => page.getByRole("heading", { level: 1, name: "Voice", exact: true });
 const languageHeading = (page: Page, language: string) =>
@@ -86,7 +130,7 @@ async function openAddDialog(page: Page) {
 }
 
 /** Chooses `voice` in the add dialog. */
-async function chooseVoice(page: Page, voice: AccountVoice) {
+async function chooseVoice(page: Page, voice: AccountVoice | GeminiVoice) {
   await dialogChoice(page, "Voice").click();
   await page.getByRole("option", { name: voice.name }).click();
 }
@@ -181,6 +225,19 @@ test("names voices with and without a display name", async ({ page }) => {
     .toEqual([{ Name: "Morning voice" }, { Name: "Multilingual Voice" }, { Name: "retired-voice" }]);
 });
 
+test("names Gemini voices with their style", async ({ page }) => {
+  await createVoices([
+    { voiceId: kore.id, model: geminiModel.name },
+    { voiceId: puck.id, model: geminiModel.name, displayName: "Cheerful voice" },
+  ]);
+
+  await page.goto(address);
+
+  await expect
+    .poll(() => tableColumns(group(page, "German"), ["Name"]))
+    .toEqual([{ Name: "Kore (Firm)" }, { Name: "Cheerful voice" }]);
+});
+
 test("shows the category of each voice", async ({ page }) => {
   await offerVoices(accountVoices);
   await createVoices([
@@ -202,6 +259,16 @@ test("shows the category of each voice", async ({ page }) => {
     ]);
 });
 
+test("shows no category for a Gemini voice", async ({ page }) => {
+  await createVoices([{ voiceId: kore.id, model: geminiModel.name }]);
+
+  await page.goto(address);
+
+  await expect
+    .poll(() => tableColumns(group(page, "German"), ["Name", "Type"]))
+    .toEqual([{ Name: "Kore (Firm)", Type: "" }]);
+});
+
 test("shows the model of a voice", async ({ page }) => {
   await offerVoices(accountVoices);
   await createVoices([{ voiceId: testVoiceDe.id, model: "eleven_v3" }]);
@@ -219,6 +286,7 @@ test("setting up keeps the voices already stored", async ({ page }) => {
     { voiceId: "voice-b", displayName: "Voice B", model: "eleven_v3" },
     { voiceId: "voice-c", displayName: "Voice C", model: "eleven_turbo_v2_5" },
     { voiceId: "voice-d", displayName: "Voice D", model: "eleven_v1" },
+    { voiceId: puck.id, displayName: "Voice E", model: geminiModel.name },
   ]);
   await forgetVoiceSetup();
   await restart("server");
@@ -232,6 +300,7 @@ test("setting up keeps the voices already stored", async ({ page }) => {
       { Name: "Voice B", Model: "Eleven v3" },
       { Name: "Voice C", Model: "Eleven Turbo v2.5" },
       { Name: "Voice D", Model: "eleven_v1" },
+      { Name: "Voice E", Model: "Gemini 3.1 Flash TTS" },
     ]);
 });
 
@@ -512,7 +581,16 @@ test("offers the account's voices that speak German or Hungarian", async ({ page
     "Test Voice HU favorite (Hungarian)",
     "Multilingual Voice default (German, Hungarian)",
     "Label Voice (German)",
+    ...geminiOptions,
   ]);
+});
+
+test("offers the 30 Gemini voices", async ({ page }) => {
+  await openAddDialog(page);
+
+  await dialogChoice(page, "Voice").click();
+
+  await expect(page.getByRole("option")).toHaveText(geminiOptions);
 });
 
 test("choosing a voice fills in the details", async ({ page }) => {
@@ -554,6 +632,27 @@ test("changing the voice starts the details over", async ({ page }) => {
   await expect(dialogChoice(page, "Model")).toHaveText("Eleven v4");
   await expect(displayNameField(page)).toHaveValue("Multilingual Voice");
   await expectOptions(page, "Language", ["German", "Hungarian"]);
+});
+
+test("changing to a Gemini voice changes the model", async ({ page }) => {
+  await offerVoices(accountVoices);
+  await openAddDialog(page);
+  await chooseVoice(page, testVoiceDe);
+  await chooseOption(page, dialogChoice(page, "Model"), "Eleven v3");
+  await expect(dialogChoice(page, "Model")).toHaveText("Eleven v3");
+
+  await chooseVoice(page, kore);
+
+  await expect(dialogChoice(page, "Model")).toHaveText("Gemini 3.1 Flash TTS");
+  await expectOptions(page, "Model", ["Gemini 3.1 Flash TTS"]);
+  await expect(dialogChoice(page, "Language")).toHaveText("Not chosen");
+  await expectOptions(page, "Language", ["German", "Hungarian"]);
+  await expect(dialogChoice(page, "Voice gender")).toHaveText("Not chosen");
+  await expect(displayNameField(page)).toHaveValue("Kore (Firm)");
+
+  await chooseVoice(page, testVoiceDe);
+
+  await expect(dialogChoice(page, "Model")).toHaveText("Eleven v4");
 });
 
 test("adds a voice", async ({ page }) => {
@@ -635,6 +734,36 @@ test("adds a voice without a display name", async ({ page }) => {
 
   await expect.poll(() => tableColumns(group(page, "German"), ["Name"])).toEqual([{ Name: "Test Voice DE" }]);
   expect(await rememberedVoices()).toMatchObject([{ voiceId: testVoiceDe.id, displayName: null }]);
+});
+
+test("adds a Gemini voice", async ({ page }) => {
+  await offerVoices(accountVoices);
+  await openAddDialog(page);
+
+  await chooseVoice(page, kore);
+  await chooseOption(page, dialogChoice(page, "Language"), "German");
+  await dialogChoice(page, "Model").click();
+
+  await expect(page.getByRole("option")).toHaveText(["Gemini 3.1 Flash TTS"]);
+
+  await page.getByRole("option", { name: "Gemini 3.1 Flash TTS", exact: true }).click();
+  await chooseOption(page, dialogChoice(page, "Voice gender"), "Female");
+  await dialogButton(page, "Add").click();
+
+  await expect(addDialog(page)).toHaveCount(0);
+  await expect
+    .poll(() => tableColumns(group(page, "German"), ["Name", "Model"]))
+    .toEqual([{ Name: "Kore (Firm)", Model: "Gemini 3.1 Flash TTS" }]);
+  expect(await rememberedVoices()).toEqual([
+    {
+      voiceId: "Kore",
+      language: "de",
+      model: "gemini-3.1-flash-tts-preview",
+      displayName: "Kore (Firm)",
+      gender: "female",
+      isEnabled: true,
+    },
+  ]);
 });
 
 test("cancelling adds nothing", async ({ page }) => {
