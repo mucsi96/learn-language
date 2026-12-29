@@ -21,6 +21,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
       // The app is dark-only (<html class="dark">).
       theme="dark"
       className="toaster group"
+      // Listed, not stacked: a success must not hide an error before it.
+      expand
       // Sonner's own distances, on wide screens and on phones.
       offset={clearOfDevice("24px")}
       mobileOffset={clearOfDevice("16px")}

@@ -201,7 +201,8 @@ export type ImageCount = { model: string; count: number };
 export async function setImageCounts(counts: ImageCount[]): Promise<void> {
   await pool.query(
     `INSERT INTO learn_language.image_model_settings (model_name, image_count)
-     SELECT * FROM unnest($1::text[], $2::int[])`,
+     SELECT * FROM unnest($1::text[], $2::int[])
+     ON CONFLICT (model_name) DO UPDATE SET image_count = excluded.image_count`,
     [counts.map(({ model }) => model), counts.map(({ count }) => count)],
   );
 }

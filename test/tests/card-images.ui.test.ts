@@ -7,7 +7,13 @@ import {
   holdPictures,
   releasePictures,
 } from "../ai.ts";
-import { edges, expectNoSidewaysScrolling, expectWithinScreenWidth, pictureColor } from "../app.ts";
+import {
+  edges,
+  expectNoSidewaysScrolling,
+  expectReadableTogether,
+  expectWithinScreenWidth,
+  pictureColor,
+} from "../app.ts";
 import { createSentenceCard, createVocabularyCard, type VocabularyExample } from "../cards.ts";
 import {
   createExampleImage,
@@ -40,6 +46,12 @@ const field = (page: Page, name: string) => page.getByRole("textbox", { name, ex
 const notifications = (page: Page) => page.getByRole("region", { name: /^Notifications/ });
 /** The app's error notifications. */
 const errors = (page: Page) => notifications(page).getByRole("listitem").filter({ hasText: "An error occurred." });
+/** What the notifications say when some pictures of a click failed and the others are saved. */
+const partlyFailed = (page: Page) => [
+  errors(page).getByText("An error occurred.", { exact: true }),
+  errors(page).getByText("Image generation failed", { exact: true }),
+  updated(page),
+];
 const favouriteButtons = (page: Page) => page.getByRole("button", { name: "Toggle favorite", exact: true });
 const updateButton = (page: Page) => page.getByRole("button", { name: "Update", exact: true });
 const updated = (page: Page) => notifications(page).getByText("Card updated successfully", { exact: true });
@@ -386,6 +398,36 @@ test("makes pictures for two examples at the same time", async ({ page }) => {
   await expect(figures(page)).toHaveCount(2);
 });
 
+test("saves one example's picture while another's is still being made", async ({ page }) => {
+  await arrangeModels({ [sunburst]: 1 });
+  await drawPicture(sunburst, yellowPicture);
+  await drawPicture(flare, redPicture);
+  await holdPictures(sunburst);
+  await createAbfahren([{ german: zwoelfUhr, chosen: true }, { german: zugAb }]);
+  await openAbfahren(page);
+  const storedModels = async () =>
+    (await storedAbfahren()).examples.map(({ images = [] }) => images.map(({ model }) => model));
+
+  await addButton(example(page, 1)).click();
+  await expect(placeholders(example(page, 1))).toHaveCount(1);
+  // The second example's picture comes from the other model, which answers at once.
+  await setImageCounts([
+    { model: `${sunburst}-medium`, count: 0 },
+    { model: `${flare}-medium`, count: 1 },
+  ]);
+  await addButton(example(page, 2)).click();
+
+  await expect(updated(page)).toBeVisible();
+  await expectColors(example(page, 2), zugAb, [redPicture.color]);
+  await expect(placeholders(example(page, 1))).toHaveText(["GPT Image 2.6 Sunburst"]);
+  expect(await storedModels()).toEqual([[], ["GPT Image 2.6 Flare"]]);
+
+  await releasePictures(sunburst);
+
+  await expectColors(example(page, 1), zwoelfUhr, [yellowPicture.color]);
+  await expect.poll(storedModels).toEqual([["GPT Image 2.6 Sunburst"], ["GPT Image 2.6 Flare"]]);
+});
+
 test("saves new pictures together with the other changes", async ({ page }) => {
   await arrangeModels({ [sunburst]: 1, [flare]: 3 });
   await drawPicture(sunburst, redPicture);
@@ -590,8 +632,9 @@ test("keeps the picture of the model that did not fail", async ({ page }) => {
 
   await addButton(page).click();
 
-  await expect(errors(page)).toHaveText(/^An error occurred\.\s*Image generation failed$/);
   await expect(updated(page)).toBeVisible();
+  await expect(errors(page)).toHaveText(/^An error occurred\.\s*Image generation failed$/);
+  await expectReadableTogether(partlyFailed(page));
   await expect(figures(page)).toHaveText(["GPT Image 2.6 Flare"]);
   await expect(pictures(page, zugAb)).toHaveCount(1);
   await expect(placeholders(page)).toHaveCount(0);
@@ -715,5 +758,19 @@ test.describe("on a phone", () => {
     await favouriteButtons(page).last().tap();
 
     await expect(favouriteButtons(page).last()).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("a failed picture and the saved one are both reported readably", async ({ page }) => {
+    await arrangeModels({ [sunburst]: 1, [flare]: 1 });
+    // No picture is arranged for Sunburst, so it fails.
+    await drawPicture(flare, redPicture);
+    await createAbfahren([{ german: zugAb, chosen: true }]);
+    await openAbfahren(page);
+
+    await addButton(page).tap();
+
+    await expect(updated(page)).toBeVisible();
+    await expectReadableTogether(partlyFailed(page));
+    await expectWithinScreenWidth(page, partlyFailed(page));
   });
 });
