@@ -91,7 +91,7 @@ struct ExampleDetails {
     de: String,
     translation: Translations,
     is_selected: bool,
-    picture_ids: Vec<String>,
+    pictures: Vec<ExamplePicture>,
 }
 
 /// The sentence a sentence card shows: the German sentence, its Hungarian and
@@ -103,7 +103,7 @@ pub struct SentenceDetails {
     de: String,
     /// Never holds a Swiss German translation: the page does not show one.
     translation: Translations,
-    picture_ids: Vec<String>,
+    pictures: Vec<ExamplePicture>,
 }
 
 /// A simple card's front and back, written in Markdown, and the topic and
@@ -206,7 +206,7 @@ impl TryFrom<StoredSentenceCard> for SentenceDetails {
                 ch: None,
                 ..example.translation
             },
-            picture_ids: example.images.into_iter().map(|image| image.id).collect(),
+            pictures: example.images,
         })
     }
 }
@@ -223,13 +223,21 @@ struct StoredExample {
     #[serde(default)]
     is_selected: bool,
     #[serde(default)]
-    images: Vec<StoredImage>,
+    images: Vec<ExamplePicture>,
 }
 
-/// A picture of an example as stored: a reference to it in `example_images`.
-#[derive(Deserialize)]
-struct StoredImage {
+/// A picture of an example: a reference to it in `example_images`, and whether
+/// the learner marked it as a favourite. Read straight from the stored content,
+/// whose shape it shares.
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ExamplePicture {
     id: String,
+    #[serde(default)]
+    is_favorite: bool,
+    /// The name of the model that made it, as shown to the learner.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    model: Option<String>,
 }
 
 impl From<StoredVocabulary> for VocabularyDetails {
@@ -247,7 +255,7 @@ impl From<StoredVocabulary> for VocabularyDetails {
                     de: example.de,
                     translation: example.translation,
                     is_selected: example.is_selected,
-                    picture_ids: example.images.into_iter().map(|image| image.id).collect(),
+                    pictures: example.images,
                 })
                 .collect(),
         }
@@ -903,17 +911,20 @@ mod tests {
                 json!({ "examples": [
                     { "de": "A", "translation": { "hu": "a" } },
                     { "de": "B", "translation": { "hu": "b", "en": "b", "ch": "b" }, "isSelected": true,
-                      "images": [{ "id": "p1", "isFavorite": true }, { "id": "p2" }] },
+                      "images": [{ "id": "p1", "isFavorite": true, "model": "GPT Image 1" }, { "id": "p2" }] },
                     { "de": "C", "isSelected": true },
                 ] }),
                 Ok(
-                    json!({ "de": "B", "translation": { "hu": "b", "en": "b" }, "pictureIds": ["p1", "p2"] }),
+                    json!({ "de": "B", "translation": { "hu": "b", "en": "b" }, "pictures": [
+                        { "id": "p1", "isFavorite": true, "model": "GPT Image 1" },
+                        { "id": "p2", "isFavorite": false },
+                    ] }),
                 ),
             ),
             (
                 "the first example when none is chosen",
                 json!({ "examples": [{ "de": "A" }, { "de": "B" }] }),
-                Ok(json!({ "de": "A", "translation": {}, "pictureIds": [] })),
+                Ok(json!({ "de": "A", "translation": {}, "pictures": [] })),
             ),
             (
                 "no example is unreadable",
@@ -1350,7 +1361,7 @@ mod tests {
             ),
             (
                 "a sentence's pictures",
-                json!({ "type": "SPEECH", "de": "Guten Abend!", "translation": {}, "pictureIds": [] }),
+                json!({ "type": "SPEECH", "de": "Guten Abend!", "translation": {}, "pictures": [] }),
             ),
             (
                 "a blank front",
@@ -1366,7 +1377,7 @@ mod tests {
             ),
             (
                 "an unknown field",
-                json!({ "type": "VOCABULARY", "word": "lernen", "forms": [], "translation": {}, "examples": [], "pictureIds": [] }),
+                json!({ "type": "VOCABULARY", "word": "lernen", "forms": [], "translation": {}, "examples": [], "pictures": [] }),
             ),
         ];
         for (name, body) in cases {

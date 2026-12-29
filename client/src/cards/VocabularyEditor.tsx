@@ -5,7 +5,6 @@ import {
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useId, useReducer } from "react"
-import { ExamplePictures } from "@/components/example-pictures"
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -35,6 +34,7 @@ import {
 import { CardHeader } from "./CardHeader"
 import { needsSaving } from "./edit-state"
 import { Section, TextField } from "./fields"
+import { PictureEditor } from "./PictureEditor"
 import {
   startEditing,
   vocabularyEdit,
@@ -353,7 +353,7 @@ function ExampleFields({
         }
       />
       <div className="max-w-md">
-        <ExamplePictures pictureIds={example.pictureIds} name={example.de} />
+        <PictureEditor pictures={example.pictures} name={example.de} />
       </div>
     </fieldset>
   )
