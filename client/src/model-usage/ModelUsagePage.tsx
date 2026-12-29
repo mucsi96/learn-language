@@ -1,4 +1,6 @@
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { pageTitle } from "@/lib/title"
+import { ModelSummary } from "./ModelSummary"
 import type { UsageFilters } from "./usage-filters"
 import { UsageLog } from "./UsageLog"
 
@@ -22,7 +24,18 @@ export function ModelUsagePage({
           Track AI model usage and costs across chat, image, and audio services.
         </p>
       </header>
-      <UsageLog filters={filters} onFilter={onFilter} />
+      <Tabs defaultValue="logs" className="min-w-0 gap-6">
+        <TabsList>
+          <TabsTrigger value="logs">Usage Logs</TabsTrigger>
+          <TabsTrigger value="summary">Model Summary</TabsTrigger>
+        </TabsList>
+        <TabsContent value="logs" className="flex min-w-0 flex-col gap-6">
+          <UsageLog filters={filters} onFilter={onFilter} />
+        </TabsContent>
+        <TabsContent value="summary" className="flex min-w-0 flex-col gap-8">
+          <ModelSummary />
+        </TabsContent>
+      </Tabs>
     </section>
   )
 }
