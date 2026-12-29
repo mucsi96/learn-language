@@ -1,0 +1,596 @@
+# Spec Delta
+
+## ADDED Requirements
+
+### Requirement: Gemini voices
+
+The product SHALL offer Google's 30 Gemini voices, each speaking German and Hungarian and named with
+its style as in the scenario below, in this order. They SHALL be offered whatever voices the
+learner's ElevenLabs account has.
+
+#### Scenario: The Gemini voices offered
+
+- **GIVEN** a signed-in learner whose ElevenLabs account has no voices, on the Voices page
+- **WHEN** the learner clicks "Add voice" and opens the choice "Voice"
+- **THEN** exactly these 30 voices are offered, in this order, each with "(German, Hungarian)" and neither "default" nor "favorite": "Zephyr (Bright)", "Puck (Upbeat)", "Charon (Informative)", "Kore (Firm)", "Fenrir (Excitable)", "Leda (Youthful)", "Orus (Firm)", "Aoede (Breezy)", "Callirrhoe (Easy-going)", "Autonoe (Bright)", "Enceladus (Breathy)", "Iapetus (Clear)", "Umbriel (Easy-going)", "Algieba (Smooth)", "Despina (Smooth)", "Erinome (Clear)", "Algenib (Gravelly)", "Rasalgethi (Informative)", "Laomedeia (Upbeat)", "Achernar (Soft)", "Alnilam (Firm)", "Schedar (Even)", "Gacrux (Mature)", "Pulcherrima (Forward)", "Achird (Friendly)", "Zubenelgenubi (Casual)", "Vindemiatrix (Gentle)", "Sadachbia (Lively)", "Sadaltager (Knowledgeable)" and "Sulafat (Warm)"
+
+### Requirement: Preview panel
+
+The Voices page SHALL have a part headed "Preview" that shows one of the learner's cards at a time, so
+that voices can be compared on real texts. It SHALL be shown with and without voices. On a wide screen
+it SHALL stand beside the lists of voices, on a phone-sized screen below them.
+
+#### Scenario: Displays the card preview
+
+- **GIVEN** a signed-in learner without voices, on a screen 1400 pixels wide and 900 pixels high, with only the vocabulary card haus-haz for the word "Haus", translated as "ház" in Hungarian and "house" in English, with the chosen example "Das Haus ist groß." (Hungarian "A ház nagy.")
+- **WHEN** the learner opens the Voices page
+- **THEN** the heading "Preview" is shown to the right of "No voice configurations yet"
+- **AND** the position "1 / 1", the headings "Haus" and "ház" and the sentence "Das Haus ist groß." are shown
+
+### Requirement: What the preview shows of a card
+
+The preview SHALL show two parts. The one labelled "DE" holds the German word as a heading, in the
+colour and with the gender text of a revealed flashcard (see `card-study`), its forms separated by
+commas and the chosen example's German sentence. The one labelled "HU" holds the Hungarian
+translation as a heading and the chosen example's Hungarian sentence. What the card does not have is
+left out, and nothing else of the card is shown.
+
+#### Scenario: A card with everything
+
+- **GIVEN** a signed-in learner with only the vocabulary card haus-haz for the neuter noun "das Haus" with the forms "die Häuser" and "des Hauses", translated as "ház" in Hungarian and "house" in English, with the examples "Wir kaufen ein Haus." (Hungarian "Házat veszünk.") and the chosen "Das Haus ist groß." (Hungarian "A ház nagy.")
+- **WHEN** the learner opens the Voices page
+- **THEN** the part "DE" shows the heading "das Haus" in green with the text "Gender: Neuter", then "die Häuser, des Hauses" and "Das Haus ist groß."
+- **AND** the part "HU" shows the heading "ház" and "A ház nagy."
+- **AND** none of "house", "Wir kaufen ein Haus." and "Házat veszünk." is shown
+
+#### Scenario: A card with only a German word
+
+- **GIVEN** a signed-in learner with only the vocabulary card nur-deutsch for the word "Haus", without translations, gender and forms and with the example "Das Haus ist groß." that is not chosen
+- **WHEN** the learner opens the Voices page
+- **THEN** the part "DE" shows only the heading "Haus", in the regular text colour
+- **AND** the part "HU" shows no text besides its label
+
+### Requirement: Cards offered for the preview
+
+The preview SHALL offer up to ten vocabulary cards that have a German word that is not blank, from
+every source and whether they are drafts, in review, ready or known. The most recently reviewed come
+first, then those never reviewed; equal ones are ordered by their identifier. Other card types SHALL
+NOT take a place.
+
+#### Scenario: Newer cards that cannot be used take no place
+
+- **GIVEN** a signed-in learner with eleven simple cards reviewed today, with the front "Question" and the back "Answer", a vocabulary card whose German word is only spaces, a vocabulary card without a German word, and the vocabulary card haus-haz reviewed five days ago for "Haus" (Hungarian "ház")
+- **WHEN** the learner opens the Voices page
+- **THEN** the position "1 / 1" and the headings "Haus" and "ház" are shown
+
+#### Scenario: Ten cards, recently reviewed first
+
+- **GIVEN** a signed-in learner with twelve vocabulary cards: "Wort 1" to "Wort 9", each last reviewed as many days ago as its number says, and three never reviewed, birne-korte for "Birne", apfel-alma for "Apfel" and zitrone-citrom for "Zitrone"
+- **WHEN** the learner opens the Voices page and clicks "Next card" nine times
+- **THEN** the headings shown are, in this order, "Wort 1" to "Wort 9" and then "Apfel", at the positions "1 / 10" to "10 / 10"
+
+#### Scenario: Cards of every source and readiness
+
+- **GIVEN** a signed-in learner with four vocabulary cards never reviewed: the draft a-hund for "Hund" and the card b-katze for "Katze" waiting in review, both in the source "Goethe A1", and the ready card c-maus for "Maus" and the card d-pferd for "Pferd" marked as known, both in the source "Goethe A2"
+- **WHEN** the learner opens the Voices page and clicks "Next card" three times
+- **THEN** the headings shown are, in this order, "Hund", "Katze", "Maus" and "Pferd"
+
+### Requirement: Moving between preview cards
+
+The preview SHALL show the position of its card and the number of cards, such as "1 / 2", between the
+buttons "Previous card" and "Next card". After the last card "Next card" SHALL show the first one, and
+before the first "Previous card" SHALL show the last.
+
+#### Scenario: Can navigate between preview cards
+
+- **GIVEN** a signed-in learner with only two vocabulary cards, both never reviewed: test-card-1 for "Haus" (English "house") and test-card-2 for "Auto" (English "car")
+- **WHEN** the learner opens the Voices page
+- **THEN** "1 / 2" and the heading "Haus" are shown
+- **WHEN** the learner clicks "Next card"
+- **THEN** "2 / 2" and the heading "Auto" are shown
+- **WHEN** the learner clicks "Previous card"
+- **THEN** "1 / 2" and the heading "Haus" are shown
+- **WHEN** the learner clicks "Previous card" again
+- **THEN** "2 / 2" and the heading "Auto" are shown
+- **WHEN** the learner clicks "Next card"
+- **THEN** "1 / 2" and the heading "Haus" are shown
+
+### Requirement: Loading new preview cards
+
+A button "Load new cards", with the hint "Load new cards", SHALL choose the preview's cards again from
+the learner's cards as they are now and show the first one, without reloading the page.
+
+#### Scenario: A card reviewed meanwhile comes first
+
+- **GIVEN** a signed-in learner with only the vocabulary cards test-card-1 for "Haus", reviewed yesterday, and test-card-2 for "Auto", reviewed two days ago, who has opened the Voices page and clicked "Next card", so that "2 / 2" is shown
+- **WHEN** the learner grades test-card-2 in another browser tab and then clicks "Load new cards"
+- **THEN** "1 / 2" and the heading "Auto" are shown
+
+#### Scenario: Loading again with nothing new
+
+- **GIVEN** a signed-in learner on the Voices page with only the vocabulary card haus-haz for "Haus"
+- **WHEN** the learner clicks "Load new cards"
+- **THEN** "1 / 1" and the heading "Haus" are shown
+
+### Requirement: No card to preview
+
+When there is no card for the preview, it SHALL show "No vocabulary cards with text available for
+preview" and the position "0 / 0", and "Previous card", "Next card" and every "Preview voice" SHALL be
+disabled. "Load new cards" SHALL stay available.
+
+#### Scenario: Explained empty preview
+
+- **GIVEN** a signed-in learner with the German voice Test Voice DE of the model Eleven v4 and only a simple card with the front "Question" and the back "Answer"
+- **WHEN** the learner opens the Voices page
+- **THEN** "No vocabulary cards with text available for preview" and "0 / 0" are shown
+- **AND** the buttons "Preview voice", "Next card" and "Previous card" are disabled
+- **AND** the button "Load new cards" is available
+
+### Requirement: Loading the preview
+
+While its cards are loading, the preview SHALL show a placeholder instead of a card or the
+explanation, and every "Preview voice" SHALL be disabled. When loading fails, the app SHALL show its
+error notification (see `app-shell`) and the preview SHALL show neither; "Load new cards" tries again.
+The lists of voices SHALL NOT be affected.
+
+#### Scenario: Placeholder while the cards load
+
+- **GIVEN** a signed-in learner with the German voice "German Voice" and only the vocabulary card haus-haz for "Haus", whose preview cards take a while to load
+- **WHEN** the learner opens the Voices page
+- **THEN** "German Voice" and a placeholder in the preview are shown, and "Preview voice" is disabled
+- **AND** "No vocabulary cards with text available for preview" is not shown
+- **WHEN** the cards have loaded
+- **THEN** the heading "Haus" is shown, the placeholder is gone and "Preview voice" is available
+
+#### Scenario: Loading the cards fails
+
+- **GIVEN** a signed-in learner with the German voice "German Voice" and only the vocabulary card haus-haz for "Haus"
+- **WHEN** the learner opens the Voices page and loading the preview cards fails with the reason "Service unavailable"
+- **THEN** a notification shows "An error occurred." followed by "Service unavailable"
+- **AND** "German Voice" is shown, and "No vocabulary cards with text available for preview" is not
+- **WHEN** the learner clicks "Load new cards", which succeeds
+- **THEN** the heading "Haus" is shown
+
+### Requirement: Hearing a voice
+
+"Preview voice", with the hint "Preview voice", SHALL have the voice of its row read the card shown in
+the preview, in the voice's language and with its model: a German voice reads the German word and then
+the chosen example's German sentence, a Hungarian voice the Hungarian translation and then the
+Hungarian sentence. A text the card does not have is left out. Every voice in the lists can be
+previewed, also one that is disabled or has no gender.
+
+#### Scenario: A German and a Hungarian voice read the card
+
+- **GIVEN** a signed-in learner with the German voice "German preview" (Test Voice DE, Eleven v4), the Hungarian voice "Hungarian preview" (Test Voice HU, Eleven v3) and only the vocabulary card haus-haz for "Haus" (Hungarian "ház", English "house") with the chosen example "Das Haus ist groß." (Hungarian "A ház nagy.")
+- **WHEN** the learner opens the Voices page and clicks "Preview voice" in the row "German preview"
+- **THEN** Test Voice DE is heard reading "Haus" and then "Das Haus ist groß." in German, made with the model Eleven v4
+- **WHEN** the learner reloads the page and clicks "Preview voice" in the row "Hungarian preview"
+- **THEN** Test Voice HU is heard reading "ház" and then "A ház nagy." in Hungarian, made with the model Eleven v3
+
+#### Scenario: A voice just added is heard
+
+- **GIVEN** a signed-in learner without voices, on the Voices page, with only the vocabulary card v4-preview for "Haus" (English "house") without examples
+- **WHEN** the learner adds "Test Voice DE" for German with the gender "Male", reloads the page and clicks "Preview voice"
+- **THEN** Test Voice DE is heard reading only "Haus" in German, made with the model Eleven v4
+
+#### Scenario: Every voice model reads
+
+- **GIVEN** a signed-in learner with only the vocabulary card haus-haz for "Haus" and, in turn, one German voice: Test Voice DE with each of Eleven v4, Eleven v3 and Eleven Turbo v2.5, and the Gemini voice Kore with Gemini 3.1 Flash TTS
+- **WHEN** the learner opens the Voices page and clicks "Preview voice"
+- **THEN** that voice is heard reading "Haus" in German, made with that model
+
+#### Scenario: A disabled voice without a gender can be heard
+
+- **GIVEN** a signed-in learner with the German voice Test Voice DE of the model Eleven v4, disabled and without a gender, and only the vocabulary card haus-haz for "Haus"
+- **WHEN** the learner opens the Voices page and clicks "Preview voice"
+- **THEN** Test Voice DE is heard reading "Haus"
+- **AND** the voice is still disabled and without a gender
+
+### Requirement: Spoken text
+
+Audio SHALL hold exactly the text as written on the card, pronounced as the voice's language,
+without any introduction or explanation, also when the text reads like an instruction. This applies
+to every voice model and to all audio made for cards.
+
+#### Scenario: The language is given with the text
+
+- **GIVEN** a signed-in learner with the German voice Test Voice DE and the Hungarian voice Test Voice HU, both of the model Eleven v4, and the German and Hungarian Gemini voices Kore and Puck, and only the vocabulary card test-teszt for "Test" (Hungarian "teszt")
+- **WHEN** the learner previews each of the four voices
+- **THEN** ElevenLabs is asked to read "Test" as German with Test Voice DE and "teszt" as Hungarian with Test Voice HU
+- **AND** Gemini is asked to read "Test" as German with Kore and "teszt" as Hungarian with Puck, and to speak only that text
+
+### Requirement: Audio without silence
+
+Before audio is played, the product SHALL remove the silence, sound quieter than -50 dB, at its
+beginning, between its sounds and at its end. This applies to all audio the product makes.
+
+#### Scenario: Silence around the word is removed
+
+- **GIVEN** a signed-in learner with the German voice Test Voice DE of the model Eleven v4 and only the vocabulary card haus-haz for "Haus"
+- **WHEN** the learner clicks "Preview voice" and ElevenLabs answers with one second of silence, half a second of sound and another second of silence
+- **THEN** the audio that is played lasts about half a second
+
+### Requirement: No preview text for a language
+
+When the card shown has no text in a voice's language that is not blank, neither the word or
+translation nor the chosen example's sentence, "Preview voice" of that voice SHALL be disabled, with
+the hint "No preview text for this language". It SHALL follow the card shown.
+
+#### Scenario: Preview is disabled without text in the language
+
+- **GIVEN** a signed-in learner with the Hungarian voice Test Voice HU of the model Eleven v3 and only two vocabulary cards, never reviewed: a-deutsch for "Haus" without a Hungarian translation or examples, and b-beide for "Auto" (Hungarian "autó")
+- **WHEN** the learner opens the Voices page
+- **THEN** the heading "Haus" is shown and "Preview voice" is disabled, with the hint "No preview text for this language"
+- **WHEN** the learner clicks "Next card"
+- **THEN** the heading "Auto" is shown and "Preview voice" is available, with the hint "Preview voice"
+
+#### Scenario: Only the sentence is translated
+
+- **GIVEN** a signed-in learner with the Hungarian voice Test Voice HU of the model Eleven v3 and only the vocabulary card satz-nur for "Haus", without a Hungarian translation and with the chosen example "Das Haus ist groß." (Hungarian "A ház nagy.")
+- **WHEN** the learner opens the Voices page and clicks "Preview voice"
+- **THEN** Test Voice HU is heard reading only "A ház nagy."
+
+### Requirement: Course of a preview
+
+From the click until all its texts are ready, the button SHALL be disabled and show that audio is
+being made; then the texts SHALL play one after the other. While they play, the button SHALL be named
+"Stop preview", and clicking it SHALL silence the preview at once and for good. Moving to another card
+SHALL NOT interrupt a preview; leaving the page SHALL end it.
+
+#### Scenario: Waiting, playing and finishing
+
+- **GIVEN** a signed-in learner with the German voice "German preview" and only the vocabulary card haus-haz for "Haus" with the chosen example "Das Haus ist groß.", on the Voices page
+- **WHEN** the learner clicks "Preview voice" and making the audio takes a while
+- **THEN** the button is disabled, shows that audio is being made, and nothing is heard
+- **WHEN** both texts are ready
+- **THEN** "Haus" is heard and the button is named "Stop preview"
+- **AND** "Das Haus ist groß." is heard only after "Haus" has ended
+- **WHEN** both have been read
+- **THEN** the button is named "Preview voice" again and is available
+
+#### Scenario: Stopping a preview
+
+- **GIVEN** a signed-in learner with the German voice "German preview", hearing it read "Haus", with "Das Haus ist groß." to follow
+- **WHEN** the learner clicks "Stop preview"
+- **THEN** the voice is silent at once and "Das Haus ist groß." is not heard
+- **AND** the button is named "Preview voice"
+
+#### Scenario: Leaving the page ends the preview
+
+- **GIVEN** a signed-in learner with the German voice "German preview", hearing it read "Haus", with "Das Haus ist groß." to follow
+- **WHEN** the learner clicks "Data Models" in the settings navigation
+- **THEN** the voice is silent and "Das Haus ist groß." is not heard
+
+### Requirement: One preview at a time
+
+Starting the preview of another voice SHALL end the one that is playing or still being made, so that
+only the voice clicked last is heard.
+
+#### Scenario: Another voice while one is playing
+
+- **GIVEN** a signed-in learner with the German voices "First voice" and "Second voice" and only the vocabulary card haus-haz for "Haus" with the chosen example "Das Haus ist groß.", hearing "First voice" read "Haus"
+- **WHEN** the learner clicks "Preview voice" in the row "Second voice"
+- **THEN** "First voice" is silent and its button is named "Preview voice"
+- **AND** "Second voice" is heard reading "Haus" and then "Das Haus ist groß."
+
+#### Scenario: Another voice while one is being made
+
+- **GIVEN** a signed-in learner with the German voices "First voice", whose audio takes a while to make, and "Second voice", and only the vocabulary card haus-haz for "Haus"
+- **WHEN** the learner clicks "Preview voice" in the row "First voice" and then in the row "Second voice"
+- **THEN** only "Second voice" is heard, also after the audio of "First voice" is ready
+
+### Requirement: Preview audio is reused while the page is open
+
+While the page stays open, a text already made for the same voice, language and model SHALL be played
+again without asking the provider. After the page is left or reloaded, it MAY be made anew. A preview
+SHALL NOT change any card or add audio to it.
+
+#### Scenario: Hearing a voice twice
+
+- **GIVEN** a signed-in learner with the German voice Test Voice DE of the model Eleven v4, only the vocabulary card haus-haz for "Haus" with the chosen example "Das Haus ist groß.", and no remembered AI calls
+- **WHEN** the learner clicks "Preview voice", hears both texts, and clicks "Preview voice" again
+- **THEN** "Haus" and "Das Haus ist groß." are heard again
+- **AND** the product remembers exactly two AI calls
+- **AND** haus-haz has no audio and is otherwise unchanged
+
+### Requirement: Previews that fail
+
+When any text of a preview cannot be made, the app SHALL show its error notification (see `app-shell`)
+with the reason "Audio generation failed", nothing SHALL be heard, and "Preview voice" SHALL be
+available again. A voice whose model is not offered fails in this way without asking any provider.
+
+#### Scenario: The provider refuses
+
+- **GIVEN** a signed-in learner with one German voice on the Voices page, in turn Test Voice DE of the model Eleven v4 and the Gemini voice Kore, and only the vocabulary card haus-haz for "Haus" with the chosen example "Das Haus ist groß."
+- **WHEN** the learner clicks "Preview voice", and the voice's provider reads "Haus" but refuses to read "Das Haus ist groß."
+- **THEN** exactly one notification shows "An error occurred." followed by "Audio generation failed"
+- **AND** nothing is heard, and "Preview voice" is available
+- **WHEN** the learner clicks "Preview voice" again and the provider reads the sentence
+- **THEN** "Haus" and "Das Haus ist groß." are heard
+
+#### Scenario: A model that is not offered
+
+- **GIVEN** a signed-in learner with the German voice "Voice D" of the model "eleven_v1", which is not offered, only the vocabulary card haus-haz for "Haus", and no remembered AI calls
+- **WHEN** the learner opens the Voices page and clicks "Preview voice"
+- **THEN** a notification shows "An error occurred." followed by "Audio generation failed"
+- **AND** the product remembers no AI call
+
+### Requirement: Who may preview voices
+
+Seeing the preview's cards and having audio made SHALL each require a signed-in learner allowed to
+create decks. A learner without that permission is refused as forbidden, and no provider is asked.
+
+#### Scenario: Previewing requires permission to create decks
+
+- **GIVEN** a signed-in learner who may read decks but not create them, the German voice Test Voice DE of the model Eleven v4, the vocabulary card haus-haz for "Haus", and no remembered AI calls
+- **WHEN** the learner's requests ask for the preview's cards and, from the app's own site, to have Test Voice DE read "Haus"
+- **THEN** each request is refused as forbidden
+- **AND** the product remembers no AI call
+
+## MODIFIED Requirements
+
+### Requirement: Voices grouped by language
+
+The page SHALL list the learner's voices in a group per language, headed "German" and then
+"Hungarian", each in the order they were added. A language without voices SHALL have no group. Each
+group SHALL be a table with the columns "Name", "Type", "Model", "Voice gender" and "Enabled", and
+one row per voice that ends with the buttons "Preview voice" (see "Hearing a voice") and "Delete
+voice".
+
+#### Scenario: Displays the voices grouped by language
+
+- **GIVEN** a signed-in learner with two enabled male voices of the model Eleven v3: Test Voice DE for German with the display name "German Voice", and Test Voice HU for Hungarian with the display name "Hungarian Voice"
+- **WHEN** the learner opens the Voices page
+- **THEN** the heading "German" is shown above the heading "Hungarian"
+- **AND** the group "German" has exactly one row, "German Voice", and the group "Hungarian" exactly one, "Hungarian Voice"
+- **AND** each table has the column headings "Name", "Type", "Model", "Voice gender" and "Enabled"
+- **AND** each of the two rows ends with the buttons "Preview voice" and "Delete voice"
+- **AND** "No voice configurations yet" is not shown
+
+#### Scenario: A language without voices has no group
+
+- **GIVEN** a signed-in learner who added, for German only, a voice named "Zora" and then one named "Anna"
+- **WHEN** the learner opens the Voices page
+- **THEN** the group "German" shows "Zora" and then "Anna"
+- **AND** no heading "Hungarian" is shown
+
+### Requirement: Name of a voice in the list
+
+"Name" SHALL show the voice's display name. Without one it SHALL show the name the voice has at
+ElevenLabs or, for a Gemini voice, its name with its style, such as "Kore (Firm)". For a voice that
+is no longer offered and that has no display name, it SHALL show the identifier the voice has at its
+provider.
+
+#### Scenario: Names with and without a display name
+
+- **GIVEN** a signed-in learner with three German voices: Test Voice DE with the display name "Morning voice", Multilingual Voice without a display name, and one without a display name that ElevenLabs knew as "retired-voice" and no longer offers
+- **WHEN** the learner opens the Voices page
+- **THEN** the group "German" shows the names "Morning voice", "Multilingual Voice" and "retired-voice"
+
+#### Scenario: Names of Gemini voices
+
+- **GIVEN** a signed-in learner with the German Gemini voices Kore without a display name and Puck with the display name "Cheerful voice"
+- **WHEN** the learner opens the Voices page
+- **THEN** the group "German" shows the names "Kore (Firm)" and "Cheerful voice"
+
+### Requirement: Category of a voice
+
+"Type" SHALL show the category ElevenLabs gives the voice, such as "cloned" or "professional", except
+that the category "premade" is shown as "default". It SHALL be empty for a voice without a category,
+as every Gemini voice is, or no longer offered.
+
+#### Scenario: Displays voice categories
+
+- **GIVEN** a signed-in learner with the German voice Test Voice DE, which ElevenLabs lists as premade, and the Hungarian voice Test Voice HU, which it lists as cloned
+- **WHEN** the learner opens the Voices page
+- **THEN** the row "Test Voice DE" shows the type "default"
+- **AND** the row "Test Voice HU" shows the type "cloned"
+
+#### Scenario: Gemini voices have no category
+
+- **GIVEN** a signed-in learner with the German Gemini voice Kore without a display name
+- **WHEN** the learner opens the Voices page
+- **THEN** the row "Kore (Firm)" shows no type
+
+### Requirement: Voice models
+
+The product SHALL offer four voice models, in this order: for ElevenLabs voices "Eleven v4", the
+default, "Eleven v3" and "Eleven Turbo v2.5", and for Gemini voices "Gemini 3.1 Flash TTS". In
+remembered voices and on the Model Usage page (see `ai-usage-tracking`) they are named "eleven_v4",
+"eleven_v3", "eleven_turbo_v2_5" and "gemini-3.1-flash-tts-preview". The column "Model" SHALL show
+the name of the voice's model, or the remembered name for a model that is not offered.
+
+#### Scenario: Displays the model name in the list
+
+- **GIVEN** a signed-in learner with the German voice Test Voice DE of the model Eleven v3
+- **WHEN** the learner opens the Voices page
+- **THEN** the row "Test Voice DE" shows the model "Eleven v3"
+
+#### Scenario: Stored voices are kept at setup
+
+- **GIVEN** stored data with five enabled male German voices: "Voice A" with the model "eleven_v4", "Voice B" with "eleven_v3", "Voice C" with "eleven_turbo_v2_5", "Voice D" with "eleven_v1", which is not offered, and "Voice E", the Gemini voice Puck, with "gemini-3.1-flash-tts-preview"
+- **WHEN** the product is set up on that data and a signed-in learner opens the Voices page
+- **THEN** the rows show the models "Eleven v4" for "Voice A", "Eleven v3" for "Voice B", "Eleven Turbo v2.5" for "Voice C", "eleven_v1" for "Voice D" and "Gemini 3.1 Flash TTS" for "Voice E"
+
+### Requirement: Voices offered for adding
+
+The choice "Voice" of the dialog "Add Voice Configuration" SHALL offer every voice of the learner's
+ElevenLabs account that speaks German or Hungarian, in the order ElevenLabs lists them, then the
+Gemini voices, also those already added. An ElevenLabs voice speaks the languages verified for it
+there and the one it is labelled with. Each option SHALL show the voice's name, "default" for a
+premade or "favorite" for a cloned voice, and in brackets those of the two languages it speaks.
+
+#### Scenario: Voices of the account that speak German or Hungarian
+
+- **GIVEN** an ElevenLabs account with Test Voice DE (premade, German), Test Voice HU (cloned, Hungarian), Multilingual Voice (premade, verified for German and Hungarian), Label Voice (professional, only labelled as German) and English Voice (premade, only English)
+- **AND** a signed-in learner who has already added Test Voice DE for German
+- **WHEN** the learner clicks "Add voice" and opens the choice "Voice"
+- **THEN** 34 voices are offered, the first four being, in this order: "Test Voice DE" with "default" and "(German)", "Test Voice HU" with "favorite" and "(Hungarian)", "Multilingual Voice" with "default" and "(German, Hungarian)", and "Label Voice" with "(German)" and neither "default" nor "favorite"
+- **AND** the other 30 are the Gemini voices
+
+### Requirement: Details of a new voice
+
+At first the dialog SHALL offer only "Voice". Once a voice is chosen it SHALL also offer "Voice
+gender" (Male, Female), "Language" with those the voice speaks, "Model" with every model for its
+provider's voices, "Display Name (optional)" and a switch "Enabled". Choosing a voice SHALL set the
+model to the first of those offered, the display name to the voice's name and the language to the
+only one it speaks, if it is only one, and leave the gender open. "Enabled" SHALL start on.
+
+#### Scenario: Choosing a voice fills in the details
+
+- **GIVEN** a signed-in learner who has opened the dialog "Add Voice Configuration"
+- **THEN** only the choice "Voice" is shown, and "Add" is disabled
+- **WHEN** the learner chooses "Test Voice DE", which speaks only German
+- **THEN** "Language" shows "German", "Model" shows "Eleven v4", "Display Name (optional)" holds "Test Voice DE", the switch "Enabled" is on and "Voice gender" has no choice
+- **AND** "Voice gender" offers exactly "Male" and "Female"
+- **AND** "Model" offers exactly "Eleven v4", marked "(default)", "Eleven v3" and "Eleven Turbo v2.5"
+
+#### Scenario: Changing the voice starts the details over
+
+- **GIVEN** a signed-in learner who has chosen "Test Voice DE" in the dialog, with the gender Male, the model Eleven v3 and the display name "Morning voice"
+- **WHEN** the learner chooses "Multilingual Voice" instead
+- **THEN** "Voice gender" and "Language" have no choice, "Model" shows "Eleven v4" and "Display Name (optional)" holds "Multilingual Voice"
+- **AND** "Language" offers exactly "German" and "Hungarian"
+
+#### Scenario: Changing to a Gemini voice changes the model
+
+- **GIVEN** a signed-in learner who has chosen "Test Voice DE" in the dialog, with the model Eleven v3
+- **WHEN** the learner chooses "Kore (Firm)" instead
+- **THEN** "Model" shows "Gemini 3.1 Flash TTS" and offers no other model
+- **AND** "Language" has no choice and offers exactly "German" and "Hungarian"
+- **AND** "Voice gender" has no choice and "Display Name (optional)" holds "Kore (Firm)"
+- **WHEN** the learner chooses "Test Voice DE" again
+- **THEN** "Model" shows "Eleven v4"
+
+### Requirement: Adding a voice
+
+"Add" SHALL be disabled until a voice, a gender, a language and a model are chosen. Clicking it SHALL
+close the dialog, and the product SHALL remember the voice with these choices, its display name
+without surrounding whitespace and whether it is enabled. The list SHALL show it without reloading
+the page. "Cancel" SHALL close the dialog and add nothing. When adding fails, the app SHALL show its
+error notification and nothing is added.
+
+#### Scenario: Can add a new voice
+
+- **GIVEN** a signed-in learner without voices, on the Voices page
+- **WHEN** the learner clicks "Add voice"
+- **THEN** a dialog with the heading "Add Voice Configuration" is shown
+- **WHEN** the learner chooses the voice "Test Voice DE" and the language "German"
+- **THEN** the button "Add" is disabled
+- **WHEN** the learner chooses the gender "Male" and clicks "Add"
+- **THEN** the dialog closes and "Test Voice DE" is shown in the group "German"
+- **AND** the product remembers exactly one voice: Test Voice DE for German, with the model Eleven v4, male and enabled
+- **WHEN** the learner reloads the page
+- **THEN** the row "Test Voice DE" shows the model "Eleven v4" and the gender "Male"
+
+#### Scenario: Adding a voice with other choices
+
+- **GIVEN** a signed-in learner without voices, who has opened the dialog "Add Voice Configuration"
+- **WHEN** the learner chooses the voice "Multilingual Voice", the gender "Female", the language "Hungarian" and the model "Eleven v3", enters "  Evening voice  " as "Display Name (optional)", switches "Enabled" off and clicks "Add"
+- **THEN** the group "Hungarian" shows "Evening voice" with the model "Eleven v3" and the gender "Female", switched off
+
+#### Scenario: Adding a voice without a display name
+
+- **GIVEN** a signed-in learner without voices, who has chosen "Test Voice DE" and the gender "Male" in the dialog
+- **WHEN** the learner clears "Display Name (optional)" and clicks "Add"
+- **THEN** the product remembers the voice without a display name
+- **AND** the group "German" shows it as "Test Voice DE"
+
+#### Scenario: Cancelling adds nothing
+
+- **GIVEN** a signed-in learner without voices, who has chosen "Test Voice DE" and the gender "Male" in the dialog
+- **WHEN** the learner clicks "Cancel"
+- **THEN** the dialog closes and "No voice configurations yet" is shown
+- **AND** the product remembers no voice
+
+#### Scenario: Adding fails
+
+- **GIVEN** a signed-in learner without voices, who has chosen "Test Voice DE" and the gender "Male" in the dialog
+- **WHEN** the learner clicks "Add" and saving fails with the reason "Service unavailable"
+- **THEN** a notification shows "An error occurred." followed by "Service unavailable"
+- **AND** "No voice configurations yet" is shown and the product remembers no voice
+
+#### Scenario: Can add a Gemini voice
+
+- **GIVEN** a signed-in learner without voices, who has opened the dialog "Add Voice Configuration"
+- **WHEN** the learner chooses the voice "Kore (Firm)" and the language "German" and opens the choice "Model"
+- **THEN** "Gemini 3.1 Flash TTS" is offered, and neither "Eleven v3" nor "Eleven v4" is
+- **WHEN** the learner chooses "Gemini 3.1 Flash TTS" and the gender "Female" and clicks "Add"
+- **THEN** the dialog closes and the group "German" shows "Kore (Firm)" with the model "Gemini 3.1 Flash TTS"
+- **AND** the product remembers exactly one voice: the Gemini voice Kore for German, with the model Gemini 3.1 Flash TTS, female and enabled
+
+### Requirement: A voice without a gender is never used
+
+Only a voice that is enabled and has a gender SHALL be used to make audio for cards; every later item
+that does so follows this rule. Previewing is possible with every voice (see "Hearing a voice"). A
+stored voice without a gender SHALL be kept with its other choices, and the product SHALL NOT guess
+the gender. Its row SHALL show the hint "Select before generating audio" at "Voice gender", and its
+switch SHALL be disabled, until a gender is chosen.
+
+#### Scenario: A stored voice needs a gender and keeps its other choices
+
+- **GIVEN** stored data with one voice, Test Voice DE for German with the model Eleven v3, enabled and without a gender
+- **THEN** the product has no voice it may use to make audio for cards
+- **WHEN** a signed-in learner opens the Voices page
+- **THEN** the row "Test Voice DE" shows the hint "Select before generating audio" and its switch is on but cannot be changed
+- **WHEN** the learner chooses "Female" as its "Voice gender"
+- **THEN** the product remembers the voice as female
+- **AND** the hint is gone and the switch can be changed
+- **WHEN** the learner reloads the page
+- **THEN** "Voice gender" shows "Female"
+- **AND** the only voice the product may use to make audio for cards is Test Voice DE for German, female, with the model Eleven v3 and enabled
+
+### Requirement: Only valid voices are accepted
+
+Even when asked to without the page, the product SHALL refuse as invalid, and change nothing, a new
+voice or a change of a voice whose gender is missing, empty or neither male nor female. It SHALL also
+refuse a new voice that is not offered, a language the voice does not speak and a model that is not
+offered for voices of its provider. A stored voice that is no longer offered can still be enabled,
+disabled, given a gender and deleted.
+
+#### Scenario: Missing and unsupported genders are refused
+
+- **GIVEN** a signed-in learner allowed to create decks, with only the male German voice Test Voice DE of the model Eleven v3
+- **WHEN** requests from the app's own site ask to add Test Voice DE for German with the model Eleven v3, once without a gender, once with an empty gender and once with the gender "other"
+- **THEN** each of the three requests is refused as invalid
+- **WHEN** requests from the app's own site ask to change the existing voice in the same three ways
+- **THEN** each of the three requests is refused as invalid
+- **AND** the product still remembers exactly one voice, and it is male
+
+#### Scenario: Voices, languages and models that are not offered are refused
+
+- **GIVEN** a signed-in learner allowed to create decks, without voices
+- **WHEN** requests from the app's own site ask to add, each time male, a voice "unknown-voice" for German with the model Eleven v4, Test Voice DE for Hungarian (which it does not speak) with the model Eleven v4, and Test Voice DE for German with the model "eleven_v1"
+- **THEN** each of the three requests is refused as invalid
+- **AND** the product remembers no voice
+
+#### Scenario: A voice that is no longer offered can still be changed
+
+- **GIVEN** a signed-in learner with the enabled male German voice "Retired Voice", which ElevenLabs no longer offers, on the Voices page
+- **WHEN** the learner clicks "Disable voice" in its row
+- **THEN** the product remembers "Retired Voice" as disabled
+- **AND** no notification beginning with "An error occurred." is shown
+
+#### Scenario: A voice needs a model of its own provider
+
+- **GIVEN** a signed-in learner allowed to create decks, without voices
+- **WHEN** requests from the app's own site ask to add, each time female and for German, the Gemini voice Kore with the model Eleven v4 and Test Voice DE with the model Gemini 3.1 Flash TTS
+- **THEN** each of the two requests is refused as invalid
+- **AND** the product remembers no voice
+
+### Requirement: Voices on small screens
+
+On a phone-sized screen the page and its dialog SHALL fit the screen width without the page scrolling
+sideways. When a list is wider than the space for it, it SHALL scroll sideways inside its own part,
+so that every control can be reached.
+
+#### Scenario: Voices fits a phone screen
+
+- **GIVEN** a signed-in learner with the enabled male German voice "German Voice", on a screen 390 pixels wide and 844 pixels high
+- **WHEN** the learner opens the Voices page
+- **THEN** the navigation "Settings navigation", the heading "Voice", the button "Add voice", the name "German Voice" and, below the list, the heading "Preview" with its buttons are within the screen width
+- **AND** the page does not scroll sideways
+- **WHEN** the learner clicks "Disable voice" in the row "German Voice", scrolling the list if needed
+- **THEN** the product remembers "German Voice" as disabled
+- **WHEN** the learner clicks "Add voice" and chooses the voice "Test Voice HU"
+- **THEN** every field of the dialog and the buttons "Cancel" and "Add" can be reached without scrolling sideways

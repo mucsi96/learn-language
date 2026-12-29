@@ -189,9 +189,9 @@ AI completes draft cards, and the learner illustrates, approves and voices them,
 - [x] **F54 `card-audio` (new)** - Voices: the learner picks text-to-speech voices per language.
   - Scope: "Voice Settings" (from the profile menu's Settings) with voices grouped by German and Hungarian, name, category, model and enabled toggle; add a voice with a required Male or Female gender (a voice without a gender is never used), language, model (Eleven v4 by default) and display name; delete; loading skeleton; empty state.
   - Notes: Depends on: F22.
-- [ ] **F55 `card-audio` (extend)** - Preview voices, including Gemini voices.
+- [~] **F55 `card-audio` (extend)** - Preview voices, including Gemini voices.
   - Scope: Gemini text-to-speech voices; preview panel with up to ten vocabulary cards (recently reviewed first) read in each voice's language, previous/next; Play disabled without text; an explained empty preview.
-  - Notes: Depends on: F54.
+  - Notes: Depends on: F54, F51. States the prices of the voice models.
 - [ ] **F56 `draft-completion` (new)** - AI completion of drafts: completing vocabulary, sentence and grammar drafts fills in what is missing and sends them to review.
   - Scope: completion fills word type, noun gender and missing translations (Hungarian, English, Swiss German, sentence translations) and keeps translations already present; a progress dialog shows each card; completed cards wait in review, where F57 lets the learner approve them; completion calls appear in the usage log. Every model enabled for the task (Classification or Translation) answers each request at the same time and the primary model's answer is used; when the primary fails, the first successful answer in the order of the Data Models page; when all fail, or the task has no enabled primary model, the card's completion fails with the reason.
   - Notes: Depends on: F50, F05, F10, F51. Later items that extract words or sentences or detect duplicates ask their models by the same rule. States the prices of the chat models, if F53 has not.
@@ -203,7 +203,7 @@ AI completes draft cards, and the learner illustrates, approves and voices them,
   - Notes: Depends on: F57.
 - [ ] **F59 `card-audio` (extend)** - Generate audio for cards: one action creates the missing audio of reviewed cards and makes them ready.
   - Scope: "Generate audio for N cards" for reviewed and ready cards missing audio (not drafts or known cards); progress dialog per card; partial failures reported; cards with all audio become ready; audio calls appear in the usage log.
-  - Notes: Depends on: F54, F57, F51. States the prices of the voice models.
+  - Notes: Depends on: F54, F55, F57, F51. F55 states the prices of the voice models.
 - [ ] **F60 `card-audio` (extend)** - Voices and card types in audio generation.
   - Scope: only enabled voices; one voice per language within a card, round-robin across cards; every voice model works; sentence and grammar cards (gap markers removed).
   - Notes: Depends on: F59, F58.
