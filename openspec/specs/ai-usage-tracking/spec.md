@@ -1,0 +1,472 @@
+# ai-usage-tracking Specification
+
+## Purpose
+
+The learner's view of what the AI models did and cost: the log of chat, image and audio calls with its filters, sorting, responses and clearing, the summary of models per task, and who may see and clear it.
+
+## Requirements
+
+### Requirement: Model Usage page
+
+The app SHALL have a page with the main heading "Model Usage Logs", below it the text "Track AI model
+usage and costs across chat, image, and audio services.", and the browser tab title "Model Usage |
+Learn language". It SHALL offer two tabs, "Usage Logs", shown first, and "Model Summary". The page
+SHALL be reachable directly by its address and SHALL survive a reload.
+
+#### Scenario: Page title
+
+- **GIVEN** a signed-in learner
+- **WHEN** the learner opens the Model Usage page directly by its address
+- **THEN** the browser tab title is "Model Usage | Learn language"
+- **AND** the heading "Model Usage Logs" and the text "Track AI model usage and costs across chat, image, and audio services." are shown
+- **AND** the tabs "Usage Logs" and "Model Summary" are offered, with "Usage Logs" chosen
+- **WHEN** the learner reloads the page
+- **THEN** the heading "Model Usage Logs" is shown again
+
+### Requirement: Model usage entry in the profile menu
+
+The profile menu SHALL offer the entry "Model usage" directly after "Settings". It SHALL be a link,
+so it can also be opened in a new tab, and SHALL open the Model Usage page.
+
+#### Scenario: Navigates to model usage from profile menu
+
+- **GIVEN** a signed-in learner on the home page
+- **WHEN** the learner opens the profile menu
+- **THEN** the menu offers "Model usage", below "Settings", as a link to the Model Usage page
+- **WHEN** the learner chooses "Model usage"
+- **THEN** the main heading "Model Usage Logs" is shown
+
+### Requirement: What is remembered about an AI call
+
+For each AI call the product SHALL remember the model, whether it was a chat, image or audio call,
+the task it was made for, when it was made, how long it took, its cost in US dollars and what it
+used: input and output tokens for a chat call, the number of images for an image call, the number of
+characters for an audio call. For a chat call it SHALL also remember the model's response and the
+learner's rating from 1 to 5, if there is one.
+
+#### Scenario: Remembered calls survive a restart
+
+- **GIVEN** the product remembers a chat call of today by "gpt-5.6-sol" for Translation with 150 input and 50 output tokens, a cost of $0.0025, 1.2 seconds and the response "Hund"
+- **WHEN** the product is restarted and a signed-in learner opens the Model Usage page
+- **THEN** the "Usage Logs" table has exactly one row, with Model "gpt-5.6-sol", Operation "Translation", Usage "150 / 50 tokens", Per $1 "400" and Seconds "1.2"
+
+### Requirement: Calls stay until they are cleared
+
+Remembered calls SHALL stay until the learner clears them, also when their model or task is no longer
+offered. The log is one for the whole product, not one per learner.
+
+#### Scenario: Calls of models and tasks no longer offered stay
+
+- **GIVEN** the product remembers a chat call of today by "gpt-5-nano", a model it no longer offers, for source content extraction, a task it no longer does
+- **WHEN** a signed-in learner opens the Model Usage page
+- **THEN** the "Usage Logs" table has a row with Model "gpt-5-nano" and Operation "Source Content Extraction (retired)"
+
+### Requirement: Usage log table
+
+The tab "Usage Logs" SHALL show a table named "Usage Logs" with one row per remembered call that
+matches the filters, newest first, and the columns "Time", "Type", "Model", "Operation", "Usage",
+"Per $1" and "Seconds", in this order. Without calls to show, the table SHALL show its headers and no
+rows.
+
+#### Scenario: Displays chat model usage logs
+
+- **GIVEN** the product remembers two chat calls of today: first "gpt-5.6-sol" for Translation with 150 input and 50 output tokens, a cost of $0.0025, 1.2 seconds and the response {"translation": "test1"}; then "gemini-3.1-pro-preview" for Classification with 100 input and 25 output tokens, a cost of $0.0012, 0.8 seconds and the response {"classification": "test"}
+- **WHEN** a signed-in learner opens the Model Usage page
+- **THEN** the table has exactly two rows
+- **AND** the first row shows Model "gemini-3.1-pro-preview", Type "CHAT", Operation "Classification", Usage "100 / 25 tokens", Per $1 "833" and Seconds "0.8"
+- **AND** the second row shows Model "gpt-5.6-sol", Type "CHAT", Operation "Translation", Usage "150 / 50 tokens", Per $1 "400" and Seconds "1.2"
+
+#### Scenario: Nothing remembered yet
+
+- **GIVEN** a signed-in learner and a product that remembers no AI calls
+- **WHEN** the learner opens the Model Usage page
+- **THEN** the table shows the headers "Time", "Type", "Model", "Operation", "Usage", "Per $1" and "Seconds", in this order, and no rows
+
+### Requirement: Type, task and usage of a call
+
+"Type" SHALL show "CHAT", "IMAGE" or "AUDIO", each with its own symbol. "Operation" SHALL show the
+task by its name in the filter "Operation". "Usage" SHALL read "<input> / <output> tokens" for a chat
+call, "<n> image(s)" for an image call and "<n> chars" for an audio call, with 0 for an amount that
+is not known.
+
+#### Scenario: Displays image model usage logs
+
+- **GIVEN** the product remembers only an image call of today by "ideogram-4" for Image Generation with 1 image, a cost of $0.04 and 5 seconds
+- **WHEN** a signed-in learner opens the Model Usage page
+- **THEN** the table has exactly one row, with Model "ideogram-4", Type "IMAGE", Operation "Image Generation", Usage "1 image(s)", Per $1 "25" and Seconds "5"
+
+#### Scenario: Displays audio model usage logs
+
+- **GIVEN** the product remembers only an audio call of today by "eleven_v3" for Audio Generation with 250 characters, a cost of $0.005 and 3 seconds
+- **WHEN** a signed-in learner opens the Model Usage page
+- **THEN** the table has exactly one row, with Model "eleven_v3", Type "AUDIO", Operation "Audio Generation", Usage "250 chars", Per $1 "200" and Seconds "3"
+
+### Requirement: Time of a call
+
+"Time" SHALL show when the call was made in the learner's time zone, in the form "3/5/26, 2:30 PM".
+
+#### Scenario: Time in the learner's time zone
+
+- **GIVEN** a signed-in learner in the time zone Europe/Budapest, whose clock shows 15:00 on 5 March 2026, and a remembered chat call made on 5 March 2026 at 13:30 UTC
+- **WHEN** the learner opens the Model Usage page
+- **THEN** the row's Time is "3/5/26, 2:30 PM"
+
+### Requirement: Cost and duration of a call
+
+"Per $1" SHALL show how many calls of the same cost one US dollar pays for, rounded down to a whole
+number, and "0" when the call cost nothing or its cost is not known. "Seconds" SHALL show how long
+the call took in seconds, to the millisecond and without trailing zeros.
+
+#### Scenario: Calls per dollar are rounded down
+
+- **GIVEN** the product remembers four chat calls of today, made in this order: "gpt-5.5" for $0.03 in 1.234 seconds, "gpt-6-sol" for $0.007 in 10 seconds, "gpt-6-astra" for $1.50 in 62.5 seconds and "grok-4.3" for $0 in 0.05 seconds
+- **WHEN** a signed-in learner opens the Model Usage page
+- **THEN** the row "gpt-5.5" shows Per $1 "33" and Seconds "1.234"
+- **AND** the row "gpt-6-sol" shows Per $1 "142" and Seconds "10"
+- **AND** the row "gpt-6-astra" shows Per $1 "0" and Seconds "62.5"
+- **AND** the row "grok-4.3" shows Per $1 "0" and Seconds "0.05"
+
+### Requirement: Every call is reachable
+
+The table SHALL list every call that matches the filters, however many there are, without paging
+controls: scrolling reaches all of them.
+
+#### Scenario: A day with many calls
+
+- **GIVEN** the product remembers 250 chat calls of today by "gpt-5.6-sol", with 1 to 250 input tokens and 10 output tokens each, the call with 1 input token made first and the one with 250 last
+- **WHEN** a signed-in learner opens the Model Usage page and scrolls to the end of the table
+- **THEN** each of the 250 calls has been shown once, from "250 / 10 tokens" down to "1 / 10 tokens"
+
+### Requirement: Loading the usage
+
+While the calls or the summary are loading, their tab SHALL show a loading indicator, and the summary
+SHALL NOT claim that there is no data yet. When loading fails, the app SHALL show its error
+notification (see `app-shell`).
+
+#### Scenario: Loading indicator
+
+- **GIVEN** a signed-in learner and one remembered chat call of today by "gpt-5.6-sol" for Translation, with both the calls and the summary taking a while to load
+- **WHEN** the learner opens the Model Usage page
+- **THEN** a loading indicator is shown and no row
+- **WHEN** the learner chooses the tab "Model Summary"
+- **THEN** a loading indicator is shown and "No model data yet" is not
+- **WHEN** loading has finished
+- **THEN** the table "Translation summary" has the row "gpt-5.6-sol"
+
+#### Scenario: Loading fails
+
+- **GIVEN** a signed-in learner
+- **WHEN** the learner opens the Model Usage page and loading the calls fails with the reason "Service unavailable"
+- **THEN** a notification shows "An error occurred." followed by "Service unavailable"
+- **AND** the table has no rows
+
+### Requirement: Filters of the usage log
+
+Above the table the tab SHALL offer the filters "Date", "Type" and "Operation", named "Filter by
+date", "Filter by type" and "Filter by operation" for assistive technology. The table SHALL show only
+the calls that match all three.
+
+#### Scenario: Filters narrow the log down together
+
+- **GIVEN** the product remembers four calls of today: chat calls by "gpt-5.6-sol" for Translation and for Classification, an image call by "ideogram-4" for Image Generation and an audio call by "eleven_v3" for Audio Generation
+- **WHEN** a signed-in learner opens the Model Usage page
+- **THEN** the table has four rows
+- **WHEN** the learner chooses "CHAT" in the filter "Type"
+- **THEN** the table has exactly the two rows with the Operations "Translation" and "Classification"
+- **WHEN** the learner also chooses "Translation" in the filter "Operation"
+- **THEN** the table has exactly the row with the Operation "Translation"
+- **WHEN** the learner chooses "IMAGE" in the filter "Type"
+- **THEN** the table shows its headers and no rows
+- **WHEN** the learner chooses "All operations"
+- **THEN** the table has exactly the row "ideogram-4"
+
+### Requirement: Type and operation filters
+
+"Type" SHALL offer "All types", "CHAT", "IMAGE" and "AUDIO". "Operation" SHALL offer "All operations"
+and the 13 tasks of the scenario below, in its order. Both SHALL start at their "All" choice.
+
+#### Scenario: Choices of the type and operation filters
+
+- **GIVEN** a signed-in learner
+- **WHEN** the learner opens the Model Usage page
+- **THEN** the filter "Type" shows "All types" and the filter "Operation" shows "All operations"
+- **AND** "Type" offers exactly "All types", "CHAT", "IMAGE" and "AUDIO", in this order
+- **AND** "Operation" offers exactly "All operations", "Translation", "Extraction", "Classification", "Duplicate Detection", "Image Generation", "Image Description", "Audio Generation", "Explanation", "Answer Check", "Transcription", "Lesson Description", "Card Generation" and "Source Content Extraction (retired)", in this order
+
+### Requirement: Date filter
+
+The filter "Date" SHALL offer "All dates" and then the last 30 days, newest first: "Today",
+"Yesterday" and the 28 days before in the form "Mar 5". It SHALL start at "Today". A day SHALL run
+from midnight to midnight in the learner's time zone. "All dates" SHALL also show calls older than 30
+days.
+
+#### Scenario: The log starts with today
+
+- **GIVEN** the product remembers three chat calls: one of today by "gpt-5.6-sol", one of yesterday by "grok-4.6" and one of 40 days ago by "gpt-5.5"
+- **WHEN** a signed-in learner opens the Model Usage page
+- **THEN** the filter "Date" shows "Today" and the table has exactly the row "gpt-5.6-sol"
+- **WHEN** the learner chooses "Yesterday"
+- **THEN** the table has exactly the row "grok-4.6"
+- **WHEN** the learner chooses "All dates"
+- **THEN** the rows are, from top to bottom, "gpt-5.6-sol", "grok-4.6", "gpt-5.5"
+
+#### Scenario: Days on offer
+
+- **GIVEN** a signed-in learner whose clock shows 12:00 on 7 March 2026
+- **WHEN** the learner opens the filter "Date" on the Model Usage page
+- **THEN** it offers 31 choices, beginning with "All dates", "Today", "Yesterday", "Mar 5" and "Mar 4" and ending with "Feb 6"
+
+#### Scenario: A day begins at the learner's midnight
+
+- **GIVEN** a signed-in learner in the time zone Europe/Budapest, whose clock shows 10:00 on 5 March 2026, and two remembered chat calls: "gpt-5.6-sol" made at 00:00 and "grok-4.6" made at 23:59 the evening before, both Budapest time
+- **WHEN** the learner opens the Model Usage page
+- **THEN** the table has exactly the row "gpt-5.6-sol"
+- **WHEN** the learner chooses "Yesterday"
+- **THEN** the table has exactly the row "grok-4.6"
+
+### Requirement: Filters stay while the app is open
+
+The three filters SHALL keep their choices when the learner goes to another page of the app and comes
+back. Loading the app anew SHALL set them back to "Today", "All types" and "All operations".
+
+#### Scenario: Coming back to the page
+
+- **GIVEN** a signed-in learner on the Model Usage page who has chosen "Yesterday", "CHAT" and "Translation"
+- **WHEN** the learner chooses "Sources" in the profile menu and then "Model usage"
+- **THEN** the filters show "Yesterday", "CHAT" and "Translation"
+- **WHEN** the learner reloads the page
+- **THEN** the filters show "Today", "All types" and "All operations"
+
+### Requirement: Sorting the usage log
+
+Clicking the header "Time", "Type", "Model", "Operation" or "Seconds" SHALL sort all calls that match
+the filters by that column in ascending order, a second click in descending order, and a third click
+SHALL bring back newest first. Another header takes over the sorting, starting with ascending. Text
+sorts alphabetically. "Usage" and "Per $1" SHALL NOT be sortable. The headers SHALL work with the
+keyboard.
+
+#### Scenario: Sorting by seconds
+
+- **GIVEN** a signed-in learner on the Model Usage page and three remembered chat calls of today, made in this order: "gpt-5.6-sol" with 1.2 seconds, "grok-4.6" with 10 seconds and "gpt-5.5" with 0.8 seconds
+- **THEN** the rows are, from top to bottom, "gpt-5.5", "grok-4.6", "gpt-5.6-sol" and no header shows a direction
+- **WHEN** the learner clicks the header "Seconds"
+- **THEN** the rows are "gpt-5.5", "gpt-5.6-sol", "grok-4.6" and "Seconds" is marked as sorted ascending
+- **WHEN** the learner clicks the header "Seconds" again
+- **THEN** the rows are "grok-4.6", "gpt-5.6-sol", "gpt-5.5" and "Seconds" is marked as sorted descending
+- **WHEN** the learner clicks the header "Seconds" a third time
+- **THEN** the rows are "gpt-5.5", "grok-4.6", "gpt-5.6-sol" and no header shows a direction
+
+#### Scenario: Sorting by the other columns
+
+- **GIVEN** a signed-in learner on the Model Usage page and three remembered calls of today, made in this order: a chat call by "gpt-5.6-sol" for Translation, an image call by "ideogram-4" for Image Generation and an audio call by "eleven_v3" for Audio Generation
+- **WHEN** the learner clicks the header "Time"
+- **THEN** the rows are, from top to bottom, "gpt-5.6-sol", "ideogram-4", "eleven_v3"
+- **WHEN** the learner clicks the header "Type"
+- **THEN** the rows are "eleven_v3", "gpt-5.6-sol", "ideogram-4" and only "Type" shows a direction
+- **WHEN** the learner clicks the header "Model"
+- **THEN** the rows are "eleven_v3", "gpt-5.6-sol", "ideogram-4"
+- **WHEN** the learner moves the keyboard focus to the header "Operation" and presses Enter
+- **THEN** the rows are "eleven_v3", "ideogram-4", "gpt-5.6-sol"
+- **WHEN** the learner clicks the headers "Usage" and "Per $1"
+- **THEN** the rows stay as they are
+
+### Requirement: Order of calls with equal values
+
+Calls with the same value in the sorted column SHALL stay newest first, in ascending and in
+descending order alike.
+
+#### Scenario: Equal values stay newest first
+
+- **GIVEN** a signed-in learner on the Model Usage page and three remembered chat calls of today by "gpt-5.6-sol", made in this order: for Translation, for Classification and for Explanation
+- **WHEN** the learner clicks the header "Model"
+- **THEN** the Operations are, from top to bottom, "Explanation", "Classification", "Translation"
+- **WHEN** the learner clicks the header "Model" again
+- **THEN** the Operations are still "Explanation", "Classification", "Translation"
+
+### Requirement: The sorted column is marked
+
+The header the log is sorted by SHALL show its direction, visibly and for assistive technology, and
+no other header SHALL show one. Opening or reloading the page SHALL start without sorting by a
+column.
+
+#### Scenario: A reload ends the sorting
+
+- **GIVEN** a signed-in learner on the Model Usage page and two remembered chat calls of today, made in this order: "gpt-5.6-sol" with 1.2 seconds and "grok-4.6" with 10 seconds
+- **WHEN** the learner clicks the header "Seconds"
+- **THEN** the rows are, from top to bottom, "gpt-5.6-sol", "grok-4.6" and only "Seconds" is marked, as sorted ascending
+- **WHEN** the learner reloads the page
+- **THEN** the rows are "grok-4.6", "gpt-5.6-sol" and no header shows a direction
+
+### Requirement: Response of a chat call
+
+The row of a chat call with a response SHALL offer a button named "Expand". The button, or a click
+anywhere on the row, SHALL show the call's full response, with its line breaks, under the heading
+"Response"; doing so again SHALL hide it.
+
+#### Scenario: Expands chat log to show response
+
+- **GIVEN** the product remembers a chat call of today by "gpt-5.6-sol" for Translation with 100 input and 50 output tokens, a cost of $0.002, 1 second and the response {"translation": "dog"}
+- **WHEN** a signed-in learner opens the Model Usage page
+- **THEN** the text {"translation": "dog"} is not shown
+- **WHEN** the learner clicks the row
+- **THEN** the heading "Response" and the text {"translation": "dog"} are shown
+- **WHEN** the learner clicks the row again
+- **THEN** the text {"translation": "dog"} is not shown
+
+### Requirement: One response at a time
+
+One response SHALL be shown at a time: opening another replaces it. When the call is no longer in the
+table, its response SHALL NOT be shown either.
+
+#### Scenario: Another response replaces the one shown
+
+- **GIVEN** a signed-in learner on the Model Usage page and two remembered chat calls of today for Translation: "gpt-5.6-sol" with the response "Hund" and "grok-4.6" with a response of the two lines "Katze" and "Kater"
+- **WHEN** the learner clicks the row "gpt-5.6-sol"
+- **THEN** "Hund" is shown
+- **WHEN** the learner presses "Expand" in the row "grok-4.6" with the keyboard
+- **THEN** "Katze" and "Kater" are shown on two lines and "Hund" is not shown
+- **WHEN** the learner chooses "IMAGE" in the filter "Type"
+- **THEN** no response is shown
+
+### Requirement: Calls that cannot be opened
+
+Image calls, audio calls and chat calls with an empty response SHALL NOT offer the button "Expand",
+and clicking their rows SHALL show nothing.
+
+#### Scenario: Calls without a response to show
+
+- **GIVEN** a signed-in learner on the Model Usage page and three remembered calls of today: an image call by "ideogram-4", an audio call by "eleven_v3" and a chat call by "gpt-5.5" with an empty response
+- **THEN** no row offers a button "Expand"
+- **WHEN** the learner clicks each of the three rows
+- **THEN** the heading "Response" is not shown
+
+### Requirement: Clearing a day's calls
+
+While a day is chosen in the filter "Date", the tab SHALL offer a button named "Clear logs" with the
+hint "Clear filtered logs". Clicking it SHALL at once and for good remove every call that matches the
+three filters, however many there are, and nothing else; the table and the summary SHALL follow. With
+"All dates" the button SHALL NOT be offered, so the whole log is never cleared in one go.
+
+#### Scenario: Clears logs when clicking delete button
+
+- **GIVEN** the product remembers a chat call of today by "gpt-5.6-sol" for Translation with 100 input and 50 output tokens, a cost of $0.002, 1 second and the response {"translation": "test"}
+- **WHEN** a signed-in learner opens the Model Usage page
+- **THEN** the table has one row
+- **WHEN** the learner points at the button "Clear logs"
+- **THEN** the hint "Clear filtered logs" is shown
+- **WHEN** the learner clicks the button
+- **THEN** the table has no rows
+- **AND** the product no longer remembers the call
+- **WHEN** the learner chooses the tab "Model Summary"
+- **THEN** "No model data yet" is shown
+
+#### Scenario: Only the filtered calls are cleared
+
+- **GIVEN** the product remembers five calls: of today, chat calls by "gpt-5.6-sol" for Translation and for Classification and an image call by "ideogram-4" for Image Generation; of yesterday, chat calls by "grok-4.6" for Translation and for Classification
+- **WHEN** a signed-in learner opens the Model Usage page, chooses "Yesterday", "CHAT" and "Translation" and clicks "Clear logs"
+- **THEN** the table has no rows
+- **WHEN** the learner chooses "All dates", "All types" and "All operations"
+- **THEN** the table has exactly four rows: the three of today and the one by "grok-4.6" for Classification
+- **AND** no button "Clear logs" is offered
+
+#### Scenario: Clearing covers the learner's day
+
+- **GIVEN** a signed-in learner in the time zone Europe/Budapest, whose clock shows 10:00 on 5 March 2026, and two remembered chat calls: "gpt-5.6-sol" made at 00:00 and "grok-4.6" made at 23:59 the evening before, both Budapest time
+- **WHEN** the learner opens the Model Usage page and clicks "Clear logs"
+- **THEN** the product remembers only the call by "grok-4.6"
+
+#### Scenario: Clearing fails
+
+- **GIVEN** a signed-in learner on the Model Usage page and one remembered chat call of today by "gpt-5.6-sol"
+- **WHEN** the learner clicks "Clear logs" and clearing fails with the reason "Service unavailable"
+- **THEN** a notification shows "An error occurred." followed by "Service unavailable"
+- **AND** the table still has the row "gpt-5.6-sol"
+
+### Requirement: Clearing always names a day
+
+The product SHALL refuse as invalid a wish to clear calls that names no day, something that is not a
+day, or an unknown type or task, even when asked to without the page, and clear nothing.
+
+#### Scenario: Invalid wishes to clear are refused
+
+- **GIVEN** a signed-in learner allowed to create decks and one remembered chat call of today by "gpt-5.6-sol" for Translation
+- **WHEN** requests from the app's own site ask to clear calls without a day, of the day "someday", of today with the unknown type "video", and of today with the unknown task "poetry"
+- **THEN** each of the four requests is refused as invalid
+- **AND** the product still remembers the call
+
+### Requirement: Model summary
+
+The tab "Model Summary" SHALL cover all remembered calls, whatever the filters of the log. For each
+task with calls it SHALL show a heading with the task's name and a table named "<task> summary", such
+as "Translation summary", tasks in alphabetical order. Each table SHALL have one row per model and
+the columns "Model", "Total Calls", "Rated Calls", "Avg Rating" and "Total Cost".
+
+#### Scenario: Displays model summary tab
+
+- **GIVEN** the product remembers three chat calls of today for Translation: "gpt-5.6-sol" for $0.002, rated 5; "gpt-5.6-sol" for $0.003, rated 2; and "gemini-3.1-pro-preview" for $0.001, rated 4
+- **WHEN** a signed-in learner opens the Model Usage page and chooses the tab "Model Summary"
+- **THEN** the table "Translation summary" has exactly two rows
+- **AND** the first row shows Model "gemini-3.1-pro-preview", Total Calls "1", Rated Calls "1", Avg Rating "4.00" and Total Cost "$0.0010"
+- **AND** the second row shows Model "gpt-5.6-sol", Total Calls "2", Rated Calls "2", Avg Rating "3.50" and Total Cost "$0.0050"
+
+#### Scenario: Summary of several tasks over all days
+
+- **GIVEN** the product remembers five calls: of today, "gpt-5.6-sol" for Translation for $0.002, not rated, "grok-4.6" for Translation for $0.001, not rated, and "ideogram-4" for Image Generation for $0.04; of 40 days ago, "gpt-5.5" for Translation for $0.03, rated 1, and "gpt-5.5" for Translation for $0.03, not rated
+- **WHEN** a signed-in learner opens the Model Usage page, chooses "IMAGE" in the filter "Type" and then the tab "Model Summary"
+- **THEN** the headings "Image Generation" and "Translation" are shown, in this order
+- **AND** the rows of "Translation summary" are, from top to bottom, "gpt-5.5" with Total Calls "2", Rated Calls "1", Avg Rating "1.00" and Total Cost "$0.0600", "gpt-5.6-sol" with "1", "0", "-" and "$0.0020", and "grok-4.6" with "1", "0", "-" and "$0.0010"
+- **AND** the table "Image Generation summary" has exactly the row "ideogram-4" with "1", "0", "-" and "$0.0400"
+
+### Requirement: Ratings and costs in the summary
+
+"Avg Rating" SHALL be the average of the rated calls with two decimals, half rounded up, marked with a
+star, or "-" without rated calls. "Total Cost" SHALL be the sum in US dollars with four decimals;
+calls of unknown cost count as nothing. Models SHALL be ordered by average rating, highest first,
+unrated models last, equal ones by name.
+
+#### Scenario: Averages and equal ratings
+
+- **GIVEN** the product remembers six chat calls of today for Translation: "gpt-5.6-sol" three times for $0.002 each, rated 5, 4 and 4; "grok-4.6" once for $1,234.5, rated 3; "claude-sonnet-5" once, of unknown cost, rated 3; and "gpt-5.5" once for $0.03, not rated
+- **WHEN** a signed-in learner opens the Model Usage page and chooses the tab "Model Summary"
+- **THEN** the rows of "Translation summary" are, from top to bottom, "gpt-5.6-sol" with Avg Rating "4.33" and Total Cost "$0.0060", "claude-sonnet-5" with "3.00" and "$0.0000", "grok-4.6" with "3.00" and "$1,234.5000", and "gpt-5.5" with "-" and "$0.0300"
+
+### Requirement: Summary without calls
+
+When no calls are remembered, the tab "Model Summary" SHALL show the heading "No model data yet" and
+the text "Model summaries will appear here once AI models are used and rated."
+
+#### Scenario: Empty summary
+
+- **GIVEN** a signed-in learner and a product that remembers no AI calls
+- **WHEN** the learner opens the Model Usage page and chooses the tab "Model Summary"
+- **THEN** "No model data yet" and "Model summaries will appear here once AI models are used and rated." are shown and no table
+
+### Requirement: Model usage on a phone
+
+On a phone-sized screen the page SHALL fit the screen width without scrolling sideways. A table wider
+than the screen SHALL scroll sideways inside itself, and so SHALL a response with long lines unless
+its lines are wrapped.
+
+#### Scenario: Model Usage page on a phone-sized screen
+
+- **GIVEN** a signed-in learner on a screen 390 pixels wide and 844 pixels high, and a remembered chat call of today by "gemini-3.1-pro-preview" for Translation that took 1.2 seconds, whose response is one line of 300 characters without spaces
+- **WHEN** the learner opens the Model Usage page
+- **THEN** the heading "Model Usage Logs", both tabs, the three filters and the button "Clear logs" are within the screen width
+- **AND** the value "1.2" can be reached, scrolling the table sideways if needed
+- **WHEN** the learner clicks the row
+- **THEN** the response is shown and its end can be reached
+- **WHEN** the learner chooses the tab "Model Summary"
+- **THEN** the Total Cost of "gemini-3.1-pro-preview" can be reached
+- **AND** at no point does the page scroll sideways
+
+### Requirement: Who may see and clear model usage
+
+Seeing the calls, seeing the summary and clearing calls SHALL each require a signed-in learner allowed
+to create decks. A learner without that permission is refused as forbidden and nothing changes.
+
+#### Scenario: Model usage requires permission to create decks
+
+- **GIVEN** a signed-in learner who may read decks but not create them, and one remembered chat call of today by "gpt-5.6-sol"
+- **WHEN** the learner's requests ask for the calls and for the summary, and a request from the app's own site asks to clear today's calls
+- **THEN** each of the three requests is refused as forbidden
+- **AND** the product still remembers the call
