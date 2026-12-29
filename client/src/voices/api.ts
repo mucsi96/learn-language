@@ -3,13 +3,26 @@ import {
   useMutationState,
   useQuery,
   useQueryClient,
+  type QueryClient,
 } from "@tanstack/react-query"
 import { fetchApi } from "@/lib/api"
 
 /** A language voices are chosen for, by its code. */
 export type Language = "de" | "hu"
 
+/** Every language, in the order it is shown. */
+export const languages: { value: Language; label: string }[] = [
+  { value: "de", label: "German" },
+  { value: "hu", label: "Hungarian" },
+]
+
 export type Gender = "male" | "female"
+
+/** Every gender, in the order it is offered. */
+export const genders: { value: Gender; label: string }[] = [
+  { value: "male", label: "Male" },
+  { value: "female", label: "Female" },
+]
 
 /** One of the learner's voices. */
 export type Voice = {
@@ -22,6 +35,43 @@ export type Voice = {
   model: string
   /** `null` until the learner chooses one; the voice is not used before. */
   gender: Gender | null
+  isEnabled: boolean
+}
+
+/** A voice of the learner's ElevenLabs account that can be added. */
+export type OfferedVoice = {
+  /** Its identifier at ElevenLabs. */
+  voiceId: string
+  name: string
+  /** ElevenLabs' own word, such as "premade"; `null` for a voice without one. */
+  category: string | null
+  /** Those of the languages it speaks, at least one. */
+  languages: Language[]
+}
+
+export type VoiceModel = {
+  /** What identifies it, such as "eleven_v4". */
+  name: string
+  /** The name to show. */
+  label: string
+}
+
+/** What a voice can be added with. */
+type Offer = {
+  voices: OfferedVoice[]
+  /** The first is the default. */
+  models: VoiceModel[]
+}
+
+/** A voice to add. */
+export type NewVoice = {
+  voiceId: string
+  language: Language
+  /** The name of an offered model. */
+  model: string
+  gender: Gender
+  /** Empty for a voice that goes by its name at ElevenLabs. */
+  displayName: string
   isEnabled: boolean
 }
 
@@ -60,6 +110,52 @@ export function useVoices() {
   return { voices: data && pendingChanges.reduce(withChange, data), isPending }
 }
 
+/**
+ * What the learner can choose from to add a voice. It is asked for once each
+ * time it comes into use, so the choices stay the same while one is made.
+ */
+export function useOfferedVoices() {
+  return useQuery({
+    // Not below `voicesKey`, whose reads are cancelled when a voice changes.
+    queryKey: ["offered-voices"],
+    queryFn: () => fetchApi<Offer>("/api/voices/offered"),
+    staleTime: Infinity,
+    gcTime: 0,
+  })
+}
+
+/** Applies what the server has just saved to the voices `useVoices` shows. */
+async function updateSavedVoices(
+  queryClient: QueryClient,
+  update: (voices: Voice[]) => Voice[]
+) {
+  // A read still under way may answer with the voices as they were before.
+  await queryClient.cancelQueries({ queryKey: voicesKey })
+  queryClient.setQueryData<Voice[]>(
+    voicesKey,
+    (voices) => voices && update(voices)
+  )
+}
+
+/** Adds a voice, after which `useVoices` has it too, as the last one. */
+export function useAddVoice() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (voice: NewVoice) =>
+      fetchApi<Voice>("/api/voices", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(voice),
+      }),
+    onSuccess: (added) =>
+      updateSavedVoices(queryClient, (voices) => [
+        // A read that finished just before may already have it.
+        ...voices.filter((voice) => voice.id !== added.id),
+        added,
+      ]),
+  })
+}
+
 /** Saves a change of a voice, which `useVoices` shows at once. */
 export function useChangeVoice() {
   const queryClient = useQueryClient()
@@ -72,14 +168,8 @@ export function useChangeVoice() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(change),
       }),
-    onSuccess: async (_, change) => {
-      // A read still under way may answer with the voice before this change.
-      await queryClient.cancelQueries({ queryKey: voicesKey })
-      queryClient.setQueryData<Voice[]>(
-        voicesKey,
-        (voices) => voices && withChange(voices, change)
-      )
-    },
+    onSuccess: (_, change) =>
+      updateSavedVoices(queryClient, (voices) => withChange(voices, change)),
   })
 }
 
@@ -94,12 +184,9 @@ export function useDeleteVoice() {
     scope: savingScope,
     mutationFn: (id: number) =>
       fetchApi<void>(`/api/voices/${id}`, { method: "DELETE" }),
-    onSuccess: async (_, id) => {
-      // A read still under way may answer with the deleted voice.
-      await queryClient.cancelQueries({ queryKey: voicesKey })
-      queryClient.setQueryData<Voice[]>(voicesKey, (voices) =>
-        voices?.filter((voice) => voice.id !== id)
-      )
-    },
+    onSuccess: (_, id) =>
+      updateSavedVoices(queryClient, (voices) =>
+        voices.filter((voice) => voice.id !== id)
+      ),
   })
 }

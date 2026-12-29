@@ -1,7 +1,16 @@
 import type { Locator, Page } from "@playwright/test";
+import { offerVoices } from "../ai.ts";
 import { edges, expectNoSidewaysScrolling, expectWithinScreenWidth } from "../app.ts";
-import { createApiToken, createKnownWords, createSourceGroup, imageCounts } from "../db.ts";
+import {
+  createApiToken,
+  createKnownWords,
+  createSourceGroup,
+  createVoices,
+  imageCounts,
+  rememberedVoices,
+} from "../db.ts";
 import { expect, test } from "../fixtures.ts";
+import { accountVoices, testVoiceDe } from "../voices.ts";
 
 test("the profile menu leads to the Settings area", async ({ page }) => {
   await page.goto("/");
@@ -137,6 +146,57 @@ test("the settings navigation links to API Tokens between Source Groups and Dail
 
   await expect(page.getByRole("heading", { level: 1, name: "API Tokens", exact: true })).toBeVisible();
   await expect(apiTokensLink).toHaveAttribute("aria-current", "page");
+});
+
+test("the Voices page and its dialog fit a phone screen", async ({ page }) => {
+  await offerVoices(accountVoices);
+  await createVoices([{ voiceId: testVoiceDe.id, displayName: "German Voice" }]);
+  const [germanVoice] = await rememberedVoices();
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  await page.goto("/settings/voices");
+
+  const addVoice = page.getByRole("button", { name: "Add voice", exact: true });
+  const name = page.getByRole("cell", { name: "German Voice", exact: true });
+  await expectWithinScreenWidth(page, [
+    settingsNavigation(page),
+    page.getByRole("heading", { level: 1, name: "Voice", exact: true }),
+    addVoice,
+    name,
+  ]);
+  await expectNoSidewaysScrolling(page);
+
+  await page
+    .getByRole("row")
+    .filter({ has: name })
+    .getByRole("switch", { name: "Disable voice", exact: true })
+    .click();
+
+  await expect.poll(rememberedVoices).toEqual([{ ...germanVoice, isEnabled: false }]);
+
+  await addVoice.click();
+  const dialog = page.getByRole("dialog", { name: "Add Voice Configuration", exact: true });
+  await dialog.getByRole("combobox", { name: "Voice", exact: true }).click();
+  await page.getByRole("option", { name: "Test Voice HU" }).click();
+
+  await expectWithinScreenWidth(page, [dialog]);
+  const inDialog = await edges(dialog);
+  for (const control of [
+    ...["Voice", "Voice gender", "Language", "Model"].map((name) =>
+      dialog.getByRole("combobox", { name, exact: true }),
+    ),
+    dialog.getByRole("textbox", { name: "Display Name (optional)", exact: true }),
+    dialog.getByRole("switch", { name: "Enabled", exact: true }),
+    dialog.getByRole("button", { name: "Cancel", exact: true }),
+    dialog.getByRole("button", { name: "Add", exact: true }),
+  ]) {
+    await control.scrollIntoViewIfNeeded();
+    await expect(control).toBeInViewport({ ratio: 1 });
+    const { left, right } = await edges(control);
+    expect(left).toBeGreaterThanOrEqual(inDialog.left);
+    expect(right).toBeLessThanOrEqual(inDialog.right);
+  }
+  await expectNoSidewaysScrolling(page);
 });
 
 test("the Data Models page fits a phone screen", async ({ page }) => {

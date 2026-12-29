@@ -1,45 +1,112 @@
+import { Add01Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { useState } from "react"
 import { ConfirmationDialog } from "@/components/confirmation-dialog"
-import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
+import { Button } from "@/components/ui/button"
+import {
+  Empty,
+  EmptyContent,
+  EmptyHeader,
+  EmptyTitle,
+} from "@/components/ui/empty"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import { pageTitle } from "@/lib/title"
-import { useDeleteVoice, useVoices, type Language, type Voice } from "./api"
+import { AddVoiceDialog } from "./AddVoiceDialog"
+import {
+  languages,
+  useAddVoice,
+  useDeleteVoice,
+  useVoices,
+  type Voice,
+} from "./api"
 import { VoiceTable } from "./VoiceTable"
-
-/** The languages in the order of their groups. */
-const languages: { code: Language; name: string }[] = [
-  { code: "de", name: "German" },
-  { code: "hu", name: "Hungarian" },
-]
 
 /** The settings page with the voices that read cards aloud. */
 export function VoicesPage() {
+  const { voices, isPending } = useVoices()
+  const [adding, setAdding] = useState(false)
   const [deleting, setDeleting] = useState<Voice | null>(null)
-  // Held here, not in the dialog, which closes before the request finishes.
+  // Held here, not in the dialogs, which close before their requests finish.
+  const addVoice = useAddVoice()
   const deleteVoice = useDeleteVoice()
 
   return (
     <section className="flex min-w-0 flex-col gap-6">
       <title>{pageTitle("Voice Settings")}</title>
-      <h1 className="font-heading text-2xl font-semibold text-strong-foreground">
-        Voice
-      </h1>
-      <VoiceGroups onDelete={setDeleting} />
+      <header className="flex items-center gap-2">
+        <h1 className="font-heading text-2xl font-semibold text-strong-foreground">
+          Voice
+        </h1>
+        {/* Only once there is a list for the new voice to appear in. */}
+        <AddButton disabled={!voices} onClick={() => setAdding(true)} />
+      </header>
+      <VoiceGroups
+        voices={voices}
+        isPending={isPending}
+        onAdd={() => setAdding(true)}
+        onDelete={setDeleting}
+      />
+      <AddVoiceDialog
+        open={adding}
+        onClose={() => setAdding(false)}
+        onAdd={(voice) => addVoice.mutate(voice)}
+      />
       <ConfirmationDialog
         open={deleting !== null}
         onClose={() => setDeleting(null)}
         onConfirm={() => deleting && deleteVoice.mutate(deleting.id)}
       >
         Delete voice "{deleting?.name}" for{" "}
-        {languages.find(({ code }) => code === deleting?.language)?.name}?
+        {languages.find(({ value }) => value === deleting?.language)?.label}?
       </ConfirmationDialog>
     </section>
   )
 }
 
-/** The learner's voices, in a table per language that has any. */
-function VoiceGroups({ onDelete }: { onDelete: (voice: Voice) => void }) {
-  const { voices, isPending } = useVoices()
+function AddButton({
+  disabled,
+  onClick,
+}: {
+  disabled: boolean
+  onClick: () => void
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Add voice"
+            disabled={disabled}
+            onClick={onClick}
+          >
+            <HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden />
+          </Button>
+        }
+      />
+      <TooltipContent>Add voice</TooltipContent>
+    </Tooltip>
+  )
+}
 
+/** The learner's voices, in a table per language that has any. */
+function VoiceGroups({
+  voices,
+  isPending,
+  onAdd,
+  onDelete,
+}: {
+  /** `undefined` until they are loaded and when loading failed. */
+  voices: Voice[] | undefined
+  isPending: boolean
+  onAdd: () => void
+  onDelete: (voice: Voice) => void
+}) {
   if (isPending) {
     return (
       <ul
@@ -61,13 +128,16 @@ function VoiceGroups({ onDelete }: { onDelete: (voice: Voice) => void }) {
         <EmptyHeader>
           <EmptyTitle>No voice configurations yet</EmptyTitle>
         </EmptyHeader>
+        <EmptyContent>
+          <Button onClick={onAdd}>Add Voice</Button>
+        </EmptyContent>
       </Empty>
     )
   }
   return languages
-    .map(({ code, name }) => ({
-      name,
-      voices: voices.filter(({ language }) => language === code),
+    .map(({ value, label }) => ({
+      name: label,
+      voices: voices.filter(({ language }) => language === value),
     }))
     .filter((group) => group.voices.length > 0)
     .map((group) => (

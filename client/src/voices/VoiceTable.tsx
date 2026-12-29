@@ -23,12 +23,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
-import { useChangeVoice, type Gender, type Voice } from "./api"
-
-const genders: { value: Gender; label: string }[] = [
-  { value: "male", label: "Male" },
-  { value: "female", label: "Female" },
-]
+import { genders, useChangeVoice, type Gender, type Voice } from "./api"
 
 /** The voices for one language, in the order given, under the language's name. */
 export function VoiceTable({
