@@ -1,7 +1,7 @@
-import { ExamplePictures } from "@/components/example-pictures"
 import type { EditableSentenceCard, SentenceEdit } from "./api"
 import { CardHeader } from "./CardHeader"
 import { TextField } from "./fields"
+import { PictureEditor } from "./PictureEditor"
 import { useCardEditor } from "./useCardEditor"
 
 type Sentence = EditableSentenceCard["sentence"]
@@ -24,7 +24,7 @@ export function SentenceEditor({
     hasGermanSentence,
     sentenceEdit
   )
-  const { de, translation, pictureIds } = draft.sentence
+  const { de, translation, pictures } = draft.sentence
   const changeSentence = (sentence: Partial<Sentence>) =>
     change({ ...draft, sentence: { ...draft.sentence, ...sentence } })
 
@@ -60,7 +60,7 @@ export function SentenceEditor({
           />
         </div>
         <div className="max-w-md">
-          <ExamplePictures pictureIds={pictureIds} name={de} />
+          <PictureEditor pictures={pictures} name={de} />
         </div>
       </div>
     </>

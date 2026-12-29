@@ -105,6 +105,15 @@ export function cardPagePath(sourceId: string, cardId: string): string {
 /** A German text's translations: Hungarian, English and Swiss German, each only if given. */
 export type Translations = { hu?: string; en?: string; ch?: string }
 
+/** A picture of an example. */
+export type EditablePicture = {
+  id: string
+  /** Whether the learner marked it as a favourite, to be shown while studying. */
+  isFavorite: boolean
+  /** The name of the model that made it, if remembered. */
+  model?: string
+}
+
 /** An example of a vocabulary card, with every picture it has. */
 export type EditableExample = {
   /** The German sentence. */
@@ -112,7 +121,7 @@ export type EditableExample = {
   translation: Translations
   /** Whether the card shows it while studying. */
   isSelected: boolean
-  pictureIds: string[]
+  pictures: EditablePicture[]
 }
 
 /** A vocabulary card as the Edit Card page shows it. */
@@ -143,7 +152,7 @@ export type EditableSentenceCard = {
     /** The German sentence. */
     de: string
     translation: Pick<Translations, "hu" | "en">
-    pictureIds: string[]
+    pictures: EditablePicture[]
   }
 }
 

@@ -2,8 +2,11 @@
 import { createCard, createExampleImage } from "./db.ts";
 import { greenPicture, yellowPicture } from "./pictures.ts";
 
-/** A picture of an example: the stored picture's identifier, and whether the learner marked it as a favourite. */
-export type ExamplePicture = { id: string; favourite: boolean };
+/**
+ * A picture of an example: the stored picture's identifier, whether the learner
+ * marked it as a favourite, and the name of the model that made it, if remembered.
+ */
+export type ExamplePicture = { id: string; favourite: boolean; model?: string };
 
 export const greenPictureId = "4f1c8e2a-6b3d-4a5e-9c7f-1d2e3f4a5b6c";
 export const yellowPictureId = "8a9b0c1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d";
@@ -43,7 +46,7 @@ export async function createSentenceCard({
           de: german,
           translation: { hu: hungarian, en: english },
           isSelected: chosen,
-          images: pictures?.map(({ id, favourite }) => ({ id, isFavorite: favourite })),
+          images: pictures?.map(({ id, favourite, model }) => ({ id, isFavorite: favourite, model })),
         },
       ],
     },
@@ -107,7 +110,7 @@ export async function createVocabularyCard({
         de: german,
         translation: { hu: hungarian, en: english },
         isSelected: chosen,
-        images: pictures?.map(({ id, favourite }) => ({ id, isFavorite: favourite })),
+        images: pictures?.map(({ id, favourite, model }) => ({ id, isFavorite: favourite, model })),
       })),
     },
     ...card,
