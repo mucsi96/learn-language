@@ -11,13 +11,17 @@ use tokio::task::JoinSet;
 
 use self::draft::Draft;
 use super::{Readiness, UnknownStoredValue, store};
+use crate::ai::AiClient;
 use crate::auth::CreateDeck;
+use crate::chat_answers::{self, BestAnswer};
+use crate::chat_model_settings::{self, ChatTask};
 use crate::db::DbPool;
 use crate::error::AppError;
 use crate::extract;
 use crate::sources::CardType;
 
 mod draft;
+mod questions;
 
 /// The draft a learner asks to complete.
 #[derive(Deserialize)]
@@ -48,12 +52,13 @@ enum CompletionEvent {
 pub async fn complete(
     _: CreateDeck,
     State(pool): State<DbPool>,
+    State(ai): State<AiClient>,
     extract::Json(CardToComplete { id }): extract::Json<CardToComplete>,
 ) -> Sse<impl Stream<Item = Result<Event, axum::Error>>> {
     let (sender, events) = mpsc::channel(1);
     let mut work = JoinSet::new();
     work.spawn(async move {
-        let outcome = match complete_draft(&pool, &id).await {
+        let outcome = match complete_draft(&ai, &pool, &id).await {
             Ok(text) => CompletionEvent::Completed { text },
             Err(error) => CompletionEvent::Failed {
                 reason: error.report().1.to_owned(),
@@ -71,8 +76,9 @@ pub async fn complete(
 }
 
 /// Completes the draft `id`: a simple one is ready to study as it is, any other
-/// waits in review. Returns what the learner knows the card by.
-async fn complete_draft(pool: &DbPool, id: &str) -> Result<String, AppError> {
+/// gets the translation it misses and waits in review. Returns what the learner
+/// knows the card by.
+async fn complete_draft(ai: &AiClient, pool: &DbPool, id: &str) -> Result<String, AppError> {
     let mut conn = pool.get().await?;
     let store::Draft { card_type, data } = store::find_draft(&mut conn, id).await?;
     let card_type = CardType::parse(&card_type)
@@ -87,7 +93,34 @@ async fn complete_draft(pool: &DbPool, id: &str) -> Result<String, AppError> {
     }
     let draft =
         Draft::read(card_type, &data).map_err(|reason| AppError::Conflict(reason.into()))?;
-    let completed = draft.completed();
+    // Not kept while the models think.
+    drop(conn);
+    let hungarian = match draft.without_hungarian() {
+        Some(sentence) => Some(translate_to_hungarian(ai, pool, &sentence).await?),
+        None => None,
+    };
+    let completed = draft.completed(hungarian.as_ref());
+    let mut conn = pool.get().await?;
     store::complete(&mut conn, id, &data, &completed, Readiness::InReview).await?;
     Ok(draft.sentence().to_owned())
+}
+
+/// Has every model enabled for Translation translate the German `sentence`.
+async fn translate_to_hungarian(
+    ai: &AiClient,
+    pool: &DbPool,
+    sentence: &str,
+) -> Result<BestAnswer<String>, AppError> {
+    let task = ChatTask::Translation;
+    let models = {
+        let mut conn = pool.get().await?;
+        chat_model_settings::task_models(&mut conn, task).await?
+    }
+    .ok_or(AppError::Conflict(
+        "No primary chat model configured for Translation".into(),
+    ))?;
+    let question = questions::hungarian(sentence);
+    chat_answers::best_answer(ai, pool, models, task, question, questions::read_hungarian)
+        .await
+        .map_err(|failed| AppError::Conflict(failed.to_string().into()))
 }

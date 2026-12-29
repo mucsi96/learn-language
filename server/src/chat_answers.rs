@@ -1,0 +1,99 @@
+//! Asks chat models a question and logs every call they answer: one model, or
+//! every model enabled for a task, of which the primary one counts.
+
+use std::error::Error;
+use std::sync::Arc;
+
+use serde_json::Value;
+
+use crate::ai::AiClient;
+use crate::chat_model_settings::{ChatModel, ChatTask, TaskModels};
+use crate::db::DbPool;
+use crate::model_usage;
+
+/// What a chat model is asked, and the JSON schema its answer follows.
+pub struct Question {
+    pub prompt: String,
+    pub schema: Value,
+}
+
+/// Why a model gave no usable answer, for the server's log.
+pub type Failure = Box<dyn Error + Send + Sync>;
+
+/// Asks `model` and logs the call. Returns what `read` makes of the answered
+/// text. An answer it makes nothing of is logged with an empty response.
+pub async fn logged_answer<T>(
+    ai: &AiClient,
+    pool: &DbPool,
+    model: &ChatModel,
+    task: ChatTask,
+    question: &Question,
+    read: impl FnOnce(&str) -> Option<T>,
+) -> Result<T, Failure> {
+    let call = ai.ask(model, &question.prompt, &question.schema);
+    let (answer, time) = model_usage::timed(call).await;
+    let answer = answer?;
+    let text = answer.text.unwrap_or_default();
+    let content = read(&text);
+    let response = if content.is_some() { &text } else { "" };
+    // Only now: a connection is not kept while the model thinks.
+    let mut conn = pool.get().await?;
+    model_usage::log_chat(&mut conn, model, task, answer.tokens, response, time).await?;
+    content.ok_or_else(|| "the answer is not what was asked for".into())
+}
+
+/// The answer that counts, and the model that gave it.
+pub struct BestAnswer<T> {
+    pub model: &'static ChatModel,
+    pub content: T,
+}
+
+/// No model gave a usable answer. The message is for the learner.
+#[derive(Debug, thiserror::Error)]
+#[error("Primary model {primary} failed and no other models succeeded")]
+pub struct AllFailed {
+    primary: &'static str,
+}
+
+/// Asks all `models` at the same time and waits for every one of them. The
+/// primary model's answer counts or, when it failed, that of the first model
+/// that succeeded. Calls already made are logged even when the caller gives up
+/// waiting, because they are paid for.
+pub async fn best_answer<T: Send + 'static>(
+    ai: &AiClient,
+    pool: &DbPool,
+    TaskModels { models, primary }: TaskModels,
+    task: ChatTask,
+    question: Question,
+    read: impl FnOnce(&str) -> Option<T> + Copy + Send + 'static,
+) -> Result<BestAnswer<T>, AllFailed> {
+    let question = Arc::new(question);
+    // Tasks of their own go on when this future is dropped.
+    let calls: Vec<_> = models
+        .into_iter()
+        .map(|model| {
+            let (ai, pool, question) = (ai.clone(), pool.clone(), question.clone());
+            tokio::spawn(async move {
+                logged_answer(&ai, &pool, model, task, &question, read)
+                    .await
+                    .map(|content| BestAnswer { model, content })
+                    .inspect_err(|error| {
+                        tracing::error!(?error, model = model.name, "asking a chat model failed");
+                    })
+                    .ok()
+            })
+        })
+        .collect();
+    let mut answers = Vec::new();
+    for call in calls {
+        // A call that panicked has failed, too.
+        answers.extend(call.await.ok().flatten());
+    }
+    let best = answers
+        .iter()
+        .position(|answer| answer.model.name == primary.name)
+        .unwrap_or(0);
+    answers.into_iter().nth(best).ok_or(AllFailed {
+        primary: primary.name,
+    })
+}

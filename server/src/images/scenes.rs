@@ -4,11 +4,13 @@
 use std::collections::HashSet;
 
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::json;
+
+use crate::chat_answers::Question;
 
 /// Asks for `count` scenes that show what the German `sentence` means.
-pub fn prompt(sentence: &str, count: usize) -> String {
-    format!(
+pub fn question(sentence: &str, count: usize) -> Question {
+    let prompt = format!(
         "A learner of German remembers a sentence by pictures of what it means.\n\
          Describe scenes for such pictures. Number of scenes: {count}.\n\
          Each scene shows the meaning of the whole sentence in a concrete, everyday situation, \
@@ -17,19 +19,16 @@ pub fn prompt(sentence: &str, count: usize) -> String {
          No scene contains writing, such as signs, labels, books or screens with text.\n\
          \n\
          German sentence: \"{sentence}\""
-    )
-}
-
-/// The JSON schema of the answer.
-pub fn schema() -> Value {
-    json!({
+    );
+    let schema = json!({
         "type": "object",
         "properties": {
             "scenes": { "type": "array", "items": { "type": "string" } },
         },
         "required": ["scenes"],
         "additionalProperties": false,
-    })
+    });
+    Question { prompt, schema }
 }
 
 #[derive(Deserialize)]

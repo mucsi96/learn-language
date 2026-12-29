@@ -11,6 +11,7 @@ pub mod ai;
 pub mod api_tokens;
 pub mod auth;
 mod cards;
+mod chat_answers;
 mod chat_model_settings;
 pub mod config;
 pub mod db;

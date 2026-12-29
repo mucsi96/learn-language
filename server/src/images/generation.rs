@@ -2,7 +2,6 @@
 //! only starts the work, one job per picture, and the app asks for the jobs'
 //! state until they are finished. The work goes on when nobody asks any more.
 
-use std::error::Error;
 use std::iter;
 
 use axum::Json;
@@ -16,6 +15,7 @@ use uuid::Uuid;
 use super::{scenes, store};
 use crate::ai::AiClient;
 use crate::auth::CreateDeck;
+use crate::chat_answers::{self, Failure};
 use crate::chat_model_settings::{self, ChatModel, ChatTask};
 use crate::db::{DbConn, DbPool};
 use crate::error::AppError;
@@ -30,9 +30,6 @@ const GENERATION_FAILED: &str = "Image generation failed";
 /// Longer than describing the scenes and drawing can take together: an older
 /// job that is still pending lost its task when the server stopped.
 const LONGEST_JOB: TimeDelta = TimeDelta::minutes(16);
-
-/// Why a picture could not be made, for the server's log.
-type Failure = Box<dyn Error + Send + Sync>;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -152,25 +149,15 @@ async fn describe_scenes(
     sentence: &str,
     count: usize,
 ) -> Result<Vec<String>, Failure> {
-    let prompt = scenes::prompt(sentence, count);
-    let schema = scenes::schema();
-    let (answer, time) = model_usage::timed(ai.ask(model, &prompt, &schema)).await;
-    let answer = answer?;
-    let text = answer.text.unwrap_or_default();
-    let scenes = scenes::read_scenes(&text);
-    let response = if scenes.is_some() { &text } else { "" };
-    // Only now: a connection is not kept while the model thinks.
-    let mut conn = pool.get().await?;
-    model_usage::log_chat(
-        &mut conn,
+    let scenes = chat_answers::logged_answer(
+        ai,
+        pool,
         model,
         ChatTask::ImageDescription,
-        answer.tokens,
-        response,
-        time,
+        &scenes::question(sentence, count),
+        scenes::read_scenes,
     )
     .await?;
-    let scenes = scenes.ok_or("the answer is not a list of scenes")?;
     Ok(scenes::check_scenes(scenes, count)?)
 }
 

@@ -20,6 +20,27 @@ export function answerText(text: string): Promise<void> {
   return post("control", { text });
 }
 
+/** What models answer about drafts: by language, the translation of each German text. */
+export type DraftAnswers = { hungarian?: Record<string, string> };
+
+/**
+ * Makes every chat model answer questions about drafts with `answers`, or only `model`. A text arranged before
+ * keeps its answer until another one is arranged for it; a model without any answer to a question fails.
+ */
+export function answerDrafts(answers: DraftAnswers, model?: string): Promise<void> {
+  return post("control", { drafts: [{ model, answers }] });
+}
+
+/** Holds back chat answers from now on until they are released: of a model, in a language or about a text to translate, by its name. */
+export function holdAnswers(name: string): Promise<void> {
+  return post("hold", { name });
+}
+
+/** Lets the chat answers held back under `name` go. */
+export function releaseAnswers(name: string): Promise<void> {
+  return post("release", { name });
+}
+
 /** Makes the image model draw `picture`, by the provider's name for it, such as `gpt-image-2.6-flare`. */
 export function drawPicture(model: string, picture: Picture): Promise<void> {
   return post("control", { pictures: { [model]: picture.png.toString("base64") } });
@@ -118,9 +139,22 @@ export type AiRequest = { path: string; body: Record<string, unknown> };
 
 /** Every request the providers got with a valid key, in the order they came. */
 export async function aiRequests(): Promise<AiRequest[]> {
-  const response = await fetch(`${pod.aiUrl}/requests`);
-  if (!response.ok) throw new Error(`Mock AI requests failed: ${response.status}`);
-  return (await response.json()) as AiRequest[];
+  return recorded<AiRequest>("requests");
+}
+
+/** A translation a chat model was asked for: into which language, such as `hungarian`, of which texts, and the whole prompt. */
+export type TranslationRequest = { language: string; texts: string[]; prompt: string };
+
+/** Every translation the chat models were asked for, one per model, in the order the requests came. */
+export async function translationRequests(): Promise<TranslationRequest[]> {
+  return recorded<TranslationRequest>("translations");
+}
+
+/** What the mock recorded under `/<endpoint>`. */
+async function recorded<T>(endpoint: string): Promise<T[]> {
+  const response = await fetch(`${pod.aiUrl}/${endpoint}`);
+  if (!response.ok) throw new Error(`Mock AI ${endpoint} failed: ${response.status}`);
+  return (await response.json()) as T[];
 }
 
 /** Posts `settings` to the mock's control endpoint `/<endpoint>`. */
