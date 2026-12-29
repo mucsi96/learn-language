@@ -2,26 +2,29 @@
 //! offers to choose from.
 
 use axum::extract::State;
-use axum::routing::get;
+use axum::http::StatusCode;
+use axum::routing::{get, patch};
 use axum::{Json, Router};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::AppState;
 use crate::ai::{AccountVoice, AiClient};
 use crate::auth::CreateDeck;
-use crate::db::DbConn;
+use crate::db::{DbConn, DbPool};
 use crate::error::AppError;
+use crate::extract;
 
 mod store;
 
 pub fn routes() -> Router<AppState> {
     Router::new()
-        .route("/voices", get(list))
+        .route("/voices", get(list).post(add))
         .route("/voices/offered", get(offered))
+        .route("/voices/{id}", patch(change).delete(remove))
 }
 
 /// A language voices can be chosen for.
-#[derive(Clone, Copy, Serialize)]
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
 enum Language {
     #[serde(rename = "de")]
     German,
@@ -58,7 +61,7 @@ impl Language {
 }
 
 /// Whether a voice sounds male or female.
-#[derive(Clone, Copy, Serialize)]
+#[derive(Clone, Copy, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum Gender {
     Male,
@@ -66,6 +69,14 @@ enum Gender {
 }
 
 impl Gender {
+    /// The value it is stored as.
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Male => "male",
+            Self::Female => "female",
+        }
+    }
+
     /// The gender a stored value names. The database holds no other values.
     fn parse(stored: &str) -> Option<Self> {
         match stored {
@@ -119,13 +130,12 @@ struct Voice {
 }
 
 impl Voice {
-    /// The `stored` voice with what ElevenLabs tells about it. None for a
-    /// language the page has no group for.
-    fn new(stored: store::StoredVoice, account: &[AccountVoice]) -> Option<Self> {
-        let language = Language::parse(&stored.language)?;
+    /// The `stored` voice, which is for `language`, with what ElevenLabs tells
+    /// about it.
+    fn new(stored: store::StoredVoice, language: Language, account: &[AccountVoice]) -> Self {
         let listed = account.iter().find(|voice| voice.id == stored.voice_id);
         let model = MODELS.iter().find(|model| model.name == stored.model);
-        Some(Self {
+        Self {
             id: stored.id,
             language,
             name: stored
@@ -136,11 +146,12 @@ impl Voice {
             model: model.map_or(stored.model, |model| model.label.to_owned()),
             gender: stored.gender.as_deref().and_then(Gender::parse),
             is_enabled: stored.is_enabled,
-        })
+        }
     }
 }
 
-/// The learner's voices, in the order they were added.
+/// The learner's voices, in the order they were added. One for a language the
+/// page has no group for is left out.
 async fn list(
     _: CreateDeck,
     DbConn(mut conn): DbConn,
@@ -152,7 +163,10 @@ async fn list(
     let account = ai.voices().await.map_err(AppError::unavailable)?;
     let voices = stored
         .into_iter()
-        .filter_map(|voice| Voice::new(voice, &account))
+        .filter_map(|voice| {
+            let language = Language::parse(&voice.language)?;
+            Some(Voice::new(voice, language, &account))
+        })
         .collect();
     Ok(Json(voices))
 }
@@ -194,4 +208,131 @@ async fn offered(_: CreateDeck, State(ai): State<AiClient>) -> Result<Json<Offer
         voices: account.into_iter().filter_map(OfferedVoice::new).collect(),
         models: &MODELS,
     }))
+}
+
+/// ElevenLabs' name of an offered voice model.
+#[derive(Deserialize)]
+#[serde(try_from = "String")]
+struct ModelName(String);
+
+impl TryFrom<String> for ModelName {
+    type Error = &'static str;
+
+    fn try_from(name: String) -> Result<Self, Self::Error> {
+        if MODELS.iter().any(|model| model.name == name) {
+            Ok(Self(name))
+        } else {
+            Err("not a voice model the product offers")
+        }
+    }
+}
+
+/// Longest display name, in characters, as the database stores it.
+const MAX_DISPLAY_NAME_LEN: usize = 255;
+
+/// What the learner calls a voice, without surrounding whitespace. None when
+/// nothing is left: the voice then goes by its name at ElevenLabs.
+#[derive(Deserialize)]
+#[serde(try_from = "Option<String>")]
+struct DisplayName(Option<String>);
+
+impl TryFrom<Option<String>> for DisplayName {
+    type Error = &'static str;
+
+    fn try_from(name: Option<String>) -> Result<Self, Self::Error> {
+        let name = name
+            .map(|name| name.trim().to_owned())
+            .filter(|name| !name.is_empty());
+        if name
+            .as_ref()
+            .is_some_and(|name| name.chars().count() > MAX_DISPLAY_NAME_LEN)
+        {
+            return Err("a display name has at most 255 characters");
+        }
+        Ok(Self(name))
+    }
+}
+
+/// What the Voices page sends to add a voice.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct NewVoice {
+    voice_id: String,
+    language: Language,
+    model: ModelName,
+    gender: Gender,
+    display_name: DisplayName,
+    is_enabled: bool,
+}
+
+/// Adds a voice that ElevenLabs offers, for a language it speaks.
+async fn add(
+    _: CreateDeck,
+    State(ai): State<AiClient>,
+    State(pool): State<DbPool>,
+    extract::Json(new): extract::Json<NewVoice>,
+) -> Result<(StatusCode, Json<Voice>), AppError> {
+    let account = ai.voices().await.map_err(AppError::unavailable)?;
+    let is_offered = account.iter().any(|voice| {
+        voice.id == new.voice_id && Language::spoken_by(voice).contains(&new.language)
+    });
+    if !is_offered {
+        return Err(AppError::BadRequest);
+    }
+    // Only now, so not with `DbConn`: a connection is not kept while ElevenLabs
+    // answers.
+    let mut conn = pool.get().await?;
+    let voice = store::NewVoice {
+        voice_id: &new.voice_id,
+        model: &new.model.0,
+        language: new.language.as_str(),
+        display_name: new.display_name.0.as_deref(),
+        is_enabled: new.is_enabled,
+        gender: new.gender.as_str(),
+    };
+    let added = store::add(&mut conn, voice)
+        .await?
+        .ok_or(AppError::Conflict(
+            "This voice has already been added for this language and model".into(),
+        ))?;
+    let added = Voice::new(added, new.language, &account);
+    Ok((StatusCode::CREATED, Json(added)))
+}
+
+/// What the Voices page sends to change a voice: exactly one of its two parts,
+/// so an outdated page cannot overwrite the other.
+#[derive(Deserialize)]
+#[serde(untagged, rename_all_fields = "camelCase", deny_unknown_fields)]
+enum Change {
+    Gender { gender: Gender },
+    Enabled { is_enabled: bool },
+}
+
+/// Changes a voice, also one that ElevenLabs no longer offers. One without a
+/// gender cannot be enabled or disabled until it has one.
+async fn change(
+    _: CreateDeck,
+    DbConn(mut conn): DbConn,
+    extract::Path(id): extract::Path<i32>,
+    extract::Json(change): extract::Json<Change>,
+) -> Result<StatusCode, AppError> {
+    let voice = store::find(&mut conn, id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    match change {
+        Change::Gender { gender } => store::set_gender(&mut conn, id, gender.as_str()).await?,
+        Change::Enabled { .. } if voice.gender.is_none() => return Err(AppError::BadRequest),
+        Change::Enabled { is_enabled } => store::set_enabled(&mut conn, id, is_enabled).await?,
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Deletes a voice for good. One that is already gone is no error.
+async fn remove(
+    _: CreateDeck,
+    DbConn(mut conn): DbConn,
+    extract::Path(id): extract::Path<i32>,
+) -> Result<StatusCode, AppError> {
+    store::delete(&mut conn, id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }

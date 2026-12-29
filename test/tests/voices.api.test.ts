@@ -1,12 +1,26 @@
-// The voice routes' own checks: learners without the needed permission.
+// The voice routes' own checks: requests no page sends, and learners without
+// the needed permission.
 import { expect, test } from "vitest";
 import { offerVoices } from "../ai.ts";
 import { getAccessToken, getReaderAccessToken } from "../auth.ts";
 import { createVoices, rememberedVoices, type VoiceRow } from "../db.ts";
 import { pod } from "../pod.ts";
-import { accountVoices, testVoiceDe } from "../voices.ts";
+import { accountVoices, testVoiceDe, testVoiceHu } from "../voices.ts";
 
 const voicesUrl = `${pod.baseUrl}/api/voices`;
+
+/** The first voice added after the reset gets this id. */
+const firstVoiceUrl = `${voicesUrl}/1`;
+
+/** Test Voice DE as the learner has it before a request: a male German voice, enabled. */
+const storedVoice: VoiceRow = {
+  voiceId: testVoiceDe.id,
+  language: "de",
+  model: "eleven_v3",
+  displayName: null,
+  gender: "male",
+  isEnabled: true,
+};
 
 /** The headers of a request the app sends from its own site, signed in with `token`. */
 function fromApp(token: string): Record<string, string> {
@@ -24,26 +38,94 @@ function readVoices(token: string): Promise<Response[]> {
   return Promise.all([voicesUrl, `${voicesUrl}/offered`].map((url) => fetch(url, { headers: fromApp(token) })));
 }
 
+/** Sends `body` to `url` as the app does, signed in with `token`. */
+function send(method: "POST" | "PATCH" | "DELETE", url: string, token: string, body?: object): Promise<Response> {
+  return fetch(url, {
+    method,
+    headers: { "content-type": "application/json", ...fromApp(token) },
+    body: body && JSON.stringify(body),
+  });
+}
+
+/** Test Voice HU as `changeVoices` adds it. */
+const addedVoice: VoiceRow = {
+  voiceId: testVoiceHu.id,
+  language: "hu",
+  model: "eleven_v4",
+  displayName: null,
+  gender: "female",
+  isEnabled: true,
+};
+
+/** Asks to add a voice, and to disable, make female and delete the first one, signed in with `token`. */
+async function changeVoices(token: string): Promise<Response[]> {
+  return [
+    await send("POST", voicesUrl, token, addedVoice),
+    await send("PATCH", firstVoiceUrl, token, { isEnabled: false }),
+    await send("PATCH", firstVoiceUrl, token, { gender: "female" }),
+    await send("DELETE", firstVoiceUrl, token),
+  ];
+}
+
+async function expectRefusedAsInvalid(response: Response): Promise<void> {
+  expect(response.status).toBe(400);
+  expect(await response.json()).toEqual({ error: "Bad request" });
+}
+
+test("refuses missing and unsupported genders", async () => {
+  await offerVoices(accountVoices);
+  await createVoices([storedVoice]);
+  const token = await getAccessToken();
+  const { gender: _, ...withoutGender } = storedVoice;
+
+  for (const gender of [{}, { gender: "" }, { gender: "other" }]) {
+    await expectRefusedAsInvalid(await send("POST", voicesUrl, token, { ...withoutGender, ...gender }));
+  }
+  for (const gender of [{}, { gender: "" }, { gender: "other" }]) {
+    await expectRefusedAsInvalid(await send("PATCH", firstVoiceUrl, token, gender));
+  }
+
+  expect(await rememberedVoices()).toEqual([storedVoice]);
+});
+
+test("refuses voices, languages and models that are not offered", async () => {
+  await offerVoices(accountVoices);
+  const token = await getAccessToken();
+  const offered: VoiceRow = { ...storedVoice, model: "eleven_v4" };
+
+  for (const change of [{ voiceId: "unknown-voice" }, { language: "hu" }, { model: "eleven_v1" }]) {
+    await expectRefusedAsInvalid(await send("POST", voicesUrl, token, { ...offered, ...change }));
+  }
+
+  expect(await rememberedVoices()).toEqual([]);
+});
+
+test("refuses to switch a voice without a gender, even together with choosing one", async () => {
+  const withoutGender: VoiceRow = { ...storedVoice, gender: null };
+  await createVoices([withoutGender]);
+  const token = await getAccessToken();
+
+  await expectRefusedAsInvalid(await send("PATCH", firstVoiceUrl, token, { isEnabled: false }));
+  await expectRefusedAsInvalid(await send("PATCH", firstVoiceUrl, token, { gender: "female", isEnabled: false }));
+
+  expect(await rememberedVoices()).toEqual([withoutGender]);
+});
+
 test("refuses learners without permission to create decks", async () => {
   await offerVoices(accountVoices);
-  const stored: VoiceRow = {
-    voiceId: testVoiceDe.id,
-    language: "de",
-    model: "eleven_v4",
-    displayName: null,
-    gender: "male",
-    isEnabled: true,
-  };
+  const stored: VoiceRow = { ...storedVoice, model: "eleven_v4" };
   await createVoices([stored]);
 
-  for (const response of await readVoices(await getReaderAccessToken())) {
+  const reader = await getReaderAccessToken();
+  for (const response of [...(await readVoices(reader)), ...(await changeVoices(reader))]) {
     expect(response.status).toBe(403);
     expect(await response.json()).toEqual({ error: "Forbidden" });
   }
   expect(await rememberedVoices()).toEqual([stored]);
 
   // With the permission, the same requests are answered.
-  const [voices, offered] = await readVoices(await getAccessToken());
+  const token = await getAccessToken();
+  const [voices, offered] = await readVoices(token);
   expect(voices.status).toBe(200);
   expect(await voices.json()).toEqual([
     {
@@ -70,4 +152,17 @@ test("refuses learners without permission to create decks", async () => {
       { name: "eleven_turbo_v2_5", label: "Eleven Turbo v2.5" },
     ],
   });
+  const [added, ...changed] = await changeVoices(token);
+  expect(added.status).toBe(201);
+  expect(await added.json()).toEqual({
+    id: 2,
+    language: "hu",
+    name: "Test Voice HU",
+    category: "cloned",
+    model: "Eleven v4",
+    gender: "female",
+    isEnabled: true,
+  });
+  expect(changed.map((response) => response.status)).toEqual([204, 204, 204]);
+  expect(await rememberedVoices()).toEqual([addedVoice]);
 });
