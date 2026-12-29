@@ -1,9 +1,17 @@
 import type { Locator, Page } from "@playwright/test";
-import { aiRequests, answerSpeech, holdSpeech, offerVoices, releaseSpeech, type AiRequest } from "../ai.ts";
+import {
+  aiRequests,
+  answerSpeech,
+  holdSpeech,
+  offerVoices,
+  refuseSpeech,
+  releaseSpeech,
+  type AiRequest,
+} from "../ai.ts";
 import { chooseOption, edges, textLines, themeColor } from "../app.ts";
 import { listen, type Reading } from "../audio.ts";
 import { createVocabularyCard } from "../cards.ts";
-import { createCard, createSource, createVoices, rememberedVoices } from "../db.ts";
+import { createCard, createSource, createVoices, getCard, rememberedCalls, rememberedVoices } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { accountVoices, geminiModel, kore, multilingualVoice, puck, testVoiceDe, testVoiceHu } from "../voices.ts";
 
@@ -664,7 +672,7 @@ test("waits for all texts and plays them one after the other", async ({ page }) 
 test("stopping silences the preview for good", async ({ page }) => {
   await createVoices([{ voiceId: testVoiceDe.id, displayName: "German preview" }]);
   await createVocabularyCard(hausWithExample);
-  await answerSpeech({ sound: 3 });
+  await answerSpeech({ sound: 2 });
   const { heard } = await listen(page);
   await page.goto(address);
   await previewButton(page).click();
@@ -676,9 +684,13 @@ test("stopping silences the preview for good", async ({ page }) => {
   await expect(previewButton(page)).toBeEnabled();
 
   // Whatever the stopped preview still played would be heard before the next one.
-  await answerSpeech();
   await previewButton(page).click();
 
+  await expectHeard(heard, [
+    { text: "Haus", state: "stopped" },
+    { text: "Haus", state: "ended" },
+    { text: "Das Haus ist groß.", state: "playing" },
+  ]);
   await expectHeard(heard, [
     { text: "Haus", state: "stopped" },
     { text: "Haus", state: "ended" },
@@ -783,6 +795,73 @@ test("another voice replaces the one being made", async ({ page }) => {
   await previewButton(voiceRow(page, "Second voice")).click();
 
   await expectHeard(heard, [second, second]);
+});
+
+test("hearing a voice again asks for nothing", async ({ page }) => {
+  await createVoices([{ voiceId: testVoiceDe.id, model: "eleven_v4" }]);
+  await createVocabularyCard(hausWithExample);
+  const card = await getCard("haus-haz");
+  await answerSpeech();
+  const { heard } = await listen(page);
+  await page.goto(address);
+  const bothTexts = [
+    { voiceId: firstVoice, text: "Haus", state: "ended" },
+    { voiceId: firstVoice, text: "Das Haus ist groß.", state: "ended" },
+  ] as const;
+  await previewButton(page).click();
+  await expectHeard(heard, [...bothTexts]);
+
+  await previewButton(page).click();
+
+  await expectHeard(heard, [...bothTexts, ...bothTexts]);
+  const call = { model: "eleven_v4", type: "AUDIO", task: "AUDIO_GENERATION" };
+  expect(await rememberedCalls()).toEqual([call, call]);
+  expect(await aiRequests()).toHaveLength(2);
+  expect(await getCard("haus-haz")).toEqual(card);
+});
+
+for (const { provider, voice } of [
+  { provider: "ElevenLabs", voice: { voiceId: testVoiceDe.id, model: "eleven_v4" } },
+  { provider: "Gemini", voice: { voiceId: kore.id, model: geminiModel.name } },
+]) {
+  test(`reports that ${provider} refused a text`, async ({ page }) => {
+    await createVoices([voice]);
+    await createVocabularyCard(hausWithExample);
+    await answerSpeech();
+    await refuseSpeech(["Das Haus ist groß."]);
+    const { heard } = await listen(page);
+    await page.goto(address);
+
+    await previewButton(page).click();
+
+    await expect(errorNotification(page)).toHaveText([/^An error occurred\.\s*Audio generation failed$/]);
+    await expect(previewButton(page)).toBeEnabled();
+    expect(heard()).toEqual([]);
+
+    await refuseSpeech([]);
+    await previewButton(page).click();
+
+    await expectHeard(heard, [
+      { voiceId: firstVoice, text: "Haus", state: "ended" },
+      { voiceId: firstVoice, text: "Das Haus ist groß.", state: "ended" },
+    ]);
+    // "Haus" was read the first time already; only the sentence is asked for again.
+    expect(await aiRequests()).toHaveLength(3);
+    expect(await rememberedCalls()).toHaveLength(2);
+  });
+}
+
+test("a model that is not offered fails without asking a provider", async ({ page }) => {
+  await createVoices([{ voiceId: testVoiceDe.id, model: "eleven_v1", displayName: "Voice D" }]);
+  await createVocabularyCard({ id: "haus-haz", word: "Haus" });
+  await answerSpeech();
+  await page.goto(address);
+
+  await previewButton(voiceRow(page, "Voice D")).click();
+
+  await expect(errorNotification(page)).toHaveText([/^An error occurred\.\s*Audio generation failed$/]);
+  expect(await aiRequests()).toEqual([]);
+  expect(await rememberedCalls()).toEqual([]);
 });
 
 test("every control of a voice is in view beside the preview", async ({ page }) => {

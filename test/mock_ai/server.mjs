@@ -15,6 +15,7 @@ const port = 8154;
  *   pictures: Record<string, string>,
  *   pictureTokens: { textInput: number, imageInput: number, output: number },
  *   speech?: { before: number, sound: number, after: number },
+ *   refusedSpeech: string[],
  *   voices: { id: string, name: string, category: string, verifiedLanguages: string[], labelLanguage?: string }[] | null,
  * }}
  */
@@ -40,6 +41,7 @@ function reset() {
     chatTokens: { input: 150, answer: 30, thinking: 20 },
     pictures: {},
     pictureTokens: { textInput: 20, imageInput: 0, output: 439 },
+    refusedSpeech: [],
     voices: [],
   };
   requests = [];
@@ -200,11 +202,18 @@ function speech(voice, text) {
   return Buffer.from(audio.buffer);
 }
 
+/** Why `text` is not read, if it is not. */
+function speechRefusal(text) {
+  if (answers.speech === undefined) return refusal(503, "No speech was arranged");
+  if (answers.refusedSpeech.includes(text)) return refusal(400, "The text was arranged to be refused");
+}
+
 /** ElevenLabs' speech: nothing but the samples. The voice is in the path. */
 async function elevenLabsSpeech({ text }, { path, query }) {
   const voice = decodeURIComponent(path.split("/").at(-1));
   await held.get(voice)?.promise;
-  if (answers.speech === undefined) return refusal(503, "No speech was arranged");
+  const refused = speechRefusal(text);
+  if (refused) return refused;
   if (query.get("output_format") !== "pcm_24000") return refusal(400, "Only pcm_24000 is stood in for");
   return { status: 200, audio: speech(voice, text) };
 }
@@ -213,8 +222,11 @@ async function elevenLabsSpeech({ text }, { path, query }) {
 async function geminiSpeech({ contents, generationConfig }) {
   const { voiceName } = generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig;
   await held.get(voiceName)?.promise;
-  if (answers.speech === undefined) return refusal(503, "No speech was arranged");
-  const data = speech(voiceName, contents[0].parts[0].text).toString("base64");
+  const prompt = contents[0].parts[0].text;
+  // The text to read is the last line, after the directions.
+  const refused = speechRefusal(prompt.split("\n").at(-1));
+  if (refused) return refused;
+  const data = speech(voiceName, prompt).toString("base64");
   return ok({
     candidates: [
       {
