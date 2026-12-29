@@ -59,11 +59,12 @@ pub async fn candidates(conn: &mut AsyncPgConnection) -> diesel::QueryResult<Vec
 }
 
 /// Stores the `recordings` of the texts that the source's vocabulary card `id`
-/// misses, each as the one chosen for its text, and makes the card ready to
-/// study, touching nothing else of it. A recording of a text that has its audio
-/// by now, or that the card no longer has, is dropped. Refuses with the reason,
-/// writing nothing, when the card would still miss audio or is no longer one
-/// that gets audio, or when a voice is gone.
+/// misses, each as the one chosen for its text, deletes the card's audio that
+/// reads none of its texts any more, and makes the card ready to study, touching
+/// nothing else of it. A recording of a text that has its audio by now, or that
+/// the card no longer has, is dropped. Refuses with the reason, writing nothing,
+/// when the card would still miss audio or is no longer one that gets audio, or
+/// when a voice is gone.
 pub async fn complete(
     conn: &mut AsyncPgConnection,
     source_id: &str,
@@ -99,7 +100,9 @@ pub async fn complete(
                 .ok_or_else(|| refused("The voice no longer exists"))?;
             read.push((voice, recording));
         }
-        let rows = texts::missing(texts::needed(&data), &existing_texts)
+        let needed = texts::needed(&data);
+        let needed_texts: Vec<String> = needed.iter().map(|needed| needed.text.clone()).collect();
+        let rows = texts::missing(needed, &existing_texts)
             .iter()
             .map(|missing| {
                 let (voice, recording) = read.iter().find(|(voice, recording)| {
@@ -121,6 +124,11 @@ pub async fn complete(
             .ok_or_else(|| refused("The card was changed meanwhile"))?;
         diesel::insert_into(card_audio::table)
             .values(rows)
+            .execute(conn)
+            .await?;
+        diesel::delete(card_audio::table)
+            .filter(card_audio::card_id.eq(id))
+            .filter(card_audio::text.ne_all(needed_texts))
             .execute(conn)
             .await?;
         diesel::update(cards::table.find(id))
