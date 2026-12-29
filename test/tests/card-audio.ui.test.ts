@@ -557,6 +557,28 @@ test("a ready card keeps its progress", async ({ page }) => {
   expect(await getCard("haus-haz")).toEqual(before);
 });
 
+test("deletes audio the card no longer needs", async ({ page }) => {
+  await createVoices([germanVoice]);
+  await createVocabularyCard({
+    id: "haus",
+    word: "Haus",
+    readiness: "READY",
+    examples: [{ german: "Wir kaufen ein Haus." }, { german: "Das Haus ist groß.", chosen: true }],
+  });
+  await createCardAudio({ cardId: "haus", text: "Haus", language: "de" });
+  const [audioOfHaus] = await cardAudio("haus");
+  await createCardAudio({ cardId: "haus", text: "Wir kaufen ein Haus.", language: "de" });
+
+  await generateAudio(page, 1);
+  await expectSuccess(page, 1);
+
+  expect(await readTexts("haus")).toEqual([
+    ["Das Haus ist groß.", "de"],
+    ["Haus", "de"],
+  ]);
+  expect(await cardAudio("haus")).toContainEqual(audioOfHaus);
+});
+
 test("opens the progress dialog", async ({ page }) => {
   await createBothVoices();
   await createReviewed({ ...verstehen, examples: [] });
