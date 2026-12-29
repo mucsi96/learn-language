@@ -16,17 +16,36 @@ pub struct Limits {
     pub new_cards: Option<usize>,
 }
 
-/// The cards a day's session holds, in the order they have when the learner
-/// studies alone, from the cards that qualify in due order: the first `limits.cards`, and of those every card that is not
-/// new and the first `limits.new_cards` new ones. With a new-card limit, the
-/// cards that are not new come first and the new ones after them, each group
-/// still earliest due first.
+impl Limits {
+    /// What is left of the limits for cards joining a session that holds cards
+    /// in the states `held`: every held card takes a place, and those still new
+    /// take one of a new card. There is always a new-card limit left, one never
+    /// reached when the source sets none, so that [`select`] puts the joining
+    /// cards that are not new first.
+    pub fn left_beside(self, held: &[CardState]) -> Self {
+        let held_new = held.iter().filter(|state| **state == CardState::New);
+        Self {
+            cards: self.cards.map(|limit| limit.saturating_sub(held.len())),
+            new_cards: Some(
+                self.new_cards
+                    .map_or(usize::MAX, |limit| limit.saturating_sub(held_new.count())),
+            ),
+        }
+    }
+}
+
+/// The cards a day's session takes, in the order they have when the learner
+/// studies alone, from the cards that qualify in the order they are given: the
+/// first `limits.cards`, and of those every card that is not new and the first
+/// `limits.new_cards` new ones. With a new-card limit, the cards that are not
+/// new come first and the new ones after them, each group still in the given
+/// order.
 pub fn select<T>(
-    due_order: impl IntoIterator<Item = (T, CardState)>,
+    qualifying: impl IntoIterator<Item = (T, CardState)>,
     limits: Limits,
 ) -> Vec<(T, CardState)> {
     let mut new_cards = 0;
-    let held = due_order
+    let taken = qualifying
         .into_iter()
         .take(limits.cards.unwrap_or(usize::MAX))
         .filter(|(_, state)| {
@@ -37,9 +56,9 @@ pub fn select<T>(
             limits.new_cards.is_none_or(|limit| new_cards <= limit)
         });
     if limits.new_cards.is_none() {
-        return held.collect();
+        return taken.collect();
     }
-    let (not_new, new): (Vec<_>, Vec<_>) = held.partition(|(_, state)| *state != CardState::New);
+    let (not_new, new): (Vec<_>, Vec<_>) = taken.partition(|(_, state)| *state != CardState::New);
     not_new.into_iter().chain(new).collect()
 }
 
@@ -253,6 +272,93 @@ mod tests {
                 .into_iter()
                 .map(|(position, _)| position)
                 .collect();
+            assert_eq!(selected, expected, "{name}");
+        }
+    }
+
+    #[test]
+    fn joining_cards_take_the_places_left_in_the_session() {
+        use CardState::*;
+        // The states of the cards held, the source's limits, the states of the
+        // joining cards in their order, and the positions of those selected.
+        type Case = (
+            &'static str,
+            Vec<CardState>,
+            Limits,
+            Vec<CardState>,
+            Vec<usize>,
+        );
+        let cases: Vec<Case> = vec![
+            (
+                "one place is left",
+                cards(New, 49).collect(),
+                limits(Some(50), Some(50)),
+                vec![New, New],
+                vec![0],
+            ),
+            (
+                "a full session takes none",
+                vec![Review],
+                limits(Some(1), Some(50)),
+                vec![Review, New],
+                vec![],
+            ),
+            (
+                "a session over a lowered card limit takes none",
+                cards(Review, 3).collect(),
+                limits(Some(2), Some(50)),
+                vec![Review, New],
+                vec![],
+            ),
+            (
+                "over a lowered new-card limit only cards that are not new",
+                cards(New, 3).collect(),
+                limits(Some(50), Some(2)),
+                vec![New, Review],
+                vec![1],
+            ),
+            (
+                "held cards graded since leave room for new ones",
+                vec![New, Learning],
+                limits(Some(50), Some(2)),
+                vec![New, New],
+                vec![0],
+            ),
+            (
+                "the card limit before the new-card limit",
+                vec![Review],
+                limits(Some(3), Some(1)),
+                vec![New, New, Review],
+                vec![0],
+            ),
+            (
+                "no card limit",
+                cards(Review, 60).collect(),
+                limits(None, Some(1)),
+                vec![New, New, Review],
+                vec![2, 0],
+            ),
+            (
+                "without a new-card limit cards that are not new still come first",
+                cards(New, 2).collect(),
+                limits(Some(5), None),
+                vec![New, Review, New, Review],
+                vec![1, 0, 2],
+            ),
+            (
+                "no limits",
+                cards(New, 60).collect(),
+                limits(None, None),
+                vec![New, Learning, New],
+                vec![1, 0, 2],
+            ),
+        ];
+        for (name, held, limits, joining, expected) in cases {
+            let selected: Vec<usize> =
+                select(joining.into_iter().enumerate(), limits.left_beside(&held))
+                    .into_iter()
+                    .map(|(position, _)| position)
+                    .collect();
             assert_eq!(selected, expected, "{name}");
         }
     }

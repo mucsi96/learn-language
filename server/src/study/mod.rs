@@ -38,6 +38,7 @@ pub fn routes() -> Router<AppState> {
             post(start_session).delete(discard_sessions),
         )
         .route("/study/sessions/today", get(today_session))
+        .route("/study/sessions/today/cards", post(join_today_session))
         .route(
             "/study/sessions/{session_id}/introduction",
             get(introduction),
@@ -157,6 +158,40 @@ async fn start_session(
     .map_err(AppError::internal)?
     .ok_or(AppError::NotFound)?;
     Ok(Json(Session { id }))
+}
+
+/// Cards that are to join their source's study session of the learner's day.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct JoiningCards {
+    source_id: String,
+    /// The start of the learner's day in their time zone.
+    day_start: DateTime<Utc>,
+    card_ids: Vec<String>,
+}
+
+/// Has the source's ready cards among those given join its study session of the
+/// learner's day, as far as its limits leave room. That none joins, as without
+/// a session of that day, is no error.
+async fn join_today_session(
+    _: CreateDeck,
+    DbConn(mut conn): DbConn,
+    extract::Json(JoiningCards {
+        source_id,
+        day_start,
+        card_ids,
+    }): extract::Json<JoiningCards>,
+) -> Result<StatusCode, AppError> {
+    store::join_today_session(
+        &mut conn,
+        &source_id,
+        day_start.naive_utc(),
+        &card_ids,
+        Utc::now(),
+    )
+    .await
+    .map_err(AppError::internal)?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Discards every study session, of every source and day, whoever started it.
