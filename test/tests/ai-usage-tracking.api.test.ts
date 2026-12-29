@@ -1,9 +1,10 @@
 // The usage log routes' own checks: learners without the needed permission, and wishes to clear
 // that the page never sends. Also the exact cost of a call, which no page shows.
 import { expect, test } from "vitest";
-import { answerScenes, type ChatTokens, drawPicture, makePictures, useTokens } from "../ai.ts";
+import { answerScenes, answerSpeech, type ChatTokens, drawPicture, makePictures, readAloud, useTokens } from "../ai.ts";
 import { getAccessToken, getReaderAccessToken } from "../auth.ts";
 import {
+  createVoices,
   enableModels,
   rememberCalls,
   rememberedCalls,
@@ -13,6 +14,7 @@ import {
 } from "../db.ts";
 import { redPicture } from "../pictures.ts";
 import { pod } from "../pod.ts";
+import { testVoiceDe } from "../voices.ts";
 
 const callsUrl = `${pod.baseUrl}/api/model-usage-logs`;
 
@@ -96,6 +98,7 @@ test("prices image input tokens on their own", async () => {
         imageCount: 1,
         inputTokens: 120,
         outputTokens: 1756,
+        inputCharacters: null,
         costUsd: 0.05358,
         response: null,
       },
@@ -124,6 +127,7 @@ function sceneCall(model: string, usage: { inputTokens: number; outputTokens: nu
     type: "CHAT",
     task: "IMAGE_DESCRIPTION",
     imageCount: null,
+    inputCharacters: null,
     ...usage,
     response: JSON.stringify({ scenes }),
   };
@@ -167,3 +171,31 @@ test("rounds each part of a chat call's cost", async () => {
     .poll(rememberedUsage, { timeout: 3000 })
     .toEqual([sceneCall("grok-4.3", { inputTokens: 3, outputTokens: 1, costUsd: 0.000007 })]);
 });
+
+for (const { model, costUsd } of [
+  { model: "eleven_v4", costUsd: 0.02 },
+  { model: "eleven_v3", costUsd: 0.05 },
+  { model: "eleven_turbo_v2_5", costUsd: 0.05 },
+]) {
+  test(`prices an audio call by ${model}`, async () => {
+    await createVoices([{ voiceId: testVoiceDe.id, model }]);
+    await answerSpeech();
+
+    // 250 characters, which take more bytes than that.
+    await readAloud(1, "Übergrößen".repeat(25));
+
+    expect(await rememberedUsage()).toEqual([
+      {
+        model,
+        type: "AUDIO",
+        task: "AUDIO_GENERATION",
+        imageCount: null,
+        inputTokens: null,
+        outputTokens: null,
+        inputCharacters: 250,
+        costUsd,
+        response: null,
+      },
+    ]);
+  });
+}

@@ -1,5 +1,5 @@
-//! The AI providers: asks their chat models, has their image models draw and
-//! lists the voices they offer.
+//! The AI providers: asks their chat models, has their image models draw, lists
+//! the voices they offer and has them read.
 //! What a provider's requests and answers look like stays in here.
 
 use std::time::Duration;
@@ -10,10 +10,12 @@ use crate::chat_model_settings::Provider;
 
 mod chat;
 mod image;
+mod speech;
 mod voice;
 
 pub use chat::Tokens;
 pub use image::{ImageTokens, Picture};
+pub use speech::{SAMPLE_RATE, Sound};
 pub use voice::AccountVoice;
 
 /// The version of Anthropic's API whose requests and answers are used here.
@@ -49,6 +51,8 @@ pub struct AiClient {
 pub enum AiError {
     #[error("the AI provider did not answer the call: {0}")]
     Unanswered(#[from] reqwest::Error),
+    #[error("there is no way to ask this model yet")]
+    Unsupported,
 }
 
 /// A number of tokens as a provider reports it, if it does.

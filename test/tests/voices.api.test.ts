@@ -1,7 +1,7 @@
 // The voice routes' own checks: requests no page sends, and learners without
 // the needed permission.
 import { expect, test } from "vitest";
-import { offerVoices } from "../ai.ts";
+import { aiRequests, answerSpeech, offerVoices } from "../ai.ts";
 import { getAccessToken, getReaderAccessToken } from "../auth.ts";
 import { createCard, createSource, createVoices, rememberedCalls, rememberedVoices, type VoiceRow } from "../db.ts";
 import { pod } from "../pod.ts";
@@ -41,6 +41,11 @@ function readVoices(token: string): Promise<Response[]> {
 /** Asks for the cards of the preview, signed in with `token`. */
 function readPreviewCards(token: string): Promise<Response> {
   return fetch(`${voicesUrl}/preview-cards`, { headers: fromApp(token) });
+}
+
+/** Asks the first voice to read `text`, signed in with `token`. */
+function readText(token: string, text: string): Promise<Response> {
+  return send("POST", `${firstVoiceUrl}/speech`, token, { text });
 }
 
 /** Sends `body` to `url` as the app does, signed in with `token`. */
@@ -240,15 +245,21 @@ test("refuses previews without permission to create decks", async () => {
     },
   });
 
-  const refused = await readPreviewCards(await getReaderAccessToken());
-  expect(refused.status).toBe(403);
-  expect(await refused.json()).toEqual({ error: "Forbidden" });
+  await answerSpeech();
+
+  const reader = await getReaderAccessToken();
+  for (const refused of [await readPreviewCards(reader), await readText(reader, "Haus")]) {
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toEqual({ error: "Forbidden" });
+  }
+  expect(await aiRequests()).toEqual([]);
   expect(await rememberedCalls()).toEqual([]);
 
-  // With the permission, the same request is answered, with only what the preview shows.
-  const answered = await readPreviewCards(await getAccessToken());
-  expect(answered.status).toBe(200);
-  expect(await answered.json()).toEqual([
+  // With the permission, the same requests are answered: the cards with only what the preview shows.
+  const token = await getAccessToken();
+  const cards = await readPreviewCards(token);
+  expect(cards.status).toBe(200);
+  expect(await cards.json()).toEqual([
     {
       id: "haus-haz",
       word: "Haus",
@@ -259,4 +270,22 @@ test("refuses previews without permission to create decks", async () => {
       hungarianSentence: "A ház nagy.",
     },
   ]);
+  const speech = await readText(token, "Haus");
+  expect(speech.status).toBe(200);
+  expect(speech.headers.get("content-type")).toBe("audio/wav");
+  expect(await rememberedCalls()).toEqual([{ model: "eleven_v4", type: "AUDIO", task: "AUDIO_GENERATION" }]);
+});
+
+test("refuses to read a blank text and with an unknown voice", async () => {
+  await answerSpeech();
+  const token = await getAccessToken();
+
+  const unknownVoice = await readText(token, "Haus");
+  expect(unknownVoice.status).toBe(404);
+  expect(await unknownVoice.json()).toEqual({ error: "Not found" });
+
+  await createVoices([storedVoice]);
+  await expectRefusedAsInvalid(await readText(token, " \n"));
+
+  expect(await aiRequests()).toEqual([]);
 });

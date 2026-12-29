@@ -6,6 +6,7 @@ use bigdecimal::BigDecimal;
 
 use crate::ai::{ImageTokens, Tokens};
 use crate::chat_model_settings::TokenPrice;
+use crate::voices::VoiceModel;
 
 /// What every offered image model costs, in US cents per million tokens.
 const PICTURE_TEXT_INPUT: u64 = 500;
@@ -28,6 +29,12 @@ pub fn of_picture(tokens: ImageTokens) -> BigDecimal {
             + u64::from(tokens.image_input) * PICTURE_IMAGE_INPUT
             + u64::from(tokens.output) * PICTURE_OUTPUT,
     ))
+}
+
+/// The cost of a text read aloud in US dollars. Dollars per million characters
+/// are millionths of a dollar per character, so nothing is rounded.
+pub fn of_audio(model: &VoiceModel, characters: u32) -> BigDecimal {
+    dollars(u64::from(characters) * model.price)
 }
 
 /// Hundredths of a millionth as whole millionths, half rounded up.

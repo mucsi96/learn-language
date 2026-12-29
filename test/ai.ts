@@ -45,6 +45,14 @@ export function failVoices(): Promise<void> {
   return post("control", { voices: null });
 }
 
+/**
+ * Makes the voices read every text as a tone of `sound` seconds, with `before` and `after` seconds of silence
+ * around it. Each voice and text has a tone of its own.
+ */
+export function answerSpeech({ before = 0, sound = 0.2, after = 0 } = {}): Promise<void> {
+  return post("control", { speech: { before, sound, after } });
+}
+
 /** What an image model reports to have used for one picture. */
 export type PictureTokens = { textInput: number; imageInput: number; output: number };
 
@@ -61,7 +69,22 @@ export function useTokens({ chat, picture }: { chat?: ChatTokens; picture?: Pict
  * The calls follow in the background, so what they lead to has to be polled for.
  */
 export async function makePictures(sentence: string): Promise<void> {
-  const response = await fetch(`${pod.baseUrl}/api/image-generation-jobs`, {
+  const response = await postToApp("image-generation-jobs", { sentence });
+  if (!response.ok) throw new Error(`Making pictures failed: ${response.status}`);
+}
+
+/**
+ * Has the learner's voice with this identifier read `text` as the app does, for tests about the AI calls and
+ * not the page. The call is logged by the time this returns.
+ */
+export async function readAloud(voiceId: number, text: string): Promise<void> {
+  const response = await postToApp(`voices/${voiceId}/speech`, { text });
+  if (!response.ok) throw new Error(`Reading aloud failed: ${response.status}`);
+}
+
+/** Posts `body` to `/api/<path>` as the app does, signed in. */
+async function postToApp(path: string, body: object): Promise<Response> {
+  return fetch(`${pod.baseUrl}/api/${path}`, {
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -71,9 +94,8 @@ export async function makePictures(sentence: string): Promise<void> {
       "sec-fetch-dest": "empty",
       origin: pod.baseUrl,
     },
-    body: JSON.stringify({ sentence }),
+    body: JSON.stringify(body),
   });
-  if (!response.ok) throw new Error(`Making pictures failed: ${response.status}`);
 }
 
 /** A request to a provider: the path under the mock, which starts with the provider's name, and the JSON sent. */
