@@ -22,8 +22,10 @@ import {
   useDeleteVoice,
   usePreviewCards,
   useVoices,
+  type PreviewCard,
   type Voice,
 } from "./api"
+import { useVoicePreview, type VoicePreviewer } from "./useVoicePreview"
 import { VoicePreview } from "./VoicePreview"
 import { VoiceTable } from "./VoiceTable"
 
@@ -32,11 +34,18 @@ export function VoicesPage() {
   const { voices, isPending } = useVoices()
   const previewCards = usePreviewCards()
   const [previewIndex, setPreviewIndex] = useState(0)
+  const previewer = useVoicePreview()
   const [adding, setAdding] = useState(false)
   const [deleting, setDeleting] = useState<Voice | null>(null)
   // Held here, not in the dialogs, which close before their requests finish.
   const addVoice = useAddVoice()
   const deleteVoice = useDeleteVoice()
+
+  function removeVoice({ id }: Voice) {
+    // Its button to stop the preview goes with it.
+    if (previewer.preview?.voiceId === id) previewer.stop()
+    deleteVoice.mutate(id)
+  }
 
   return (
     <section className="flex min-w-0 flex-col gap-6">
@@ -53,6 +62,8 @@ export function VoicesPage() {
           <VoiceGroups
             voices={voices}
             isPending={isPending}
+            card={previewCards.cards?.[previewIndex]}
+            previewer={previewer}
             onAdd={() => setAdding(true)}
             onDelete={setDeleting}
           />
@@ -76,7 +87,7 @@ export function VoicesPage() {
       <ConfirmationDialog
         open={deleting !== null}
         onClose={() => setDeleting(null)}
-        onConfirm={() => deleting && deleteVoice.mutate(deleting.id)}
+        onConfirm={() => deleting && removeVoice(deleting)}
       >
         Delete voice "{deleting?.name}" for{" "}
         {languages.find(({ value }) => value === deleting?.language)?.label}?
@@ -116,12 +127,17 @@ function AddButton({
 function VoiceGroups({
   voices,
   isPending,
+  card,
+  previewer,
   onAdd,
   onDelete,
 }: {
   /** `undefined` until they are loaded and when loading failed. */
   voices: Voice[] | undefined
   isPending: boolean
+  /** The card shown in the preview, if any. */
+  card: PreviewCard | undefined
+  previewer: VoicePreviewer
   onAdd: () => void
   onDelete: (voice: Voice) => void
 }) {
@@ -163,6 +179,8 @@ function VoiceGroups({
         key={group.name}
         language={group.name}
         voices={group.voices}
+        card={card}
+        previewer={previewer}
         onDelete={onDelete}
       />
     ))

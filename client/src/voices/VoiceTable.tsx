@@ -1,4 +1,8 @@
-import { Delete02Icon } from "@hugeicons/core-free-icons"
+import {
+  Delete02Icon,
+  StopIcon,
+  VolumeHighIcon,
+} from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useId } from "react"
 import { Button } from "@/components/ui/button"
@@ -9,6 +13,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import {
   Table,
@@ -23,17 +28,30 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
-import { genders, useChangeVoice, type Gender, type Voice } from "./api"
+import {
+  genders,
+  useChangeVoice,
+  type Gender,
+  type Language,
+  type PreviewCard,
+  type Voice,
+} from "./api"
+import type { VoicePreviewer } from "./useVoicePreview"
 
 /** The voices for one language, in the order given, under the language's name. */
 export function VoiceTable({
   language,
   voices,
+  card,
+  previewer,
   onDelete,
 }: {
   /** The language's name. */
   language: string
   voices: Voice[]
+  /** The card each voice can be heard reading, if any. */
+  card: PreviewCard | undefined
+  previewer: VoicePreviewer
   /** Called with the voice whose "Delete voice" was clicked. */
   onDelete: (voice: Voice) => void
 }) {
@@ -67,7 +85,9 @@ export function VoiceTable({
                 {voice.name}
               </TableCell>
               <TableCell>{categoryName(voice.category)}</TableCell>
-              <TableCell>{voice.model}</TableCell>
+              <TableCell className="min-w-28 whitespace-normal">
+                {voice.model}
+              </TableCell>
               <TableCell>
                 <GenderChoice
                   gender={voice.gender}
@@ -90,7 +110,14 @@ export function VoiceTable({
                 />
               </TableCell>
               <TableCell>
-                <DeleteButton onClick={() => onDelete(voice)} />
+                <div className="flex">
+                  <PreviewButton
+                    voice={voice}
+                    card={card}
+                    previewer={previewer}
+                  />
+                  <DeleteButton onClick={() => onDelete(voice)} />
+                </div>
               </TableCell>
             </TableRow>
           ))}
@@ -98,6 +125,68 @@ export function VoiceTable({
       </Table>
     </section>
   )
+}
+
+/** Has `voice` read `card`, and silences it while it does. */
+function PreviewButton({
+  voice,
+  card,
+  previewer: { preview, start, stop },
+}: {
+  voice: Voice
+  card: PreviewCard | undefined
+  previewer: VoicePreviewer
+}) {
+  const phase = preview?.voiceId === voice.id ? preview.phase : null
+  const texts = card ? previewTexts(card, voice.language) : []
+  const isPlaying = phase === "playing"
+  const name = isPlaying ? "Stop preview" : "Preview voice"
+  const obstacle =
+    phase === null && card && texts.length === 0
+      ? "No preview text for this language"
+      : undefined
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={name}
+            aria-description={obstacle}
+            disabled={!isPlaying && (phase === "making" || texts.length === 0)}
+            // So that the hint can be read by keyboard too, and the focus stays.
+            focusableWhenDisabled
+            className="aria-disabled:opacity-50"
+            onClick={() => {
+              if (isPlaying) stop()
+              else void start(voice.id, texts)
+            }}
+          >
+            {phase === "making" ? (
+              <Spinner aria-label="Making audio" />
+            ) : (
+              <HugeiconsIcon
+                icon={isPlaying ? StopIcon : VolumeHighIcon}
+                strokeWidth={2}
+                aria-hidden
+              />
+            )}
+          </Button>
+        }
+      />
+      <TooltipContent>{obstacle ?? name}</TooltipContent>
+    </Tooltip>
+  )
+}
+
+/** The card's texts in `language`, in the order they are read. */
+function previewTexts(card: PreviewCard, language: Language): string[] {
+  const texts = {
+    de: [card.word, card.germanSentence],
+    hu: [card.hungarian, card.hungarianSentence],
+  }
+  return texts[language].filter((text) => text !== null)
 }
 
 function DeleteButton({ onClick }: { onClick: () => void }) {
@@ -109,7 +198,6 @@ function DeleteButton({ onClick }: { onClick: () => void }) {
             variant="ghost"
             size="icon"
             aria-label="Delete voice"
-            className="flex"
             onClick={onClick}
           >
             <HugeiconsIcon icon={Delete02Icon} strokeWidth={2} aria-hidden />

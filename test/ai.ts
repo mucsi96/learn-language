@@ -27,12 +27,12 @@ export function drawPicture(model: string, picture: Picture): Promise<void> {
 
 /** Holds back the image model's answers from now on, by the provider's name for it, until they are released. */
 export function holdPictures(model: string): Promise<void> {
-  return post("hold", { model });
+  return post("hold", { name: model });
 }
 
 /** Lets the image model answer again, first what was held back. */
 export function releasePictures(model: string): Promise<void> {
-  return post("release", { model });
+  return post("release", { name: model });
 }
 
 /** Makes these the voices of the learner's ElevenLabs account, in this order. It has none until then. */
@@ -51,6 +51,16 @@ export function failVoices(): Promise<void> {
  */
 export function answerSpeech({ before = 0, sound = 0.2, after = 0 } = {}): Promise<void> {
   return post("control", { speech: { before, sound, after } });
+}
+
+/** Holds back what the voice reads from now on, by its identifier at its provider, until it is released. */
+export function holdSpeech(voiceId: string): Promise<void> {
+  return post("hold", { name: voiceId });
+}
+
+/** Lets the voice be heard again, first what was held back. */
+export function releaseSpeech(voiceId: string): Promise<void> {
+  return post("release", { name: voiceId });
 }
 
 /** What an image model reports to have used for one picture. */

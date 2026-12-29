@@ -3,7 +3,7 @@
 // tests say what is answered (POST /control) and read what was asked
 // (GET /requests); until they say it, a call is refused with 503, and the account
 // at ElevenLabs has no voices. POST /hold and POST /release decide when an image
-// model answers.
+// model or a voice answers.
 import { createServer } from "node:http";
 
 const port = 8154;
@@ -22,15 +22,16 @@ let answers;
 /** @type {{ path: string, body: any }[]} */
 let requests;
 /**
- * The image models whose answers are held back until they are released.
+ * The image models and voices, by the provider's name for them, whose answers
+ * are held back until they are released.
  * @type {Map<string, PromiseWithResolvers<void>>}
  */
 const held = new Map();
 
-/** Lets the held back answers of an image model go. */
-function release(model) {
-  held.get(model)?.resolve();
-  held.delete(model);
+/** Lets the held back answers of an image model or a voice go. */
+function release(name) {
+  held.get(name)?.resolve();
+  held.delete(name);
 }
 
 /** Forgets every answer and request. Answers still held back become refusals. */
@@ -200,16 +201,19 @@ function speech(voice, text) {
 }
 
 /** ElevenLabs' speech: nothing but the samples. The voice is in the path. */
-function elevenLabsSpeech({ text }, { path, query }) {
+async function elevenLabsSpeech({ text }, { path, query }) {
+  const voice = decodeURIComponent(path.split("/").at(-1));
+  await held.get(voice)?.promise;
   if (answers.speech === undefined) return refusal(503, "No speech was arranged");
   if (query.get("output_format") !== "pcm_24000") return refusal(400, "Only pcm_24000 is stood in for");
-  return { status: 200, audio: speech(decodeURIComponent(path.split("/").at(-1)), text) };
+  return { status: 200, audio: speech(voice, text) };
 }
 
 /** Google's Gemini API answers with the samples as text. The voice is in the request. */
-function geminiSpeech({ contents, generationConfig }) {
-  if (answers.speech === undefined) return refusal(503, "No speech was arranged");
+async function geminiSpeech({ contents, generationConfig }) {
   const { voiceName } = generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig;
+  await held.get(voiceName)?.promise;
+  if (answers.speech === undefined) return refusal(503, "No speech was arranged");
   const data = speech(voiceName, contents[0].parts[0].text).toString("base64");
   return ok({
     candidates: [
@@ -290,10 +294,10 @@ function answer(method, url, headers, body) {
       answers = { ...answers, ...body, pictures: { ...answers.pictures, ...body.pictures } };
       return ok({});
     case "POST /hold":
-      held.set(body.model, Promise.withResolvers());
+      held.set(body.name, Promise.withResolvers());
       return ok({});
     case "POST /release":
-      release(body.model);
+      release(body.name);
       return ok({});
     default:
       return refusal(404, "Not found");

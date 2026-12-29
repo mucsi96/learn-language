@@ -5,7 +5,7 @@ import {
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query"
-import { fetchApi } from "@/lib/api"
+import { fetchApi, fetchFile } from "@/lib/api"
 import type { Gender as GrammaticalGender } from "@/study/api"
 
 /** A language voices are chosen for, by its code. */
@@ -165,6 +165,23 @@ export function usePreviewCards() {
     isLoading: isFetching,
     loadAgain: () => void refetch(),
   }
+}
+
+/**
+ * Has the learner's voice `voiceId` read `text`, in its language and with its
+ * model, and returns the sound file. Every call is paid for.
+ */
+export async function makeSpeech(
+  voiceId: number,
+  text: string
+): Promise<ArrayBuffer> {
+  const file = await fetchFile(`/api/voices/${voiceId}/speech`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text }),
+  })
+  if (!file) throw new Error("Audio generation failed")
+  return file.arrayBuffer()
 }
 
 /** Applies what the server has just saved to the voices `useVoices` shows. */
