@@ -8,7 +8,7 @@ import {
   tableColumns,
   themeColor,
 } from "../app.ts";
-import { createPictures, createVocabularyCard, yellowPictureId } from "../cards.ts";
+import { createPictures, createSentenceCard, createVocabularyCard, yellowPictureId } from "../cards.ts";
 import { createExampleImage, createSource, enableModels, getCard, setImageCounts, setReadiness } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { redPicture, yellowPicture } from "../pictures.ts";
@@ -18,6 +18,7 @@ const reviewAddress = "/cards-in-review";
 const redPictureId = "3c5e7a9b-1d2f-4b6a-8e0c-5f7a9b1c3d2e";
 
 const goetheA1 = { id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" };
+const speechA1 = { id: "speech-a1", name: "Speech A1", languageLevel: "A1", cardTypes: "SPEECH" };
 
 const field = (page: Page, name: string) => page.getByRole("textbox", { name, exact: true });
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
@@ -1186,6 +1187,49 @@ test("approves a card on its Edit Card page", async ({ page }) => {
   expect(await storedVocabulary("verwalten-kezelni")).toMatchObject({
     translation: { hu: "igazgatni" },
     examples: [{ images: [{ id: yellowPictureId, isFavorite: true }] }],
+  });
+});
+
+test("approves a sentence card on its Edit Card page", async ({ page }) => {
+  await createSource(speechA1);
+  await createPictures();
+  await createSentenceCard({
+    id: "guten-abend",
+    readiness: "IN_REVIEW",
+    german: "Guten Abend!",
+    hungarian: "Jó estét!",
+    pictures: [{ id: yellowPictureId, favourite: false }],
+  });
+  const before = await getCard("guten-abend");
+
+  await page.goto("/sources/speech-a1/cards/guten-abend");
+
+  await expect(page.getByRole("button", { name: /^(Delete card|Mark as reviewed|Update)$/ })).toHaveText([
+    "Delete card",
+    "Mark as reviewed",
+    "Update",
+  ]);
+  await expect(approveButton(page)).toBeDisabled();
+
+  await favouriteButton(page).click();
+  await approveButton(page).click();
+
+  await expect(notice(page, "Card marked as reviewed successfully")).toBeVisible();
+  await expect(approveButton(page)).toHaveCount(0);
+  await expect(field(page, "German sentence")).toHaveValue("Guten Abend!");
+  expect(await getCard("guten-abend")).toEqual({
+    ...before,
+    readiness: "REVIEWED",
+    data: {
+      examples: [
+        {
+          de: "Guten Abend!",
+          translation: { hu: "Jó estét!" },
+          isSelected: true,
+          images: [{ id: yellowPictureId, isFavorite: true }],
+        },
+      ],
+    },
   });
 });
 

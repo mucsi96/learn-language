@@ -286,18 +286,27 @@ pub enum CardEdit {
 }
 
 impl CardEdit {
-    /// Whether it is a vocabulary card whose chosen example has a picture
-    /// marked as a favourite.
-    pub fn has_chosen_favourite(&self) -> bool {
-        let Self::Vocabulary(edit) = self else {
-            return false;
-        };
-        edit.examples
-            .iter()
-            .filter(|example| example.is_selected)
-            .flat_map(|example| &example.pictures)
-            .any(|picture| picture.is_favorite)
+    /// Refuses a card that does not meet the rule its kind has for approval,
+    /// telling what it still needs.
+    pub fn check_approval(&self) -> Result<(), &'static str> {
+        match self {
+            Self::Vocabulary(edit) => edit
+                .examples
+                .iter()
+                .any(|example| example.is_selected && has_favourite(&example.pictures))
+                .then_some(())
+                .ok_or("The chosen example needs a favourite picture"),
+            Self::Speech(edit) => has_favourite(&edit.pictures)
+                .then_some(())
+                .ok_or("The sentence needs a favourite picture"),
+            Self::Simple(_) | Self::Grammar(_) => Err("Cards of this kind cannot be approved"),
+        }
     }
+}
+
+/// Whether the learner marked one of the pictures as a favourite.
+fn has_favourite(pictures: &[PictureEdit]) -> bool {
+    pictures.iter().any(|picture| picture.is_favorite)
 }
 
 /// A vocabulary card as the learner saves it from the Edit Card page: its

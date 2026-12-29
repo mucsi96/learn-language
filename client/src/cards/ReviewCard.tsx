@@ -11,11 +11,11 @@ import {
   useUpdateCard,
   type EditableVocabularyCard,
 } from "./api"
-import { hasChanges, lastSaved } from "./edit-state"
+import { canBeApproved, hasChanges, lastSaved } from "./edit-state"
 import { useCardDraft } from "./useCardDraft"
 import { useScrolledPast } from "./useScrolledPast"
 import {
-  canBeApproved,
+  hasChosenFavourite,
   hasWord,
   vocabularyDraft,
   vocabularyEdit,
@@ -50,6 +50,7 @@ export function ReviewCard({ card }: { card: EditableVocabularyCard }) {
   const approved = approval.isSuccess
   // A card about to be deleted can no longer be saved either.
   const busy = update.isPending || approval.isPending || deletion.isPending
+  const approvable = canBeApproved(state, hasChosenFavourite)
   const { word, wordType } = lastSaved(state)
 
   function save() {
@@ -67,7 +68,7 @@ export function ReviewCard({ card }: { card: EditableVocabularyCard }) {
     if (busy || !passedRef.current) return
     passedRef.current = false
     if (approved) return
-    if (canBeApproved(state)) approve()
+    if (approvable) approve()
     else if (hasChanges(state)) save()
   }
   useScrolledPast(articleRef, () => {
@@ -111,7 +112,7 @@ export function ReviewCard({ card }: { card: EditableVocabularyCard }) {
             Reviewed
           </p>
         ) : (
-          <Button onClick={approve} disabled={!canBeApproved(state) || busy}>
+          <Button onClick={approve} disabled={!approvable || busy}>
             Mark as reviewed
           </Button>
         )}

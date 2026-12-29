@@ -1,5 +1,10 @@
 import type { EditablePicture } from "./api"
 
+/** Whether one of the pictures is marked as a favourite. */
+export function hasFavourite(pictures: EditablePicture[]): boolean {
+  return pictures.some(({ isFavorite }) => isFavorite)
+}
+
 /** The pictures with the mark of the picture `id` as a favourite turned over. */
 export function toggleFavourite(
   pictures: EditablePicture[],
