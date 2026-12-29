@@ -1,6 +1,13 @@
 import type { Locator, Page } from "@playwright/test";
 import { answerScenes, drawPicture, holdPictures, releasePictures } from "../ai.ts";
-import { goWithinApp, pictureColor, tableColumns, themeColor } from "../app.ts";
+import {
+  expectNoSidewaysScrolling,
+  expectWithinScreenWidth,
+  goWithinApp,
+  pictureColor,
+  tableColumns,
+  themeColor,
+} from "../app.ts";
 import { createPictures, createVocabularyCard, yellowPictureId } from "../cards.ts";
 import { createExampleImage, createSource, enableModels, getCard, setImageCounts, setReadiness } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
@@ -23,6 +30,8 @@ const placeholder = (page: Page) => page.getByRole("status", { name: "Loading ca
 /** The card on the Cards In Review page headed by its German word. */
 const reviewCard = (page: Page, word: string) => page.getByRole("article", { name: word, exact: true });
 const saveButton = (card: Locator) => card.getByRole("button", { name: "Save card", exact: true });
+const deleteButton = (card: Locator) => card.getByRole("button", { name: "Delete card", exact: true });
+const confirmation = (page: Page) => page.getByRole("dialog", { name: "Confirmation", exact: true });
 const hungarian = (card: Locator) => card.getByRole("textbox", { name: "Hungarian translation", exact: true });
 const notices = (page: Page) => page.getByRole("region", { name: /^Notifications/ }).getByRole("listitem");
 /** What is written below each picture on the page. */
@@ -31,6 +40,7 @@ const notice = (page: Page, text: string) =>
   page.getByRole("region", { name: /^Notifications/ }).getByText(text, { exact: true });
 
 const approved = (page: Page) => notice(page, "Card marked as reviewed");
+const deleted = (page: Page) => notice(page, "Card deleted");
 /** The mark an approved card has on the Cards In Review page. */
 const reviewedMark = (card: Locator) => card.getByText("Reviewed", { exact: true });
 
@@ -82,6 +92,23 @@ function createKoordinieren(): Promise<void> {
     hungarian: "koordinálni",
     sentence: "Sie koordiniert die Termine.",
   });
+}
+
+/** Adds Goethe A1 with to-delete waiting in review. */
+function createToDelete(): Promise<void> {
+  return createCardInReview({
+    id: "to-delete",
+    word: "löschen",
+    wordType: "VERB",
+    hungarian: "törölni",
+    sentence: "Bitte löschen Sie die Datei.",
+  });
+}
+
+/** Clicks "Delete card" of the card and answers the confirmation. */
+async function answerDeleting(page: Page, card: Locator, answer: "Yes" | "No"): Promise<void> {
+  await deleteButton(card).click();
+  await confirmation(page).getByRole("button", { name: answer, exact: true }).click();
 }
 
 /** Adds Goethe A1 with organisieren-szervezni waiting in review. */
@@ -752,6 +779,177 @@ test("a card that no longer waits in review is not approved", async ({ page }) =
   await expect(reviewedMark(card)).toHaveCount(0);
   await expect(hungarian(card)).toHaveValue("megszervezni");
   expect(await getCard("organisieren-szervezni")).toEqual(before);
+});
+
+test("shows a card with its heading, buttons and form", async ({ page }) => {
+  await createSource(goetheA1);
+  await createPictures();
+  await createVocabularyCard({
+    id: "verstehen-erteni",
+    readiness: "IN_REVIEW",
+    word: "verstehen",
+    wordType: "VERB",
+    forms: ["versteht", "verstand", "verstanden"],
+    hungarian: "érteni",
+    english: "to understand",
+    swissGerman: "verstoh",
+    examples: [
+      {
+        german: "Ich verstehe Deutsch.",
+        hungarian: "Értem a németet.",
+        chosen: true,
+        pictures: [{ id: yellowPictureId, favourite: false, model: "GPT Image 2.6 Flare" }],
+      },
+    ],
+  });
+
+  await page.goto(reviewAddress);
+
+  const card = reviewCard(page, "verstehen");
+  await expect(card.getByRole("heading", { level: 2 })).toHaveText("verstehen");
+  await expect(card.getByRole("paragraph").filter({ hasText: /^Ige$/ })).toBeVisible();
+  await expect(card.getByRole("button", { name: /^(Mark as reviewed|Save card|Delete card)$/ })).toHaveText([
+    "Mark as reviewed",
+    "Save card",
+    "Delete card",
+  ]);
+  await expect(card.getByRole("combobox", { name: "Word type", exact: true })).toHaveText("Ige");
+  await expect(hungarian(card)).toHaveValue("érteni");
+  const forms = card.getByRole("textbox", { name: /^Form/ });
+  await expect(forms).toHaveCount(3);
+  await expect(forms.nth(0)).toHaveValue("versteht");
+  await expect(forms.nth(1)).toHaveValue("verstand");
+  await expect(forms.nth(2)).toHaveValue("verstanden");
+  await expect(card.getByRole("radio", { name: "Example 1", exact: true })).toBeChecked();
+  await expect(card.getByRole("textbox", { name: "Example in German", exact: true })).toHaveValue(
+    "Ich verstehe Deutsch.",
+  );
+  await expect(card.getByRole("textbox", { name: "Example in Hungarian", exact: true })).toHaveValue(
+    "Értem a németet.",
+  );
+  expect(await pictureColor(card.getByRole("img", { name: "Ich verstehe Deutsch.", exact: true }))).toBe(
+    yellowPicture.color,
+  );
+  await expect(figures(page)).toHaveText(["GPT Image 2.6 Flare"]);
+  await expect(favouriteButton(page)).toHaveAttribute("aria-pressed", "false");
+  await expect(card.getByRole("button", { name: "Add example image", exact: true })).toBeVisible();
+});
+
+test("deletes the only card in review", async ({ page }) => {
+  await createToDelete();
+  await page.goto(reviewAddress);
+  await expect(field(page, "German translation")).toHaveValue("löschen");
+
+  await deleteButton(reviewCard(page, "löschen")).click();
+
+  await expect(
+    confirmation(page).getByText("Are you sure you want to delete this card?", { exact: true }),
+  ).toBeVisible();
+
+  await confirmation(page).getByRole("button", { name: "Yes", exact: true }).click();
+
+  await expect(deleted(page)).toBeVisible();
+  await expect(noCards(page)).toBeVisible();
+  await expect(reviewHeading(page)).toBeVisible();
+  expect(await getCard("to-delete")).toBeUndefined();
+});
+
+test("declining the confirmation keeps the card in review", async ({ page }) => {
+  await createToDelete();
+  const before = await getCard("to-delete");
+  await page.goto(reviewAddress);
+
+  await answerDeleting(page, reviewCard(page, "löschen"), "No");
+
+  await expect(confirmation(page)).toHaveCount(0);
+  await expect(field(page, "German translation")).toHaveValue("löschen");
+  expect(await getCard("to-delete")).toEqual(before);
+});
+
+test("deleting a card leaves the others as they are", async ({ page }) => {
+  await createCardInReview({
+    id: "eins",
+    due: daysAgo(3),
+    word: "eins",
+    sentence: "Es ist eins.",
+    favourite: true,
+  });
+  await createVocabularyCard({
+    id: "zwei",
+    readiness: "IN_REVIEW",
+    due: daysAgo(2),
+    word: "zwei",
+    hungarian: "kettő",
+  });
+  await createVocabularyCard({ id: "drei", readiness: "IN_REVIEW", due: daysAgo(1), word: "drei" });
+  await page.goto(reviewAddress);
+  const eins = reviewCard(page, "eins");
+  const zwei = reviewCard(page, "zwei");
+  await approveButton(eins).click();
+  await expect(reviewedMark(eins)).toBeVisible();
+
+  await hungarian(zwei).fill("két");
+  await answerDeleting(page, reviewCard(page, "drei"), "Yes");
+
+  await expect(deleted(page)).toBeVisible();
+  await expect(page.getByRole("article").getByRole("heading", { level: 2 })).toHaveText(["eins", "zwei"]);
+  await expect(reviewedMark(eins)).toBeVisible();
+  await expect(hungarian(zwei)).toHaveValue("két");
+  await expect(saveButton(zwei)).toBeEnabled();
+  expect(await getCard("drei")).toBeUndefined();
+  expect((await storedVocabulary("zwei")).translation.hu).toBe("kettő");
+});
+
+test("a failed deletion keeps the card", async ({ page }) => {
+  await createToDelete();
+  const before = await getCard("to-delete");
+  const fail = await failWhenTold(page, "**/api/card?*");
+  await page.goto(reviewAddress);
+  const card = reviewCard(page, "löschen");
+  await hungarian(card).fill("kitörölni");
+
+  await answerDeleting(page, card, "Yes");
+
+  // Nothing else can be done with a card that is about to go.
+  await expect(deleteButton(card)).toBeDisabled();
+  await expect(saveButton(card)).toBeDisabled();
+
+  fail();
+
+  await expect(notices(page)).toHaveText(/^An error occurred\.\s*Service unavailable$/);
+  await expect(deleted(page)).toHaveCount(0);
+  await expect(field(page, "German translation")).toHaveValue("löschen");
+  await expect(hungarian(card)).toHaveValue("kitörölni");
+  await expect(deleteButton(card)).toBeEnabled();
+  await expect(saveButton(card)).toBeEnabled();
+  expect(await getCard("to-delete")).toEqual(before);
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test("approves a card on a phone screen", async ({ page }) => {
+    await createVerstehen();
+    await page.goto(reviewAddress);
+    const card = reviewCard(page, "verstehen");
+
+    await expectWithinScreenWidth(page, [
+      card.getByRole("heading", { level: 2 }),
+      approveButton(card),
+      saveButton(card),
+      deleteButton(card),
+      hungarian(card),
+      card.getByRole("textbox", { name: "Example in German", exact: true }),
+      figures(page),
+    ]);
+    await expectNoSidewaysScrolling(page);
+
+    await favouriteButton(page).tap();
+    await approveButton(card).tap();
+
+    await expect(approved(page)).toBeVisible();
+    expect((await getCard("verstehen-erteni"))?.readiness).toBe("REVIEWED");
+  });
 });
 
 test("approves a card on its Edit Card page", async ({ page }) => {

@@ -252,14 +252,15 @@ export function useCardsInReview() {
 
 /**
  * The scope all saves of a card share, so they reach the server one after the
- * other: a save that starts when pictures are finished can meet another one.
+ * other: a save that starts when pictures are finished can meet another one,
+ * and a card can be deleted while it is being saved.
  */
 function savesOf(sourceId: string, cardId: string) {
   return { id: JSON.stringify(["save-card", sourceId, cardId]) }
 }
 
-/** Refreshes everything that shows a card or counts it, once its content is saved. */
-function refreshSavedCard(
+/** Refreshes everything that shows a card or counts it, once it is saved or deleted. */
+function refreshCard(
   queryClient: QueryClient,
   sourceId: string,
   cardId: string
@@ -302,7 +303,7 @@ export function useUpdateCard(
       ),
     onSuccess: () => {
       if (message) toast.success(message, notice)
-      return refreshSavedCard(queryClient, sourceId, cardId)
+      return refreshCard(queryClient, sourceId, cardId)
     },
   })
 }
@@ -336,7 +337,7 @@ export function useApproveCard(
         ["card", sourceId, cardId],
         (card) => card && { ...card, readiness: "REVIEWED" }
       )
-      return refreshSavedCard(queryClient, sourceId, cardId)
+      return refreshCard(queryClient, sourceId, cardId)
     },
   })
 }
@@ -381,6 +382,13 @@ export function useRemoveFlag(sourceId: string, cardId: string) {
   })
 }
 
+function deleteCard(sourceId: string, cardId: string) {
+  return fetchApi<void>(
+    `/api/card?${new URLSearchParams({ sourceId, id: cardId })}`,
+    { method: "DELETE" }
+  )
+}
+
 /**
  * Deletes the card for good, with its learning history, then goes back to the
  * source's Cards page: back in the history when the card was opened from it,
@@ -390,11 +398,7 @@ export function useRemoveFlag(sourceId: string, cardId: string) {
 export function useDeleteCard(sourceId: string, cardId: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: () =>
-      fetchApi<void>(
-        `/api/card?${new URLSearchParams({ sourceId, id: cardId })}`,
-        { method: "DELETE" }
-      ),
+    mutationFn: () => deleteCard(sourceId, cardId),
     onSuccess: () => {
       toast.success("Card deleted successfully", notice)
       if (window.history.state?.fromCardsPage) {
@@ -410,6 +414,28 @@ export function useDeleteCard(sourceId: string, cardId: string) {
         // A deleted card is no longer studied or counted as due.
         queryClient.invalidateQueries({ queryKey: ["study"] }),
       ])
+    },
+  })
+}
+
+/**
+ * Deletes the card for good, with its learning history, and takes it off the
+ * Cards In Review page, where the other cards keep their changes. It waits for
+ * a save of the card that is still running. A failure is reported by the app's
+ * notification and the card stays.
+ */
+export function useDeleteReviewCard(sourceId: string, cardId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    scope: savesOf(sourceId, cardId),
+    mutationFn: () => deleteCard(sourceId, cardId),
+    onSuccess: () => {
+      toast.success("Card deleted", notice)
+      queryClient.setQueryData<EditableVocabularyCard[]>(
+        ["cards-in-review"],
+        (cards) => cards?.filter((card) => card.id !== cardId)
+      )
+      return refreshCard(queryClient, sourceId, cardId)
     },
   })
 }
