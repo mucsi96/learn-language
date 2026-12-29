@@ -50,6 +50,37 @@ export async function fetchFile(
   return response.status === 204 ? undefined : response.blob()
 }
 
+/**
+ * Calls the API and yields the JSON events of the stream it answers, each as
+ * soon as it arrives. It fails as `fetchApi` does.
+ */
+export async function* fetchEvents<T>(
+  path: string,
+  init?: RequestInit
+): AsyncGenerator<T, void> {
+  const { body } = await request(path, init)
+  if (!body) return
+  const reader = body.pipeThrough(new TextDecoderStream()).getReader()
+  try {
+    let unread = ""
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) return
+      const lines = (unread + value).split("\n")
+      // The last line may still go on in the next chunk.
+      unread = lines.pop() ?? ""
+      for (const line of lines) {
+        // The server writes an event's JSON on one line. The other lines only
+        // separate events or keep the connection alive.
+        if (line.startsWith("data:")) yield JSON.parse(line.slice(5)) as T
+      }
+    }
+  } finally {
+    // Closes the connection when the caller stops reading early.
+    await reader.cancel().catch(() => {})
+  }
+}
+
 async function request(path: string, init?: RequestInit): Promise<Response> {
   const response = await fetch(path, init)
   if (!response.ok) {

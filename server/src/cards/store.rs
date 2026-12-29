@@ -10,6 +10,7 @@ use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 use serde::Serialize;
 
 use super::{CardContent, NewCard, Readiness, Translation};
+use crate::error::AppError;
 use crate::schema::learn_language::{cards, review_logs, sources};
 use crate::sources::CardType;
 use crate::study::CardState;
@@ -467,17 +468,65 @@ pub async fn move_to_draft(
     .await
 }
 
-/// Makes the simple draft `id` ready to study, touching nothing else of it.
-/// Returns whether there was such a draft.
-pub async fn make_ready(conn: &mut AsyncPgConnection, id: &str) -> diesel::QueryResult<bool> {
-    let changed = diesel::update(cards::table)
-        .filter(cards::id.eq(id))
-        .filter(cards::readiness.eq(DRAFT))
-        .filter(cards::type_.eq(CardType::Simple.as_str()))
-        .set(cards::readiness.eq(READY))
-        .execute(conn)
-        .await?;
-    Ok(changed == 1)
+/// A card that is still a draft.
+pub struct Draft {
+    /// As stored; see `CardType::parse`.
+    pub card_type: String,
+    /// Its content, as its type stores it.
+    pub data: serde_json::Value,
+}
+
+/// The stored readiness, type and content of a card, if it was found.
+type FoundCard = Option<(String, String, serde_json::Value)>;
+
+/// The card as a draft. A card that is gone or no draft any more is refused
+/// with the reason.
+fn as_draft(card: FoundCard) -> Result<Draft, AppError> {
+    let (readiness, card_type, data) =
+        card.ok_or(AppError::Conflict("The card no longer exists".into()))?;
+    if readiness != DRAFT {
+        return Err(AppError::Conflict("The card is no longer a draft".into()));
+    }
+    Ok(Draft { card_type, data })
+}
+
+/// The draft `id`, or why there is none.
+pub async fn find_draft(conn: &mut AsyncPgConnection, id: &str) -> Result<Draft, AppError> {
+    let card = cards::table
+        .find(id)
+        .select((cards::readiness, cards::type_, cards::data))
+        .first(conn)
+        .await
+        .optional()?;
+    as_draft(card)
+}
+
+/// Makes the draft `id` ready to study, touching nothing else of it. Refuses,
+/// writing nothing, when it is no draft any more or its content is no longer
+/// `read`, so what the learner wrote meanwhile is not taken for complete.
+pub async fn complete(
+    conn: &mut AsyncPgConnection,
+    id: &str,
+    read: &serde_json::Value,
+) -> Result<(), AppError> {
+    conn.transaction(async |conn| {
+        let card = cards::table
+            .find(id)
+            .select((cards::readiness, cards::type_, cards::data))
+            .for_update()
+            .first(conn)
+            .await
+            .optional()?;
+        if as_draft(card)?.data != *read {
+            return Err(AppError::Conflict("The card was changed meanwhile".into()));
+        }
+        diesel::update(cards::table.find(id))
+            .set(cards::readiness.eq(READY))
+            .execute(conn)
+            .await?;
+        Ok(())
+    })
+    .await
 }
 
 /// The schedule of a card that has never been studied.

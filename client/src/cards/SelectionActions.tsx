@@ -2,7 +2,8 @@ import { useState } from "react"
 import { cn } from "cn"
 import { ConfirmationDialog } from "@/components/confirmation-dialog"
 import { Button } from "@/components/ui/button"
-import { useChangeCards, useCompleteCards, type CardSummary } from "./api"
+import { useChangeCards, type CardSummary } from "./api"
+import { useDraftCompletion } from "./draft-completion"
 
 /** What "Yes" does to which cards, for the actions that forget learning progress. */
 type Question = { action: "delete" | "move-to-draft"; ids: string[] }
@@ -30,7 +31,7 @@ export function SelectionActions({
   onDone: () => void
 }) {
   const change = useChangeCards(sourceId)
-  const complete = useCompleteCards(sourceId)
+  const completion = useDraftCompletion(sourceId, onDone)
   // As they were when asked: a list refreshed behind the question changes
   // neither what it says nor what "Yes" does.
   const [question, setQuestion] = useState<Question | null>(null)
@@ -39,7 +40,7 @@ export function SelectionActions({
   const drafts = cards
     .filter((card) => card.readiness === "DRAFT")
     .map((card) => card.id)
-  const busy = change.isPending || complete.isPending
+  const busy = change.isPending || completion.isPending
 
   return (
     // As high as its buttons even without any, two lines of them on a phone, so
@@ -88,7 +89,7 @@ export function SelectionActions({
         <Button
           aria-label="Complete draft cards"
           disabled={busy}
-          onClick={() => complete.mutate(drafts, { onSettled: onDone })}
+          onClick={() => completion.start(drafts)}
         >
           Complete {cards.length} cards
         </Button>
