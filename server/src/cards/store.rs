@@ -334,17 +334,23 @@ pub async fn find(
         .optional()
 }
 
-/// The identifier, source, flag and content of every vocabulary card waiting in
-/// review, whatever its source: the earliest due first, then by identifier by
-/// code point.
+/// The identifier, source, flag, stored type and content of every vocabulary and
+/// sentence card waiting in review, whatever its source: the earliest due first,
+/// then by identifier by code point.
 pub async fn in_review(
     conn: &mut AsyncPgConnection,
-) -> diesel::QueryResult<Vec<(String, String, bool, serde_json::Value)>> {
+) -> diesel::QueryResult<Vec<(String, String, bool, String, serde_json::Value)>> {
     cards::table
         .filter(cards::readiness.eq(IN_REVIEW))
-        .filter(cards::type_.eq(CardType::Vocabulary.as_str()))
+        .filter(cards::type_.eq_any([CardType::Vocabulary.as_str(), CardType::Speech.as_str()]))
         .order((cards::due, cards::id.collate(C)))
-        .select((cards::id, cards::source_id, cards::flagged, cards::data))
+        .select((
+            cards::id,
+            cards::source_id,
+            cards::flagged,
+            cards::type_,
+            cards::data,
+        ))
         .load(conn)
         .await
 }

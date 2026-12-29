@@ -4,39 +4,37 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { ConfirmationDialog } from "@/components/confirmation-dialog"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
-import { wordTypeHeading } from "@/study/vocabulary"
 import {
   useApproveCard,
   useDeleteReviewCard,
   useUpdateCard,
-  type EditableVocabularyCard,
+  type EditableCardBase,
 } from "./api"
+import type { CardForm } from "./card-forms"
 import { canBeApproved, hasChanges, lastSaved } from "./edit-state"
 import { useCardDraft } from "./useCardDraft"
 import { useScrolledPast } from "./useScrolledPast"
-import {
-  hasChosenFavourite,
-  hasWord,
-  vocabularyDraft,
-  vocabularyEdit,
-} from "./vocabulary-edit"
-import { VocabularyFields } from "./VocabularyFields"
 
 /**
- * A card on the Cards In Review page: its German word and word type as last
- * saved, "Mark as reviewed", "Save card", "Delete card" and its fields. The
- * changes, new pictures included, stay here until one of the first two buttons
- * saves them, or scrolling past the card, which approves it if it can be
- * approved. Once approved, the card stays, highlighted and marked "Reviewed",
- * and can still be changed, saved and deleted, but only with the buttons.
+ * A card on the Cards In Review page, starting from `card`: its text and kind
+ * as last saved, "Mark as reviewed", "Save card", "Delete card" and the fields
+ * of its `form`. The changes, new pictures included, stay here until one of the
+ * first two buttons saves them, or scrolling past the card, which approves it if
+ * it can be approved. Once approved, the card stays, highlighted and marked
+ * "Reviewed", and can still be changed, saved and deleted, but only with the
+ * buttons.
  */
-export function ReviewCard({ card }: { card: EditableVocabularyCard }) {
+export function ReviewCard<T extends EditableCardBase>({
+  card,
+  form,
+}: {
+  card: T
+  form: CardForm<T>
+}) {
+  const { Fields, canSave, canApprove, toEdit, heading } = form
   const headingId = useId()
   const articleRef = useRef<HTMLElement>(null)
-  const { state, change, markSaved } = useCardDraft(
-    vocabularyDraft(card),
-    hasWord
-  )
+  const { state, change, markSaved } = useCardDraft(card, canSave)
   const update = useUpdateCard(card.sourceId, card.id)
   const approval = useApproveCard(
     card.sourceId,
@@ -50,17 +48,17 @@ export function ReviewCard({ card }: { card: EditableVocabularyCard }) {
   const approved = approval.isSuccess
   // A card about to be deleted can no longer be saved either.
   const busy = update.isPending || approval.isPending || deletion.isPending
-  const approvable = canBeApproved(state, hasChosenFavourite)
-  const { word, wordType } = lastSaved(state)
+  const approvable = canBeApproved(state, canApprove)
+  const { text, kind } = heading(lastSaved(state))
 
   function save() {
     const sent = state.saveable
-    update.mutate(vocabularyEdit(sent), { onSuccess: () => markSaved(sent) })
+    update.mutate(toEdit(sent), { onSuccess: () => markSaved(sent) })
   }
 
   function approve() {
     const sent = state.saveable
-    approval.mutate(vocabularyEdit(sent), { onSuccess: () => markSaved(sent) })
+    approval.mutate(toEdit(sent), { onSuccess: () => markSaved(sent) })
   }
 
   // Waits for the end of a running request, whose outcome decides what is left to do.
@@ -95,11 +93,9 @@ export function ReviewCard({ card }: { card: EditableVocabularyCard }) {
             id={headingId}
             className="min-w-0 font-heading text-xl font-semibold wrap-break-word text-strong-foreground"
           >
-            {word}
+            {text}
           </h2>
-          <p className="text-sm text-muted-foreground">
-            {wordTypeHeading(wordType)}
-          </p>
+          <p className="text-sm text-muted-foreground">{kind}</p>
         </div>
         {approved ? (
           <p className="flex items-center gap-1.5 text-sm font-medium text-success-soft">
@@ -131,11 +127,7 @@ export function ReviewCard({ card }: { card: EditableVocabularyCard }) {
           Delete card
         </Button>
       </header>
-      <VocabularyFields
-        draft={state.draft}
-        onChange={change}
-        sectionLevel={3}
-      />
+      <Fields draft={state.draft} onChange={change} sectionLevel={3} />
       <ConfirmationDialog
         open={confirming}
         onClose={() => setConfirming(false)}

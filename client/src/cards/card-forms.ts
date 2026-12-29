@@ -1,5 +1,6 @@
 import type { ComponentType } from "react"
 import { gapWords } from "@/study/gaps"
+import { wordTypeHeading } from "@/study/vocabulary"
 import type {
   CardEdit,
   EditableCard,
@@ -40,6 +41,8 @@ export type CardForm<T> = {
   canApprove: (draft: T) => boolean
   /** What saving the draft sends. */
   toEdit: (draft: T) => CardEdit
+  /** The text a card is headed by and what its kind is called. */
+  heading: (draft: T) => { text: string; kind: string }
 }
 
 const vocabularyForm: CardForm<VocabularyDraft> = {
@@ -47,6 +50,10 @@ const vocabularyForm: CardForm<VocabularyDraft> = {
   canSave: hasWord,
   canApprove: hasChosenFavourite,
   toEdit: vocabularyEdit,
+  heading: ({ word, wordType }) => ({
+    text: word,
+    kind: wordTypeHeading(wordType),
+  }),
 }
 
 const sentenceForm: CardForm<EditableSentenceCard> = {
@@ -54,6 +61,7 @@ const sentenceForm: CardForm<EditableSentenceCard> = {
   canSave: ({ sentence }) => sentence.de.trim() !== "",
   canApprove: ({ sentence }) => hasFavourite(sentence.pictures),
   toEdit: ({ sentence }) => ({ type: "SPEECH", ...sentence }),
+  heading: ({ sentence }) => ({ text: sentence.de, kind: "Sentence" }),
 }
 
 const grammarForm: CardForm<EditableGrammarCard> = {
@@ -62,6 +70,7 @@ const grammarForm: CardForm<EditableGrammarCard> = {
   canApprove: ({ sentence }) => gapWords(sentence.de).length > 0,
   // The hint goes as typed; the server trims it.
   toEdit: ({ sentence, hint }) => ({ type: "GRAMMAR", ...sentence, hint }),
+  heading: ({ sentence }) => ({ text: sentence.de, kind: "Grammar" }),
 }
 
 const simpleForm: CardForm<EditableSimpleCard> = {
@@ -76,6 +85,7 @@ const simpleForm: CardForm<EditableSimpleCard> = {
     topic,
     category,
   }),
+  heading: ({ frontText }) => ({ text: frontText, kind: "Simple" }),
 }
 
 function hasFrontAndBack({ frontText, backText }: EditableSimpleCard): boolean {

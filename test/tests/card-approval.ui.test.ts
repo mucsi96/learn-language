@@ -44,8 +44,8 @@ const favouriteButton = (page: Page) => button(page, "Toggle favorite");
 const reviewHeading = (page: Page) => page.getByRole("heading", { level: 1, name: "Cards In Review", exact: true });
 const noCards = (page: Page) => page.getByRole("heading", { name: "No cards in review", exact: true });
 const placeholder = (page: Page) => page.getByRole("status", { name: "Loading cards in review", exact: true });
-/** The card on the Cards In Review page headed by its German word. */
-const reviewCard = (page: Page, word: string) => page.getByRole("article", { name: word, exact: true });
+/** The card on the Cards In Review page headed by the text, such as its German word or sentence. */
+const reviewCard = (page: Page, text: string) => page.getByRole("article", { name: text, exact: true });
 const saveButton = (card: Locator) => card.getByRole("button", { name: "Save card", exact: true });
 const deleteButton = (card: Locator) => card.getByRole("button", { name: "Delete card", exact: true });
 const confirmation = (page: Page) => page.getByRole("dialog", { name: "Confirmation", exact: true });
@@ -74,7 +74,8 @@ async function storedVocabulary(id: string): Promise<StoredVocabulary> {
 
 /** The model and favourite mark of each picture of the card's first example, as stored. */
 async function storedPictures(id: string) {
-  return (await storedVocabulary(id)).examples[0].images?.map(({ model, isFavorite }) => [model, isFavorite]);
+  const { examples } = (await getCard(id))?.data as Pick<StoredVocabulary, "examples">;
+  return examples[0].images?.map(({ model, isFavorite }) => [model, isFavorite]);
 }
 
 /** The moment that many times 24 hours ago. */
@@ -1162,6 +1163,147 @@ test.describe("on a phone", () => {
     await expect(approved(page)).toBeVisible();
     expect((await getCard("verstehen-erteni"))?.readiness).toBe("REVIEWED");
   });
+});
+
+/**
+ * Adds Speech A1 with the sentence card a1b2c3d4 waiting in review, for "Guten
+ * Morgen, wie geht es Ihnen?", with one yellow picture that is not a favourite.
+ */
+async function createGutenMorgen(): Promise<void> {
+  await createSource(speechA1);
+  await createPictures();
+  await createSentenceCard({
+    id: "a1b2c3d4",
+    sourcePageNumber: 20,
+    readiness: "IN_REVIEW",
+    german: "Guten Morgen, wie geht es Ihnen?",
+    hungarian: "Jó reggelt, hogy van?",
+    english: "Good morning, how are you?",
+    pictures: [{ id: yellowPictureId, favourite: false }],
+  });
+}
+
+/** Adds Speech A1 with the sentence card guten-abend waiting in review, without pictures. */
+async function createGutenAbend(): Promise<void> {
+  await createSource(speechA1);
+  await createSentenceCard({
+    id: "guten-abend",
+    readiness: "IN_REVIEW",
+    german: "Guten Abend!",
+    hungarian: "Jó estét!",
+  });
+}
+
+test("lists a sentence card with its edit form", async ({ page }) => {
+  await createGutenMorgen();
+
+  await page.goto(reviewAddress);
+
+  const card = reviewCard(page, "Guten Morgen, wie geht es Ihnen?");
+  await expect(page.getByRole("article")).toHaveCount(1);
+  await expect(card.getByRole("paragraph").filter({ hasText: /^Sentence$/ })).toBeVisible();
+  await expect(card.getByRole("textbox", { name: "German sentence", exact: true })).toHaveValue(
+    "Guten Morgen, wie geht es Ihnen?",
+  );
+  await expect(hungarian(card)).toHaveValue("Jó reggelt, hogy van?");
+  await expect(card.getByRole("textbox", { name: "English translation", exact: true })).toHaveValue(
+    "Good morning, how are you?",
+  );
+  expect(
+    await pictureColor(card.getByRole("img", { name: "Guten Morgen, wie geht es Ihnen?", exact: true })),
+  ).toBe(yellowPicture.color);
+});
+
+test("a sentence card needs a favourite picture", async ({ page }) => {
+  await createGutenMorgen();
+  await page.goto(reviewAddress);
+  await expect(approveButton(page)).toBeDisabled();
+
+  await favouriteButton(page).click();
+
+  await expect(approveButton(page)).toBeEnabled();
+
+  await favouriteButton(page).click();
+
+  await expect(approveButton(page)).toBeDisabled();
+});
+
+test("a sentence card without pictures cannot be approved", async ({ page }) => {
+  await createGutenAbend();
+
+  await page.goto(reviewAddress);
+
+  await expect(approveButton(reviewCard(page, "Guten Abend!"))).toBeVisible();
+  await expect(approveButton(reviewCard(page, "Guten Abend!"))).toBeDisabled();
+});
+
+test("approving a sentence card saves its translation and favourite", async ({ page }) => {
+  await createGutenMorgen();
+  const before = await getCard("a1b2c3d4");
+  await page.goto(reviewAddress);
+
+  await field(page, "Hungarian translation").fill("Jó reggelt, hogy van Ön?");
+  await favouriteButton(page).click();
+  await approveButton(page).click();
+
+  await expect(approved(page)).toBeVisible();
+  await expect(reviewedMark(reviewCard(page, "Guten Morgen, wie geht es Ihnen?"))).toBeVisible();
+  expect(await getCard("a1b2c3d4")).toEqual({
+    ...before,
+    readiness: "REVIEWED",
+    data: {
+      examples: [
+        {
+          de: "Guten Morgen, wie geht es Ihnen?",
+          translation: { hu: "Jó reggelt, hogy van Ön?", en: "Good morning, how are you?" },
+          isSelected: true,
+          images: [{ id: yellowPictureId, isFavorite: true }],
+        },
+      ],
+    },
+  });
+});
+
+test("a new picture of a sentence card is saved only with the approval", async ({ page }) => {
+  await setImageCounts([{ model: "gpt-image-2.6-flare-medium", count: 1 }]);
+  await enableModels([{ model: "gpt-5.6-sol", task: "IMAGE_DESCRIPTION", primary: true }]);
+  await answerScenes(["Two neighbours greet each other in the evening"]);
+  await drawPicture("gpt-image-2.6-flare", yellowPicture);
+  await createGutenAbend();
+  const before = await getCard("guten-abend");
+  await page.goto(reviewAddress);
+
+  await button(page, "Add image").click();
+
+  await expect(favouriteButton(page)).toHaveCount(1);
+  await expect(figures(page)).toHaveText(["GPT Image 2.6 Flare"]);
+  // Available again once the click is over, when the Edit Card page would save by itself.
+  await expect(button(page, "Add image")).toBeEnabled();
+  await expect(notices(page)).toHaveCount(0);
+  expect(await getCard("guten-abend")).toEqual(before);
+
+  await favouriteButton(page).click();
+  await approveButton(page).click();
+
+  await expect(approved(page)).toBeVisible();
+  await expect(notice(page, "Card updated successfully")).toHaveCount(0);
+  expect((await getCard("guten-abend"))?.readiness).toBe("REVIEWED");
+  expect(await storedPictures("guten-abend")).toEqual([["GPT Image 2.6 Flare", true]]);
+});
+
+test("a sentence card's heading follows saved changes only", async ({ page }) => {
+  await createGutenAbend();
+  await page.goto(reviewAddress);
+  const card = page.getByRole("article");
+
+  await field(page, "German sentence").fill("Guten Abend, Anna!");
+
+  await expect(saveButton(card)).toBeEnabled();
+  await expect(card.getByRole("heading", { level: 2 })).toHaveText("Guten Abend!");
+
+  await saveButton(card).click();
+
+  await expect(card.getByRole("heading", { level: 2 })).toHaveText("Guten Abend, Anna!");
 });
 
 test("approves a card on its Edit Card page", async ({ page }) => {
