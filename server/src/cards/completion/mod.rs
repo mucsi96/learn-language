@@ -9,12 +9,15 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 use tokio::task::JoinSet;
 
-use super::store;
+use self::draft::Draft;
+use super::{Readiness, UnknownStoredValue, store};
 use crate::auth::CreateDeck;
 use crate::db::DbPool;
 use crate::error::AppError;
 use crate::extract;
 use crate::sources::CardType;
+
+mod draft;
 
 /// The draft a learner asks to complete.
 #[derive(Deserialize)]
@@ -29,7 +32,8 @@ pub struct CardToComplete {
 #[serde(tag = "type", rename_all = "camelCase")]
 enum CompletionEvent {
     Completed {
-        /// What the learner knows the card by: a simple card's front.
+        /// What the learner knows the card by: its German sentence,
+        /// or a simple card's front.
         text: String,
     },
     Failed {
@@ -66,20 +70,24 @@ pub async fn complete(
     Sse::new(stream).keep_alive(KeepAlive::default())
 }
 
-/// Makes the simple draft `id` ready to study, leaving its texts and schedule
-/// as they are. Returns what the learner knows the card by.
+/// Completes the draft `id`: a simple one is ready to study as it is, any other
+/// waits in review. Returns what the learner knows the card by.
 async fn complete_draft(pool: &DbPool, id: &str) -> Result<String, AppError> {
     let mut conn = pool.get().await?;
-    let draft = store::find_draft(&mut conn, id).await?;
-    if draft.card_type != CardType::Simple.as_str() {
-        return Err(AppError::Conflict(
-            "This card cannot be completed yet".into(),
-        ));
+    let store::Draft { card_type, data } = store::find_draft(&mut conn, id).await?;
+    let card_type = CardType::parse(&card_type)
+        .ok_or_else(|| AppError::internal(UnknownStoredValue::CardType(card_type)))?;
+    if let CardType::Simple = card_type {
+        store::complete(&mut conn, id, &data, &data, Readiness::Ready).await?;
+        let front = data["frontText"].as_str();
+        return Ok(front
+            .filter(|front| !front.trim().is_empty())
+            .unwrap_or(id)
+            .to_owned());
     }
-    store::complete(&mut conn, id, &draft.data).await?;
-    let front = draft.data["frontText"].as_str();
-    Ok(front
-        .filter(|front| !front.trim().is_empty())
-        .unwrap_or(id)
-        .to_owned())
+    let draft =
+        Draft::read(card_type, &data).map_err(|reason| AppError::Conflict(reason.into()))?;
+    let completed = draft.completed();
+    store::complete(&mut conn, id, &data, &completed, Readiness::InReview).await?;
+    Ok(draft.sentence().to_owned())
 }

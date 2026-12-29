@@ -501,13 +501,16 @@ pub async fn find_draft(conn: &mut AsyncPgConnection, id: &str) -> Result<Draft,
     as_draft(card)
 }
 
-/// Makes the draft `id` ready to study, touching nothing else of it. Refuses,
-/// writing nothing, when it is no draft any more or its content is no longer
-/// `read`, so what the learner wrote meanwhile is not taken for complete.
+/// Gives the draft `id` its `completed` content and its new `readiness`,
+/// touching nothing else of it. Refuses, writing nothing, when it is no draft
+/// any more or its content is no longer `read`, so what the learner wrote
+/// meanwhile is neither lost nor taken for complete.
 pub async fn complete(
     conn: &mut AsyncPgConnection,
     id: &str,
     read: &serde_json::Value,
+    completed: &serde_json::Value,
+    readiness: Readiness,
 ) -> Result<(), AppError> {
     conn.transaction(async |conn| {
         let card = cards::table
@@ -521,7 +524,10 @@ pub async fn complete(
             return Err(AppError::Conflict("The card was changed meanwhile".into()));
         }
         diesel::update(cards::table.find(id))
-            .set(cards::readiness.eq(READY))
+            .set((
+                cards::data.eq(completed),
+                cards::readiness.eq(readiness.as_str()),
+            ))
             .execute(conn)
             .await?;
         Ok(())

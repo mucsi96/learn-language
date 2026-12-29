@@ -19,7 +19,8 @@ export async function createPictures(): Promise<void> {
 
 /**
  * Adds a sentence card to Speech A1, by default ready, new and due now, with
- * its sentence in the stored shape, chosen unless `chosen` is false.
+ * its sentence in the stored shape, chosen unless `chosen` is false, and
+ * `furtherSentences` after it.
  */
 export async function createSentenceCard({
   german,
@@ -27,6 +28,7 @@ export async function createSentenceCard({
   english,
   chosen = true,
   pictures,
+  furtherSentences = [],
   ...card
 }: {
   id: string;
@@ -35,33 +37,35 @@ export async function createSentenceCard({
   english?: string;
   chosen?: boolean;
   pictures?: ExamplePicture[];
+  furtherSentences?: CardExample[];
 } & Partial<Omit<Parameters<typeof createCard>[0], "data" | "type">>): Promise<void> {
   await createCard({
     sourceId: "speech-a1",
     readiness: "READY",
     type: "SPEECH",
     data: {
-      examples: [
-        {
-          de: german,
-          translation: { hu: hungarian, en: english },
-          isSelected: chosen,
-          images: pictures?.map(({ id, favourite, model }) => ({ id, isFavorite: favourite, model })),
-        },
-      ],
+      examples: [{ german, hungarian, english, chosen, pictures }, ...furtherSentences].map(storedExample),
     },
     ...card,
   });
 }
 
-/** An example of a vocabulary card: its German sentence with its translations, and its pictures. */
-export type VocabularyExample = {
+/** An example of a card: its German sentence with its translations, and its pictures. */
+export type CardExample = {
   german: string;
   hungarian?: string;
   english?: string;
   chosen?: boolean;
   pictures?: ExamplePicture[];
 };
+
+/** The example in the stored shape. */
+const storedExample = ({ german, hungarian, english, chosen, pictures }: CardExample) => ({
+  de: german,
+  translation: { hu: hungarian, en: english },
+  isSelected: chosen,
+  images: pictures?.map(({ id, favourite, model }) => ({ id, isFavorite: favourite, model })),
+});
 
 /** A word type as stored. */
 type WordType = "VERB" | "ADJECTIVE" | "ADVERB" | "CONJUNCTION" | "NOUN";
@@ -95,7 +99,7 @@ export async function createVocabularyCard({
   wordType?: WordType;
   gender?: Gender;
   forms?: string[];
-  examples?: VocabularyExample[];
+  examples?: CardExample[];
 } & Partial<Omit<Parameters<typeof createCard>[0], "data" | "type">>): Promise<void> {
   await createCard({
     sourceId,
@@ -107,12 +111,7 @@ export async function createVocabularyCard({
       gender,
       forms,
       translation: { hu: hungarian, en: english, ch: swissGerman },
-      examples: examples.map(({ german, hungarian, english, chosen, pictures }) => ({
-        de: german,
-        translation: { hu: hungarian, en: english },
-        isSelected: chosen,
-        images: pictures?.map(({ id, favourite, model }) => ({ id, isFavorite: favourite, model })),
-      })),
+      examples: examples.map(storedExample),
     },
     ...card,
   });

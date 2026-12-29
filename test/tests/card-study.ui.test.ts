@@ -6,7 +6,7 @@ import {
   createSentenceCard,
   createVocabularyCard,
   greenPictureId,
-  type VocabularyExample,
+  type CardExample,
   yellowPictureId,
 } from "../cards.ts";
 import {
@@ -1584,7 +1584,7 @@ test("study keys do nothing on the All caught up page", async ({ page }) => {
   await expect(gradingButtons(page)).toHaveCount(0);
 });
 
-const abfahrenExamples: VocabularyExample[] = [
+const abfahrenExamples: CardExample[] = [
   { german: "Wir fahren um zwölf Uhr ab.", hungarian: "Tizenkét órakor indulunk." },
   { german: "Wann fährt der Zug ab?", hungarian: "Mikor indul a vonat?", chosen: true },
 ];

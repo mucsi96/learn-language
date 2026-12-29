@@ -14,7 +14,7 @@ import {
   expectWithinScreenWidth,
   pictureColor,
 } from "../app.ts";
-import { createGrammarCard, createSentenceCard, createVocabularyCard, type VocabularyExample } from "../cards.ts";
+import { createGrammarCard, createSentenceCard, createVocabularyCard, type CardExample } from "../cards.ts";
 import {
   createCard,
   createExampleImage,
@@ -202,7 +202,7 @@ async function arrangeModels(
 
 /** Adds Goethe A1 holding abfahren-elindulni with these examples, and stores the blue and the yellow picture. */
 async function createAbfahren(
-  examples: VocabularyExample[],
+  examples: CardExample[],
   card: { hungarian?: string; english?: string } = {},
 ): Promise<void> {
   await createSource(goetheA1);
