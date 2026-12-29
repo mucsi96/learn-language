@@ -1,4 +1,6 @@
 import type { Page } from "@playwright/test";
+import { answerSpeech, offerVoices } from "../ai.ts";
+import { createBothVoices, createReviewed, createWithAudio, expectSuccess, generateAudio } from "../audio-making.ts";
 import { answerUserInfo } from "../auth.ts";
 import {
   createCard,
@@ -14,6 +16,7 @@ import {
 } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { startSessionWith } from "../study.ts";
+import { accountVoices } from "../voices.ts";
 
 // Cards graded today come back before the learner's midnight, so the browser's
 // day must have hours left: UTC, or twelve hours behind it late in the UTC day.
@@ -149,7 +152,7 @@ async function grade(page: Page, front: string, button: typeof correctButton): P
   await expect(correctButton(page)).toHaveCount(0);
 }
 
-/** Gives goethe-a1 `partner` as its learning partner in the Edit Source dialog of the Sources page. */
+/** Gives goethe-a1 `partner` as its learning partner, or none for "None", in the Edit Source dialog of the Sources page. */
 async function givePartner(page: Page, partner: string): Promise<void> {
   await page.goto("/sources");
   await page.getByRole("button", { name: "Actions for Goethe A1", exact: true }).click();
@@ -1284,3 +1287,155 @@ for (const starter of ["Test", "Alice"]) {
     expect(await todaySessionCards("goethe-a1")).toEqual(["lernen-tanulni"]);
   });
 }
+
+const lesen = {
+  id: "lesen",
+  word: "lesen",
+  hungarian: "olvasni",
+  state: "REVIEW",
+  stability: 10,
+  difficulty: 5,
+  reps: 3,
+  lastReview: daysAgo(3),
+  due: daysAgo(1),
+};
+const sprechen = { id: "sprechen", word: "sprechen", hungarian: "beszélni", due: daysAgo(1) };
+const verstehen = { id: "verstehen", word: "verstehen", hungarian: "érteni", due: daysAgo(1) };
+const verstehenDueEarlier = { ...verstehen, due: daysAgo(2) };
+
+/**
+ * Adds goethe-a1 with `learningPartnerId` as its partner, if any, holding lesen,
+ * ready to study, and the `reviewed` cards, whose audio can be made.
+ */
+async function createJoinable(learningPartnerId: number | null, reviewed: (typeof verstehen)[]): Promise<void> {
+  await offerVoices(accountVoices);
+  await answerSpeech();
+  await createBothVoices();
+  await createGoetheA1(learningPartnerId);
+  await createWithAudio(lesen);
+  for (const card of reviewed) await createReviewed(card);
+}
+
+/** Starts today's session of goethe-a1, shared with `partner` and holding only lesen, and returns its cards. */
+async function startWithLesen(page: Page, partner: string) {
+  await startStudying(page);
+  await turnOf(page, partner);
+  const session = await todaySession("goethe-a1");
+  expect(session.map(({ cardId }) => cardId)).toEqual(["lesen"]);
+  return session;
+}
+
+/** Has the audio of all `count` reviewed cards made, after which they have joined today's session. */
+async function haveCardsJoin(page: Page, count: number): Promise<void> {
+  await generateAudio(page, count);
+  await expectSuccess(page, count);
+}
+
+test("a single joining card goes to either person", async ({ page }) => {
+  // Who gets the card is drawn at random, so cards join until each person got one.
+  test.slow();
+  const recipients = new Set<string>();
+  for (let attempt = 0; attempt < 20 && recipients.size < 2; attempt++) {
+    await resetState();
+    const alice = await createLearningPartner("Alice");
+    await createJoinable(alice, [verstehen]);
+    const started = await startWithLesen(page, "Alice");
+
+    await haveCardsJoin(page, 1);
+
+    const session = await todaySession("goethe-a1");
+    const person = session.at(-1)!.learningPartnerId;
+    expect([null, alice]).toContain(person);
+    expect(session).toEqual([...started, { cardId: "verstehen", position: 1, learningPartnerId: person }]);
+    recipients.add(person === alice ? "Alice" : "Test");
+  }
+  expect([...recipients].sort()).toEqual(["Alice", "Test"]);
+});
+
+test("joining cards are shared with the source's partner at that moment", async ({ page }) => {
+  const alice = await createLearningPartner("Alice");
+  const bob = await createLearningPartner("Bob");
+  await createJoinable(alice, [sprechen, verstehenDueEarlier]);
+  const started = await startWithLesen(page, "Alice");
+
+  await givePartner(page, "Bob");
+  await haveCardsJoin(page, 2);
+
+  const session = await todaySession("goethe-a1");
+  expect(session).toHaveLength(3);
+  expect(session[0]).toEqual(started[0]);
+  // In either order, so whose they are is compared person by person.
+  expect((await cardsOf(null)).filter((id) => id !== "lesen")).toEqual(["sprechen"]);
+  expect((await cardsOf(bob)).filter((id) => id !== "lesen")).toEqual(["verstehen"]);
+});
+
+test("two joining cards are shared out", async ({ page }) => {
+  const alice = await createLearningPartner("Alice");
+  await createJoinable(alice, [sprechen, verstehenDueEarlier]);
+  const started = await startWithLesen(page, "Alice");
+
+  await haveCardsJoin(page, 2);
+
+  const session = await todaySession("goethe-a1");
+  expect(session).toHaveLength(3);
+  expect(session[0]).toEqual(started[0]);
+  // In either order, so whose they are is compared person by person.
+  expect((await cardsOf(null)).filter((id) => id !== "lesen")).toEqual(["sprechen"]);
+  expect((await cardsOf(alice)).filter((id) => id !== "lesen")).toEqual(["verstehen"]);
+});
+
+test("joining cards are the learner's once the source has no partner", async ({ page }) => {
+  const alice = await createLearningPartner("Alice");
+  await createJoinable(alice, [sprechen, verstehenDueEarlier]);
+  const started = await startWithLesen(page, "Alice");
+
+  await givePartner(page, "None");
+  await haveCardsJoin(page, 2);
+
+  expect(await todaySession("goethe-a1")).toEqual([
+    ...started,
+    { cardId: "sprechen", position: 1, learningPartnerId: null },
+    { cardId: "verstehen", position: 2, learningPartnerId: null },
+  ]);
+});
+
+test("cards joining a session studied alone are the learner's", async ({ page }) => {
+  await createLearningPartner("Alice");
+  await createJoinable(null, [sprechen, verstehenDueEarlier]);
+  await startStudying(page);
+  await expect(cardHeading(page, "olvasni")).toBeVisible();
+  expect(await todaySessionCards("goethe-a1")).toEqual(["lesen"]);
+
+  await givePartner(page, "Alice");
+  await haveCardsJoin(page, 2);
+
+  expect(await todaySession("goethe-a1")).toEqual([
+    { cardId: "lesen", position: 0, learningPartnerId: null },
+    { cardId: "sprechen", position: 1, learningPartnerId: null },
+    { cardId: "verstehen", position: 2, learningPartnerId: null },
+  ]);
+
+  await continueStudying(page);
+
+  await expect(cardHeading(page, "olvasni")).toBeVisible();
+  await expect(turnIndicator(page)).toHaveCount(0);
+});
+
+test("a new card that joined later changes hands", async ({ page }) => {
+  const alice = await createLearningPartner("Alice");
+  await createJoinable(alice, [verstehen]);
+  await startWithLesen(page, "Alice");
+  await grade(page, "olvasni", correctButton);
+  await expect(allCaughtUp(page)).toBeVisible();
+
+  await haveCardsJoin(page, 1);
+  await continueStudying(page);
+
+  await expect(cardHeading(page, "érteni")).toBeVisible();
+  const person = await turnOf(page, "Alice");
+
+  await grade(page, "érteni", correctButton);
+
+  await expect(cardHeading(page, "érteni")).toBeVisible();
+  await expect(turnIndicator(page)).toHaveText(other(person, "Alice"));
+});

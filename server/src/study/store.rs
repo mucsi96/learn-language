@@ -117,10 +117,12 @@ pub async fn start_session(
 /// not in its study session of the learner's day from `day_start` (UTC) join
 /// that session at `now`, whenever they are due. They come behind all its cards,
 /// in ascending order of identifier by code point, as far as the source's limits
-/// at this moment leave room (see [`Limits::left_beside`]). Without a session of
-/// that day none joins, and a session studied together takes none. The source
-/// and the session are locked meanwhile, so cards joining at the same time never
-/// exceed the limits, and no grading or skip takes the same place.
+/// at this moment leave room (see [`Limits::left_beside`]). In a session studied
+/// together they are shared out with the partner the source has at this moment
+/// (see [`hold_cards`]); without one, and in a session studied alone, all are the
+/// learner's. Without a session of that day none joins. The source and the
+/// session are locked meanwhile, so cards joining at the same time never exceed
+/// the limits, and no grading or skip takes the same place.
 pub async fn join_today_session(
     conn: &mut AsyncPgConnection,
     source_id: &str,
@@ -129,7 +131,7 @@ pub async fn join_today_session(
     now: DateTime<Utc>,
 ) -> Result<(), SessionCardsError> {
     conn.transaction(async |conn| {
-        let Some((limits, _)) = lock_source(conn, source_id).await? else {
+        let Some((limits, source_partner)) = lock_source(conn, source_id).await? else {
             return Ok(());
         };
         let Some(session_id) = today_session(conn, source_id, day_start).await? else {
@@ -144,10 +146,10 @@ pub async fn join_today_session(
             .select(study_sessions::study_mode)
             .first(conn)
             .await?;
-        match StudyMode::parse(&mode).ok_or(SessionCardsError::Mode(mode))? {
-            StudyMode::Solo => {}
-            StudyMode::WithPartner => return Ok(()),
-        }
+        let partner = match StudyMode::parse(&mode).ok_or(SessionCardsError::Mode(mode))? {
+            StudyMode::Solo => None,
+            StudyMode::WithPartner => source_partner,
+        };
 
         let (held_ids, held_states): (Vec<String>, Vec<CardState>) = study_session_cards::table
             .inner_join(cards::table)
@@ -172,7 +174,7 @@ pub async fn join_today_session(
             .collect::<Result<Vec<_>, _>>()?;
         let selected = session_cards::select(joining, limits.left_beside(&held_states));
         let first_position = next_position(conn, &session_id).await?;
-        hold_cards(conn, &session_id, first_position, selected, None, now).await
+        hold_cards(conn, &session_id, first_position, selected, partner, now).await
     })
     .await
 }
