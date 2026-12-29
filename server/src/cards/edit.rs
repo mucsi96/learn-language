@@ -3,44 +3,29 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::{Gender, WordType};
+use super::{Gender, Readiness, WordType};
 use crate::sources::CardType;
 
-/// A card with everything the Edit Card page shows of it, by its type.
+/// A card with everything the Edit Card page shows of it.
 #[derive(Serialize)]
-#[serde(
-    tag = "type",
-    rename_all = "UPPERCASE",
-    rename_all_fields = "camelCase"
-)]
-pub enum CardDetails {
-    Vocabulary {
-        id: String,
-        source_id: String,
-        flagged: bool,
-        #[serde(flatten)]
-        content: VocabularyDetails,
-    },
-    Simple {
-        id: String,
-        source_id: String,
-        flagged: bool,
-        #[serde(flatten)]
-        content: SimpleDetails,
-    },
-    Speech {
-        id: String,
-        source_id: String,
-        flagged: bool,
-        sentence: SentenceDetails,
-    },
-    Grammar {
-        id: String,
-        source_id: String,
-        flagged: bool,
-        #[serde(flatten)]
-        content: GrammarDetails,
-    },
+#[serde(rename_all = "camelCase")]
+pub struct CardDetails {
+    pub id: String,
+    pub source_id: String,
+    pub flagged: bool,
+    pub readiness: Readiness,
+    #[serde(flatten)]
+    pub content: ContentDetails,
+}
+
+/// What the Edit Card page shows of a card's content, by the card's type.
+#[derive(Serialize)]
+#[serde(tag = "type", rename_all = "UPPERCASE")]
+pub enum ContentDetails {
+    Vocabulary(VocabularyDetails),
+    Simple(SimpleDetails),
+    Speech { sentence: SentenceDetails },
+    Grammar(GrammarDetails),
 }
 
 /// A grammar card's sentence, its gaps in square brackets, and its hint.
@@ -263,54 +248,29 @@ impl From<StoredVocabulary> for VocabularyDetails {
     }
 }
 
-/// The stored content does not match the card's type, or the type is none a
-/// card can have.
+/// The stored content does not match the card's type.
 #[derive(Debug, thiserror::Error)]
 pub enum ContentError {
     #[error("stored card content is unreadable: {0}")]
     Unreadable(#[from] serde_json::Error),
-    #[error("unknown card type {0}")]
-    UnknownType(String),
     #[error("the card has no sentence")]
     NoSentence,
 }
 
-impl CardDetails {
-    /// The card `id` of `source_id` from its flag and its stored type and
-    /// content.
-    pub fn new(
-        id: String,
-        source_id: String,
-        flagged: bool,
-        card_type: &str,
-        data: serde_json::Value,
-    ) -> Result<Self, ContentError> {
+impl ContentDetails {
+    /// The content of a card of type `card_type` from its stored `data`.
+    pub fn new(card_type: CardType, data: serde_json::Value) -> Result<Self, ContentError> {
         Ok(match card_type {
-            t if t == CardType::Vocabulary.as_str() => Self::Vocabulary {
-                id,
-                source_id,
-                flagged,
-                content: serde_json::from_value::<StoredVocabulary>(data)?.into(),
-            },
-            t if t == CardType::Simple.as_str() => Self::Simple {
-                id,
-                source_id,
-                flagged,
-                content: serde_json::from_value(data)?,
-            },
-            t if t == CardType::Speech.as_str() => Self::Speech {
-                id,
-                source_id,
-                flagged,
+            CardType::Vocabulary => {
+                Self::Vocabulary(serde_json::from_value::<StoredVocabulary>(data)?.into())
+            }
+            CardType::Simple => Self::Simple(serde_json::from_value(data)?),
+            CardType::Speech => Self::Speech {
                 sentence: serde_json::from_value::<StoredSentenceCard>(data)?.try_into()?,
             },
-            t if t == CardType::Grammar.as_str() => Self::Grammar {
-                id,
-                source_id,
-                flagged,
-                content: serde_json::from_value::<StoredGrammarCard>(data)?.try_into()?,
-            },
-            _ => return Err(ContentError::UnknownType(card_type.to_owned())),
+            CardType::Grammar => {
+                Self::Grammar(serde_json::from_value::<StoredGrammarCard>(data)?.try_into()?)
+            }
         })
     }
 }
@@ -323,6 +283,21 @@ pub enum CardEdit {
     Speech(SentenceEdit),
     Simple(SimpleEdit),
     Grammar(GrammarEdit),
+}
+
+impl CardEdit {
+    /// Whether it is a vocabulary card whose chosen example has a picture
+    /// marked as a favourite.
+    pub fn has_chosen_favourite(&self) -> bool {
+        let Self::Vocabulary(edit) = self else {
+            return false;
+        };
+        edit.examples
+            .iter()
+            .filter(|example| example.is_selected)
+            .flat_map(|example| &example.pictures)
+            .any(|picture| picture.is_favorite)
+    }
 }
 
 /// A vocabulary card as the learner saves it from the Edit Card page: its
@@ -1070,8 +1045,10 @@ mod tests {
     #[test]
     fn shows_a_sentence_cards_sentence() {
         let sentence = |data: Value| {
-            CardDetails::new("c".into(), "s".into(), false, "SPEECH", data)
-                .map(|card| serde_json::to_value(card).expect("serializable")["sentence"].clone())
+            ContentDetails::new(CardType::Speech, data)
+                .map(|content| {
+                    serde_json::to_value(content).expect("serializable")["sentence"].clone()
+                })
                 .map_err(|error| error.to_string())
         };
         let cases = [
@@ -1109,8 +1086,8 @@ mod tests {
     #[test]
     fn shows_a_grammar_cards_sentence_and_hint() {
         let details = |data: Value| {
-            CardDetails::new("g".into(), "s".into(), false, "GRAMMAR", data)
-                .map(|card| serde_json::to_value(card).expect("serializable"))
+            ContentDetails::new(CardType::Grammar, data)
+                .map(|content| serde_json::to_value(content).expect("serializable"))
                 .map_err(|error| error.to_string())
         };
         let cases = [
@@ -1127,9 +1104,6 @@ mod tests {
                 }),
                 Ok(json!({
                     "type": "GRAMMAR",
-                    "id": "g",
-                    "sourceId": "s",
-                    "flagged": false,
                     "sentence": { "de": "Heute [bin] ich müde.", "translation": { "hu": "Ma fáradt vagyok." } },
                     "hint": "sein",
                 })),
@@ -1139,9 +1113,6 @@ mod tests {
                 json!({ "examples": [{ "de": "Der Hund läuft durch den [Park]." }, { "de": "B" }] }),
                 Ok(json!({
                     "type": "GRAMMAR",
-                    "id": "g",
-                    "sourceId": "s",
-                    "flagged": false,
                     "sentence": { "de": "Der Hund läuft durch den [Park].", "translation": {} },
                 })),
             ),

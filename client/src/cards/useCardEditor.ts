@@ -1,5 +1,10 @@
 import { useEffect, useEffectEvent, useReducer } from "react"
-import { useRemoveFlag, useUpdateCard, type CardEdit } from "./api"
+import {
+  useApproveCard,
+  useRemoveFlag,
+  useUpdateCard,
+  type CardEdit,
+} from "./api"
 import * as editing from "./edit-state"
 
 /** What the page shows next: a new draft, or how to get it from the current one. */
@@ -22,7 +27,9 @@ function draftAfter<T>(draft: T, change: Change<T>): T {
  * `canSave` held, or of the card as opened, unless that version is already
  * saved. "Remove flag" clears the card's flag and saves with it the version
  * "Update" would save, if any. `finishPictures` saves as "Update" does, with
- * everything changed on the page so far.
+ * everything changed on the page so far. `approve` approves the card with the
+ * version "Update" would save, also when that one is already saved; `state`
+ * tells whether it can be.
  */
 export function useCardEditor<
   T extends { sourceId: string; id: string; flagged: boolean },
@@ -49,6 +56,7 @@ export function useCardEditor<
   )
   const update = useUpdateCard(card.sourceId, card.id)
   const removeFlag = useRemoveFlag(card.sourceId, card.id)
+  const approval = useApproveCard(card.sourceId, card.id)
 
   function save() {
     if (!editing.needsSaving(state)) return
@@ -75,10 +83,19 @@ export function useCardEditor<
     })
   }
 
+  function approve() {
+    const sent = state.saveable
+    approval.mutate(toEdit(sent), {
+      onSuccess: () => dispatch({ type: "saved", card: sent }),
+    })
+  }
+
   return {
+    state,
     draft: state.draft,
     change: (change: Change<T>) => dispatch({ type: "change", change }),
     finishPictures: () => dispatch({ type: "finishPictures" }),
+    approve,
     headerProps: {
       sourceId: card.sourceId,
       cardId: card.id,
@@ -86,7 +103,8 @@ export function useCardEditor<
       onRemoveFlag: unflag,
       removingFlag: removeFlag.isPending,
       onUpdate: save,
-      updating: update.isPending,
+      // Approving saves the card too.
+      updating: update.isPending || approval.isPending,
     },
   }
 }
