@@ -7,6 +7,7 @@ import {
   drawScene,
   holdAnswers,
   holdPictures,
+  refuseWork,
   releaseAnswers,
   releasePictures,
   type TranslationRequest,
@@ -40,6 +41,7 @@ import {
 import { expect, test } from "../fixtures.ts";
 import { bluePicture, redPicture, yellowPicture } from "../pictures.ts";
 import { whilePaused } from "../pod.ts";
+import { billingAlert, billingReason, billingRefusals } from "../provider-billing.ts";
 
 const cardsTable = (page: Page) => page.getByRole("table", { name: "Cards", exact: true });
 const progressDialog = (page: Page) => page.getByRole("dialog", { name: "Creating Cards", exact: true });
@@ -491,6 +493,21 @@ test("a card fails when every model fails", async ({ page }) => {
   ]);
   expect(await getCard("gehen-perfekt")).toEqual(draft);
   expect(await translationRequests()).toHaveLength(2);
+});
+
+test("names billing as the reason when one of several failed models was refused for it", async ({ page }) => {
+  await enableModels([
+    { model: "grok-4.6", task: "TRANSLATION", primary: true },
+    { model: "claude-sonnet-5", task: "TRANSLATION" },
+  ]);
+  await createSource(grammatik);
+  await createGrammarCard({ id: "gehen", sourceId: "grammatik", readiness: "DRAFT", german: "Ich gehe." });
+  await refuseWork("grok-4.6", "no answer");
+  await refuseWork("claude-sonnet-5", billingRefusals.Anthropic["low credit balance"]);
+
+  await completeGrammatik(page);
+
+  await expect(failures(page)).toHaveText([`gehen: Error - ${billingReason("Anthropic")}`]);
 });
 
 test("many failures fit a phone screen", async ({ page }) => {
@@ -981,6 +998,40 @@ test("a word fails without a primary model for Classification", async ({ page })
   await expect(failures(page)).toHaveText(["haus: Error - No primary chat model configured for Classification"]);
   expect(await getCard("haus")).toEqual(draft);
   expect(await aiRequests()).toEqual([]);
+});
+
+test("names billing as the reason when the only model is refused", async ({ page }) => {
+  await enableModels([
+    { model: "gemini-3.1-pro-preview", task: "CLASSIFICATION", primary: true },
+    { model: "gpt-5.6-sol", task: "TRANSLATION", primary: true },
+  ]);
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" });
+  await createVocabularyCard({ id: "billing-draft", readiness: "DRAFT", word: "abfahren" });
+  await answerDrafts({ wordType: { abfahren: "VERB" } }, "gemini-3.1-pro-preview");
+  await refuseWork("gpt-5.6-sol", billingRefusals.OpenAI.insufficient_quota);
+  const draft = await getCard("billing-draft");
+
+  await page.goto("/sources/goethe-a1/cards?readiness=draft");
+  await completeAll(page, 1);
+
+  await expect(failures(page)).toHaveText([`billing-draft: Error - ${billingReason("OpenAI")}`]);
+  expect(await getCard("billing-draft")).toEqual(draft);
+
+  await closeProgress(page);
+
+  await expect(billingAlert(page, "OpenAI")).toBeVisible();
+});
+
+test("names billing when another language failed for an ordinary reason", async ({ page }) => {
+  await enableOnlySol();
+  await createHaus();
+  // Without an arranged answer, the Hungarian translation, which is the first one asked for, fails as well.
+  await answerDrafts({ ...hausAnswers, hungarian: {} }, "gpt-5.6-sol");
+  await refuseWork("english", billingRefusals.OpenAI.insufficient_quota);
+
+  await completeWortschatz(page);
+
+  await expect(failures(page)).toHaveText([`haus: Error - ${billingReason("OpenAI")}`]);
 });
 
 test("cards without a usable German text fail without asking a model", async ({ page }) => {

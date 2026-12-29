@@ -64,7 +64,8 @@ reset();
 
 /**
  * How the provider refuses the call, if that was arranged for one of `names`: a
- * model, a voice, a text to read, or `voices` for ElevenLabs' list of voices.
+ * model, a voice, a text to read, what is asked for about a draft, such as
+ * `hungarian`, or a text asked about, or `voices` for ElevenLabs' list of voices.
  */
 function arrangedRefusal(...names) {
   const refused = names.map((name) => answers.refusals[name]).find((candidate) => candidate);
@@ -337,9 +338,9 @@ const arranged = (read, chat) => async (body, address) => {
   const { model, prompt, schema } = read(body, address);
   const asked = draftAsked(prompt, schema);
   if (asked?.isTranslation) translations.push({ language: asked.property, texts: asked.texts, prompt });
-  const holds = [model, ...(asked ? [asked.property, ...asked.texts] : [])];
-  await Promise.all(holds.map((name) => held.get(name)?.promise));
-  const refused = arrangedRefusal(model);
+  const names = [model, ...(asked ? [asked.property, ...asked.texts] : [])];
+  await Promise.all(names.map((name) => held.get(name)?.promise));
+  const refused = arrangedRefusal(...names);
   if (refused) return refused;
   const text = (asked ? arrangedAnswer(model, asked) : arrangedScenes(prompt)) ?? answers.text;
   return text === undefined ? refusal(503, "No chat answer was arranged") : chat(model, text);

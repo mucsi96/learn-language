@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import {
+  type QueryClient,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query"
 import { fetchApi } from "@/lib/api"
 
 /** Billing trouble at an AI provider that is not resolved. */
@@ -45,6 +50,11 @@ export function useBillingIssues() {
     checkFailed: isError || (isPending && errorUpdateCount > 0),
     checkAgain: () => void refetch(),
   }
+}
+
+/** Checks now, for when AI work has ended that a provider may have refused for billing reasons. */
+export function refreshBillingIssues(queryClient: QueryClient) {
+  return queryClient.invalidateQueries({ queryKey: billingKey })
 }
 
 /**

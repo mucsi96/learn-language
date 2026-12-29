@@ -21,6 +21,10 @@ export const billingLink = (alert: Locator, provider: BillingProvider) =>
 export const resolveButton = (alert: Locator) =>
   alert.getByRole("button", { name: "I've resolved billing", exact: true });
 
+/** The reason the app gives for work that failed because `provider` refused it for billing reasons. */
+export const billingReason = (provider: BillingProvider) =>
+  `${provider} reported an API credit or billing problem. Review credits, payment settings and spending limits, then retry the failed operation.`;
+
 /** A refusal in OpenAI's shape. */
 export const openAiRefusal = (status: number, type: string | null, code: string | null, message: string): Refusal => ({
   status,

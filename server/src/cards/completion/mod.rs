@@ -94,7 +94,7 @@ pub async fn complete(
         let outcome = match complete_draft(&ai, &pool, &id, &sender).await {
             Ok(text) => CompletionEvent::Completed { text },
             Err(error) => CompletionEvent::Failed {
-                reason: error.report().1.to_owned(),
+                reason: error.report().1.into_owned(),
             },
         };
         // Fails only when nobody listens any more.
@@ -233,7 +233,7 @@ async fn classify(
 
 /// Has the models translate what the draft's word and examples miss, into all
 /// languages at the same time. Returns the answers in the order of what is
-/// missing.
+/// missing. When several languages fail, a billing refusal is the one returned.
 async fn translate_word(
     ai: &AiClient,
     pool: &DbPool,
@@ -250,7 +250,15 @@ async fn translate_word(
         ask(ai, pool, models, ChatTask::Translation, question, read)
     });
     // Waits for every language, also when one has failed.
-    future::join_all(answers).await.into_iter().collect()
+    let mut answers = future::join_all(answers).await;
+    // An ordinary failure of one language must not hide the billing refusal of another.
+    if let Some(refused) = answers
+        .iter()
+        .position(|answer| matches!(answer, Err(AppError::ProviderBilling(_))))
+    {
+        answers.swap(0, refused);
+    }
+    answers.into_iter().collect()
 }
 
 /// Has the models translate the draft's sentence into each language it misses,
@@ -352,5 +360,8 @@ async fn ask<T: Send + 'static>(
 ) -> Result<BestAnswer<T>, AppError> {
     chat_answers::best_answer(ai, pool, models, task, question, read)
         .await
-        .map_err(|failed| AppError::Conflict(failed.to_string().into()))
+        .map_err(|failed| match failed.billing {
+            Some(provider) => AppError::ProviderBilling(provider),
+            None => AppError::Conflict(failed.to_string().into()),
+        })
 }
