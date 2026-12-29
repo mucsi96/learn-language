@@ -2,10 +2,12 @@ use axum::Router;
 use axum::extract::FromRef;
 use tower_sec_fetch::SecFetchLayer;
 
+use crate::ai::AiClient;
 use crate::api_tokens::TokenCipher;
 use crate::auth::Auth;
 use crate::db::DbPool;
 
+pub mod ai;
 pub mod api_tokens;
 pub mod auth;
 mod cards;
@@ -36,6 +38,7 @@ pub struct AppState {
     pub pool: DbPool,
     pub auth: Auth,
     pub token_cipher: TokenCipher,
+    pub ai: AiClient,
 }
 
 /// Every route. Used by `main` and shared with anything that builds the app.

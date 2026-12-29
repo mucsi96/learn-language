@@ -1,4 +1,4 @@
-//! Pictures of vocabulary card examples.
+//! Pictures of examples: serves the stored ones and makes new ones.
 
 use axum::Router;
 use axum::http::header;
@@ -12,10 +12,15 @@ use crate::db::DbConn;
 use crate::error::AppError;
 use crate::extract;
 
+mod generation;
+mod scenes;
 mod store;
 
 pub fn routes() -> Router<AppState> {
-    Router::new().route("/images/{id}", get(picture))
+    Router::new().route("/images/{id}", get(picture)).route(
+        "/image-generation-jobs",
+        get(generation::progress).post(generation::start),
+    )
 }
 
 /// The picture's bytes, with the content type they were stored with.

@@ -34,6 +34,8 @@ export const pod = {
   oidcUrl: required(env, "OIDC_URL"),
   /** The server itself, as apps in the same cluster reach it; only for its `/internal` routes. */
   serverUrl: required(env, "SERVER_URL"),
+  /** The stand-in for the AI providers, for `ai.ts`. */
+  aiUrl: required(env, "AI_URL"),
 };
 
 /** `podman kube play` names each container `<pod>-<container>`. */

@@ -4,6 +4,7 @@
 use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Json, Router};
+use diesel_async::AsyncPgConnection;
 use serde::{Deserialize, Serialize};
 
 use crate::AppState;
@@ -18,15 +19,55 @@ pub fn routes() -> Router<AppState> {
     Router::new().route("/image-model-settings", get(list).put(change))
 }
 
-/// Every offered image model: its full name, which includes the quality it
-/// draws in, and the label the learner sees. In the order the Image Models
-/// page shows them.
-const MODELS: [(&str, &str); 4] = [
-    ("gpt-image-2.6-sunburst-medium", "GPT Image 2.6 Sunburst"),
-    ("gpt-image-2.6-flare-medium", "GPT Image 2.6 Flare"),
-    ("gpt-image-2.5-sunburst-medium", "GPT Image 2.5 Sunburst"),
-    ("gpt-image-2.5-flare-medium", "GPT Image 2.5 Flare"),
+/// An image model the product offers.
+pub struct ImageModel {
+    /// Its full name, which includes the quality it draws in.
+    pub name: &'static str,
+    /// What the learner sees.
+    pub label: &'static str,
+    /// The name its provider knows it by.
+    pub provider_model: &'static str,
+}
+
+/// Every offered image model, in the order the Image Models page shows them.
+static MODELS: [ImageModel; 4] = [
+    ImageModel {
+        name: "gpt-image-2.6-sunburst-medium",
+        label: "GPT Image 2.6 Sunburst",
+        provider_model: "gpt-image-2.6-sunburst",
+    },
+    ImageModel {
+        name: "gpt-image-2.6-flare-medium",
+        label: "GPT Image 2.6 Flare",
+        provider_model: "gpt-image-2.6-flare",
+    },
+    ImageModel {
+        name: "gpt-image-2.5-sunburst-medium",
+        label: "GPT Image 2.5 Sunburst",
+        provider_model: "gpt-image-2.5-sunburst",
+    },
+    ImageModel {
+        name: "gpt-image-2.5-flare-medium",
+        label: "GPT Image 2.5 Flare",
+        provider_model: "gpt-image-2.5-flare",
+    },
 ];
+
+/// Every enabled model with its image count, which is above 0, in the order
+/// the Image Models page shows them.
+pub async fn enabled_models(
+    conn: &mut AsyncPgConnection,
+) -> diesel::QueryResult<Vec<(&'static ImageModel, usize)>> {
+    let counts = store::counts(conn).await?;
+    let enabled = MODELS
+        .iter()
+        .filter_map(|model| {
+            let count = usize::try_from(*counts.get(model.name)?).ok()?;
+            (count > 0).then_some((model, count))
+        })
+        .collect();
+    Ok(enabled)
+}
 
 /// The full name of an offered image model.
 #[derive(Deserialize)]
@@ -37,7 +78,7 @@ impl TryFrom<String> for ModelName {
     type Error = &'static str;
 
     fn try_from(name: String) -> Result<Self, Self::Error> {
-        if MODELS.iter().any(|(offered, _)| *offered == name) {
+        if MODELS.iter().any(|model| model.name == name) {
             Ok(Self(name))
         } else {
             Err("not an image model the product offers")
@@ -65,7 +106,7 @@ impl TryFrom<i32> for ImageCount {
 /// An offered image model with its image count.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct ImageModel {
+struct ModelCount {
     name: &'static str,
     label: &'static str,
     image_count: i32,
@@ -73,14 +114,14 @@ struct ImageModel {
 
 /// Every offered model, in the order the Image Models page shows them. What is
 /// remembered for a model that is not offered is left out.
-async fn list(_: CreateDeck, DbConn(mut conn): DbConn) -> Result<Json<Vec<ImageModel>>, AppError> {
+async fn list(_: CreateDeck, DbConn(mut conn): DbConn) -> Result<Json<Vec<ModelCount>>, AppError> {
     let counts = store::counts(&mut conn).await?;
     let models = MODELS
-        .into_iter()
-        .map(|(name, label)| ImageModel {
-            name,
-            label,
-            image_count: counts.get(name).copied().unwrap_or(0),
+        .iter()
+        .map(|model| ModelCount {
+            name: model.name,
+            label: model.label,
+            image_count: counts.get(model.name).copied().unwrap_or(0),
         })
         .collect();
     Ok(Json(models))

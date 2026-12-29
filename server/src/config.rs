@@ -4,6 +4,8 @@ use azure_identity::WorkloadIdentityCredential;
 use azure_security_keyvault_secrets::SecretClient;
 use url::Url;
 
+use crate::ai::Endpoint;
+
 /// Settings read at startup. A missing value stops the server.
 pub struct Config {
     /// Holds the database password, so it is never logged.
@@ -14,6 +16,7 @@ pub struct Config {
     pub api_client_id: String,
     /// The secret that protects the stored API tokens, so it is never logged.
     pub token_encryption_key: String,
+    pub openai: Endpoint,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -54,6 +57,10 @@ impl Config {
             oidc_issuer: oidc_issuer(required("OIDC_ISSUER")?)?,
             api_client_id: required("API_CLIENT_ID")?,
             token_encryption_key: required("TOKEN_ENCRYPTION_KEY")?,
+            openai: Endpoint {
+                base_url: required("OPENAI_BASE_URL")?,
+                api_key: required("OPENAI_API_KEY")?,
+            },
         })
     }
 
@@ -73,6 +80,10 @@ impl Config {
             oidc_issuer: oidc_issuer(entra_issuer(&secret(&client, "tenant-id").await?))?,
             api_client_id: secret(&client, "api-client-id").await?,
             token_encryption_key: secret(&client, "token-encryption-key").await?,
+            openai: Endpoint {
+                base_url: "https://api.openai.com".to_owned(),
+                api_key: secret(&client, "openai-api-key").await?,
+            },
         })
     }
 }

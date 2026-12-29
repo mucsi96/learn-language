@@ -1,8 +1,8 @@
 # The app as it runs in production, behind Traefik, the only entry point for
 # the tests, except for the server's /internal routes: apps in the same cluster
 # call those on the server itself, so its port is published too. PostgreSQL and
-# the mock OIDC provider are also published on the host, for the test helpers
-# only. scripts/pod_up.sh renders this file with a pod name per
+# the mocks (OIDC and AI providers) are also published on the host, for the
+# test helpers only. scripts/pod_up.sh renders this file with a pod name per
 # checkout and publishes each containerPort on a host port Podman picks.
 apiVersion: v1
 kind: Pod
@@ -94,6 +94,24 @@ spec:
         periodSeconds: 2
         failureThreshold: 5
 
+    # Stands in for the AI providers. The server's base URLs point here, so the
+    # pod never reaches a real one.
+    - name: mock-ai
+      image: docker.io/library/node:24-alpine
+      command: ["node", "/app/server.mjs"]
+      ports:
+        - containerPort: 8154
+      volumeMounts:
+        - name: mock-ai-server
+          mountPath: /app/server.mjs
+          readOnly: true
+      livenessProbe:
+        exec:
+          command: ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8154/health"]
+        initialDelaySeconds: 2
+        periodSeconds: 2
+        failureThreshold: 5
+
     - name: server
       image: localhost/learn-language-server:test
       ports:
@@ -111,6 +129,10 @@ spec:
           value: mock-api-client-id
         - name: TOKEN_ENCRYPTION_KEY
           value: test-token-encryption-key
+        - name: OPENAI_API_KEY
+          value: test-openai-key
+        - name: OPENAI_BASE_URL
+          value: http://localhost:8154/openai
       livenessProbe:
         exec:
           command: ["/app/learn-language-server", "--healthcheck"]
@@ -148,6 +170,10 @@ spec:
     - name: mock-oidc-config
       hostPath:
         path: test/mock-oidc.json
+        type: File
+    - name: mock-ai-server
+      hostPath:
+        path: test/mock_ai/server.mjs
         type: File
     - name: db-init
       hostPath:

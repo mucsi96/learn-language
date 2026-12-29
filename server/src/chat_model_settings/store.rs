@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use diesel::upsert::excluded;
-use diesel::{BoolExpressionMethods, ExpressionMethods, QueryDsl};
+use diesel::{BoolExpressionMethods, ExpressionMethods, OptionalExtension, QueryDsl};
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 
 use crate::schema::learn_language::chat_model_settings;
@@ -24,6 +24,22 @@ pub async fn enabled(
         .load(conn)
         .await?;
     Ok(choices.into_iter().collect())
+}
+
+/// The name of the enabled primary model of `task`, if there is one. It may no
+/// longer be offered.
+pub async fn primary(
+    conn: &mut AsyncPgConnection,
+    task: &str,
+) -> diesel::QueryResult<Option<String>> {
+    chat_model_settings::table
+        .filter(chat_model_settings::operation_type.eq(task))
+        .filter(chat_model_settings::is_enabled.eq(true))
+        .filter(chat_model_settings::is_primary.eq(true))
+        .select(chat_model_settings::model_name)
+        .first(conn)
+        .await
+        .optional()
 }
 
 /// Remembers for all `models`, which must be distinct, whether they are

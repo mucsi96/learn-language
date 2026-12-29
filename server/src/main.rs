@@ -4,7 +4,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use learn_language_server::{
-    AppState, api_tokens::TokenCipher, app, auth::Auth, config::Config, db,
+    AppState, ai::AiClient, api_tokens::TokenCipher, app, auth::Auth, config::Config, db,
 };
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
@@ -68,6 +68,7 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
         pool,
         auth: Auth::connect(&config.oidc_issuer, &config.api_client_id).await?,
         token_cipher: TokenCipher::new(&config.token_encryption_key),
+        ai: AiClient::new(config.openai)?,
     };
     let app = app(state).layer(
         TraceLayer::new_for_http()
