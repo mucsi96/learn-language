@@ -186,7 +186,7 @@ AI completes draft cards, and the learner illustrates, approves and voices them,
 - [x] **F53 `card-images` (extend)** - Illustrate examples: the learner generates images for an example and picks favourites.
   - Scope: "Add image" per example generates images with every enabled model; each image shows its model; favourite toggle; the card is saved after generating; image calls appear in the usage log; favourite images show on study cards.
   - Notes: Depends on: F52, F15, F51, F50. The scenes to draw are described by the primary Image Description model alone. States the prices of the image and chat models it calls.
-- [~] **F54 `card-audio` (new)** - Voices: the learner picks text-to-speech voices per language.
+- [x] **F54 `card-audio` (new)** - Voices: the learner picks text-to-speech voices per language.
   - Scope: "Voice Settings" (from the profile menu's Settings) with voices grouped by German and Hungarian, name, category, model and enabled toggle; add a voice with a required Male or Female gender (a voice without a gender is never used), language, model (Eleven v4 by default) and display name; delete; loading skeleton; empty state.
   - Notes: Depends on: F22.
 - [ ] **F55 `card-audio` (extend)** - Preview voices, including Gemini voices.

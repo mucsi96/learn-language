@@ -254,7 +254,7 @@ choosing it SHALL open the Settings area on the first page of its navigation.
 - **THEN** the menu offers a "Settings" entry, below "Sources", that is a link
 - **WHEN** the learner chooses "Settings"
 - **THEN** the Settings area is shown with the navigation "Settings navigation"
-- **AND** the first page of the navigation is shown (with the pages delivered so far, "Data Models" with the heading "Data Models")
+- **AND** the first page of the navigation is shown: "Voices", with the heading "Voice"
 
 ### Requirement: Settings navigation
 
