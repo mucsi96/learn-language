@@ -69,7 +69,7 @@ impl BillingProvider {
     }
 
     /// Why its work failed and what to do about it, as the learner reads it.
-    fn reason(self) -> String {
+    pub fn reason(self) -> String {
         format!(
             "{} reported an API credit or billing problem. Review credits, payment settings and \
              spending limits, then retry the failed operation.",

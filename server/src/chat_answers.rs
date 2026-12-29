@@ -6,10 +6,11 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
-use crate::ai::AiClient;
+use crate::ai::{self, AiClient};
 use crate::chat_model_settings::{ChatModel, ChatTask, TaskModels};
 use crate::db::DbPool;
 use crate::model_usage;
+use crate::provider_billing::BillingProvider;
 
 /// What a chat model is asked, and the JSON schema its answer follows.
 pub struct Question {
@@ -17,7 +18,8 @@ pub struct Question {
     pub schema: Value,
 }
 
-/// Why a model gave no usable answer, for the server's log.
+/// Why a model gave no usable answer, for the server's log and
+/// `ai::billing_refusal`.
 pub type Failure = Box<dyn Error + Send + Sync>;
 
 /// Asks `model` and logs the call. Returns what `read` makes of the answered
@@ -53,6 +55,8 @@ pub struct BestAnswer<T> {
 #[error("Primary model {primary} failed and no other models succeeded")]
 pub struct AllFailed {
     primary: &'static str,
+    /// The first of the models' providers that refused for billing reasons, if any did.
+    pub billing: Option<BillingProvider>,
 }
 
 /// Asks all `models` at the same time and waits for every one of them. The
@@ -80,14 +84,20 @@ pub async fn best_answer<T: Send + 'static>(
                     .inspect_err(|error| {
                         tracing::error!(?error, model = model.name, "asking a chat model failed");
                     })
-                    .ok()
             })
         })
         .collect();
     let mut answers = Vec::new();
+    let mut billing = None;
     for call in calls {
-        // A call that panicked has failed, too.
-        answers.extend(call.await.ok().flatten());
+        match call.await {
+            Ok(Ok(answer)) => answers.push(answer),
+            Ok(Err(failure)) => {
+                billing = billing.or_else(|| ai::billing_refusal(failure.as_ref()));
+            }
+            // A call that panicked has failed, too.
+            Err(_) => {}
+        }
     }
     let best = answers
         .iter()
@@ -95,5 +105,6 @@ pub async fn best_answer<T: Send + 'static>(
         .unwrap_or(0);
     answers.into_iter().nth(best).ok_or(AllFailed {
         primary: primary.name,
+        billing,
     })
 }

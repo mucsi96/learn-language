@@ -3,6 +3,7 @@
 //! What a provider's requests and answers look like stays in here. A refusal for
 //! billing reasons is remembered here, whatever becomes of the work.
 
+use std::error::Error;
 use std::time::Duration;
 
 use reqwest::Response;
@@ -63,6 +64,15 @@ pub enum AiError {
     },
     #[error("the AI provider did not answer the call: {0}")]
     Unanswered(#[from] reqwest::Error),
+}
+
+/// The provider that refused a call for billing reasons, if that is what
+/// `failure` is.
+pub fn billing_refusal(failure: &(dyn Error + Send + Sync + 'static)) -> Option<BillingProvider> {
+    match failure.downcast_ref()? {
+        AiError::Billing { provider, .. } => Some(*provider),
+        AiError::Unanswered(_) => None,
+    }
 }
 
 /// The provider whose billing trouble is told to the learner, if it is.

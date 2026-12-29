@@ -9,6 +9,8 @@ use diesel_async::pooled_connection::bb8::RunError;
 use serde::Serialize;
 use tokio::task::JoinError;
 
+use crate::provider_billing::BillingProvider;
+
 type Source = Box<dyn std::error::Error + Send + Sync>;
 
 /// Every failure a request can end in. The response never carries the source.
@@ -30,6 +32,9 @@ pub enum AppError {
     Conflict(Cow<'static, str>),
     #[error("request body too large")]
     PayloadTooLarge,
+    /// An AI provider refused the work for billing reasons, which the caller is told.
+    #[error("{} refused the work for billing reasons", .0.name())]
+    ProviderBilling(BillingProvider),
     /// Another service did not do its part, with a message for the caller.
     #[error("{message}: {source}")]
     BadGateway {
@@ -53,8 +58,8 @@ impl AppError {
 
     /// Logs a failure that is not the caller's and returns the status and the
     /// message for the caller.
-    pub fn report(&self) -> (StatusCode, &str) {
-        match self {
+    pub fn report(&self) -> (StatusCode, Cow<'_, str>) {
+        let (status, message) = match self {
             Self::BadRequest => (StatusCode::BAD_REQUEST, "Bad request"),
             Self::Invalid(message) => (StatusCode::BAD_REQUEST, *message),
             Self::Unauthorized => (StatusCode::UNAUTHORIZED, "Unauthorized"),
@@ -62,6 +67,9 @@ impl AppError {
             Self::NotFound => (StatusCode::NOT_FOUND, "Not found"),
             Self::Conflict(message) => (StatusCode::CONFLICT, message.as_ref()),
             Self::PayloadTooLarge => (StatusCode::PAYLOAD_TOO_LARGE, "Request body too large"),
+            Self::ProviderBilling(provider) => {
+                return (StatusCode::PAYMENT_REQUIRED, provider.reason().into());
+            }
             Self::BadGateway { message, source } => {
                 tracing::error!(?source, "{message}");
                 (StatusCode::BAD_GATEWAY, *message)
@@ -74,7 +82,8 @@ impl AppError {
                 tracing::error!(error = %self);
                 (StatusCode::INTERNAL_SERVER_ERROR, "Internal server error")
             }
-        }
+        };
+        (status, message.into())
     }
 }
 
@@ -126,7 +135,7 @@ struct ErrorBody<'a> {
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
         let (status, error) = self.report();
-        let body = Json(ErrorBody { error });
+        let body = Json(ErrorBody { error: &error });
         if let Self::Unauthorized = self {
             (status, [(header::WWW_AUTHENTICATE, "Bearer")], body).into_response()
         } else {

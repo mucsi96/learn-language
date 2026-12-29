@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { fetchEvents } from "@/lib/api"
 import { notice } from "@/lib/notice"
+import { refreshBillingIssues } from "@/provider-billing/api"
 
 /** What the models are asked for while the learner waits. */
 export type CompletionStep =
@@ -108,6 +109,8 @@ export function useDraftCompletion(sourceId: string, onDone: () => void) {
         )
         if (outcome.state === "completed") completed += 1
         show(id, outcome)
+        // However it ended: another model may have taken over, or a picture be missing.
+        void refreshBillingIssues(queryClient)
       }
     }
     await Promise.all(Array.from({ length: cardsAtOnce }, completeWaiting))

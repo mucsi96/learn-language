@@ -11,7 +11,7 @@ import {
 } from "../ai.ts";
 import { edges, expectNoSidewaysScrolling, expectPageFillsScreen, expectWithinScreenWidth } from "../app.ts";
 import { signInAsReader } from "../auth.ts";
-import { createGrammarCard, createVocabularyCard } from "../cards.ts";
+import { createGrammarCard, createSentenceCard, createVocabularyCard } from "../cards.ts";
 import {
   billingIssues,
   createBillingIssue,
@@ -28,6 +28,7 @@ import {
   billingAlertHeadings,
   billingLink,
   type BillingProvider,
+  billingReason,
   billingRefusals,
   openAiRefusal,
   otherFailures,
@@ -55,13 +56,23 @@ const refusedWork: Record<BillingProvider, string> = {
   ElevenLabs: testVoiceDe.id,
 };
 
+/** The reason the app gives when every model failed for ordinary reasons, with `primary` as the primary one. */
+const allFailed = (primary: string) => `Primary model ${primary} failed and no other models succeeded`;
+
+/** The reason the app gives when the work of `refusedWork` fails for an ordinary reason. */
+const ordinaryReason: Record<BillingProvider, string> = {
+  OpenAI: allFailed(refusedWork.OpenAI),
+  Anthropic: allFailed(refusedWork.Anthropic),
+  ElevenLabs: "Audio generation failed",
+};
+
 for (const [provider, refusals] of Object.entries(billingRefusals) as [BillingProvider, Record<string, Refusal>][]) {
   for (const [reason, refusal] of Object.entries(refusals)) {
     test(`a refusal raises one alert: ${provider}, ${reason}`, async ({ page }) => {
       await arrangeWork(provider);
       await refuseWork(refusedWork[provider], refusal);
 
-      await failWork(page, provider);
+      await failWork(page, provider, provider === "ElevenLabs" ? ordinaryReason[provider] : billingReason(provider));
 
       await page.reload();
       await expect(billingAlertHeadings(page)).toHaveText([`${provider} billing needs attention`]);
@@ -74,8 +85,7 @@ test("temporary rate limiting raises no alert", async ({ page }) => {
   const message = "Rate limit reached for requests per minute. Please try again later.";
   await refuseWork("gpt-5.6-sol", openAiRefusal(429, "requests", "rate_limit_exceeded", message));
 
-  // The dialog gives the usual reason.
-  await failWork(page, "OpenAI");
+  await failWork(page, "OpenAI", ordinaryReason.OpenAI);
 
   expect(await billingIssues()).toEqual([]);
   await openSourcesAndExpectNoAlert(page);
@@ -88,7 +98,7 @@ for (const [provider, failures] of Object.entries(otherFailures) as [BillingProv
     for (const failure of failures) {
       await refuseWork(refusedWork[provider], failure);
 
-      await failWork(page, provider);
+      await failWork(page, provider, ordinaryReason[provider]);
 
       expect(await billingIssues()).toEqual([]);
       await expect(billingAlertHeadings(page)).toHaveCount(0);
@@ -103,7 +113,7 @@ test("a later success does not hide the alert", async ({ page }) => {
   await createDraft("abfahren", "Wann fährt der Zug ab?");
   await refuseWork("gpt-5.6-sol", billingRefusals.OpenAI.insufficient_quota);
   await completeDraft(page);
-  await expectDraftFailed(page, "abfahren", "gpt-5.6-sol");
+  await expectDraftFailed(page, "abfahren", billingReason("OpenAI"));
   await closeProgress(page);
 
   await page.reload();
@@ -124,6 +134,45 @@ test("a later success does not hide the alert", async ({ page }) => {
     readiness: "IN_REVIEW",
     data: { examples: [{ de: "Wann fährt der Zug ab?", translation: { hu: "Mikor indul a vonat?" } }] },
   });
+});
+
+test("raises the alert when another model takes over", async ({ page }) => {
+  await enableModels([
+    { model: "gpt-5.6-sol", task: "TRANSLATION", primary: true },
+    { model: "claude-sonnet-5", task: "TRANSLATION" },
+  ]);
+  await createDraft("gehen", "Ich gehe.");
+  await refuseWork("gpt-5.6-sol", billingRefusals.OpenAI.insufficient_quota);
+  await answerDrafts({ hungarian: { "Ich gehe.": "Megyek." } }, "claude-sonnet-5");
+
+  await completeDraftAndExpectAlertAtOnce(page, "grammatik");
+
+  expect(await getCard("gehen")).toMatchObject({
+    readiness: "IN_REVIEW",
+    data: { examples: [{ de: "Ich gehe.", translation: { hu: "Megyek." } }] },
+  });
+});
+
+test("raises the alert when a card is completed without its picture", async ({ page }) => {
+  await setImageCounts([{ model: "gpt-image-2.6-flare-medium", count: 1 }]);
+  await enableModels([{ model: "claude-sonnet-5", task: "IMAGE_DESCRIPTION", primary: true }]);
+  await createSource({ id: "saetze", name: "Sätze", languageLevel: "A1", cardTypes: "SPEECH" });
+  await createSentenceCard({
+    id: "tag",
+    sourceId: "saetze",
+    readiness: "DRAFT",
+    german: "Guten Tag!",
+    hungarian: "Jó napot!",
+    english: "Good day!",
+  });
+  await answerScenes(["A shopkeeper greets a customer"]);
+  await refuseWork("gpt-image-2.6-flare", billingRefusals.OpenAI.insufficient_quota);
+  const draft = await getCard("tag");
+
+  await completeDraftAndExpectAlertAtOnce(page, "saetze");
+
+  // Nothing but the readiness has changed, so the card has no pictures.
+  expect(await getCard("tag")).toEqual({ ...draft, readiness: "IN_REVIEW" });
 });
 
 test.describe("in Budapest", () => {
@@ -165,7 +214,7 @@ test.describe("in Budapest", () => {
     // The product takes the time of each refusal from its own clock, so it is moved to that of the scenario.
     await refuseWork("gpt-5.6-sol", billingRefusals.OpenAI.insufficient_quota);
     await completeDraft(page);
-    await expectDraftFailed(page, "abfahren", "gpt-5.6-sol");
+    await expectDraftFailed(page, "abfahren", billingReason("OpenAI"));
     const began = new Date("2026-03-05T14:30:00+01:00");
     await setBillingTimes("OPENAI", { first: began, last: began });
     const [first] = await billingIssues();
@@ -173,7 +222,7 @@ test.describe("in Budapest", () => {
     await acceptWork("gpt-5.6-sol");
     await refuseWork("claude-sonnet-5", billingRefusals.Anthropic["low credit balance"]);
     await completeDraft(page);
-    await expectDraftFailed(page, "abfahren", "gpt-5.6-sol");
+    await expectDraftFailed(page, "abfahren", billingReason("Anthropic"));
     const later = new Date("2026-03-05T14:35:00+01:00");
     await setBillingTimes("ANTHROPIC", { first: later, last: later });
 
@@ -502,20 +551,20 @@ async function arrangeWork(provider: BillingProvider): Promise<void> {
 }
 
 /**
- * Asks `provider` for work and waits until the app tells that it failed: ElevenLabs to read a word on the Voices
+ * Asks `provider` for work and waits until the app tells that it failed for `reason`: ElevenLabs to read a word on the Voices
  * page, the others to translate the sentence of a draft.
  */
-async function failWork(page: Page, provider: BillingProvider): Promise<void> {
+async function failWork(page: Page, provider: BillingProvider, reason: string): Promise<void> {
   if (provider === "ElevenLabs") {
     await page.goto("/settings/voices");
     await expect(
       page.getByRole("region", { name: "Preview", exact: true }).getByRole("heading", { name: "Haus", exact: true }),
     ).toBeVisible();
     await page.getByRole("button", { name: "Preview voice", exact: true }).click();
-    await expect(notifications(page)).toHaveText(/^An error occurred\.\s*Audio generation failed$/);
+    await expect(notifications(page)).toHaveText(new RegExp(`^An error occurred\\.\\s*${reason}$`));
   } else {
     await completeDraft(page);
-    await expectDraftFailed(page, "gehen", refusedWork[provider]);
+    await expectDraftFailed(page, "gehen", reason);
     await closeProgress(page);
   }
 }
@@ -528,15 +577,45 @@ async function createDraft(id: string, german: string): Promise<void> {
 
 /** Completes the only draft of "Grammatik" on its Cards page. */
 async function completeDraft(page: Page): Promise<void> {
-  await page.goto("/sources/grammatik/cards?readiness=draft");
-  await page.getByRole("checkbox", { name: "Select all 1 cards", exact: true }).click();
-  await page.getByRole("button", { name: "Complete draft cards", exact: true }).click();
+  await selectDraft(page, "grammatik");
+  await completeButton(page).click();
 }
 
-/** Waits until the progress dialog tells that no model translated the draft, of which `primary` is the primary one. */
-async function expectDraftFailed(page: Page, id: string, primary: string): Promise<void> {
+/** Opens the drafts of the source and selects the only one. */
+async function selectDraft(page: Page, sourceId: string): Promise<void> {
+  await page.goto(`/sources/${sourceId}/cards?readiness=draft`);
+  await page.getByRole("checkbox", { name: "Select all 1 cards", exact: true }).click();
+}
+
+const completeButton = (page: Page) => page.getByRole("button", { name: "Complete draft cards", exact: true });
+
+/**
+ * Completes the only draft of the source, and checks that this succeeds and that the alert of OpenAI is there at
+ * once when the learner closes the dialog.
+ */
+async function completeDraftAndExpectAlertAtOnce(page: Page, sourceId: string): Promise<void> {
+  await page.clock.install();
+  await selectDraft(page, sourceId);
+  await expect(completeButton(page)).toBeVisible();
+  await expect(billingAlertHeadings(page)).toHaveCount(0);
+  await stopRegularChecks(page);
+  await completeButton(page).click();
+  const close = progressDialog(page).getByRole("button", { name: "Close", exact: true });
+  await expectAtOnce(page, async () => {
+    await expect(close).toBeVisible({ timeout: 100 });
+    await expect(notifications(page)).toHaveText([/^1 card\(s\) completed/], { timeout: 100 });
+  });
+  await expect(progressDialog(page).getByRole("log").getByRole("listitem")).toHaveCount(0);
+
+  await close.click();
+
+  await expectAlertAtOnce(page);
+}
+
+/** Waits until the progress dialog tells that the draft failed for `reason`. */
+async function expectDraftFailed(page: Page, id: string, reason: string): Promise<void> {
   await expect(progressDialog(page).getByRole("log").getByRole("listitem")).toHaveText([
-    `${id}: Error - Primary model ${primary} failed and no other models succeeded`,
+    `${id}: Error - ${reason}`,
   ]);
 }
 
