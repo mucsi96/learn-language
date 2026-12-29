@@ -951,3 +951,28 @@ export async function createBillingIssue({
     [provider, occurrenceId, first, last],
   );
 }
+
+/** All billing trouble the product remembers, in ascending order of provider. */
+export async function billingIssues(): Promise<Required<BillingIssueRow>[]> {
+  const { rows } = await pool.query<Required<BillingIssueRow>>(
+    `SELECT provider, occurrence_id AS "occurrenceId", first_detected_at AS first, last_detected_at AS last
+     FROM learn_language.provider_billing_issues ORDER BY provider COLLATE "C"`,
+  );
+  return rows;
+}
+
+/**
+ * Moves trouble the product has noticed itself to the times of a scenario: its last refusal, and its beginning
+ * unless that is to stay as the product remembers it.
+ */
+export async function setBillingTimes(
+  provider: BillingIssueRow["provider"],
+  { first, last }: Pick<BillingIssueRow, "first" | "last">,
+): Promise<void> {
+  await pool.query(
+    `UPDATE learn_language.provider_billing_issues
+     SET first_detected_at = coalesce($2, first_detected_at), last_detected_at = $3
+     WHERE provider = $1`,
+    [provider, first, last],
+  );
+}

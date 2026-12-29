@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 use crate::AppState;
 use crate::auth::{CreateDeck, DeckAccess};
-use crate::db::DbConn;
+use crate::db::{DbConn, DbPool};
 use crate::error::AppError;
 use crate::extract;
 
@@ -24,8 +24,8 @@ pub fn routes() -> Router<AppState> {
 }
 
 /// An AI provider whose billing refusals are told to the learner.
-#[derive(Clone, Copy)]
-enum BillingProvider {
+#[derive(Clone, Copy, Debug)]
+pub enum BillingProvider {
     OpenAi,
     Anthropic,
     ElevenLabs,
@@ -51,7 +51,7 @@ impl BillingProvider {
     }
 
     /// What the learner knows it as.
-    fn name(self) -> &'static str {
+    pub fn name(self) -> &'static str {
         match self {
             Self::OpenAi => "OpenAI",
             Self::Anthropic => "Anthropic",
@@ -75,6 +75,20 @@ impl BillingProvider {
              spending limits, then retry the failed operation.",
             self.name()
         )
+    }
+}
+
+/// Remembers that `provider` has just refused work for billing reasons. A
+/// failure to do so is only logged: the work has failed either way.
+pub async fn remember(pool: &DbPool, provider: BillingProvider) {
+    let remembered: Result<(), AppError> = async {
+        let mut conn = pool.get().await?;
+        store::remember(&mut conn, provider.as_str(), Uuid::new_v4(), Utc::now()).await?;
+        Ok(())
+    }
+    .await;
+    if let Err(error) = remembered {
+        tracing::error!(%error, provider = provider.name(), "remembering billing trouble failed");
     }
 }
 

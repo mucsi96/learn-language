@@ -85,6 +85,22 @@ export function refuseSpeech(voiceIdsAndTexts: string[]): Promise<void> {
   return post("control", { refusedSpeech: voiceIdsAndTexts });
 }
 
+/** How a provider refuses a call: its status and JSON, or by closing the connection without an answer. */
+export type Refusal = { status: number; body: object } | "no answer";
+
+/**
+ * Has calls refused from now on with exactly `refusal`: those to a model or a voice, by the provider's name for it,
+ * those to read a text, or with the name `voices` those for the list of voices of the ElevenLabs account.
+ */
+export function refuseWork(name: string, refusal: Refusal): Promise<void> {
+  return post("control", { refusals: { [name]: refusal } });
+}
+
+/** Ends what `refuseWork` arranged for `name`. */
+export function acceptWork(name: string): Promise<void> {
+  return post("control", { refusals: { [name]: null } });
+}
+
 /** Holds back what is read from now on until it is released: by a voice, by its identifier at its provider, or of a text. */
 export function holdSpeech(voiceIdOrText: string): Promise<void> {
   return post("hold", { name: voiceIdOrText });
