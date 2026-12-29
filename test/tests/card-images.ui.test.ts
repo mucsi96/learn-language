@@ -14,8 +14,9 @@ import {
   expectWithinScreenWidth,
   pictureColor,
 } from "../app.ts";
-import { createSentenceCard, createVocabularyCard, type VocabularyExample } from "../cards.ts";
+import { createGrammarCard, createSentenceCard, createVocabularyCard, type VocabularyExample } from "../cards.ts";
 import {
+  createCard,
   createExampleImage,
   createSource,
   enableModels,
@@ -28,6 +29,8 @@ import { bluePicture, greenPicture, redPicture, yellowPicture } from "../picture
 
 const goetheA1 = { id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" };
 const speechA1 = { id: "speech-a1", name: "Speech A1", languageLevel: "A1", cardTypes: "SPEECH" };
+const grammarA1 = { id: "grammar-a1", name: "Grammar A1", languageLevel: "A1", cardTypes: "GRAMMAR" };
+const ckadPrep = { id: "ckad-prep", name: "CKAD Prep", languageLevel: "A1", cardTypes: "SIMPLE" };
 
 const yellowPictureId = "8a9b0c1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d";
 const redPictureId = "2b3c4d5e-6f70-4a81-9b2c-3d4e5f607182";
@@ -42,6 +45,8 @@ const placeholders = (scope: Page | Locator) =>
   scope.getByRole("figure").filter({ has: ("page" in scope ? scope.page() : scope).getByRole("status", { name: "Making picture", exact: true }) });
 const example = (page: Page, number: number) => page.getByRole("group", { name: `Example ${number}`, exact: true });
 const addButton = (scope: Page | Locator) => scope.getByRole("button", { name: "Add example image", exact: true });
+/** The button of a sentence card. */
+const addSentenceButton = (page: Page) => page.getByRole("button", { name: "Add image", exact: true });
 const field = (page: Page, name: string) => page.getByRole("textbox", { name, exact: true });
 const notifications = (page: Page) => page.getByRole("region", { name: /^Notifications/ });
 /** The app's error notifications. */
@@ -240,6 +245,60 @@ test("every example has its own button", async ({ page }) => {
   await expect(addButton(page)).toHaveCount(2);
   await expect(addButton(example(page, 1))).toHaveCount(1);
   await expect(addButton(example(page, 2))).toHaveCount(1);
+});
+
+test("only sentence cards show Images, grammar and simple cards offer no pictures", async ({ page }) => {
+  await createSource(speechA1);
+  await createSource(grammarA1);
+  await createSource(ckadPrep);
+  await createSentenceCard({ id: "guten-abend", german: "Guten Abend!" });
+  await createGrammarCard({ id: "grammar-edit-card", german: "Der Hund [läuft] schnell." });
+  await createCard({
+    id: "ckad-pod",
+    sourceId: "ckad-prep",
+    readiness: "READY",
+    type: "SIMPLE",
+    frontText: "What is a Pod?",
+    backText: "The smallest deployable unit.",
+  });
+
+  await page.goto("/sources/speech-a1/cards/guten-abend");
+
+  await expect(page.getByRole("heading", { name: "Images", exact: true })).toBeVisible();
+  await expect(addSentenceButton(page)).toHaveCount(1);
+  const lastField = await edges(field(page, "English translation"));
+  const heading = await edges(page.getByRole("heading", { name: "Images", exact: true }));
+  expect(heading.top).toBeGreaterThanOrEqual(lastField.bottom);
+
+  for (const { path, kind } of [
+    { path: "/sources/grammar-a1/cards/grammar-edit-card", kind: "Grammar" },
+    { path: "/sources/ckad-prep/cards/ckad-pod", kind: "Simple" },
+  ]) {
+    await page.goto(path);
+
+    await expect(page.getByRole("heading", { name: kind, exact: true })).toBeVisible();
+    await expect(addSentenceButton(page)).toHaveCount(0);
+    await expect(addButton(page)).toHaveCount(0);
+  }
+});
+
+test("makes a picture for a sentence card", async ({ page }) => {
+  await arrangeModels({ "gpt-image-2.5-flare": 1 });
+  await drawPicture("gpt-image-2.5-flare", greenPicture);
+  await createSource(speechA1);
+  await createSentenceCard({ id: "guten-abend", german: "Guten Abend!" });
+  await page.goto("/sources/speech-a1/cards/guten-abend");
+
+  await addSentenceButton(page).click();
+
+  await expect(updated(page)).toBeVisible();
+  await expect(figures(page)).toHaveText(["GPT Image 2.5 Flare"]);
+  await expectColors(page, "Guten Abend!", [greenPicture.color]);
+
+  await page.reload();
+
+  await expect(figures(page)).toHaveText(["GPT Image 2.5 Flare"]);
+  await expectColors(page, "Guten Abend!", [greenPicture.color]);
 });
 
 test("adds pictures of every enabled model after the existing one", async ({ page }) => {

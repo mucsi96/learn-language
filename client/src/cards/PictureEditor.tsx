@@ -69,7 +69,7 @@ export function PictureEditor({
  * takes the mark away. A picture still being made is a placeholder with the
  * model's name.
  */
-export function PictureGrid({
+function PictureGrid({
   pictures,
   name,
   onToggleFavourite,
