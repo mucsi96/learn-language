@@ -16,7 +16,13 @@ const wordHeading = (page: Page, word: string) => preview(page).getByRole("headi
 const position = (page: Page, text: string) => preview(page).getByText(text, { exact: true });
 const moveButton = (page: Page, name: "Previous card" | "Next card") =>
   preview(page).getByRole("button", { name, exact: true });
+const loadButton = (page: Page) => preview(page).getByRole("button", { name: "Load new cards", exact: true });
 const placeholder = (page: Page) => preview(page).getByRole("status", { name: "Loading preview", exact: true });
+const errorNotification = (page: Page) =>
+  page
+    .getByRole("region", { name: /^Notifications/ })
+    .getByRole("listitem")
+    .filter({ hasText: "An error occurred." });
 
 /** Checks that the preview is at `place`, such as "1 / 2", with the card for the German `word`. */
 async function expectCard(page: Page, place: string, word: string) {
@@ -36,6 +42,22 @@ async function holdBackPreviewCards(page: Page): Promise<() => void> {
     await route.fallback();
   });
   return answer;
+}
+
+/** Makes loading the preview's cards fail with the reason "Service unavailable" until the returned function is called. */
+async function refusePreviewCards(page: Page): Promise<() => Promise<void>> {
+  const address = "**/api/voices/preview-cards";
+  await page.route(address, (route) => route.fulfill({ status: 503, json: { error: "Service unavailable" } }));
+  return () => page.unroute(address);
+}
+
+/** Grades the only card due in Goethe A1 as "Correct" on its study page. */
+async function gradeDueCard(page: Page): Promise<void> {
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session", exact: true }).click();
+  await page.getByRole("region", { name: "Flashcard", exact: true }).click();
+  await page.getByRole("button", { name: "Correct", exact: true }).click();
+  await expect(page.getByText("All caught up!", { exact: true })).toBeVisible();
 }
 
 test.beforeEach(async () => {
@@ -205,6 +227,51 @@ test("moves between the cards in a circle", async ({ page }) => {
   await expectCard(page, "1 / 2", "Haus");
 });
 
+test("loading new cards puts a card reviewed meanwhile first", async ({ context, page }) => {
+  const reviewed = { state: "REVIEW", reps: 4, stability: 10, difficulty: 5 };
+  await createVocabularyCard({
+    id: "test-card-1",
+    word: "Haus",
+    ...reviewed,
+    lastReview: daysAgo(1),
+    due: daysAgo(-5),
+  });
+  await createVocabularyCard({
+    id: "test-card-2",
+    word: "Auto",
+    hungarian: "autó",
+    ...reviewed,
+    lastReview: daysAgo(2),
+    due: daysAgo(1),
+  });
+  await page.goto(address);
+  await expectCard(page, "1 / 2", "Haus");
+  await moveButton(page, "Next card").click();
+  await expectCard(page, "2 / 2", "Auto");
+
+  await gradeDueCard(await context.newPage());
+  await expectCard(page, "2 / 2", "Auto");
+  await loadButton(page).click();
+
+  await expectCard(page, "1 / 2", "Auto");
+  await moveButton(page, "Next card").click();
+  await expectCard(page, "2 / 2", "Haus");
+});
+
+test("loading again with nothing new shows the same card", async ({ page }) => {
+  await createVocabularyCard({ id: "haus-haz", word: "Haus" });
+  await page.goto(address);
+  await expectCard(page, "1 / 1", "Haus");
+
+  await loadButton(page).hover();
+  await expect(page.getByText("Load new cards", { exact: true })).toBeVisible();
+  const answered = page.waitForResponse("**/api/voices/preview-cards");
+  await loadButton(page).click();
+  await (await answered).finished();
+
+  await expectCard(page, "1 / 1", "Haus");
+});
+
 test("explains why there is nothing to preview", async ({ page }) => {
   await createVoices([{ voiceId: testVoiceDe.id, model: "eleven_v4" }]);
   await createCard({
@@ -221,6 +288,7 @@ test("explains why there is nothing to preview", async ({ page }) => {
   await expect(position(page, "0 / 0")).toBeVisible();
   await expect(moveButton(page, "Next card")).toBeDisabled();
   await expect(moveButton(page, "Previous card")).toBeDisabled();
+  await expect(loadButton(page)).toBeEnabled();
 });
 
 test("a placeholder stands in while the cards load", async ({ page }) => {
@@ -238,4 +306,36 @@ test("a placeholder stands in while the cards load", async ({ page }) => {
 
   await expect(wordHeading(page, "Haus")).toBeVisible();
   await expect(placeholder(page)).toHaveCount(0);
+});
+
+test("reports that loading the cards failed and tries again", async ({ page }) => {
+  await createVoices([{ voiceId: testVoiceDe.id, displayName: "German Voice" }]);
+  await createVocabularyCard({ id: "haus-haz", word: "Haus" });
+  const answerAgain = await refusePreviewCards(page);
+
+  await page.goto(address);
+
+  await expect(errorNotification(page)).toHaveText(/An error occurred\.\s*Service unavailable/);
+  await expect(page.getByRole("cell", { name: "German Voice", exact: true })).toBeVisible();
+  await expect(placeholder(page)).toHaveCount(0);
+  await expect(page.getByText(explanation, { exact: true })).toHaveCount(0);
+
+  await answerAgain();
+  await loadButton(page).click();
+
+  await expectCard(page, "1 / 1", "Haus");
+});
+
+test("shows no outdated card when loading new cards failed", async ({ page }) => {
+  await createVocabularyCard({ id: "haus-haz", word: "Haus" });
+  await page.goto(address);
+  await expectCard(page, "1 / 1", "Haus");
+  await refusePreviewCards(page);
+
+  await loadButton(page).click();
+
+  await expect(errorNotification(page)).toHaveText(/An error occurred\.\s*Service unavailable/);
+  await expect(wordHeading(page, "Haus")).toHaveCount(0);
+  await expect(position(page, "1 / 1")).toHaveCount(0);
+  await expect(page.getByText(explanation, { exact: true })).toHaveCount(0);
 });

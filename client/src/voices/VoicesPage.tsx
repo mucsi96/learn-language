@@ -30,7 +30,7 @@ import { VoiceTable } from "./VoiceTable"
 /** The settings page with the voices that read cards aloud. */
 export function VoicesPage() {
   const { voices, isPending } = useVoices()
-  const { data: previewCards, isFetching: isLoadingPreview } = usePreviewCards()
+  const previewCards = usePreviewCards()
   const [previewIndex, setPreviewIndex] = useState(0)
   const [adding, setAdding] = useState(false)
   const [deleting, setDeleting] = useState<Voice | null>(null)
@@ -58,10 +58,14 @@ export function VoicesPage() {
           />
         </div>
         <VoicePreview
-          cards={previewCards}
-          isLoading={isLoadingPreview}
+          cards={previewCards.cards}
+          isLoading={previewCards.isLoading}
           index={previewIndex}
           onMove={setPreviewIndex}
+          onLoadAgain={() => {
+            setPreviewIndex(0)
+            previewCards.loadAgain()
+          }}
         />
       </div>
       <AddVoiceDialog

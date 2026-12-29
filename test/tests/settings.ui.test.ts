@@ -158,12 +158,19 @@ test("the Voices page and its dialog fit a phone screen", async ({ page }) => {
 
   const addVoice = page.getByRole("button", { name: "Add voice", exact: true });
   const name = page.getByRole("cell", { name: "German Voice", exact: true });
+  const preview = page.getByRole("region", { name: "Preview", exact: true });
+  const previewHeading = preview.getByRole("heading", { level: 2, name: "Preview", exact: true });
   await expectWithinScreenWidth(page, [
     settingsNavigation(page),
     page.getByRole("heading", { level: 1, name: "Voice", exact: true }),
     addVoice,
     name,
+    previewHeading,
+    ...["Previous card", "Next card", "Load new cards"].map((name) =>
+      preview.getByRole("button", { name, exact: true }),
+    ),
   ]);
+  expect((await edges(previewHeading)).top).toBeGreaterThanOrEqual((await edges(page.getByRole("table"))).bottom);
   await expectNoSidewaysScrolling(page);
 
   await page
