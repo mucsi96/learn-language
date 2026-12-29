@@ -112,6 +112,13 @@ const fahren = {
 const haus = { id: "haus-haz", word: "Haus", hungarian: "ház" };
 const hund = { id: "hund-kutya", word: "Hund", hungarian: "kutya" };
 
+const umfahren = {
+  id: "umfahren-elut",
+  word: "umfahren",
+  hungarian: "elüt",
+  examples: [{ german: "Er hat das Schild umgefahren.", hungarian: "Elütötte a táblát.", chosen: true }],
+};
+
 /** Gives verstehen-erteni audio for all its texts. */
 async function createAllAudioOfVerstehen(model?: string): Promise<void> {
   for (const [text, language] of [
@@ -126,6 +133,14 @@ async function createAllAudioOfVerstehen(model?: string): Promise<void> {
 
 /** What the card's audio reads in which language, in ascending order of the text. */
 const readTexts = async (cardId: string) => (await cardAudio(cardId)).map(({ text, language }) => [text, language]);
+
+/** What ElevenLabs was asked to read, in ascending order of the text, each with the context it was given, if any. */
+async function askedToRead() {
+  const requests = await aiRequests();
+  return requests
+    .map(({ body }) => ({ text: String(body.text), context: body.previous_text }))
+    .sort((one, other) => one.text.localeCompare(other.text, "de"));
+}
 
 /** Checks that the browser can play each of the card's audios, which the voices read in 0.2 seconds. */
 async function expectPlayable(page: Page, cardId: string): Promise<void> {
@@ -415,6 +430,49 @@ test("passes over disabled voices and voices without a gender", async ({ page })
   expect(asked.toSorted()).toEqual([
     ["Haus", "voice-c", "eleven_v4"],
     ["ház", "voice-e", "eleven_turbo_v2_5"],
+  ]);
+});
+
+test("gives the sentence as context for a word", async ({ page }) => {
+  await createVoices([
+    { ...germanVoice, model: "eleven_v4" },
+    { voiceId: testVoiceHu.id, language: "hu", model: "eleven_turbo_v2_5" },
+  ]);
+  await createReviewed(umfahren);
+
+  await generateAudio(page, 1);
+
+  await expectSuccess(page, 1);
+  expect(await askedToRead()).toEqual([
+    { text: "elüt", context: "Elütötte a táblát." },
+    { text: "Elütötte a táblát.", context: undefined },
+    { text: "Er hat das Schild umgefahren.", context: undefined },
+    { text: "umfahren", context: "Er hat das Schild umgefahren." },
+  ]);
+});
+
+test("reads a word without a chosen example without context", async ({ page }) => {
+  await createVoices([{ ...germanVoice, model: "eleven_v4" }]);
+  await createReviewed({ id: "haus", word: "Haus" });
+
+  await generateAudio(page, 1);
+
+  await expectSuccess(page, 1);
+  expect(await askedToRead()).toEqual([{ text: "Haus", context: undefined }]);
+});
+
+test("gives no context to Eleven v3", async ({ page }) => {
+  await createBothVoices();
+  await createReviewed(umfahren);
+
+  await generateAudio(page, 1);
+
+  await expectSuccess(page, 1);
+  expect(await askedToRead()).toEqual([
+    { text: "elüt", context: undefined },
+    { text: "Elütötte a táblát.", context: undefined },
+    { text: "Er hat das Schild umgefahren.", context: undefined },
+    { text: "umfahren", context: undefined },
   ]);
 });
 

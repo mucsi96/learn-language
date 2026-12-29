@@ -184,18 +184,19 @@ export function usePreviewCards() {
 
 /**
  * Has the learner's voice `voiceId` read `text`, in its language and with its
- * model, and returns the sound file. Every call is paid for, also when `signal`
- * gives it up.
+ * model, and returns the sound file. A word is pronounced as in the sentence
+ * `context`, which is not heard, if the model can do so. Every call is paid
+ * for, also when `signal` gives it up.
  */
 export async function makeSpeech(
   voiceId: number,
   text: string,
-  signal?: AbortSignal
+  { context, signal }: { context?: string | null; signal?: AbortSignal } = {}
 ): Promise<ArrayBuffer> {
   const file = await fetchFile(`/api/voices/${voiceId}/speech`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text }),
+    body: JSON.stringify({ text, context }),
     signal,
   })
   if (!file) throw new Error("Audio generation failed")

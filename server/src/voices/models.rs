@@ -19,6 +19,10 @@ pub struct VoiceModel {
     pub label: &'static str,
     /// Only this provider's voices can be read by it.
     pub provider: VoiceProvider,
+    /// Whether it can be told what is said before a text, to pronounce it as
+    /// it is there.
+    #[serde(skip)]
+    pub takes_context: bool,
     /// In US dollars per million characters.
     #[serde(skip)]
     pub price: u64,
@@ -31,24 +35,28 @@ pub static MODELS: [VoiceModel; 4] = [
         name: "eleven_v4",
         label: "Eleven v4",
         provider: VoiceProvider::ElevenLabs,
+        takes_context: true,
         price: 80,
     },
     VoiceModel {
         name: "eleven_v3",
         label: "Eleven v3",
         provider: VoiceProvider::ElevenLabs,
+        takes_context: false,
         price: 200,
     },
     VoiceModel {
         name: "eleven_turbo_v2_5",
         label: "Eleven Turbo v2.5",
         provider: VoiceProvider::ElevenLabs,
+        takes_context: true,
         price: 200,
     },
     VoiceModel {
         name: "gemini-3.1-flash-tts-preview",
         label: "Gemini 3.1 Flash TTS",
         provider: VoiceProvider::Google,
+        takes_context: false,
         price: 20,
     },
 ];
