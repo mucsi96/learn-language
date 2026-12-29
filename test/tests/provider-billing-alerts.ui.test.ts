@@ -1,9 +1,14 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
+import { expectNoSidewaysScrolling, expectWithinScreenWidth } from "../app.ts";
+import { signInAsReader } from "../auth.ts";
 import { createBillingIssue } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
-import { billingAlert, billingAlertHeadings, billingLink } from "../provider-billing.ts";
+import { billingAlert, billingAlertHeadings, billingLink, resolveButton } from "../provider-billing.ts";
 
 const billingRequest = "**/api/provider-billing-issues";
+const resolveRequest = "**/api/provider-billing-issues/*";
+
+const notifications = (page: Page) => page.getByRole("region", { name: /^Notifications/ }).getByRole("listitem");
 
 test.describe("in Budapest", () => {
   test.use({ timezoneId: "Europe/Budapest" });
@@ -29,6 +34,28 @@ test.describe("in Budapest", () => {
       await expect(alert.getByText(text, { exact: true })).toBeVisible();
     }
     await expect(billingLink(alert, "OpenAI")).toBeVisible();
+    await expect(resolveButton(alert)).toBeVisible();
+  });
+
+  test("resolving an older occurrence keeps a newer one", async ({ page }) => {
+    await createBillingIssue({ provider: "OPENAI", last: new Date("2026-03-05T14:30:00+01:00") });
+    const alert = billingAlert(page, "OpenAI");
+    await page.goto("/sources");
+    await expect(alert).toContainText("Last reported Mar 5, 2026, 2:30:00 PM.");
+    await holdBackChecks(page);
+    await createBillingIssue({ provider: "OPENAI", last: new Date("2026-03-05T14:31:00+01:00") });
+
+    await resolveButton(alert).click();
+
+    await expect(alert).toContainText("Last reported Mar 5, 2026, 2:31:00 PM.");
+    await page.unroute(billingRequest);
+    await page.reload();
+    await expect(alert).toContainText("Last reported Mar 5, 2026, 2:31:00 PM.");
+
+    await resolveButton(alert).click();
+
+    await expect(alert).toHaveCount(0);
+    await reloadAndExpectNoAlert(page);
   });
 });
 
@@ -60,6 +87,90 @@ test("links to the billing page of every provider", async ({ page }) => {
   }
 });
 
+test("trouble already resolved in another window is no failure", async ({ context, page: firstWindow }) => {
+  await createBillingIssue({ provider: "OPENAI", last: new Date("2026-03-05T13:30:00Z") });
+  const secondWindow = await context.newPage();
+  for (const window of [firstWindow, secondWindow]) {
+    await window.goto("/");
+    await expect(billingAlert(window, "OpenAI")).toBeVisible();
+  }
+  await holdBackChecks(secondWindow);
+  await resolveButton(billingAlert(firstWindow, "OpenAI")).click();
+  await expect(billingAlert(firstWindow, "OpenAI")).toHaveCount(0);
+
+  await resolveButton(billingAlert(secondWindow, "OpenAI")).click();
+
+  for (const window of [secondWindow, firstWindow]) {
+    await expect(billingAlert(window, "OpenAI")).toHaveCount(0);
+    await expect(notifications(window)).toHaveCount(0);
+  }
+});
+
+test("a failed resolving can be tried again", async ({ page }) => {
+  await createBillingIssue({ provider: "OPENAI", last: new Date("2026-03-05T13:30:00Z") });
+  await createBillingIssue({ provider: "ANTHROPIC", last: new Date("2026-03-05T13:35:00Z") });
+  let fail = () => {};
+  const failing = new Promise<void>((resolve) => (fail = resolve));
+  await page.route(resolveRequest, async (route) => {
+    await failing;
+    await route.fulfill({ status: 503, json: { error: "Service unavailable" } });
+  });
+  await page.goto("/");
+  const alert = billingAlert(page, "OpenAI");
+  const failure = (scope: Page | Locator) =>
+    scope.getByText("Could not mark this issue resolved. Please try again.", { exact: true });
+
+  await resolveButton(alert).click();
+
+  await expect(resolveButton(alert)).toBeDisabled();
+  await expect(resolveButton(billingAlert(page, "Anthropic"))).toBeEnabled();
+  fail();
+  await expect(failure(alert)).toBeVisible();
+  await expect(failure(page)).toHaveCount(1);
+  await expect(resolveButton(alert)).toBeEnabled();
+  await expect(billingAlert(page, "Anthropic")).toBeVisible();
+  await expect(notifications(page)).toHaveText(/^An error occurred\.\s*Service unavailable$/);
+
+  await page.unroute(resolveRequest);
+  await resolveButton(alert).click();
+
+  await expect(billingAlertHeadings(page)).toHaveText(["Anthropic billing needs attention"]);
+});
+
+test("a learner who may only read decks cannot resolve", async ({ context, page }) => {
+  const occurrenceId = "0b9c1f6e-3d52-4c1a-9a57-6f0e2d8b4c31";
+  await createBillingIssue({ provider: "OPENAI", occurrenceId, last: new Date("2026-03-05T13:30:00Z") });
+  await signInAsReader(context);
+  await page.goto("/");
+  const alert = billingAlert(page, "OpenAI");
+  await expect(billingLink(alert, "OpenAI")).toBeVisible();
+  await expect(resolveButton(alert)).toHaveCount(0);
+
+  // The page offers no way to ask for it, so the request is sent from the page itself.
+  const status = await page.evaluate(
+    async (path) => (await fetch(path, { method: "DELETE" })).status,
+    `/api/provider-billing-issues/${occurrenceId}`,
+  );
+
+  expect(status).toBe(403);
+  await page.reload();
+  await expect(alert).toBeVisible();
+});
+
+test("alerts fit a phone screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await createBillingIssue({ provider: "OPENAI", last: new Date("2026-03-05T13:30:00Z") });
+  await createBillingIssue({ provider: "ELEVENLABS", last: new Date("2026-03-05T13:35:00Z") });
+
+  await page.goto("/sources");
+
+  for (const provider of ["OpenAI", "ElevenLabs"] as const) {
+    const alert = billingAlert(page, provider);
+    await expectWithinScreenWidth(page, [alert, billingLink(alert, provider), resolveButton(alert)]);
+  }
+  await expectNoSidewaysScrolling(page);
+});
+
 test("returning to the page shows new trouble at once", async ({ page }) => {
   await openHomeWithoutTrouble(page);
   await setInBackground(page, true);
@@ -81,6 +192,20 @@ test("being online again shows new trouble at once", async ({ context, page }) =
 
   await expectAlertAtOnce(page);
 });
+
+/** Leaves the page's checks for billing trouble unanswered from now on, so it does not notice what changes. */
+async function holdBackChecks(page: Page): Promise<void> {
+  await page.route(billingRequest, () => {});
+}
+
+/** Reloads the Sources page and checks that it shows no billing alert once the app knows of all trouble. */
+async function reloadAndExpectNoAlert(page: Page): Promise<void> {
+  const checked = page.waitForResponse(billingRequest);
+  await page.reload();
+  await (await checked).finished();
+  await expect(page.getByRole("heading", { level: 1, name: "Sources", exact: true })).toBeVisible();
+  await expect(billingAlertHeadings(page)).toHaveCount(0);
+}
 
 /** Opens the home page on a clock the test controls, and waits until the app knows of no trouble. */
 async function openHomeWithoutTrouble(page: Page): Promise<void> {

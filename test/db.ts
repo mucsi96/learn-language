@@ -1,6 +1,6 @@
 // Node only: direct access to the test pod's PostgreSQL, for arranging and
 // resetting state.
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from "node:crypto";
 import pg from "pg";
 import { resetAi } from "./ai.ts";
 import { wav } from "./audio.ts";
@@ -924,18 +924,30 @@ export async function getPomodoro(userId: string): Promise<StoredPomodoro | unde
 export type BillingIssueRow = {
   /** The provider as stored. */
   provider: "OPENAI" | "ANTHROPIC" | "ELEVENLABS";
+  /** Names the last refusal; by default a new one. */
+  occurrenceId?: string;
   /** When the trouble began; by default with the last refusal. */
   first?: Date;
   /** When the provider last refused work for billing reasons. */
   last: Date;
 };
 
-/** Makes the product remember billing trouble at a provider. */
-export async function createBillingIssue({ provider, last, first = last }: BillingIssueRow): Promise<void> {
+/**
+ * Makes the product remember billing trouble at a provider. Trouble it already
+ * has there is renewed: it keeps its beginning and gets this last refusal.
+ */
+export async function createBillingIssue({
+  provider,
+  occurrenceId = randomUUID(),
+  last,
+  first = last,
+}: BillingIssueRow): Promise<void> {
   await pool.query(
     `INSERT INTO learn_language.provider_billing_issues
        (provider, occurrence_id, first_detected_at, last_detected_at)
-     VALUES ($1, gen_random_uuid(), $2, $3)`,
-    [provider, first, last],
+     VALUES ($1, $2, $3, $4)
+     ON CONFLICT (provider) DO UPDATE
+       SET occurrence_id = excluded.occurrence_id, last_detected_at = excluded.last_detected_at`,
+    [provider, occurrenceId, first, last],
   );
 }

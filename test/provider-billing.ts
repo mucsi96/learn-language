@@ -14,3 +14,7 @@ export const billingAlertHeadings = (page: Page) =>
 /** The link of `alert` to the billing page of `provider`. */
 export const billingLink = (alert: Locator, provider: BillingProvider) =>
   alert.getByRole("link", { name: `Open ${provider} billing`, exact: true });
+
+/** The button of `alert` that marks its trouble as resolved. */
+export const resolveButton = (alert: Locator) =>
+  alert.getByRole("button", { name: "I've resolved billing", exact: true });
