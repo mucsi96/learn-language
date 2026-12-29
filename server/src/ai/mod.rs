@@ -51,8 +51,6 @@ pub struct AiClient {
 pub enum AiError {
     #[error("the AI provider did not answer the call: {0}")]
     Unanswered(#[from] reqwest::Error),
-    #[error("there is no way to ask this model yet")]
-    Unsupported,
 }
 
 /// A number of tokens as a provider reports it, if it does.
