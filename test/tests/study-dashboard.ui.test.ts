@@ -1,5 +1,14 @@
 import type { Page } from "@playwright/test";
+import { answerSpeech, offerVoices } from "../ai.ts";
 import { edges, expectNoSidewaysScrolling, themeColor, timeZoneWhereItIs } from "../app.ts";
+import {
+  closeDialog,
+  createBothVoices,
+  createReviewed,
+  createWithAudio,
+  expectSuccess,
+  generateAudio,
+} from "../audio-making.ts";
 import {
   createCard,
   createSource,
@@ -9,6 +18,8 @@ import {
   type CardRow,
 } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
+import { createTodaySession } from "../study.ts";
+import { accountVoices } from "../voices.ts";
 
 // Ten in the morning in the browser: yesterday and tomorrow at this hour are
 // whole days away from today, whatever the hour in UTC.
@@ -546,6 +557,24 @@ test("does not count a card made ready after the session started", async ({ page
   await page.goto("/");
 
   await expect(count(page, "Goethe A1", "New")).toHaveText("1");
+  await expect(tile(page, "Goethe A1").getByRole("listitem")).toHaveCount(1);
+});
+
+test("counts a card that joined the session", async ({ page }) => {
+  await offerVoices(accountVoices);
+  await answerSpeech();
+  await createBothVoices();
+  await createSource({ ...goetheA1, cardTypes: "VOCABULARY", cardLimit: 50, newCardLimit: 50 });
+  await createWithAudio({ id: "lesen", word: "lesen", hungarian: "olvasni", state: "NEW", due: yesterday() });
+  await createReviewed({ id: "verstehen", word: "verstehen", hungarian: "érteni", state: "NEW", due: yesterday() });
+  await createTodaySession("goethe-a1", ["lesen"]);
+
+  await generateAudio(page, 1);
+  await expectSuccess(page, 1);
+  await closeDialog(page);
+  await page.getByRole("link", { name: "Learn language", exact: true }).click();
+
+  await expect(count(page, "Goethe A1", "New")).toHaveText("2");
   await expect(tile(page, "Goethe A1").getByRole("listitem")).toHaveCount(1);
 });
 

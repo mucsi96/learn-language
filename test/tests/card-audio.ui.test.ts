@@ -10,6 +10,23 @@ import {
 } from "../app.ts";
 import { playableSeconds } from "../audio.ts";
 import {
+  audioDialog,
+  closeButton,
+  closeDialog,
+  createBothVoices,
+  createReviewed,
+  expectSuccess,
+  failures,
+  generateAudio,
+  generateButton,
+  germanVoice,
+  mark,
+  notification,
+  notifications,
+  readiness,
+  reviewAddress,
+} from "../audio-making.ts";
+import {
   createGrammarCard,
   createPictures,
   createSentenceCard,
@@ -30,17 +47,9 @@ import {
 import { expect, test } from "../fixtures.ts";
 import { accountVoices, geminiModel, kore, multilingualVoice, puck, testVoiceDe, testVoiceHu } from "../voices.ts";
 
-const reviewAddress = "/cards-in-review";
-
-/** The button that generates audio, by its name for assistive technology. */
-const generateButton = (page: Page) => page.getByRole("button", { name: "Generate audio for cards", exact: true });
-const audioDialog = (page: Page) => page.getByRole("dialog", { name: "Creating Audio", exact: true });
-const closeButton = (page: Page) => audioDialog(page).getByRole("button", { name: "Close", exact: true });
 /** Every card's mark in the dialog. */
 const marks = (page: Page) =>
   audioDialog(page).getByRole("list", { name: "Audio", exact: true }).getByRole("button");
-/** The mark of the card for the German `word`. */
-const mark = (page: Page, word: string) => audioDialog(page).getByRole("button", { name: word, exact: true });
 /** How many of the cards are completed, such as "1 / 2". */
 const finished = (page: Page, text: string) => audioDialog(page).getByText(text, { exact: true });
 /** How many texts are being read and how many wait for their turn. */
@@ -51,11 +60,6 @@ const reviewCard = (page: Page, word: string) => page.getByRole("article", { nam
 const approveButton = (page: Page, word: string) =>
   reviewCard(page, word).getByRole("button", { name: "Mark as reviewed", exact: true });
 const counter = (page: Page) => page.getByRole("status", { name: /^Remaining cards/ });
-const notifications = (page: Page) => page.getByRole("region", { name: /^Notifications/ });
-const notification = (page: Page, text: string) =>
-  notifications(page).getByRole("listitem").filter({ hasText: text });
-/** Any message that cards failed. */
-const failures = (page: Page) => notification(page, "Failed to generate audio");
 
 /** The moment `days` days ago, or to come when negative. */
 const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
@@ -68,36 +72,12 @@ async function openReviewPage(page: Page): Promise<void> {
   await expect(page.getByRole("heading", { level: 1, name: "Cards In Review", exact: true })).toBeVisible();
 }
 
-/** Opens the Cards In Review page and has the missing audio of `count` cards made. */
-async function generateAudio(page: Page, count: number): Promise<void> {
-  await page.goto(reviewAddress);
-  await expect(generateButton(page)).toHaveText(`Generate audio for ${count} cards`);
-  await generateButton(page).click();
-}
-
 /** Checks how many texts are being read and how many wait for their turn. */
 async function expectAudioCalls(page: Page, active: number, waiting: number): Promise<void> {
   await expect(audioCalls(page).getByText(`${active} active`, { exact: true })).toBeVisible();
   await expect(audioCalls(page).getByText(`${waiting} waiting`, { exact: true })).toBeVisible();
 }
 
-/** Waits for the message that `count` cards got their audio. */
-async function expectSuccess(page: Page, count: number): Promise<void> {
-  await expect(
-    notification(page, `Audio generated successfully for ${count} ${count === 1 ? "card" : "cards"}!`),
-  ).toBeVisible();
-}
-
-/** Closes the progress dialog, which hides the page behind it. */
-async function closeDialog(page: Page): Promise<void> {
-  await closeButton(page).click();
-  await expect(audioDialog(page)).toHaveCount(0);
-}
-
-/** Adds Test Voice DE for German and Test Voice HU for Hungarian, both enabled, male and of the model Eleven v3. */
-const createBothVoices = () => createVoices([germanVoice, { voiceId: testVoiceHu.id, language: "hu" }]);
-
-const germanVoice = { voiceId: testVoiceDe.id, language: "de" };
 const germanVoiceA = { ...germanVoice, displayName: "German Voice A" };
 const germanVoiceB = { voiceId: multilingualVoice.id, language: "de", displayName: "German Voice B" };
 const hungarianVoice = { voiceId: testVoiceHu.id, language: "hu", displayName: "Hungarian Voice" };
@@ -108,10 +88,6 @@ const createVoicesOfBothProviders = () =>
     { ...germanVoice, model: "eleven_v4" },
     { voiceId: kore.id, model: geminiModel.name, gender: "female" },
   ]);
-
-/** Adds a vocabulary card that is reviewed unless told otherwise. */
-const createReviewed = (card: Parameters<typeof createVocabularyCard>[0]) =>
-  createVocabularyCard({ readiness: "REVIEWED", ...card });
 
 /** Adds a vocabulary card that waits in review. */
 const createInReview = (card: Parameters<typeof createVocabularyCard>[0]) =>
@@ -234,8 +210,6 @@ async function expectNothingMade(page: Page, reason: string): Promise<void> {
   expect(await aiRequests()).toEqual([]);
   expect(await rememberedCalls()).toEqual([]);
 }
-
-const readiness = async (cardId: string) => (await getCard(cardId))?.readiness;
 
 test.beforeEach(async () => {
   await offerVoices(accountVoices);

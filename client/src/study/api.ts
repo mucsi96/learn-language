@@ -244,6 +244,26 @@ function startSession(sourceId: string): Promise<StudySession> {
 }
 
 /**
+ * Has those of the cards that are the source's and ready to study join its
+ * session of the learner's day, if it has one, as far as its limits leave room.
+ * A failure is not reported, as the cards can still be part of the next session.
+ */
+export function useJoinTodaySession() {
+  return useMutation({
+    mutationFn: (joining: { sourceId: string; cardIds: string[] }) =>
+      fetchApi<void>("/api/study/sessions/today/cards", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...joining,
+          dayStart: learnerDay(new Date()).dayStart.toISOString(),
+        }),
+      }),
+    meta: { silent: true },
+  })
+}
+
+/**
  * Discards the study sessions of every source. Once done, what is known of any
  * session and the due counts are forgotten, so no page shows them outdated,
  * not even while it asks afresh.
