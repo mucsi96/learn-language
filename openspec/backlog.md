@@ -189,7 +189,7 @@ AI completes draft cards, and the learner illustrates, approves and voices them,
 - [x] **F54 `card-audio` (new)** - Voices: the learner picks text-to-speech voices per language.
   - Scope: "Voice Settings" (from the profile menu's Settings) with voices grouped by German and Hungarian, name, category, model and enabled toggle; add a voice with a required Male or Female gender (a voice without a gender is never used), language, model (Eleven v4 by default) and display name; delete; loading skeleton; empty state.
   - Notes: Depends on: F22.
-- [~] **F55 `card-audio` (extend)** - Preview voices, including Gemini voices.
+- [x] **F55 `card-audio` (extend)** - Preview voices, including Gemini voices.
   - Scope: Gemini text-to-speech voices; preview panel with up to ten vocabulary cards (recently reviewed first) read in each voice's language, previous/next; Play disabled without text; an explained empty preview.
   - Notes: Depends on: F54, F51. States the prices of the voice models.
 - [ ] **F56 `draft-completion` (new)** - AI completion of drafts: completing vocabulary, sentence and grammar drafts fills in what is missing and sends them to review.
