@@ -1,13 +1,18 @@
 //! The audio of the cards' texts.
 
 use axum::Json;
-use serde::Serialize;
+use axum::http::StatusCode;
+use base64::Engine;
+use base64::prelude::BASE64_STANDARD;
+use chrono::Utc;
+use serde::{Deserialize, Serialize};
 
 use self::texts::CardText;
-use super::given;
+use super::{CardQuery, given};
 use crate::auth::CreateDeck;
 use crate::db::DbConn;
 use crate::error::AppError;
+use crate::extract;
 use crate::voices::Language;
 
 mod store;
@@ -59,4 +64,60 @@ pub async fn list_missing(
         .filter_map(CardMissingAudio::new)
         .collect();
     Ok(Json(cards))
+}
+
+/// The largest request that saves audio, in bytes. Two sentences of a minute
+/// each take about 8 MB.
+pub const MAX_BODY_LEN: usize = 32 * 1024 * 1024;
+
+/// The audio made for a card.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MadeAudio {
+    audio: Vec<Recording>,
+}
+
+/// A text of a card, read aloud.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Recording {
+    /// The learner's voice that read it, which also tells language and model.
+    voice_id: i32,
+    text: String,
+    data: WavFile,
+}
+
+/// The bytes of a WAV file, which a request gives in Base64. They are later
+/// played as one, so anything else is refused.
+#[derive(Deserialize)]
+#[serde(try_from = "String")]
+struct WavFile(Vec<u8>);
+
+impl TryFrom<String> for WavFile {
+    type Error = &'static str;
+
+    fn try_from(encoded: String) -> Result<Self, Self::Error> {
+        let bytes = BASE64_STANDARD
+            .decode(encoded)
+            .map_err(|_| "audio must be in Base64")?;
+        // The four bytes between the two marks hold the file's length.
+        match bytes.get(..12) {
+            Some([b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'A', b'V', b'E']) => Ok(Self(bytes)),
+            _ => Err("audio must be a WAV file"),
+        }
+    }
+}
+
+/// Adds the audio a card misses and makes the card ready to study, all or
+/// nothing. A card that is not in the state the audio was made for any more is
+/// refused with the reason.
+pub async fn save(
+    _: CreateDeck,
+    DbConn(mut conn): DbConn,
+    extract::Query(CardQuery { source_id, id }): extract::Query<CardQuery>,
+    extract::Json(MadeAudio { audio }): extract::Json<MadeAudio>,
+) -> Result<StatusCode, AppError> {
+    let now = Utc::now().naive_utc();
+    store::complete(&mut conn, &source_id, &id, &audio, now).await?;
+    Ok(StatusCode::NO_CONTENT)
 }

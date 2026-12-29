@@ -1,13 +1,21 @@
 use std::collections::HashMap;
 
+use chrono::NaiveDateTime;
 use diesel::collation::C;
-use diesel::{ExpressionMethods, QueryDsl, TextExpressionMethods};
-use diesel_async::{AsyncPgConnection, RunQueryDsl};
+use diesel::{ExpressionMethods, OptionalExtension, QueryDsl, TextExpressionMethods};
+use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 use serde_json::Value;
+use uuid::Uuid;
 
+use super::{Recording, texts};
 use crate::cards::Readiness;
+use crate::error::AppError;
 use crate::schema::learn_language::{card_audio, cards};
 use crate::sources::CardType;
+use crate::voices;
+
+/// How ready a card is that gets audio: approved, or already offered for study.
+const NEEDING_AUDIO: [&str; 2] = [Readiness::Reviewed.as_str(), Readiness::Ready.as_str()];
 
 /// A card whose texts need audio, with what its existing audio reads.
 pub struct Candidate {
@@ -25,7 +33,7 @@ pub struct Candidate {
 pub async fn candidates(conn: &mut AsyncPgConnection) -> diesel::QueryResult<Vec<Candidate>> {
     let cards: Vec<(String, String, Value)> = cards::table
         .filter(cards::type_.eq(CardType::Vocabulary.as_str()))
-        .filter(cards::readiness.eq_any([Readiness::Reviewed.as_str(), Readiness::Ready.as_str()]))
+        .filter(cards::readiness.eq_any(NEEDING_AUDIO))
         .order((cards::due, cards::id.collate(C)))
         .select((cards::id, cards::source_id, cards::data))
         .load(conn)
@@ -48,4 +56,78 @@ pub async fn candidates(conn: &mut AsyncPgConnection) -> diesel::QueryResult<Vec
             data,
         })
         .collect())
+}
+
+/// Stores the `recordings` of the texts that the source's vocabulary card `id`
+/// misses, each as the one chosen for its text, and makes the card ready to
+/// study, touching nothing else of it. A recording of a text that has its audio
+/// by now, or that the card no longer has, is dropped. Refuses with the reason,
+/// writing nothing, when the card would still miss audio or is no longer one
+/// that gets audio, or when a voice is gone.
+pub async fn complete(
+    conn: &mut AsyncPgConnection,
+    source_id: &str,
+    id: &str,
+    recordings: &[Recording],
+    now: NaiveDateTime,
+) -> Result<(), AppError> {
+    let refused = |reason: &'static str| AppError::Conflict(reason.into());
+    conn.transaction(async |conn| {
+        // Locked, so its texts and its audio stay as they are read here.
+        let (readiness, data): (String, Value) = cards::table
+            .find(id)
+            .filter(cards::source_id.eq(source_id))
+            .filter(cards::type_.eq(CardType::Vocabulary.as_str()))
+            .select((cards::readiness, cards::data))
+            .for_update()
+            .first(conn)
+            .await
+            .optional()?
+            .ok_or_else(|| refused("The card no longer exists"))?;
+        if !NEEDING_AUDIO.contains(&readiness.as_str()) {
+            return Err(refused("The card is no longer reviewed or ready"));
+        }
+        let existing_texts: Vec<String> = card_audio::table
+            .filter(card_audio::card_id.eq(id))
+            .select(card_audio::text)
+            .load(conn)
+            .await?;
+        let mut read = Vec::with_capacity(recordings.len());
+        for recording in recordings {
+            let voice = voices::find(conn, recording.voice_id)
+                .await?
+                .ok_or_else(|| refused("The voice no longer exists"))?;
+            read.push((voice, recording));
+        }
+        let rows = texts::missing(texts::needed(&data), &existing_texts)
+            .iter()
+            .map(|missing| {
+                let (voice, recording) = read.iter().find(|(voice, recording)| {
+                    recording.text == missing.text && voice.language == missing.language.as_str()
+                })?;
+                Some((
+                    card_audio::id.eq(Uuid::new_v4()),
+                    card_audio::card_id.eq(id),
+                    card_audio::text.eq(&recording.text),
+                    card_audio::language.eq(&voice.language),
+                    card_audio::voice_id.eq(&voice.voice_id),
+                    card_audio::model.eq(&voice.model),
+                    card_audio::is_selected.eq(true),
+                    card_audio::data.eq(&recording.data.0),
+                    card_audio::created_at.eq(now),
+                ))
+            })
+            .collect::<Option<Vec<_>>>()
+            .ok_or_else(|| refused("The card was changed meanwhile"))?;
+        diesel::insert_into(card_audio::table)
+            .values(rows)
+            .execute(conn)
+            .await?;
+        diesel::update(cards::table.find(id))
+            .set(cards::readiness.eq(Readiness::Ready.as_str()))
+            .execute(conn)
+            .await?;
+        Ok(())
+    })
+    .await
 }

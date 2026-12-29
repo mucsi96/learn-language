@@ -1,42 +1,75 @@
-// Who may have audio made for cards: the browser tests stand in for the gateway
-// with a token that may create decks, so a refusal can only be seen here.
+// The own checks of the routes that make audio for cards: learners without the
+// needed permission, and requests no page sends or only after a race.
 import { expect, test } from "vitest";
+import { aiRequests, answerSpeech } from "../ai.ts";
+import { wav } from "../audio.ts";
 import { getAccessToken, getReaderAccessToken } from "../auth.ts";
 import { createVocabularyCard } from "../cards.ts";
-import { createSource, createVoices, getCard, rememberedCalls } from "../db.ts";
+import { cardAudio, createCardAudio, createSource, createVoices, getCard, rememberedCalls } from "../db.ts";
 import { pod } from "../pod.ts";
-import { testVoiceDe } from "../voices.ts";
+import { testVoiceDe, testVoiceHu } from "../voices.ts";
 
-/** Asks for the cards that miss audio as the app does, from its own site, signed in with `token`. */
-function readCardsMissingAudio(token: string): Promise<Response> {
-  return fetch(`${pod.baseUrl}/api/cards/missing-audio`, {
+/** An audio as the app sends it: read by the learner's voice with the id `voiceId`, which is 1 for the first one added. */
+type SentAudio = { voiceId: number; text: string; data: string };
+
+/** Sends a request as the app does, from its own site, signed in with `token`: a POST when it has a `body`. */
+function send(token: string, path: string, body?: object): Promise<Response> {
+  return fetch(`${pod.baseUrl}/api/${path}`, {
+    method: body ? "POST" : "GET",
     headers: {
+      "content-type": "application/json",
       authorization: `Bearer ${token}`,
       "sec-fetch-site": "same-origin",
       "sec-fetch-mode": "cors",
       "sec-fetch-dest": "empty",
+      origin: pod.baseUrl,
     },
+    body: body && JSON.stringify(body),
   });
 }
 
+/** Asks for the cards that miss audio. */
+const readCardsMissingAudio = (token: string) => send(token, "cards/missing-audio");
+
+/** Has the first voice read "Haus". */
+const readHaus = (token: string) => send(token, "voices/1/speech", { text: "Haus" });
+
+/** Saves `audio` to the card `id` of Goethe A1. */
+const saveAudio = (token: string, id: string, audio: SentAudio[]) =>
+  send(token, `card/audio?${new URLSearchParams({ sourceId: "goethe-a1", id })}`, { audio });
+
+const createGoetheA1 = () =>
+  createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" });
+
+const base64 = (sound: Buffer) => sound.toString("base64");
+
 test("refuses to generate audio without permission to create decks", async () => {
+  await answerSpeech();
   await createVoices([{ voiceId: testVoiceDe.id, language: "de", model: "eleven_v3", gender: "male" }]);
-  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" });
+  await createGoetheA1();
   await createVocabularyCard({ id: "haus", readiness: "REVIEWED", word: "Haus" });
   const before = await getCard("haus");
-
-  const refused = await readCardsMissingAudio(await getReaderAccessToken());
-
-  expect(refused.status).toBe(403);
-  expect(await refused.json()).toEqual({ error: "Forbidden" });
   expect(before?.readiness).toBe("REVIEWED");
+
+  const reader = await getReaderAccessToken();
+  for (const refused of [
+    await readCardsMissingAudio(reader),
+    await readHaus(reader),
+    await saveAudio(reader, "haus", [{ voiceId: 1, text: "Haus", data: base64(wav(0.2)) }]),
+  ]) {
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toEqual({ error: "Forbidden" });
+  }
   expect(await getCard("haus")).toEqual(before);
+  expect(await cardAudio("haus")).toEqual([]);
+  expect(await aiRequests()).toEqual([]);
   expect(await rememberedCalls()).toEqual([]);
 
-  // With the permission, the same request is answered.
-  const answered = await readCardsMissingAudio(await getAccessToken());
-  expect(answered.status).toBe(200);
-  expect(await answered.json()).toEqual([
+  // With the permission, the same requests are answered.
+  const token = await getAccessToken();
+  const cards = await readCardsMissingAudio(token);
+  expect(cards.status).toBe(200);
+  expect(await cards.json()).toEqual([
     {
       id: "haus",
       sourceId: "goethe-a1",
@@ -44,5 +77,86 @@ test("refuses to generate audio without permission to create decks", async () =>
       languages: ["de"],
       missing: [{ text: "Haus", language: "de", context: null }],
     },
+  ]);
+  const speech = await readHaus(token);
+  expect(speech.status).toBe(200);
+  const sound = Buffer.from(await speech.arrayBuffer());
+  const saved = await saveAudio(token, "haus", [{ voiceId: 1, text: "Haus", data: base64(sound) }]);
+  expect(saved.status).toBe(204);
+  expect(await getCard("haus")).toEqual({ ...before, readiness: "READY" });
+  expect(await cardAudio("haus")).toEqual([
+    { text: "Haus", language: "de", voiceId: testVoiceDe.id, model: "eleven_v3", isSelected: true, sound },
+  ]);
+});
+
+test("refuses audio that is no sound file", async () => {
+  await createVoices([{ voiceId: testVoiceHu.id, language: "hu" }]);
+  await createGoetheA1();
+  await createVocabularyCard({ id: "haus-haz", readiness: "REVIEWED", word: "Haus", hungarian: "ház" });
+  await createCardAudio({ cardId: "haus-haz", text: "Haus", language: "de" });
+  const card = await getCard("haus-haz");
+  const audio = await cardAudio("haus-haz");
+  const token = await getAccessToken();
+
+  for (const data of ["", "not Base64!", base64(Buffer.from("no sound")), base64(Buffer.from("RIFF1234AVI "))]) {
+    const refused = await saveAudio(token, "haus-haz", [{ voiceId: 1, text: "ház", data }]);
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toEqual({ error: "Bad request" });
+  }
+
+  expect(await getCard("haus-haz")).toEqual(card);
+  expect(await cardAudio("haus-haz")).toEqual(audio);
+});
+
+test("refuses audio for a card that was changed meanwhile", async () => {
+  await createVoices([{ voiceId: testVoiceDe.id, language: "de" }]);
+  await createGoetheA1();
+  await createVocabularyCard({ id: "drafted", readiness: "DRAFT", word: "Haus" });
+  await createVocabularyCard({ id: "reworded", readiness: "REVIEWED", word: "Hütte" });
+  await createVocabularyCard({ id: "voiceless", readiness: "REVIEWED", word: "Haus" });
+  const token = await getAccessToken();
+
+  for (const [id, voiceId, error] of [
+    ["drafted", 1, "The card is no longer reviewed or ready"],
+    ["reworded", 1, "The card was changed meanwhile"],
+    ["voiceless", 2, "The voice no longer exists"],
+  ] as const) {
+    const before = await getCard(id);
+    const refused = await saveAudio(token, id, [{ voiceId, text: "Haus", data: base64(wav(0.2)) }]);
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toEqual({ error });
+    expect(await getCard(id)).toEqual(before);
+    expect(await cardAudio(id)).toEqual([]);
+  }
+});
+
+test("saves two sentences of a minute each and keeps the audio the card has", async () => {
+  await createVoices([
+    { voiceId: testVoiceDe.id, language: "de" },
+    { voiceId: testVoiceHu.id, language: "hu" },
+  ]);
+  await createGoetheA1();
+  await createVocabularyCard({
+    id: "haus",
+    readiness: "REVIEWED",
+    word: "Haus",
+    examples: [{ german: "Das Haus ist groß.", hungarian: "A ház nagy.", chosen: true }],
+  });
+  await createCardAudio({ cardId: "haus", text: "Haus", language: "de" });
+  const [existing] = await cardAudio("haus");
+  const minute = wav(60);
+
+  const saved = await saveAudio(await getAccessToken(), "haus", [
+    { voiceId: 1, text: "Haus", data: base64(wav(0.5)) },
+    { voiceId: 1, text: "Das Haus ist groß.", data: base64(minute) },
+    { voiceId: 2, text: "A ház nagy.", data: base64(minute) },
+  ]);
+
+  expect(saved.status).toBe(204);
+  const made = { model: "eleven_v3", isSelected: true, sound: minute };
+  expect(await cardAudio("haus")).toEqual([
+    { ...made, text: "A ház nagy.", language: "hu", voiceId: testVoiceHu.id },
+    { ...made, text: "Das Haus ist groß.", language: "de", voiceId: testVoiceDe.id },
+    existing,
   ]);
 });

@@ -17,6 +17,7 @@ use crate::extract;
 use gemini::GeminiVoice;
 use models::{ChosenModel, MODELS};
 pub use models::{VoiceModel, VoiceProvider};
+pub use store::find;
 
 mod gemini;
 mod models;
