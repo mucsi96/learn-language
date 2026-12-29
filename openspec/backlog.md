@@ -201,7 +201,7 @@ AI completes draft cards, and the learner illustrates, approves and voices them,
 - [x] **F57 `card-approval` (new)** - Review new cards: the learner checks cards waiting in review and approves them.
   - Scope: "Review cards" in the profile menu; "Cards In Review" page with an edit form per card, empty state; "Mark as reviewed" only when the chosen example has a favourite image, saving edits; reviewed cards stay highlighted; delete; the progress dialog of `draft-completion` offers "Review cards" next to "Close" when it is finished.
   - Notes: Depends on: F53, F56. A favourite image stays required even when the learner has set every image model to zero: they enable a model again on the Image Models page to illustrate the example.
-- [~] **F58 `card-approval` (extend)** - Review sentence and simple cards, with a remaining counter.
+- [x] **F58 `card-approval` (extend)** - Review sentence and simple cards, with a remaining counter.
   - Scope: "Cards In Review" also lists sentence, grammar and simple cards (F57 lists vocabulary cards only), and the Edit Card page offers "Mark as reviewed" for them too: sentence cards need a favourite image, grammar cards a gap, simple cards front and back; floating remaining count hidden when all are reviewed.
   - Notes: Depends on: F57.
 - [ ] **F59 `card-audio` (extend)** - Generate audio for cards: one action creates the missing audio of reviewed cards and makes them ready.
