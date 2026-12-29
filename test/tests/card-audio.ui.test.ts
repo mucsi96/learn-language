@@ -15,6 +15,7 @@ import {
   createCardAudio,
   createSource,
   createVoices,
+  deleteCard,
   getCard,
   rememberedCalls,
   rememberedUsage,
@@ -615,6 +616,97 @@ test("a card that failed can be tried again", async ({ page }) => {
   await closeDialog(page);
 
   await expect(generateButton(page)).toHaveCount(0);
+});
+
+test("a failed card keeps the audio it had", async ({ page }) => {
+  await createVoices([germanVoice]);
+  await createReviewed({
+    id: "haus",
+    word: "Haus",
+    examples: [{ german: "Wir kaufen ein Haus." }, { german: "Das Haus ist groß.", chosen: true }],
+  });
+  await createCardAudio({ cardId: "haus", text: "Haus", language: "de" });
+  await createCardAudio({ cardId: "haus", text: "Wir kaufen ein Haus.", language: "de" });
+  const before = await cardAudio("haus");
+  await refuseSpeech(["Das Haus ist groß."]);
+
+  await generateAudio(page, 1);
+
+  await expect(notification(page, "Failed to generate audio for 1 card.")).toHaveAttribute("data-type", "error");
+  await expect(notification(page, "Audio generated successfully")).toHaveCount(0);
+  expect(await readiness("haus")).toBe("REVIEWED");
+  expect(await readTexts("haus")).toEqual([
+    ["Haus", "de"],
+    ["Wir kaufen ein Haus.", "de"],
+  ]);
+  expect(await cardAudio("haus")).toEqual(before);
+  await expectPlayable(page, "haus");
+});
+
+test("tells why cards could not be saved", async ({ page }) => {
+  await createVoices([germanVoice]);
+  await createReviewed({ id: "haus", word: "Haus", due: daysAgo(2) });
+  await createReviewed({ id: "hund", word: "Hund", due: daysAgo(1) });
+  await page.route(/\/api\/card\/audio\?.*\bid=haus\b/, (route) =>
+    route.fulfill({ status: 503, json: { error: "Service unavailable" } }),
+  );
+  await page.goto(reviewAddress);
+  await expect(generateButton(page)).toHaveText("Generate audio for 2 cards");
+  await deleteCard("hund");
+
+  await generateButton(page).click();
+
+  await expect(notification(page, "Failed to generate audio for 2 cards.")).toHaveAttribute("data-type", "error");
+  await expect(notification(page, "Audio generated successfully")).toHaveCount(0);
+  await expect(mark(page, "Haus")).toHaveAccessibleDescription("Failed. Haus: Error - Service unavailable");
+  await expect(mark(page, "Hund")).toHaveAccessibleDescription("Failed. Hund: Error - The card no longer exists");
+  await mark(page, "Haus").hover();
+  await expect(page.getByText("Haus: Error - Service unavailable", { exact: true })).toBeVisible();
+  await mark(page, "Hund").hover();
+  await expect(page.getByText("Hund: Error - The card no longer exists", { exact: true })).toBeVisible();
+  expect(await readiness("haus")).toBe("REVIEWED");
+  expect(await cardAudio("haus")).toEqual([]);
+});
+
+test("tells any failure of reading alike", async ({ page }) => {
+  await createVoices([germanVoice]);
+  await createReviewed({ id: "haus", word: "Haus" });
+  await page.route("**/api/voices/*/speech", (route) =>
+    route.fulfill({ status: 503, json: { error: "Service unavailable" } }),
+  );
+
+  await generateAudio(page, 1);
+
+  await expect(mark(page, "Haus")).toHaveAccessibleDescription("Failed. Haus: Error - Audio generation failed");
+});
+
+test("reads no further texts of a card that failed", async ({ page }) => {
+  await createBothVoices();
+  await createReviewed({ ...verstehen, due: daysAgo(2) });
+  await createReviewed({ id: "haus", word: "Haus", due: daysAgo(1) });
+  await refuseSpeech(["verstehen"]);
+  await holdSpeech("érteni");
+  await holdSpeech("Ich verstehe Deutsch.");
+
+  await generateAudio(page, 2);
+
+  // The next card gets its turn while the first one still waits for the texts being read.
+  await expect(mark(page, "Haus")).toHaveAccessibleDescription("Completed. Haus: Done");
+  await expect(mark(page, "verstehen")).toHaveAccessibleDescription(/^In progress\./);
+
+  await releaseSpeech("érteni");
+  await releaseSpeech("Ich verstehe Deutsch.");
+
+  await expect(mark(page, "verstehen")).toHaveAccessibleDescription(
+    "Failed. verstehen: Error - Audio generation failed",
+  );
+  await expect(closeButton(page)).toBeVisible();
+  expect((await aiRequests()).map(({ body }) => body.text).toSorted()).toEqual([
+    "Haus",
+    "Ich verstehe Deutsch.",
+    "verstehen",
+    "érteni",
+  ]);
 });
 
 test("makes nothing without a Hungarian voice", async ({ page }) => {
