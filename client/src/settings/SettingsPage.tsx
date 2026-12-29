@@ -2,6 +2,7 @@ import type { ReactNode } from "react"
 import { ApiTokensPage } from "@/api-tokens/ApiTokensPage"
 import { DataModelsPage } from "@/chat-model-settings/DataModelsPage"
 import { NavLink } from "@/components/nav-link"
+import { ImageModelsPage } from "@/image-model-settings/ImageModelsPage"
 import { KnownWordsPage } from "@/known-words/KnownWordsPage"
 import { LearningPartnersPage } from "@/learning-partners/LearningPartnersPage"
 import { SourceGroupsPage } from "@/source-groups/SourceGroupsPage"
@@ -17,6 +18,11 @@ export const settingsPages: {
     path: "/settings/data-models",
     label: "Data Models",
     render: () => <DataModelsPage />,
+  },
+  {
+    path: "/settings/image-models",
+    label: "Image Models",
+    render: () => <ImageModelsPage />,
   },
   {
     path: "/settings/known-words",

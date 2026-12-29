@@ -184,9 +184,12 @@ const startingModelChoicesVersion = "202612282134000000";
  * next start of the server sets it up with them as if for the first time.
  */
 export async function forgetStartingModelChoices(): Promise<void> {
-  await pool.query(`DELETE FROM learn_language.__diesel_schema_migrations WHERE version = $1`, [
-    startingModelChoicesVersion,
-  ]);
+  await forgetMigration(startingModelChoicesVersion);
+}
+
+/** Makes the next start of the server run the migration that Diesel records as `version` again. */
+async function forgetMigration(version: string): Promise<void> {
+  await pool.query(`DELETE FROM learn_language.__diesel_schema_migrations WHERE version = $1`, [version]);
 }
 
 /** How many images an image model makes per example, by its full name, such as `gpt-image-2.6-sunburst-medium`. */
@@ -208,6 +211,17 @@ export async function imageCounts(): Promise<ImageCount[]> {
      ORDER BY model_name COLLATE "C"`,
   );
   return rows;
+}
+
+/** The version Diesel records for the migration `create_image_model_settings`. */
+const imageCountSetupVersion = "202612290109180000";
+
+/**
+ * Makes the product forget that it has been set up to remember image counts, so
+ * the next start of the server sets that up again on the counts stored by then.
+ */
+export async function forgetImageCountSetup(): Promise<void> {
+  await forgetMigration(imageCountSetupVersion);
 }
 
 /** An AI call as the tests arrange it: by default a chat call for `TRANSLATION`, made just now. */
