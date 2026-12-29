@@ -215,11 +215,11 @@ button is selected until the learner picks one.
 
 ### Requirement: Saving with Update
 
-Changes on the page SHALL NOT change the card until the learner clicks "Update" or new pictures are
-saved (see `card-images`). "Update" saves the card's content as shown (for a vocabulary card also its
-chosen example and favourite marks; for other kinds as their own requirements say) and then shows
-"Card updated successfully". Saving SHALL keep the card's source, pictures, readiness, learning
-state, repetitions, due date and learning history. Leaving without "Update" discards the changes.
+Changes SHALL NOT change the card until the learner clicks "Update" or "Mark as reviewed" (see
+`card-approval`) or new pictures are saved (see `card-images`); leaving before discards them. "Update"
+saves the content as shown (a vocabulary card's with chosen example and favourite marks; other kinds as
+their requirements say) and shows "Card updated successfully". It SHALL keep the card's source,
+pictures, readiness, learning state, repetitions, due date and learning history.
 
 #### Scenario: Card edits stored locally until save
 
