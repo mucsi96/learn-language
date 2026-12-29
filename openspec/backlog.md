@@ -198,11 +198,11 @@ AI completes draft cards, and the learner illustrates, approves and voices them,
 - [x] **F107 `draft-completion` (extend)** - Pictures for completed drafts: completing vocabulary and sentence drafts also illustrates their sentences.
   - Scope: for each example of a vocabulary draft and the sentence of a sentence draft, every enabled image model makes as many pictures as its image count says (none when all are zero), replacing pictures the draft had; none is a favourite; the progress dialog shows the step "Generating images..." and how many image calls are running and waiting; grammar and simple drafts get none. A picture that cannot be made is left out and the card is still completed.
   - Notes: Depends on: F56, F53. Limits on image calls come in F71.
-- [ ] **F57 `card-approval` (new)** - Review new cards: the learner checks cards waiting in review and approves them.
+- [~] **F57 `card-approval` (new)** - Review new cards: the learner checks cards waiting in review and approves them.
   - Scope: "Review cards" in the profile menu; "Cards In Review" page with an edit form per card, empty state; "Mark as reviewed" only when the chosen example has a favourite image, saving edits; reviewed cards stay highlighted; delete; the progress dialog of `draft-completion` offers "Review cards" next to "Close" when it is finished.
   - Notes: Depends on: F53, F56. A favourite image stays required even when the learner has set every image model to zero: they enable a model again on the Image Models page to illustrate the example.
 - [ ] **F58 `card-approval` (extend)** - Review sentence and simple cards, with a remaining counter.
-  - Scope: sentence cards need a favourite image, grammar cards a gap, simple cards front and back; floating remaining count hidden when all are reviewed.
+  - Scope: "Cards In Review" also lists sentence, grammar and simple cards (F57 lists vocabulary cards only), and the Edit Card page offers "Mark as reviewed" for them too: sentence cards need a favourite image, grammar cards a gap, simple cards front and back; floating remaining count hidden when all are reviewed.
   - Notes: Depends on: F57.
 - [ ] **F59 `card-audio` (extend)** - Generate audio for cards: one action creates the missing audio of reviewed cards and makes them ready.
   - Scope: "Generate audio for N cards" for reviewed and ready cards missing audio (not drafts or known cards); progress dialog per card; partial failures reported; cards with all audio become ready; audio calls appear in the usage log.
