@@ -7,7 +7,7 @@ type Change<T> = T | ((draft: T) => T)
 
 type EditorAction<T> =
   | { type: "change"; change: Change<T> }
-  | { type: "finishPictures"; change: Change<T> }
+  | { type: "finishPictures" }
   | { type: "startDueSave" }
   | { type: "saved"; card: T }
 
@@ -21,8 +21,8 @@ function draftAfter<T>(draft: T, change: Change<T>): T {
  * `headerProps`, for `CardHeader`) saves `toEdit` of the last draft for which
  * `canSave` held, or of the card as opened, unless that version is already
  * saved. "Remove flag" clears the card's flag and saves with it the version
- * "Update" would save, if any. `finishPictures` changes the draft like `change`
- * and then saves as "Update" does, with everything changed on the page so far.
+ * "Update" would save, if any. `finishPictures` saves as "Update" does, with
+ * everything changed on the page so far.
  */
 export function useCardEditor<
   T extends { sourceId: string; id: string; flagged: boolean },
@@ -37,11 +37,7 @@ export function useCardEditor<
             canSave
           )
         case "finishPictures":
-          return editing.finishPictures(
-            state,
-            draftAfter(state.draft, action.change),
-            canSave
-          )
+          return editing.finishPictures(state)
         case "startDueSave":
           return editing.startDueSave(state)
         case "saved":
@@ -82,8 +78,7 @@ export function useCardEditor<
   return {
     draft: state.draft,
     change: (change: Change<T>) => dispatch({ type: "change", change }),
-    finishPictures: (change: Change<T>) =>
-      dispatch({ type: "finishPictures", change }),
+    finishPictures: () => dispatch({ type: "finishPictures" }),
     headerProps: {
       sourceId: card.sourceId,
       cardId: card.id,

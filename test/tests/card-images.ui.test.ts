@@ -765,6 +765,50 @@ test("a picture marked while others are being made keeps its mark", async ({ pag
   expect(marks).toEqual([true, false]);
 });
 
+test("Update saves a ready picture while another is being made", async ({ page }) => {
+  await arrangeModels({ [sunburst]: 1, [flare]: 1 });
+  await drawPicture(sunburst, redPicture);
+  await drawPicture(flare, yellowPicture);
+  await holdPictures(sunburst);
+  await createAbfahren([{ german: zugAb, chosen: true, pictures: withBluePicture }]);
+  await openAbfahren(page);
+  const storedPictures = async () =>
+    (await storedAbfahren()).examples[0].images?.map(({ model, isFavorite }) => [model, isFavorite]);
+
+  await addButton(page).click();
+  // The second picture of the click is ready first, and stays in its place after the one to come.
+  await expectColors(page, zugAb, [bluePicture.color, yellowPicture.color]);
+  await expect(figures(page)).toHaveText(["", "GPT Image 2.6 Sunburst", "GPT Image 2.6 Flare"]);
+  await expect(placeholders(page)).toHaveText(["GPT Image 2.6 Sunburst"]);
+  await favouriteButtons(page).last().click();
+  await updateButton(page).click();
+
+  await expect(updated(page)).toBeVisible();
+  expect(await storedPictures()).toEqual([
+    [undefined, false],
+    ["GPT Image 2.6 Flare", true],
+  ]);
+  await expect(placeholders(page)).toHaveText(["GPT Image 2.6 Sunburst"]);
+  await expect(addButton(page)).toBeDisabled();
+
+  await releasePictures(sunburst);
+
+  await expect.poll(storedPictures).toEqual([
+    [undefined, false],
+    ["GPT Image 2.6 Sunburst", false],
+    ["GPT Image 2.6 Flare", true],
+  ]);
+  await expect(addButton(page)).toBeEnabled();
+  await expectColors(page, zugAb, [bluePicture.color, redPicture.color, yellowPicture.color]);
+
+  await page.reload();
+
+  await expectColors(page, zugAb, [bluePicture.color, redPicture.color, yellowPicture.color]);
+  await expect(figures(page)).toHaveText(["", "GPT Image 2.6 Sunburst", "GPT Image 2.6 Flare"]);
+  await expect(favouriteButtons(page).nth(1)).toHaveAttribute("aria-pressed", "false");
+  await expect(favouriteButtons(page).last()).toHaveAttribute("aria-pressed", "true");
+});
+
 test("a new favourite is shown while studying", async ({ page }) => {
   await arrangeModels({ [flare]: 1 });
   await drawPicture(flare, redPicture);

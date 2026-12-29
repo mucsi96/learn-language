@@ -6,7 +6,7 @@ import type {
   Translations,
   VocabularyEdit,
 } from "./api"
-import { toggleFavourite } from "./favourites"
+import { addPicture, toggleFavourite } from "./pictures"
 
 /** A language a German text is translated into, by its code. */
 export type TranslationLanguage = keyof Translations
@@ -38,8 +38,13 @@ export type VocabularyEditAction =
   | { type: "chooseExample"; index: number }
   /** Marks a picture of the example at `index` as a favourite, or takes the mark away. */
   | { type: "toggleFavourite"; index: number; pictureId: string }
-  /** Adds new pictures after those of the example at `index`. */
-  | { type: "addPictures"; index: number; pictures: EditablePicture[] }
+  /** Adds a new picture to the example at `index`, before those identified by `before`. */
+  | {
+      type: "addPicture"
+      index: number
+      picture: EditablePicture
+      before: string[]
+    }
   /** Inserts an empty form with `key` so that it becomes the form at `index`. */
   | { type: "insertForm"; index: number; key: string }
   | { type: "changeForm"; index: number; value: string }
@@ -75,7 +80,7 @@ export function hasWord(draft: VocabularyDraft): boolean {
   return draft.word.trim() !== ""
 }
 
-/** The draft once the change `action` is made: the same one when it adds no picture. */
+/** The draft once the change `action` is made. */
 export function applyAction(
   card: VocabularyDraft,
   action: VocabularyEditAction
@@ -115,11 +120,10 @@ export function applyAction(
         ...example,
         pictures: toggleFavourite(example.pictures, action.pictureId),
       }))
-    case "addPictures":
-      if (action.pictures.length === 0) return card
+    case "addPicture":
       return updateExample(card, action.index, (example) => ({
         ...example,
-        pictures: [...example.pictures, ...action.pictures],
+        pictures: addPicture(example.pictures, action.picture, action.before),
       }))
     case "insertForm":
       return {

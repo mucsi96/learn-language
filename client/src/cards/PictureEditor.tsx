@@ -10,39 +10,48 @@ import {
   usePictureMaking,
   type PictureToCome,
 } from "./picture-making"
+import { addPicture } from "./pictures"
 
 /**
  * The pictures of an example and, below them, the button `addLabel`, which
- * makes new ones for the example's German `sentence`. Those on their way are
- * shown after the others and are not among `pictures` until all of the click
- * are finished: `onPicturesFinished` then gets the new ones, or none when no
- * image model is enabled.
+ * makes new ones for the example's German `sentence`. `onPictureReady` gets each
+ * as soon as it is ready, to be added to `pictures` before those of the click
+ * that `before` identifies; until then a placeholder is shown in its place.
+ * `onPicturesFinished` is called once all of the click are finished, unless none
+ * could be made.
  */
 export function PictureEditor({
   pictures,
   sentence,
   addLabel,
   onToggleFavourite,
+  onPictureReady,
   onPicturesFinished,
 }: {
   pictures: EditablePicture[]
   sentence: string
   addLabel: string
   onToggleFavourite: (id: string) => void
-  onPicturesFinished: (pictures: EditablePicture[]) => void
+  onPictureReady: (picture: EditablePicture, before: string[]) => void
+  onPicturesFinished: () => void
 }) {
-  const making = usePictureMaking({ sentence, onFinished: onPicturesFinished })
+  const making = usePictureMaking({
+    sentence,
+    pictures,
+    onReady: onPictureReady,
+    onFinished: onPicturesFinished,
+  })
+  const shown = making.slots.reduce<(EditablePicture | PictureToCome)[]>(
+    (shown, slot) => addPicture(shown, slot, slot.before),
+    pictures
+  )
 
   return (
     <div className="flex flex-col gap-3">
       <PictureGrid
-        pictures={[...pictures, ...making.slots]}
+        pictures={shown}
         name={sentence}
-        onToggleFavourite={(id) =>
-          making.slots.some((slot) => slot.id === id)
-            ? making.toggleFavourite(id)
-            : onToggleFavourite(id)
-        }
+        onToggleFavourite={onToggleFavourite}
       />
       <Button
         variant="outline"
