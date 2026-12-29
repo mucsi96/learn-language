@@ -34,14 +34,18 @@ export type AudioProgress = {
 /** How many texts are read at the same time, whatever card they belong to. */
 const textsAtOnce = 3
 
+/** Why a card failed when one of its texts could not be read, whatever the cause. */
+const readingFailed = "Audio generation failed"
+
 /**
  * Has the missing audio of cards made, text by text, and saves each card once
  * all its texts are read, so a card that fails stays as it was without stopping
- * the others. `progress` tells how far each of them is, from `start` until
- * `close`. When all are finished, the learner is told how many got their audio
- * and how many failed, and `onDone` is called. Nothing is made, and the learner
- * is told why, when the voices cannot be loaded or a language of the cards has
- * none. Leaving the page gives up the cards not finished yet.
+ * the others. Once a text cannot be read, no further ones of its card are.
+ * `progress` tells how far each card is, from `start` until `close`. When all
+ * are finished, the learner is told how many got their audio and how many
+ * failed, and `onDone` is called. Nothing is made, and the learner is told why,
+ * when the voices cannot be loaded or a language of the cards has none. Leaving
+ * the page gives up the cards not finished yet.
  */
 export function useAudioMaking(onDone: () => void) {
   const queryClient = useQueryClient()
@@ -105,13 +109,20 @@ export function useAudioMaking(onDone: () => void) {
         `No enabled voice configurations for languages: ${unspoken.join(", ")}`
       )
 
-    const record = async ({
-      text,
-      language,
-    }: MissingText): Promise<Recording> => {
+    const unreadable = new Set<CardMissingAudio>()
+
+    const record = async (
+      card: CardMissingAudio,
+      { text, language }: MissingText
+    ): Promise<Recording> => {
+      // Reading is paid for, and this card fails anyway.
+      if (unreadable.has(card)) throw new Error(readingFailed)
       // Every language of the cards has a voice, as checked above.
       const { id: voiceId } = voiceFor(voices, language)!
-      const sound = await readAloud({ voiceId, text, signal })
+      const sound = await readAloud({ voiceId, text, signal }).catch(() => {
+        unreadable.add(card)
+        throw new Error(readingFailed)
+      })
       if (!sound) throw signal.reason
       return { voiceId, text, sound }
     }
@@ -146,7 +157,7 @@ export function useAudioMaking(onDone: () => void) {
       for (const { card, recordings, text } of waiting) {
         if (signal.aborted) return
         show(card.id, { state: "working" })
-        const recording = record(text)
+        const recording = record(card, text)
         recordings.push(recording)
         // Not waited for here, as saving a card reads nothing.
         if (recordings.length === card.missing.length)
