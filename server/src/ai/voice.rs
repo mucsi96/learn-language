@@ -4,6 +4,7 @@ use serde::Deserialize;
 use url::form_urlencoded;
 
 use super::{AiClient, AiError, Endpoint};
+use crate::provider_billing::BillingProvider;
 
 /// How long each page of the list may take: a learner is waiting for it.
 const TIMEOUT: Duration = Duration::from_secs(10);
@@ -87,16 +88,16 @@ impl AiClient {
             .append_pair("include_total_count", "false")
             .extend_pairs(token.map(|token| ("next_page_token", token)))
             .finish();
-        let page = self
+        let answer = self
             .http
             .get(format!("{base_url}/v2/voices?{query}"))
             .header("xi-api-key", api_key)
             .timeout(TIMEOUT)
             .send()
-            .await?
-            .error_for_status()?
-            .json()
             .await?;
-        Ok(page)
+        let answer = self
+            .accepted(Some(BillingProvider::ElevenLabs), answer)
+            .await?;
+        Ok(answer.json().await?)
     }
 }

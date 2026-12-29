@@ -1,10 +1,39 @@
 import type { Locator, Page } from "@playwright/test";
+import {
+  acceptWork,
+  answerDrafts,
+  answerScenes,
+  answerSpeech,
+  makePictures,
+  offerVoices,
+  type Refusal,
+  refuseWork,
+} from "../ai.ts";
 import { edges, expectNoSidewaysScrolling, expectPageFillsScreen, expectWithinScreenWidth } from "../app.ts";
 import { signInAsReader } from "../auth.ts";
-import { createVocabularyCard } from "../cards.ts";
-import { createBillingIssue, createSource } from "../db.ts";
+import { createGrammarCard, createVocabularyCard } from "../cards.ts";
+import {
+  billingIssues,
+  createBillingIssue,
+  createSource,
+  createVoices,
+  enableModels,
+  getCard,
+  setBillingTimes,
+  setImageCounts,
+} from "../db.ts";
 import { expect, test } from "../fixtures.ts";
-import { billingAlert, billingAlertHeadings, billingLink, resolveButton } from "../provider-billing.ts";
+import {
+  billingAlert,
+  billingAlertHeadings,
+  billingLink,
+  type BillingProvider,
+  billingRefusals,
+  openAiRefusal,
+  otherFailures,
+  resolveButton,
+} from "../provider-billing.ts";
+import { testVoiceDe } from "../voices.ts";
 
 const billingRequest = "**/api/provider-billing-issues";
 const resolveRequest = "**/api/provider-billing-issues/*";
@@ -15,6 +44,87 @@ const failedCheck = (page: Page) =>
 const retryButton = (page: Page) => page.getByRole("button", { name: "Retry billing status", exact: true });
 
 const notifications = (page: Page) => page.getByRole("region", { name: /^Notifications/ }).getByRole("listitem");
+
+/** The dialog that shows the progress of completing drafts. */
+const progressDialog = (page: Page) => page.getByRole("dialog", { name: "Creating Cards", exact: true });
+
+/** What each provider refuses in these tests: a model that translates, or a voice. */
+const refusedWork: Record<BillingProvider, string> = {
+  OpenAI: "gpt-5.6-sol",
+  Anthropic: "claude-sonnet-5",
+  ElevenLabs: testVoiceDe.id,
+};
+
+for (const [provider, refusals] of Object.entries(billingRefusals) as [BillingProvider, Record<string, Refusal>][]) {
+  for (const [reason, refusal] of Object.entries(refusals)) {
+    test(`a refusal raises one alert: ${provider}, ${reason}`, async ({ page }) => {
+      await arrangeWork(provider);
+      await refuseWork(refusedWork[provider], refusal);
+
+      await failWork(page, provider);
+
+      await page.reload();
+      await expect(billingAlertHeadings(page)).toHaveText([`${provider} billing needs attention`]);
+    });
+  }
+}
+
+test("temporary rate limiting raises no alert", async ({ page }) => {
+  await arrangeWork("OpenAI");
+  const message = "Rate limit reached for requests per minute. Please try again later.";
+  await refuseWork("gpt-5.6-sol", openAiRefusal(429, "requests", "rate_limit_exceeded", message));
+
+  // The dialog gives the usual reason.
+  await failWork(page, "OpenAI");
+
+  expect(await billingIssues()).toEqual([]);
+  await openSourcesAndExpectNoAlert(page);
+  await reloadAndExpectNoAlert(page);
+});
+
+for (const [provider, failures] of Object.entries(otherFailures) as [BillingProvider, Refusal[]][]) {
+  test(`other failures of ${provider} raise no alert`, async ({ page }) => {
+    await arrangeWork(provider);
+    for (const failure of failures) {
+      await refuseWork(refusedWork[provider], failure);
+
+      await failWork(page, provider);
+
+      expect(await billingIssues()).toEqual([]);
+      await expect(billingAlertHeadings(page)).toHaveCount(0);
+      await openSourcesAndExpectNoAlert(page);
+      await reloadAndExpectNoAlert(page);
+    }
+  });
+}
+
+test("a later success does not hide the alert", async ({ page }) => {
+  await enableModels([{ model: "gpt-5.6-sol", task: "TRANSLATION", primary: true }]);
+  await createDraft("abfahren", "Wann fährt der Zug ab?");
+  await refuseWork("gpt-5.6-sol", billingRefusals.OpenAI.insufficient_quota);
+  await completeDraft(page);
+  await expectDraftFailed(page, "abfahren", "gpt-5.6-sol");
+  await closeProgress(page);
+
+  await page.reload();
+
+  await expect(billingAlert(page, "OpenAI")).toBeVisible();
+
+  await acceptWork("gpt-5.6-sol");
+  await answerDrafts({ hungarian: { "Wann fährt der Zug ab?": "Mikor indul a vonat?" } });
+  await completeDraft(page);
+  await expect(notifications(page).filter({ hasText: "1 card(s) completed" })).toBeVisible();
+  await closeProgress(page);
+  const checked = page.waitForResponse(billingRequest);
+  await page.reload();
+  await (await checked).finished();
+
+  await expect(billingAlert(page, "OpenAI")).toBeVisible();
+  expect(await getCard("abfahren")).toMatchObject({
+    readiness: "IN_REVIEW",
+    data: { examples: [{ de: "Wann fährt der Zug ab?", translation: { hu: "Mikor indul a vonat?" } }] },
+  });
+});
 
 test.describe("in Budapest", () => {
   test.use({ timezoneId: "Europe/Budapest" });
@@ -41,6 +151,50 @@ test.describe("in Budapest", () => {
     }
     await expect(billingLink(alert, "OpenAI")).toBeVisible();
     await expect(resolveButton(alert)).toBeVisible();
+  });
+
+  test("repeated trouble renews the alert in its place", async ({ page }) => {
+    await enableModels([
+      { model: "gpt-5.6-sol", task: "TRANSLATION", primary: true },
+      { model: "claude-sonnet-5", task: "TRANSLATION" },
+      { model: "gemini-3.1-pro-preview", task: "IMAGE_DESCRIPTION", primary: true },
+    ]);
+    await setImageCounts([{ model: "gpt-image-2.6-flare-medium", count: 1 }]);
+    await createDraft("abfahren", "Wann fährt der Zug ab?");
+
+    // The product takes the time of each refusal from its own clock, so it is moved to that of the scenario.
+    await refuseWork("gpt-5.6-sol", billingRefusals.OpenAI.insufficient_quota);
+    await completeDraft(page);
+    await expectDraftFailed(page, "abfahren", "gpt-5.6-sol");
+    const began = new Date("2026-03-05T14:30:00+01:00");
+    await setBillingTimes("OPENAI", { first: began, last: began });
+    const [first] = await billingIssues();
+
+    await acceptWork("gpt-5.6-sol");
+    await refuseWork("claude-sonnet-5", billingRefusals.Anthropic["low credit balance"]);
+    await completeDraft(page);
+    await expectDraftFailed(page, "abfahren", "gpt-5.6-sol");
+    const later = new Date("2026-03-05T14:35:00+01:00");
+    await setBillingTimes("ANTHROPIC", { first: later, last: later });
+
+    await answerScenes(["A train leaves the station."]);
+    await refuseWork("gpt-image-2.6-flare", billingRefusals.OpenAI.insufficient_quota);
+    await makePictures("Wann fährt der Zug ab?");
+    const openAi = async () => (await billingIssues()).find(({ provider }) => provider === "OPENAI");
+    await expect.poll(async () => (await openAi())?.occurrenceId).not.toBe(first.occurrenceId);
+    const renewed = await openAi();
+    expect(renewed?.first).toEqual(began);
+    expect(renewed?.last.getTime()).toBeGreaterThan(began.getTime());
+    await setBillingTimes("OPENAI", { last: new Date("2026-03-05T14:40:00+01:00") });
+
+    await page.goto("/");
+
+    await expect(billingAlertHeadings(page)).toHaveText([
+      "OpenAI billing needs attention",
+      "Anthropic billing needs attention",
+    ]);
+    await expect(billingAlert(page, "OpenAI")).toContainText("Last reported Mar 5, 2026, 2:40:00 PM.");
+    await expect(billingAlert(page, "Anthropic")).toContainText("Last reported Mar 5, 2026, 2:35:00 PM.");
   });
 
   test("resolving an older occurrence keeps a newer one", async ({ page }) => {
@@ -284,7 +438,33 @@ test("studying with alerts fits a phone screen", async ({ context, page }) => {
   await expectPageFillsScreen(page);
 });
 
+test("all open windows notice new and resolved trouble", async ({ context, page: firstWindow }) => {
+  await enableModels([{ model: "gpt-5.6-sol", task: "IMAGE_DESCRIPTION", primary: true }]);
+  await setImageCounts([{ model: "gpt-image-2.6-flare-medium", count: 1 }]);
+  await refuseWork("gpt-5.6-sol", billingRefusals.OpenAI.insufficient_quota);
+  // Both windows follow this clock.
+  await context.clock.install();
+  const secondWindow = await context.newPage();
+  for (const window of [firstWindow, secondWindow]) await openHomeWithoutTrouble(window);
+
+  await makePictures("Wann fährt der Zug ab?");
+  await expect.poll(billingIssues).toEqual([expect.objectContaining({ provider: "OPENAI" })]);
+  await context.clock.runFor(15_000);
+
+  for (const window of [firstWindow, secondWindow]) await expect(billingAlert(window, "OpenAI")).toBeVisible();
+
+  await stopRegularChecks(firstWindow);
+  await resolveButton(billingAlert(firstWindow, "OpenAI")).click();
+
+  const expectGoneAtOnce = (window: Page) =>
+    expectAtOnce(window, () => expect(billingAlert(window, "OpenAI")).toHaveCount(0, { timeout: 100 }));
+  await expectGoneAtOnce(firstWindow);
+  await context.clock.runFor(14_000);
+  await expectGoneAtOnce(secondWindow);
+});
+
 test("returning to the page shows new trouble at once", async ({ page }) => {
+  await page.clock.install();
   await openHomeWithoutTrouble(page);
   await setInBackground(page, true);
   await stopRegularChecks(page);
@@ -296,6 +476,7 @@ test("returning to the page shows new trouble at once", async ({ page }) => {
 });
 
 test("being online again shows new trouble at once", async ({ context, page }) => {
+  await page.clock.install();
   await openHomeWithoutTrouble(page);
   await context.setOffline(true);
   await stopRegularChecks(page);
@@ -305,6 +486,65 @@ test("being online again shows new trouble at once", async ({ context, page }) =
 
   await expectAlertAtOnce(page);
 });
+
+/** Arranges the work that `failWork` asks of `provider`. */
+async function arrangeWork(provider: BillingProvider): Promise<void> {
+  if (provider === "ElevenLabs") {
+    await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" });
+    await createVocabularyCard({ id: "haus", word: "Haus" });
+    await offerVoices([testVoiceDe]);
+    await createVoices([{ voiceId: testVoiceDe.id }]);
+    await answerSpeech();
+  } else {
+    await enableModels([{ model: refusedWork[provider], task: "TRANSLATION", primary: true }]);
+    await createDraft("gehen", "Ich gehe.");
+  }
+}
+
+/**
+ * Asks `provider` for work and waits until the app tells that it failed: ElevenLabs to read a word on the Voices
+ * page, the others to translate the sentence of a draft.
+ */
+async function failWork(page: Page, provider: BillingProvider): Promise<void> {
+  if (provider === "ElevenLabs") {
+    await page.goto("/settings/voices");
+    await expect(
+      page.getByRole("region", { name: "Preview", exact: true }).getByRole("heading", { name: "Haus", exact: true }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Preview voice", exact: true }).click();
+    await expect(notifications(page)).toHaveText(/^An error occurred\.\s*Audio generation failed$/);
+  } else {
+    await completeDraft(page);
+    await expectDraftFailed(page, "gehen", refusedWork[provider]);
+    await closeProgress(page);
+  }
+}
+
+/** Adds the source "Grammatik" with a single card, a draft for the `german` sentence that misses its translation. */
+async function createDraft(id: string, german: string): Promise<void> {
+  await createSource({ id: "grammatik", name: "Grammatik", languageLevel: "A1", cardTypes: "GRAMMAR" });
+  await createGrammarCard({ id, sourceId: "grammatik", readiness: "DRAFT", german });
+}
+
+/** Completes the only draft of "Grammatik" on its Cards page. */
+async function completeDraft(page: Page): Promise<void> {
+  await page.goto("/sources/grammatik/cards?readiness=draft");
+  await page.getByRole("checkbox", { name: "Select all 1 cards", exact: true }).click();
+  await page.getByRole("button", { name: "Complete draft cards", exact: true }).click();
+}
+
+/** Waits until the progress dialog tells that no model translated the draft, of which `primary` is the primary one. */
+async function expectDraftFailed(page: Page, id: string, primary: string): Promise<void> {
+  await expect(progressDialog(page).getByRole("log").getByRole("listitem")).toHaveText([
+    `${id}: Error - Primary model ${primary} failed and no other models succeeded`,
+  ]);
+}
+
+/** Closes the progress dialog, which hides the page behind it. */
+async function closeProgress(page: Page): Promise<void> {
+  await progressDialog(page).getByRole("button", { name: "Close", exact: true }).click();
+  await expect(progressDialog(page)).toHaveCount(0);
+}
 
 /** Scrolls down with the mouse over the alerts, right below the header, until all of `control` is in view. */
 async function scrollAlertsTo(page: Page, control: Locator): Promise<void> {
@@ -332,18 +572,23 @@ async function failChecks(page: Page): Promise<void> {
   );
 }
 
-/** Reloads the Sources page and checks that it shows no billing alert once the app knows of all trouble. */
-async function reloadAndExpectNoAlert(page: Page): Promise<void> {
+/** Opens the Sources page and checks that it shows no billing alert once the app knows of all trouble. */
+const openSourcesAndExpectNoAlert = (page: Page) => expectNoAlertAfter(page, () => page.goto("/sources"));
+
+/** Reloads the Sources page and checks the same. */
+const reloadAndExpectNoAlert = (page: Page) => expectNoAlertAfter(page, () => page.reload());
+
+/** Loads the Sources page with `load` and checks that it shows no billing alert once the app knows of all trouble. */
+async function expectNoAlertAfter(page: Page, load: () => Promise<unknown>): Promise<void> {
   const checked = page.waitForResponse(billingRequest);
-  await page.reload();
+  await load();
   await (await checked).finished();
   await expect(page.getByRole("heading", { level: 1, name: "Sources", exact: true })).toBeVisible();
   await expect(billingAlertHeadings(page)).toHaveCount(0);
 }
 
-/** Opens the home page on a clock the test controls, and waits until the app knows of no trouble. */
+/** Opens the home page and waits until the app knows of no trouble. */
 async function openHomeWithoutTrouble(page: Page): Promise<void> {
-  await page.clock.install();
   const checked = page.waitForResponse(billingRequest);
   await page.goto("/");
   await (await checked).finished();
@@ -356,14 +601,20 @@ async function stopRegularChecks(page: Page): Promise<void> {
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
 }
 
-/**
- * Checks that the alert of OpenAI appears while the page's clock moves on by
- * only a few tenths of a second, which the app needs to show an answer.
- */
+/** Checks that the alert of OpenAI appears at once. */
 async function expectAlertAtOnce(page: Page): Promise<void> {
+  await expectAtOnce(page, () => expect(billingAlert(page, "OpenAI")).toBeVisible({ timeout: 100 }));
+}
+
+/**
+ * Checks that `expectation`, which waits for a moment only, is met while the
+ * page's clock moves on by a few tenths of a second, which the app needs to
+ * show an answer.
+ */
+async function expectAtOnce(page: Page, expectation: () => Promise<void>): Promise<void> {
   await expect(async () => {
     await page.clock.runFor(100);
-    await expect(billingAlert(page, "OpenAI")).toBeVisible({ timeout: 100 });
+    await expectation();
   }).toPass({ timeout: 5000 });
 }
 

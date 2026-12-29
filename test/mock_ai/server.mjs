@@ -3,6 +3,7 @@
 // tests say what is answered (POST /control) and read what was asked
 // (GET /requests, and GET /translations for the drafts' texts); until they say it,
 // a call is refused with 503, and the account at ElevenLabs has no voices.
+// They can also have a call refused in the provider's own words, or not answered.
 // POST /hold and POST /release decide when a model or a voice answers.
 import { createServer } from "node:http";
 
@@ -19,6 +20,7 @@ const port = 8154;
  *   pictureTokens: { textInput: number, imageInput: number, output: number },
  *   speech?: { before: number, sound: number, after: number },
  *   refusedSpeech: string[],
+ *   refusals: Record<string, { status: number, body: object } | "no answer" | null>,
  *   voices: { id: string, name: string, category: string, verifiedLanguages: string[], labelLanguage?: string }[] | null,
  * }}
  */
@@ -51,6 +53,7 @@ function reset() {
     scenePictures: {},
     pictureTokens: { textInput: 20, imageInput: 0, output: 439 },
     refusedSpeech: [],
+    refusals: {},
     voices: [],
   };
   requests = [];
@@ -58,6 +61,15 @@ function reset() {
   [...held.keys()].forEach(release);
 }
 reset();
+
+/**
+ * How the provider refuses the call, if that was arranged for one of `names`: a
+ * model, a voice, a text to read, or `voices` for ElevenLabs' list of voices.
+ */
+function arrangedRefusal(...names) {
+  const refused = names.map((name) => answers.refusals[name]).find((candidate) => candidate);
+  return refused === "no answer" ? { unanswered: true } : refused;
+}
 
 // In every chat answer the text comes after what the model thought.
 
@@ -149,6 +161,8 @@ function geminiChat(_model, text) {
  */
 async function openAiPicture({ model, prompt }) {
   await held.get(model)?.promise;
+  const refused = arrangedRefusal(model);
+  if (refused) return refused;
   const scene = prompt.split("\n").at(-1).match(/^Scene: (.*)$/)?.[1];
   const picture = answers.scenePictures[scene] ?? answers.pictures[model];
   if (picture === undefined) return refusal(503, `No picture was arranged for ${model}`);
@@ -176,6 +190,8 @@ const voicesPerPage = 2;
 /** ElevenLabs' list of the account's voices, one page at a time. It is not among the recorded requests. */
 function elevenLabsVoices(headers, query) {
   if (headers["xi-api-key"] !== "test-elevenlabs-key") return refusal(401, "Incorrect xi-api-key provided");
+  const refused = arrangedRefusal("voices");
+  if (refused) return refused;
   if (answers.voices === null) return refusal(503, "The voices were arranged to fail");
   // The token is opaque to the server: here, where the page starts.
   const start = Number(Buffer.from(query.get("next_page_token") ?? "", "base64").toString());
@@ -222,6 +238,8 @@ const speechReleased = (voice, text) => Promise.all([voice, text].map((name) => 
 
 /** Why `voice` does not read `text`, if it does not. */
 function speechRefusal(voice, text) {
+  const refused = arrangedRefusal(voice, text);
+  if (refused) return refused;
   if (answers.speech === undefined) return refusal(503, "No speech was arranged");
   if ([voice, text].some((name) => answers.refusedSpeech.includes(name)))
     return refusal(400, "The voice or the text was arranged to be refused");
@@ -321,6 +339,8 @@ const arranged = (read, chat) => async (body, address) => {
   if (asked?.isTranslation) translations.push({ language: asked.property, texts: asked.texts, prompt });
   const holds = [model, ...(asked ? [asked.property, ...asked.texts] : [])];
   await Promise.all(holds.map((name) => held.get(name)?.promise));
+  const refused = arrangedRefusal(model);
+  if (refused) return refused;
   const text = (asked ? arrangedAnswer(model, asked) : arrangedScenes(prompt)) ?? answers.text;
   return text === undefined ? refusal(503, "No chat answer was arranged") : chat(model, text);
 };
@@ -393,6 +413,7 @@ function answer(method, url, headers, body) {
         scenes: { ...answers.scenes, ...body.scenes },
         pictures: { ...answers.pictures, ...body.pictures },
         scenePictures: { ...answers.scenePictures, ...body.scenePictures },
+        refusals: { ...answers.refusals, ...body.refusals },
         drafts: [...answers.drafts, ...(body.drafts ?? [])],
       };
       return ok({});
@@ -413,11 +434,12 @@ async function readJson(request) {
 }
 
 const server = createServer(async (request, response) => {
-  const { status, body, audio } = await readJson(request).then(
+  const { status, body, audio, unanswered } = await readJson(request).then(
     (json) => answer(request.method, request.url, request.headers, json),
     () => refusal(400, "The request is not JSON"),
   );
-  if (audio) response.writeHead(status, { "content-type": "audio/pcm" }).end(audio);
+  if (unanswered) response.destroy();
+  else if (audio) response.writeHead(status, { "content-type": "audio/pcm" }).end(audio);
   else response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
 });
 server.listen(port);

@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 
 use super::{AiClient, AiError, Endpoint};
 use crate::chat_model_settings::Provider;
+use crate::provider_billing::BillingProvider;
 use crate::voices::{Language, VoiceModel, VoiceProvider};
 
 /// How long a text may take: a learner is waiting to hear it.
@@ -71,11 +72,11 @@ impl AiClient {
             .timeout(TIMEOUT)
             .json(&request)
             .send()
-            .await?
-            .error_for_status()?
-            .bytes()
             .await?;
-        Ok(samples(&answer))
+        let answer = self
+            .accepted(Some(BillingProvider::ElevenLabs), answer)
+            .await?;
+        Ok(samples(&answer.bytes().await?))
     }
 
     /// Google's Gemini API answers with the samples in Base64.

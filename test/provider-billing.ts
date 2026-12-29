@@ -1,5 +1,7 @@
-// The billing alerts, which every page shows between its header and its content.
+// The billing alerts, which every page shows between its header and its content, and how the
+// providers refuse work: for billing reasons, which raises an alert, and for others.
 import type { Locator, Page } from "@playwright/test";
+import type { Refusal } from "./ai.ts";
 
 /** A provider whose billing trouble raises an alert, as the alert names it. */
 export type BillingProvider = "OpenAI" | "Anthropic" | "ElevenLabs";
@@ -18,3 +20,95 @@ export const billingLink = (alert: Locator, provider: BillingProvider) =>
 /** The button of `alert` that marks its trouble as resolved. */
 export const resolveButton = (alert: Locator) =>
   alert.getByRole("button", { name: "I've resolved billing", exact: true });
+
+/** A refusal in OpenAI's shape. */
+export const openAiRefusal = (status: number, type: string | null, code: string | null, message: string): Refusal => ({
+  status,
+  body: { error: { message, type, param: null, code } },
+});
+
+/** A refusal in Anthropic's shape. */
+const anthropicRefusal = (status: number, type: string, message: string): Refusal => ({
+  status,
+  body: { type: "error", error: { type, message }, request_id: "req_1" },
+});
+
+/** A refusal in ElevenLabs' shape. */
+const elevenLabsRefusal = (status: number, code: string, message: string): Refusal => ({
+  status,
+  body: { detail: { status: code, message } },
+});
+
+/** Refusals for billing reasons of each provider, by what tells the reason. */
+export const billingRefusals = {
+  OpenAI: {
+    insufficient_quota: openAiRefusal(
+      429,
+      "insufficient_quota",
+      "insufficient_quota",
+      "You have no credits remaining.",
+    ),
+    "exceeded quota": openAiRefusal(
+      429,
+      null,
+      null,
+      "You exceeded your current quota, please check your plan and billing details.",
+    ),
+  },
+  Anthropic: {
+    "low credit balance": anthropicRefusal(
+      400,
+      "invalid_request_error",
+      "Your credit balance is too low to access the Anthropic API.",
+    ),
+    "monthly spend cap": anthropicRefusal(
+      429,
+      "rate_limit_error",
+      "Your organization has reached its monthly spend cap.",
+    ),
+    "payment required": anthropicRefusal(402, "billing_error", "Check your payment method."),
+  },
+  ElevenLabs: {
+    quota_exceeded: elevenLabsRefusal(401, "quota_exceeded", "This request exceeds your quota of characters."),
+    subscription_required: elevenLabsRefusal(
+      403,
+      "subscription_required",
+      "This voice is not available to your account.",
+    ),
+    "payment required": elevenLabsRefusal(402, "payment_required", "Not enough credits."),
+  },
+} satisfies Record<BillingProvider, Record<string, Refusal>>;
+
+const invalidKey = "Invalid API key";
+const noPermission = "Permission denied";
+const invalidInput = "Invalid input";
+const tooManyRequests = "Rate limit exceeded. Retry in 30 seconds.";
+const ownFault = "The server had an error while processing your request.";
+
+/** Failures of each provider that have nothing to do with billing. */
+export const otherFailures: Record<BillingProvider, Refusal[]> = {
+  OpenAI: [
+    openAiRefusal(401, "invalid_request_error", "invalid_api_key", invalidKey),
+    openAiRefusal(403, "invalid_request_error", null, noPermission),
+    openAiRefusal(400, "invalid_request_error", null, invalidInput),
+    openAiRefusal(429, "requests", "rate_limit_exceeded", tooManyRequests),
+    openAiRefusal(500, "server_error", null, ownFault),
+    "no answer",
+  ],
+  Anthropic: [
+    anthropicRefusal(401, "authentication_error", invalidKey),
+    anthropicRefusal(403, "permission_error", noPermission),
+    anthropicRefusal(400, "invalid_request_error", invalidInput),
+    anthropicRefusal(429, "rate_limit_error", tooManyRequests),
+    anthropicRefusal(500, "api_error", ownFault),
+    "no answer",
+  ],
+  ElevenLabs: [
+    elevenLabsRefusal(401, "invalid_api_key", invalidKey),
+    elevenLabsRefusal(403, "missing_permissions", noPermission),
+    elevenLabsRefusal(400, "invalid_input", invalidInput),
+    elevenLabsRefusal(429, "too_many_concurrent_requests", tooManyRequests),
+    elevenLabsRefusal(500, "internal_error", ownFault),
+    "no answer",
+  ],
+};
