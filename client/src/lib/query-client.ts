@@ -16,12 +16,17 @@ function delayBeforeRetry(attempt: number, error: Error): number {
 
 /**
  * The app's one `QueryClient`: every query and mutation quietly retries
- * rate-limited requests and reports its final failure.
+ * rate-limited requests and reports its final failure, except for a mutation
+ * with `meta: { silent: true }`, whose failure is no matter for the learner.
  */
 export function createQueryClient(): QueryClient {
   return new QueryClient({
     queryCache: new QueryCache({ onError: reportFailure }),
-    mutationCache: new MutationCache({ onError: reportFailure }),
+    mutationCache: new MutationCache({
+      onError: (error, _variables, _onMutateResult, mutation) => {
+        if (!mutation.meta?.silent) reportFailure(error)
+      },
+    }),
     defaultOptions: {
       queries: { retry: shouldRetry, retryDelay: delayBeforeRetry },
       mutations: { retry: shouldRetry, retryDelay: delayBeforeRetry },

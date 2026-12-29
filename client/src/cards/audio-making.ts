@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { notice } from "@/lib/notice"
+import { useJoinTodaySession } from "@/study/api"
 import {
   languages,
   makeSpeech,
@@ -57,10 +58,12 @@ const readingFailed = "Audio generation failed"
  * voices of a language take turns from card to card, starting with the first
  * one each time, and none steps in for another that cannot read.
  * `progress` tells how far each card and its texts are, from `start` until
- * `close`. When all are finished, the learner is told how many got their audio
- * and how many failed, and `onDone` is called. Nothing is made, and the learner
- * is told why, when the voices cannot be loaded or a language of the cards has
- * none. Leaving the page gives up the cards not finished yet.
+ * `close`. When all are finished, `onDone` is called and, if any card got its
+ * audio, the ready ones join today's session of their source. Then the learner is
+ * told how many got their audio and how many failed. Nothing is made, and the
+ * learner is told why, when the voices cannot be loaded or a language of the
+ * cards has none. Leaving the page gives up the cards not finished yet, and then
+ * none joins.
  */
 export function useAudioMaking(onDone: () => void) {
   const queryClient = useQueryClient()
@@ -109,6 +112,8 @@ export function useAudioMaking(onDone: () => void) {
       signal: AbortSignal
     }) => unlessGivenUp(saveCardAudio(card, recordings, signal), signal),
   })
+
+  const { mutateAsync: joinTodaySession } = useJoinTodaySession()
 
   async function start(cards: CardMissingAudio[]) {
     const { signal } = (leaving.current = new AbortController())
@@ -213,10 +218,28 @@ export function useAudioMaking(onDone: () => void) {
     }
     await Promise.all(Array.from({ length: textsAtOnce }, readWaiting))
     const outcomes = await Promise.all(finishing)
+    const completed = outcomes.filter(Boolean).length
+    const failed = outcomes.length - completed
+    const sourceIds = [...new Set(cards.map(({ sourceId }) => sourceId))]
 
     if (!signal.aborted) {
-      const completed = outcomes.filter(Boolean).length
-      const failed = outcomes.length - completed
+      // Before joining, as the dialog can be closed from now on.
+      onDone()
+      // All cards of the click: one that failed may have been ready before.
+      if (completed > 0)
+        await Promise.allSettled(
+          sourceIds.map((sourceId) =>
+            joinTodaySession({
+              sourceId,
+              cardIds: cards
+                .filter((card) => card.sourceId === sourceId)
+                .map(({ id }) => id),
+            })
+          )
+        )
+    }
+    // The page can have been left while the cards were joining.
+    if (!signal.aborted) {
       if (completed > 0)
         toast.success(
           `Audio generated successfully for ${countOf(completed)}!`,
@@ -224,12 +247,12 @@ export function useAudioMaking(onDone: () => void) {
         )
       if (failed > 0)
         toast.error(`Failed to generate audio for ${countOf(failed)}.`, notice)
-      onDone()
     }
     // Also when the page was left: cards completed before are ready now.
-    const sourceIds = [...new Set(cards.map(({ sourceId }) => sourceId))]
     for (const sourceId of sourceIds)
       queryClient.removeQueries({ queryKey: ["card", sourceId] })
+    // Forgotten, so the study page never first shows a session without the cards that joined.
+    queryClient.removeQueries({ queryKey: ["study"], type: "inactive" })
     await Promise.all([
       // The Cards pages show how ready each card is.
       ...sourceIds.map((sourceId) =>

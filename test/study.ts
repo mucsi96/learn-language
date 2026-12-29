@@ -74,3 +74,8 @@ export async function createFinishedSession(
   }
   await createSessionOf(session, cards);
 }
+
+/** Adds a session of the source `sourceId` started now and studied alone, holding `cardIds` in that order. */
+export async function createTodaySession(sourceId: string, cardIds: string[]): Promise<void> {
+  await createStudySession({ id: `${sourceId}-today`, sourceId, createdAt: new Date(), cardIds });
+}
