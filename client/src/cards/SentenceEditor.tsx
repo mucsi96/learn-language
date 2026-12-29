@@ -1,17 +1,18 @@
-import type { EditableSentenceCard, SentenceEdit } from "./api"
+import type { EditablePicture, EditableSentenceCard, SentenceEdit } from "./api"
 import { CardHeader } from "./CardHeader"
 import { toggleFavourite } from "./favourites"
-import { TextField } from "./fields"
-import { PictureGrid } from "./PictureEditor"
+import { Section, TextField } from "./fields"
+import { PictureEditor } from "./PictureEditor"
 import { useCardEditor } from "./useCardEditor"
 
 type Sentence = EditableSentenceCard["sentence"]
 
 /**
  * A sentence card's heading row, its German sentence with the Hungarian and
- * English translations, and below them every picture the sentence has, named
- * by the German sentence as typed, with its favourite mark. The changes stay
- * here until "Update" saves them; `kind` is the heading.
+ * English translations, and below them the section "Images": every picture the
+ * sentence has, named by the German sentence as typed, with its favourite mark,
+ * and a button making new ones. The changes stay here until "Update", "Remove
+ * flag" or finished new pictures save them; `kind` is the heading.
  */
 export function SentenceEditor({
   card,
@@ -20,7 +21,7 @@ export function SentenceEditor({
   card: EditableSentenceCard
   kind: string
 }) {
-  const { draft, change, headerProps } = useCardEditor(
+  const { draft, change, finishPictures, headerProps } = useCardEditor(
     card,
     hasGermanSentence,
     sentenceEdit
@@ -60,18 +61,37 @@ export function SentenceEditor({
             }
           />
         </div>
-        <div className="max-w-md">
-          <PictureGrid
-            pictures={pictures}
-            name={de}
-            onToggleFavourite={(id) =>
-              changeSentence({ pictures: toggleFavourite(pictures, id) })
-            }
-          />
-        </div>
+        <Section title="Images">
+          <div className="max-w-md">
+            <PictureEditor
+              pictures={pictures}
+              sentence={de}
+              addLabel="Add image"
+              onToggleFavourite={(id) =>
+                changeSentence({ pictures: toggleFavourite(pictures, id) })
+              }
+              onPicturesFinished={(pictures) =>
+                finishPictures((draft) => addPictures(draft, pictures))
+              }
+            />
+          </div>
+        </Section>
       </div>
     </>
   )
+}
+
+/** The card with new pictures after those it has: the same one when there are none. */
+function addPictures(
+  card: EditableSentenceCard,
+  pictures: EditablePicture[]
+): EditableSentenceCard {
+  if (pictures.length === 0) return card
+  const { sentence } = card
+  return {
+    ...card,
+    sentence: { ...sentence, pictures: [...sentence.pictures, ...pictures] },
+  }
 }
 
 /** A sentence card cannot lose its German sentence. */
