@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react"
+import { CardsInReviewPage } from "@/cards/CardsInReviewPage"
 import { CardsPage } from "@/cards/CardsPage"
 import { EditCardPage } from "@/cards/EditCardPage"
 import { AppLink, NavLink } from "@/components/nav-link"
@@ -120,6 +121,9 @@ function page(
   }
   if (pathname === "/sources") {
     return <SourcesPage />
+  }
+  if (pathname === "/cards-in-review") {
+    return <CardsInReviewPage />
   }
   if (pathname === "/model-usage") {
     return <ModelUsagePage filters={usageFilters} onFilter={onUsageFilter} />

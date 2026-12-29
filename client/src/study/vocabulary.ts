@@ -17,6 +17,11 @@ export const wordTypeNames: Record<WordType, string> = {
   OTHER: "Egyéb",
 }
 
+/** What a card's heading calls its word type: its Hungarian name, or "-" without one. */
+export function wordTypeHeading(wordType?: WordType): string {
+  return wordType ? wordTypeNames[wordType] : "-"
+}
+
 /** The text colour of each word type's label. */
 export const wordTypeColors: Record<WordType, string> = {
   VERB: "text-word-type-verb",

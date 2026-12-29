@@ -237,6 +237,20 @@ export function useCard(sourceId: string, cardId: string) {
 }
 
 /**
+ * The vocabulary cards of all sources that wait in review, earliest due first.
+ * Loaded afresh on every visit of the page and never while it is open, which
+ * would drop the learner's changes.
+ */
+export function useCardsInReview() {
+  return useQuery({
+    queryKey: ["cards-in-review"],
+    queryFn: () => fetchApi<EditableVocabularyCard[]>("/api/cards/in-review"),
+    staleTime: Infinity,
+    gcTime: 0,
+  })
+}
+
+/**
  * The scope all saves of a card share, so they reach the server one after the
  * other: a save that starts when pictures are finished can meet another one.
  */
@@ -250,8 +264,11 @@ function refreshSavedCard(
   sourceId: string,
   cardId: string
 ) {
+  const cardKey = ["card", sourceId, cardId]
+  // Forgotten unless its page is open, which would else start with the outdated content.
+  queryClient.removeQueries({ queryKey: cardKey, type: "inactive" })
   return Promise.all([
-    queryClient.invalidateQueries({ queryKey: ["card", sourceId, cardId] }),
+    queryClient.invalidateQueries({ queryKey: cardKey }),
     // Forgotten, so the Cards page never shows the outdated content first.
     queryClient.resetQueries({ queryKey: ["cards", sourceId] }),
     // The Sources page counts the cards by readiness and those that miss information.
@@ -263,10 +280,14 @@ function refreshSavedCard(
 
 /**
  * Saves the card's content as the edit says, keeping its pictures, readiness
- * and learning progress. A failure is reported by the app's notification and
- * changes nothing.
+ * and learning progress, then shows `message`, if given. A failure is reported
+ * by the app's notification and changes nothing.
  */
-export function useUpdateCard(sourceId: string, cardId: string) {
+export function useUpdateCard(
+  sourceId: string,
+  cardId: string,
+  message?: string
+) {
   const queryClient = useQueryClient()
   return useMutation({
     scope: savesOf(sourceId, cardId),
@@ -280,7 +301,7 @@ export function useUpdateCard(sourceId: string, cardId: string) {
         }
       ),
     onSuccess: () => {
-      toast.success("Card updated successfully", notice)
+      if (message) toast.success(message, notice)
       return refreshSavedCard(queryClient, sourceId, cardId)
     },
   })

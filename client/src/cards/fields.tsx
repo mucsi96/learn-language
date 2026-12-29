@@ -52,23 +52,29 @@ export function TextField({
   )
 }
 
+/** The level of a section's heading: one below the heading it belongs to. */
+export type SectionLevel = 2 | 3
+
 /** A part of the page headed by `title`, and named by it. */
 export function Section({
   title,
+  level = 2,
   children,
 }: {
   title: string
+  level?: SectionLevel
   children: React.ReactNode
 }) {
   const headingId = useId()
+  const Heading = `h${level}` as const
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3">
-      <h2
+      <Heading
         id={headingId}
         className="font-heading text-lg font-semibold text-strong-foreground"
       >
         {title}
-      </h2>
+      </Heading>
       {children}
     </section>
   )

@@ -18,7 +18,7 @@ test("the profile menu leads to the Settings area", async ({ page }) => {
   await page.getByRole("banner").getByRole("button", { name: "Profile menu", exact: true }).click();
 
   const entries = page.getByRole("menu").getByRole("menuitem");
-  await expect(entries).toHaveText(["Sources", "Settings", "Model usage"]);
+  await expect(entries).toHaveText(["Sources", "Review cards", "Settings", "Model usage"]);
   const settingsEntry = page.getByRole("menu").getByRole("menuitem", { name: "Settings", exact: true });
   await expect(settingsEntry).toHaveAttribute("href", "/settings");
 

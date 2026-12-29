@@ -47,6 +47,9 @@ export function ProfileMenu({ children }: { children?: ReactNode }) {
           <DropdownMenuItem render={<AppLink href="/sources" />}>
             Sources
           </DropdownMenuItem>
+          <DropdownMenuItem render={<AppLink href="/cards-in-review" />}>
+            Review cards
+          </DropdownMenuItem>
           <DropdownMenuItem render={<AppLink href="/settings" />}>
             Settings
           </DropdownMenuItem>
