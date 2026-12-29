@@ -71,6 +71,7 @@ function CardList({
   const { data: cards, isPending } = useCards(sourceId)
   const [filters, setFilters] = useState(() => startingFilters(view))
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
+  const [sorting, setSorting] = useState<Sorting<SortColumn>>(null)
 
   // The selection only ever holds cards the learner can see.
   function filterBy(filters: CardFilters) {
@@ -84,9 +85,14 @@ function CardList({
   // The failure is reported as a notification; an unread list is not an empty one.
   if (!cards) return null
 
-  const shown = cards
-    .filter((card) => isInView(view, card))
-    .filter((card) => matchesFilters(card, filters))
+  // In the order given, until the learner sorts them by a column.
+  const shown = sortRows(
+    cards
+      .filter((card) => isInView(view, card))
+      .filter((card) => matchesFilters(card, filters)),
+    sorting,
+    sortValues
+  )
 
   return (
     <>
@@ -99,6 +105,8 @@ function CardList({
       <CardTable
         sourceId={sourceId}
         cards={shown}
+        sorting={sorting}
+        onSort={(column) => setSorting(nextSorting(sorting, column))}
         selected={selected}
         onSelect={setSelected}
         labelledBy={labelledBy}
@@ -107,27 +115,26 @@ function CardList({
   )
 }
 
-/** The cards in the order given, until the learner sorts them by a column. */
+/** The cards in the order given, which a click on a column's header changes. */
 function CardTable({
   sourceId,
   cards,
+  sorting,
+  onSort,
   selected,
   onSelect,
   labelledBy,
 }: {
   sourceId: string
   cards: CardSummary[]
+  sorting: Sorting<SortColumn>
+  onSort: (column: SortColumn) => void
   selected: ReadonlySet<string>
   onSelect: (selected: ReadonlySet<string>) => void
   labelledBy: string
 }) {
-  const [sorting, setSorting] = useState<Sorting<SortColumn>>(null)
   const selectedCount = cards.filter((card) => selected.has(card.id)).length
   const allSelected = cards.length > 0 && selectedCount === cards.length
-
-  function sortBy(column: SortColumn) {
-    setSorting(nextSorting(sorting, column))
-  }
 
   function toggleAll() {
     onSelect(
@@ -159,58 +166,58 @@ function CardTable({
             name="ID"
             column="id"
             sorting={sorting}
-            onSort={sortBy}
+            onSort={onSort}
           />
           <TableHead>Readiness</TableHead>
           <SortableHead
             name="State"
             column="state"
             sorting={sorting}
-            onSort={sortBy}
+            onSort={onSort}
           />
           <SortableHead
             name="Stability"
             column="stability"
             sorting={sorting}
-            onSort={sortBy}
+            onSort={onSort}
             explanation="Memory stability in days — how long until the recall probability drops to 90%. Higher means stronger memory."
           />
           <SortableHead
             name="Reps"
             column="reps"
             sorting={sorting}
-            onSort={sortBy}
+            onSort={onSort}
             explanation="Total number of successful reviews for this card."
           />
           <SortableHead
             name="Lapses"
             column="lapses"
             sorting={sorting}
-            onSort={sortBy}
+            onSort={onSort}
             explanation="Number of times this card was forgotten after previously being learned. High lapses indicate a leech card."
           />
           <SortableHead
             name="Streak"
             column="streak"
             sorting={sorting}
-            onSort={sortBy}
+            onSort={onSort}
           />
           <SortableHead
             name="Last review"
             column="lastReview"
             sorting={sorting}
-            onSort={sortBy}
+            onSort={onSort}
           />
           <SortableHead
             name="Score"
             column="score"
             sorting={sorting}
-            onSort={sortBy}
+            onSort={onSort}
           />
         </TableRow>
       </TableHeader>
       <TableBody>
-        {sortRows(cards, sorting, sortValues).map((card) => (
+        {cards.map((card) => (
           <CardRow
             key={card.id}
             card={card}

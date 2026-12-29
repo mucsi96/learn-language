@@ -1769,6 +1769,7 @@ test("leaving the flagged view clears the selection", async ({ page }) => {
 });
 
 const completeButton = (page: Page) => page.getByRole("button", { name: "Complete draft cards", exact: true });
+const progressDialog = (page: Page) => page.getByRole("dialog", { name: "Creating Cards", exact: true });
 const notification = (page: Page, text: string) =>
   page.getByRole("region", { name: /^Notifications/ }).getByRole("listitem").filter({ hasText: text });
 
@@ -1783,6 +1784,12 @@ async function createDrafts(
   for (const [i, { id, frontText = "Q", backText = "A" }] of cards.entries()) {
     await createCard({ id, sourceId, readiness: "DRAFT", frontText, backText, due: new Date(start + i * 60_000) });
   }
+}
+
+/** Closes the progress dialog, which hides the page behind it, once all cards are finished. */
+async function closeProgress(page: Page): Promise<void> {
+  await progressDialog(page).getByRole("button", { name: "Close", exact: true }).click();
+  await expect(progressDialog(page)).toHaveCount(0);
 }
 
 /** Opens the draft view of the source's Cards page and waits for its rows. */
@@ -1914,6 +1921,7 @@ test("completed cards leave the draft view and become ready", async ({ page }) =
   await completeButton(page).click();
 
   await expect(notification(page, "1 card(s) completed")).toBeVisible();
+  await closeProgress(page);
   await expectEmptyTable(page);
   await expect(selectedCheckboxes(page)).toHaveCount(0);
   await expect(selectAll(page, 0)).not.toBeChecked();
@@ -1962,6 +1970,7 @@ test("completes only the selected drafts", async ({ page }) => {
   await completeButton(page).click();
 
   await expect(notification(page, "1 card(s) completed")).toBeVisible();
+  await closeProgress(page);
   await expect
     .poll(() => tableData(cardsTable(page)))
     .toEqual([
@@ -1995,6 +2004,7 @@ test("completes a draft shown among other cards", async ({ page }) => {
   await completeButton(page).click();
 
   await expect(notification(page, "1 card(s) completed")).toBeVisible();
+  await closeProgress(page);
   await expect
     .poll(() => tableColumns(cardsTable(page), ["ID", "Readiness"]))
     .toEqual([
@@ -2015,6 +2025,10 @@ test("a card that cannot be completed does not stop the others", async ({ page }
   await completeButton(page).click();
 
   await expect(notification(page, "1 card(s) completed")).toBeVisible();
+  await expect(progressDialog(page).getByText("1 / 2", { exact: true })).toBeVisible();
+  await expect(progressDialog(page).getByRole("log").getByRole("listitem")).toHaveText([
+    "ckad-service: Error - The card no longer exists",
+  ]);
   expect((await getCard("ckad-pod"))?.readiness).toBe("READY");
 });
 
@@ -2028,6 +2042,11 @@ test("completing nothing shows no success message", async ({ page }) => {
 
   await completeButton(page).click();
 
+  await expect(progressDialog(page).getByText("0 / 1", { exact: true })).toBeVisible();
+  await expect(progressDialog(page).getByRole("log").getByRole("listitem")).toHaveText([
+    "ckad-pod: Error - The card no longer exists",
+  ]);
+  await closeProgress(page);
   await expectEmptyTable(page);
   await expect(selectedCheckboxes(page)).toHaveCount(0);
   await expect(completeButton(page)).toHaveCount(0);
@@ -2569,6 +2588,7 @@ test("completing drafts keeps the sorting", async ({ page }) => {
   await completeButton(page).click();
 
   await expect(notification(page, "1 card(s) completed")).toBeVisible();
+  await closeProgress(page);
   await expect.poll(() => rowIds(page)).toEqual(["ckad-c", "ckad-a"]);
 });
 
@@ -3214,6 +3234,7 @@ test("a card moved to draft keeps its content and can be completed again", async
   await expect(notification(page, "1 card(s) completed")).toBeVisible();
   expect((await getCard("ckad-pod"))?.readiness).toBe("READY");
 
+  await closeProgress(page);
   await homeLink(page).click();
 
   await expect(newCount(page, "CKAD Prep")).toHaveText("1");
