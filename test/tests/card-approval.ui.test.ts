@@ -15,7 +15,15 @@ import {
   createVocabularyCard,
   yellowPictureId,
 } from "../cards.ts";
-import { createExampleImage, createSource, enableModels, getCard, setImageCounts, setReadiness } from "../db.ts";
+import {
+  createCard,
+  createExampleImage,
+  createSource,
+  enableModels,
+  getCard,
+  setImageCounts,
+  setReadiness,
+} from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { redPicture, yellowPicture } from "../pictures.ts";
 
@@ -26,6 +34,7 @@ const redPictureId = "3c5e7a9b-1d2f-4b6a-8e0c-5f7a9b1c3d2e";
 const goetheA1 = { id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" };
 const speechA1 = { id: "speech-a1", name: "Speech A1", languageLevel: "A1", cardTypes: "SPEECH" };
 const grammarA1 = { id: "grammar-a1", name: "Grammar A1", languageLevel: "A1", cardTypes: "GRAMMAR" };
+const ckadPrep = { id: "ckad-prep", name: "CKAD Prep", languageLevel: "A1", cardTypes: "SIMPLE" };
 
 const field = (page: Page, name: string) => page.getByRole("textbox", { name, exact: true });
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
@@ -1287,6 +1296,44 @@ test("approves a grammar card on its Edit Card page", async ({ page }) => {
   });
 });
 
+/** Adds CKAD Prep with the simple card ckad-pod, "What is a Pod?", without topic or category. */
+async function createPodCard(readiness: string): Promise<void> {
+  await createSource(ckadPrep);
+  await createCard({
+    id: "ckad-pod",
+    sourceId: "ckad-prep",
+    readiness,
+    frontText: "What is a Pod?",
+    backText: "The smallest deployable unit.",
+  });
+}
+
+test("approves a simple card on its Edit Card page", async ({ page }) => {
+  await createPodCard("IN_REVIEW");
+  const before = await getCard("ckad-pod");
+
+  await page.goto("/sources/ckad-prep/cards/ckad-pod");
+
+  await expect(page.getByRole("button", { name: /^(Delete card|Mark as reviewed|Update)$/ })).toHaveText([
+    "Delete card",
+    "Mark as reviewed",
+    "Update",
+  ]);
+  await expect(approveButton(page)).toBeEnabled();
+
+  await field(page, "Topic").fill("Pods");
+  await approveButton(page).click();
+
+  await expect(notice(page, "Card marked as reviewed successfully")).toBeVisible();
+  await expect(approveButton(page)).toHaveCount(0);
+  await expect(field(page, "Topic")).toHaveValue("Pods");
+  expect(await getCard("ckad-pod")).toEqual({
+    ...before,
+    readiness: "REVIEWED",
+    data: { frontText: "What is a Pod?", backText: "The smallest deployable unit.", topic: "Pods" },
+  });
+});
+
 test("a ready favourite counts on the Edit Card page while another picture is being made", async ({ page }) => {
   await holdSunburstButNotFlare();
   await createVerstehenWithoutPictures();
@@ -1336,6 +1383,35 @@ test("the Edit Card page offers approval only for cards in review", async ({ pag
     await page.goto(`/sources/goethe-a1/cards/${word}`);
 
     await expect(field(page, "German translation")).toHaveValue(word);
+    await expect(button(page, "Update")).toBeVisible();
+    await expect(approveButton(page)).toHaveCount(0);
+  }
+});
+
+test("the Edit Card page offers no approval for ready cards of other kinds", async ({ page }) => {
+  await createSource(speechA1);
+  await createSource(grammarA1);
+  await createPictures();
+  await createSentenceCard({
+    id: "guten-abend",
+    german: "Guten Abend!",
+    pictures: [{ id: yellowPictureId, favourite: true }],
+  });
+  await createGrammarCard({ id: "grammar-edit-card", german: "Der Hund [läuft] schnell." });
+  await createPodCard("READY");
+
+  for (const { address, name, text } of [
+    { address: "/sources/speech-a1/cards/guten-abend", name: "German sentence", text: "Guten Abend!" },
+    {
+      address: "/sources/grammar-a1/cards/grammar-edit-card",
+      name: "German sentence",
+      text: "Der Hund [läuft] schnell.",
+    },
+    { address: "/sources/ckad-prep/cards/ckad-pod", name: "Front text", text: "What is a Pod?" },
+  ]) {
+    await page.goto(address);
+
+    await expect(field(page, name)).toHaveValue(text);
     await expect(button(page, "Update")).toBeVisible();
     await expect(approveButton(page)).toHaveCount(0);
   }
