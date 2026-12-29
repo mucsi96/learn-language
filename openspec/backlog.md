@@ -207,7 +207,7 @@ AI completes draft cards, and the learner illustrates, approves and voices them,
 - [x] **F59 `card-audio` (extend)** - Generate audio for cards: one action creates the missing audio of reviewed cards and makes them ready.
   - Scope: "Generate audio for N cards" for reviewed and ready cards missing audio (not drafts or known cards); progress dialog per card; partial failures reported; cards with all audio become ready; audio calls appear in the usage log.
   - Notes: Depends on: F54, F55, F57, F51. F55 states the prices of the voice models.
-- [~] **F60 `card-audio` (extend)** - Voices and card types in audio generation.
+- [x] **F60 `card-audio` (extend)** - Voices and card types in audio generation.
   - Scope: only enabled voices; one voice per language within a card, round-robin across cards; every voice model works; sentence and grammar cards (gap markers removed).
   - Notes: Depends on: F59, F58.
 - [ ] **F61 `card-audio` (extend)** - Newly ready cards join today's session.
