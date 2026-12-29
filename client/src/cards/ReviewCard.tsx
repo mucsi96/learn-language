@@ -1,4 +1,4 @@
-import { useId, useState } from "react"
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react"
 import { CheckmarkCircle02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { ConfirmationDialog } from "@/components/confirmation-dialog"
@@ -13,6 +13,7 @@ import {
 } from "./api"
 import { hasChanges, lastSaved } from "./edit-state"
 import { useCardDraft } from "./useCardDraft"
+import { useScrolledPast } from "./useScrolledPast"
 import {
   canBeApproved,
   hasWord,
@@ -25,11 +26,13 @@ import { VocabularyFields } from "./VocabularyFields"
  * A card on the Cards In Review page: its German word and word type as last
  * saved, "Mark as reviewed", "Save card", "Delete card" and its fields. The
  * changes, new pictures included, stay here until one of the first two buttons
- * saves them. Once approved, the card stays, highlighted and marked "Reviewed",
- * and can still be changed, saved and deleted.
+ * saves them, or scrolling past the card, which approves it if it can be
+ * approved. Once approved, the card stays, highlighted and marked "Reviewed",
+ * and can still be changed, saved and deleted, but only with the buttons.
  */
 export function ReviewCard({ card }: { card: EditableVocabularyCard }) {
   const headingId = useId()
+  const articleRef = useRef<HTMLElement>(null)
   const { state, change, markSaved } = useCardDraft(
     vocabularyDraft(card),
     hasWord
@@ -42,6 +45,8 @@ export function ReviewCard({ card }: { card: EditableVocabularyCard }) {
   )
   const deletion = useDeleteReviewCard(card.sourceId, card.id)
   const [confirming, setConfirming] = useState(false)
+  // Whether the card was scrolled past and that is still to be acted on.
+  const passedRef = useRef(false)
   const approved = approval.isSuccess
   // A card about to be deleted can no longer be saved either.
   const busy = update.isPending || approval.isPending || deletion.isPending
@@ -57,8 +62,26 @@ export function ReviewCard({ card }: { card: EditableVocabularyCard }) {
     approval.mutate(vocabularyEdit(sent), { onSuccess: () => markSaved(sent) })
   }
 
+  // Waits for the end of a running request, whose outcome decides what is left to do.
+  function actOnPassing() {
+    if (busy || !passedRef.current) return
+    passedRef.current = false
+    if (approved) return
+    if (canBeApproved(state)) approve()
+    else if (hasChanges(state)) save()
+  }
+  useScrolledPast(articleRef, () => {
+    passedRef.current = true
+    actOnPassing()
+  })
+  const onRequestEnd = useEffectEvent(actOnPassing)
+  useEffect(() => {
+    if (!busy) onRequestEnd()
+  }, [busy])
+
   return (
     <article
+      ref={articleRef}
       aria-labelledby={headingId}
       className={cn(
         "flex min-w-0 flex-col gap-6 rounded-xl border bg-card p-4 text-card-foreground sm:p-6",

@@ -199,6 +199,53 @@ async function createSprechen(): Promise<void> {
   });
 }
 
+/**
+ * Adds Goethe A1 with ten cards waiting in review: verstehen-erteni first,
+ * whose chosen example has a yellow picture that is not a favourite, and
+ * sprechen-beszelni last, whose chosen example has a favourite picture only if
+ * `lastFavourite`.
+ */
+async function createTenCards({ lastFavourite = false } = {}): Promise<void> {
+  await createVerstehen();
+  const others = ["lernen", "gehen", "kommen", "sehen", "lesen", "essen", "trinken", "schlafen"];
+  for (const [index, word] of others.entries()) {
+    await createVocabularyCard({ id: word, readiness: "IN_REVIEW", due: daysAgo(1.9 - index / 10), word });
+  }
+  await createVocabularyCard({
+    id: "sprechen-beszelni",
+    readiness: "IN_REVIEW",
+    due: daysAgo(1),
+    word: "sprechen",
+    examples: [
+      { german: "Ich spreche Deutsch.", chosen: true, pictures: [{ id: yellowPictureId, favourite: lastFavourite }] },
+    ],
+  });
+}
+
+/** Scrolls down until the card, now in view, is just out of view. */
+async function scrollPast(page: Page, card: Locator): Promise<void> {
+  await expect(card).toBeInViewport();
+  const box = await card.boundingBox();
+  await page.mouse.wheel(0, box!.y + box!.height + 10);
+  await expect(card).not.toBeInViewport();
+}
+
+/** Scrolls back up to the start of the page, where the card is in view. */
+async function scrollBackTo(page: Page, card: Locator): Promise<void> {
+  await page.mouse.wheel(0, -10_000);
+  await expect(card).toBeInViewport();
+}
+
+/** The requests that save or approve a card, collected from now on as "method path". */
+function savingRequests(page: Page): string[] {
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    const { pathname } = new URL(request.url());
+    if (["/api/card", "/api/card/approve"].includes(pathname)) requests.push(`${request.method()} ${pathname}`);
+  });
+  return requests;
+}
+
 test("the profile menu leads to the cards in review", async ({ page }) => {
   await page.goto("/");
 
@@ -923,6 +970,154 @@ test("a failed deletion keeps the card", async ({ page }) => {
   await expect(deleteButton(card)).toBeEnabled();
   await expect(saveButton(card)).toBeEnabled();
   expect(await getCard("to-delete")).toEqual(before);
+});
+
+test("scrolling past a card with a favourite approves it", async ({ page }) => {
+  // Just high enough for the first card and the start of the second.
+  await page.setViewportSize({ width: 1280, height: 1400 });
+  await createTenCards({ lastFavourite: true });
+  const lastBefore = await getCard("sprechen-beszelni");
+  await page.goto(reviewAddress);
+  const verstehen = reviewCard(page, "verstehen");
+  await expect(verstehen).toBeInViewport();
+  await expect(reviewCard(page, "lernen")).toBeInViewport();
+  await expect(reviewCard(page, "gehen")).not.toBeInViewport();
+
+  await hungarian(verstehen).fill("megérteni");
+  await verstehen.getByRole("button", { name: "Toggle favorite", exact: true }).click();
+  await scrollPast(page, verstehen);
+
+  await expect(approved(page)).toBeVisible();
+  await expect(reviewedMark(verstehen)).toHaveCount(1);
+  expect((await getCard("verstehen-erteni"))?.readiness).toBe("REVIEWED");
+  expect((await storedVocabulary("verstehen-erteni")).translation.hu).toBe("megérteni");
+  await expect(reviewCard(page, "sprechen")).not.toBeInViewport();
+  expect(await getCard("sprechen-beszelni")).toEqual(lastBefore);
+});
+
+test("scrolling past a card without a favourite saves it", async ({ page }) => {
+  await createTenCards();
+  await page.goto(reviewAddress);
+  const verstehen = reviewCard(page, "verstehen");
+
+  await hungarian(verstehen).fill("megérteni");
+  await scrollPast(page, verstehen);
+
+  await expect.poll(async () => (await storedVocabulary("verstehen-erteni")).translation.hu).toBe("megérteni");
+  await scrollBackTo(page, verstehen);
+  await expect(approveButton(verstehen)).toBeVisible();
+  await expect(saveButton(verstehen)).toBeDisabled();
+  await expect(notices(page)).toHaveCount(0);
+  expect((await getCard("verstehen-erteni"))?.readiness).toBe("IN_REVIEW");
+});
+
+test("scrolling up past a card saves it", async ({ page }) => {
+  await createTenCards();
+  await page.goto(reviewAddress);
+  const sprechen = reviewCard(page, "sprechen");
+
+  await hungarian(sprechen).fill("beszélni");
+  await page.mouse.wheel(0, -10_000);
+  await expect(sprechen).not.toBeInViewport();
+
+  await expect.poll(async () => (await storedVocabulary("sprechen-beszelni")).translation.hu).toBe("beszélni");
+  await expect(notices(page)).toHaveCount(0);
+  expect((await getCard("sprechen-beszelni"))?.readiness).toBe("IN_REVIEW");
+});
+
+test("scrolling past an approved card leaves it as it is", async ({ page }) => {
+  await createTenCards();
+  await page.goto(reviewAddress);
+  const verstehen = reviewCard(page, "verstehen");
+  await verstehen.getByRole("button", { name: "Toggle favorite", exact: true }).click();
+  await approveButton(verstehen).click();
+  await expect(reviewedMark(verstehen)).toBeVisible();
+  const before = await getCard("verstehen-erteni");
+  const requests = savingRequests(page);
+
+  await hungarian(verstehen).fill("megérteni");
+  await scrollPast(page, verstehen);
+  await scrollBackTo(page, verstehen);
+
+  await expect(hungarian(verstehen)).toHaveValue("megérteni");
+  await expect(saveButton(verstehen)).toBeEnabled();
+  await expect(reviewedMark(verstehen)).toBeVisible();
+  expect(requests).toEqual([]);
+  expect(await getCard("verstehen-erteni")).toEqual(before);
+});
+
+test("a card scrolled past while it is being approved is not approved again", async ({ page }) => {
+  await createTenCards();
+  let answer = () => {};
+  const answering = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/api/card/approve?*", async (route) => {
+    await answering;
+    await route.fallback();
+  });
+  await page.goto(reviewAddress);
+  const verstehen = reviewCard(page, "verstehen");
+  const requests = savingRequests(page);
+  await verstehen.getByRole("button", { name: "Toggle favorite", exact: true }).click();
+  await approveButton(verstehen).click();
+  await expect(approveButton(verstehen)).toBeDisabled();
+
+  await scrollPast(page, verstehen);
+  answer();
+
+  await expect(reviewedMark(verstehen)).toHaveCount(1);
+  await scrollBackTo(page, verstehen);
+  await expect(notices(page)).toHaveCount(1);
+  await expect(approved(page)).toBeVisible();
+  expect(requests).toEqual(["POST /api/card/approve"]);
+});
+
+test("a card changed while it is being saved is saved again after scrolling past it", async ({ page }) => {
+  await createTenCards();
+  let answer = () => {};
+  const answering = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/api/card?*", async (route) => {
+    await answering;
+    await route.fallback();
+  });
+  await page.goto(reviewAddress);
+  const verstehen = reviewCard(page, "verstehen");
+  const requests = savingRequests(page);
+  await hungarian(verstehen).fill("megérteni");
+  await saveButton(verstehen).click();
+  await expect(saveButton(verstehen)).toBeDisabled();
+
+  await hungarian(verstehen).fill("felfogni");
+  await scrollPast(page, verstehen);
+  answer();
+
+  await expect.poll(async () => (await storedVocabulary("verstehen-erteni")).translation.hu).toBe("felfogni");
+  expect(requests).toEqual(["PUT /api/card", "PUT /api/card"]);
+});
+
+test("a failed approval by scrolling past is tried again only on the next passing", async ({ page }) => {
+  await createTenCards();
+  await page.route(
+    "**/api/card/approve?*",
+    (route) => route.fulfill({ status: 503, json: { error: "Service unavailable" } }),
+    { times: 1 },
+  );
+  await page.goto(reviewAddress);
+  const verstehen = reviewCard(page, "verstehen");
+  const requests = savingRequests(page);
+  await verstehen.getByRole("button", { name: "Toggle favorite", exact: true }).click();
+
+  await scrollPast(page, verstehen);
+
+  await expect(notices(page)).toHaveText(/^An error occurred\.\s*Service unavailable$/);
+  await scrollBackTo(page, verstehen);
+  await expect(approveButton(verstehen)).toBeEnabled();
+  expect(requests).toEqual(["POST /api/card/approve"]);
+  expect((await getCard("verstehen-erteni"))?.readiness).toBe("IN_REVIEW");
+
+  await scrollPast(page, verstehen);
+
+  await expect(approved(page)).toBeVisible();
+  expect((await getCard("verstehen-erteni"))?.readiness).toBe("REVIEWED");
 });
 
 test.describe("on a phone", () => {
