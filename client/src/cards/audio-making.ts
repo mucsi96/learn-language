@@ -2,7 +2,14 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { notice } from "@/lib/notice"
-import { languages, makeSpeech, savedVoices, voiceFor } from "@/voices/api"
+import {
+  languages,
+  makeSpeech,
+  savedVoices,
+  voiceFor,
+  type Language,
+  type Voice,
+} from "@/voices/api"
 import {
   saveCardAudio,
   type CardMissingAudio,
@@ -15,7 +22,14 @@ type AudioState =
   | { state: "waiting" | "working" | "completed" }
   | { state: "failed"; reason: string }
 
-export type AudioProgress = Pick<CardMissingAudio, "id" | "word"> & AudioState
+export type CardProgress = Pick<CardMissingAudio, "id" | "word"> & AudioState
+
+export type AudioProgress = {
+  /** How many cards were to get their audio. */
+  total: number
+  /** How far each of them is; empty when no audio can be made at all. */
+  cards: CardProgress[]
+}
 
 /** How many texts are read at the same time, whatever card they belong to. */
 const textsAtOnce = 3
@@ -25,21 +39,25 @@ const textsAtOnce = 3
  * all its texts are read, so a card that fails stays as it was without stopping
  * the others. `progress` tells how far each of them is, from `start` until
  * `close`. When all are finished, the learner is told how many got their audio
- * and how many failed, and `onDone` is called. Leaving the page gives up the
- * cards not finished yet.
+ * and how many failed, and `onDone` is called. Nothing is made, and the learner
+ * is told why, when the voices cannot be loaded or a language of the cards has
+ * none. Leaving the page gives up the cards not finished yet.
  */
 export function useAudioMaking(onDone: () => void) {
   const queryClient = useQueryClient()
-  const [progress, setProgress] = useState<AudioProgress[] | null>(null)
+  const [progress, setProgress] = useState<AudioProgress | null>(null)
   const leaving = useRef<AbortController>(null)
   useEffect(() => () => leaving.current?.abort(), [])
 
   function show(id: string, state: AudioState) {
     setProgress(
       (progress) =>
-        progress?.map((card) =>
-          card.id === id ? { id, word: card.word, ...state } : card
-        ) ?? null
+        progress && {
+          ...progress,
+          cards: progress.cards.map((card) =>
+            card.id === id ? { id, word: card.word, ...state } : card
+          ),
+        }
     )
   }
 
@@ -67,20 +85,35 @@ export function useAudioMaking(onDone: () => void) {
 
   async function start(cards: CardMissingAudio[]) {
     const { signal } = (leaving.current = new AbortController())
-    setProgress(cards.map(({ id, word }) => ({ id, word, state: "waiting" })))
-    const loadingVoices = queryClient.fetchQuery(savedVoices)
-    // No text is read before. When it fails, so does every text.
-    await loadingVoices.catch(() => {})
+    setProgress({
+      total: cards.length,
+      cards: cards.map(({ id, word }) => ({ id, word, state: "waiting" })),
+    })
 
-    async function record({ text, language }: MissingText): Promise<Recording> {
-      const voice = voiceFor(await loadingVoices, language)
-      if (!voice) {
-        const name = languages.find(({ value }) => value === language)?.label
-        throw new Error(`No enabled voice for ${name}`)
-      }
-      const sound = await readAloud({ voiceId: voice.id, text, signal })
+    function makeNothing(reason: string) {
+      setProgress({ total: cards.length, cards: [] })
+      toast.error(`Batch audio creation failed: ${reason}`, notice)
+    }
+
+    // Asked for anew each time, as they may have changed since the last one.
+    const voices = await queryClient.fetchQuery(savedVoices).catch(() => null)
+    if (signal.aborted) return
+    if (!voices) return makeNothing("Failed to fetch voice configurations")
+    const unspoken = languagesWithoutVoice(cards, voices)
+    if (unspoken.length > 0)
+      return makeNothing(
+        `No enabled voice configurations for languages: ${unspoken.join(", ")}`
+      )
+
+    const record = async ({
+      text,
+      language,
+    }: MissingText): Promise<Recording> => {
+      // Every language of the cards has a voice, as checked above.
+      const { id: voiceId } = voiceFor(voices, language)!
+      const sound = await readAloud({ voiceId, text, signal })
       if (!sound) throw signal.reason
-      return { voiceId: voice.id, text, sound }
+      return { voiceId, text, sound }
     }
 
     /** Waits for the card's recordings and saves them. Whether the card got its audio. */
@@ -153,6 +186,20 @@ export function useAudioMaking(onDone: () => void) {
   }
 
   return { progress, start, close: () => setProgress(null) }
+}
+
+/** The languages of the cards' texts that none of the `voices` may read, in the order they are shown. */
+function languagesWithoutVoice(
+  cards: CardMissingAudio[],
+  voices: Voice[]
+): Language[] {
+  return languages
+    .map(({ value }) => value)
+    .filter(
+      (language) =>
+        cards.some((card) => card.languages.includes(language)) &&
+        !voiceFor(voices, language)
+    )
 }
 
 /** The answer of `request`, or `undefined` when it was given up with `signal`, which is no failure to report. */

@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { aiRequests, answerSpeech, holdSpeech, offerVoices, refuseSpeech, releaseSpeech } from "../ai.ts";
+import { aiRequests, answerSpeech, failVoices, holdSpeech, offerVoices, refuseSpeech, releaseSpeech } from "../ai.ts";
 import {
   edges,
   expectNoSidewaysScrolling,
@@ -118,6 +118,16 @@ async function expectPlayable(page: Page, cardId: string): Promise<void> {
   for (const { sound } of await cardAudio(cardId)) {
     expect(await playableSeconds(page, sound)).toBeCloseTo(0.2, 1);
   }
+}
+
+/** Checks that no audio was made and why, with the dialog left open for the learner to close. */
+async function expectNothingMade(page: Page, reason: string): Promise<void> {
+  await expect(notification(page, `Batch audio creation failed: ${reason}`)).toHaveAttribute("data-type", "error");
+  await expect(failures(page)).toHaveCount(0);
+  await expect(marks(page)).toHaveCount(0);
+  await expect(closeButton(page)).toBeVisible();
+  expect(await aiRequests()).toEqual([]);
+  expect(await rememberedCalls()).toEqual([]);
 }
 
 const readiness = async (cardId: string) => (await getCard(cardId))?.readiness;
@@ -605,6 +615,75 @@ test("a card that failed can be tried again", async ({ page }) => {
   await closeDialog(page);
 
   await expect(generateButton(page)).toHaveCount(0);
+});
+
+test("makes nothing without a Hungarian voice", async ({ page }) => {
+  await createVoices([
+    { ...germanVoice, displayName: "Enabled German Voice" },
+    { voiceId: testVoiceHu.id, language: "hu", displayName: "Disabled Hungarian Voice", isEnabled: false },
+  ]);
+  await createReviewed({
+    ...verstehen,
+    examples: [{ german: "Ich verstehe.", hungarian: "Értem.", chosen: true }],
+  });
+
+  await generateAudio(page, 1);
+
+  await expectNothingMade(page, "No enabled voice configurations for languages: hu");
+  await expect(finished(page, "0 / 1")).toBeVisible();
+  expect(await readiness("verstehen-erteni")).toBe("REVIEWED");
+  expect(await cardAudio("verstehen-erteni")).toEqual([]);
+
+  await closeDialog(page);
+
+  await expect(generateButton(page)).toHaveText("Generate audio for 1 cards");
+});
+
+test("makes nothing without any voice", async ({ page }) => {
+  await createReviewed(haus);
+
+  await generateAudio(page, 1);
+
+  await expectNothingMade(page, "No enabled voice configurations for languages: de, hu");
+});
+
+test("needs a voice also for a text that has audio", async ({ page }) => {
+  await createVoices([germanVoice]);
+  await createReviewed(haus);
+  await createCardAudio({ cardId: "haus-haz", text: "ház", language: "hu" });
+  const before = await cardAudio("haus-haz");
+
+  await generateAudio(page, 1);
+
+  await expectNothingMade(page, "No enabled voice configurations for languages: hu");
+  expect(await readiness("haus-haz")).toBe("REVIEWED");
+  expect(await cardAudio("haus-haz")).toEqual(before);
+});
+
+test("makes nothing when the voices cannot be loaded", async ({ page }) => {
+  await createBothVoices();
+  await createReviewed(haus);
+  await failVoices();
+
+  await generateAudio(page, 1);
+
+  await expectNothingMade(page, "Failed to fetch voice configurations");
+  expect(await readiness("haus-haz")).toBe("REVIEWED");
+  expect(await cardAudio("haus-haz")).toEqual([]);
+
+  await closeDialog(page);
+
+  await expect(generateButton(page)).toHaveText("Generate audio for 1 cards");
+
+  await offerVoices(accountVoices);
+  await generateButton(page).click();
+
+  await expectSuccess(page, 1);
+  expect(await readTexts("haus-haz")).toEqual([
+    ["Haus", "de"],
+    ["ház", "hu"],
+  ]);
+  expect(await readiness("haus-haz")).toBe("READY");
 });
 
 test("reloading ends the work and keeps finished cards", async ({ page }) => {
