@@ -15,6 +15,21 @@ CREATE TABLE audio_settings (
     CONSTRAINT audio_settings_pkey PRIMARY KEY (key)
 );
 
+CREATE TABLE card_audio (
+    id uuid NOT NULL,
+    card_id character varying(255) NOT NULL,
+    text text NOT NULL,
+    language character varying(10) NOT NULL,
+    voice_id character varying(255) NOT NULL,
+    model character varying(255) NOT NULL,
+    is_selected boolean DEFAULT false NOT NULL,
+    data bytea NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT card_audio_pkey PRIMARY KEY (id)
+);
+
+CREATE INDEX card_audio_card_idx ON card_audio USING btree (card_id);
+
 CREATE TABLE cards (
     id character varying(255) NOT NULL,
     source_id character varying(255) NOT NULL,
@@ -313,6 +328,7 @@ CREATE TABLE word_import_candidates (
 
 CREATE INDEX word_import_candidates_source_status_idx ON word_import_candidates USING btree (source_id, status);
 
+ALTER TABLE card_audio ADD CONSTRAINT card_audio_card_fkey FOREIGN KEY (card_id) REFERENCES cards(id) ON DELETE CASCADE;
 ALTER TABLE cards ADD CONSTRAINT card_source_id_fkey FOREIGN KEY (source_id) REFERENCES sources(id);
 ALTER TABLE documents ADD CONSTRAINT document_source_id_fkey FOREIGN KEY (source_id) REFERENCES sources(id) ON DELETE CASCADE;
 ALTER TABLE extraction_regions ADD CONSTRAINT extraction_region_source_fkey FOREIGN KEY (source_id) REFERENCES sources(id) ON DELETE CASCADE;

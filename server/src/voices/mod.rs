@@ -35,7 +35,7 @@ pub fn routes() -> Router<AppState> {
 }
 
 /// A language voices can be chosen for.
-#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Language {
     #[serde(rename = "de")]
     German,
@@ -45,7 +45,7 @@ pub enum Language {
 
 impl Language {
     /// Every language, in the order the Voices page shows them.
-    const ALL: [Self; 2] = [Self::German, Self::Hungarian];
+    pub const ALL: [Self; 2] = [Self::German, Self::Hungarian];
 
     /// The code it is stored as, which is also ElevenLabs' code for it.
     pub fn as_str(self) -> &'static str {

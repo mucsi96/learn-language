@@ -9,6 +9,7 @@ use chrono::{DateTime, Utc};
 use diesel::result::{DatabaseErrorKind, Error as DieselError};
 use diesel_async::{AsyncConnection, AsyncPgConnection};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::AppState;
 use crate::auth::{CreateDeck, ReadDecks};
@@ -18,6 +19,7 @@ use crate::extract;
 use crate::sources::{self, CardType};
 use crate::study::{History, calendar_days, histories};
 
+mod audio;
 mod completion;
 mod edit;
 mod gaps;
@@ -38,6 +40,7 @@ pub fn routes() -> Router<AppState> {
         .route("/cards/in-review", get(list_in_review))
         .route("/cards/mark-known", post(mark_known))
         .route("/cards/mark-suggested-known", post(mark_suggested_known))
+        .route("/cards/missing-audio", get(audio::list_missing))
         .route("/cards/move-to-draft", post(move_to_draft))
         .route("/cards/suggested-known", get(count_suggested_known))
         .route("/card", get(show).put(update).delete(remove))
@@ -349,6 +352,11 @@ fn parse_stored(
         Readiness::parse(&readiness).ok_or(UnknownStoredValue::Readiness(readiness))?,
         parse_card_type(card_type)?,
     ))
+}
+
+/// The stored text, or none when it is absent, `null` or blank.
+fn given(text: &Value) -> Option<&str> {
+    text.as_str().filter(|text| !text.trim().is_empty())
 }
 
 /// How many cards a source holds, as the Sources page shows them.
