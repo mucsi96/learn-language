@@ -122,9 +122,14 @@ This holds on both pages and for sentence cards too. Reason: what is shown and c
   - "Delete card" uses the existing `ConfirmationDialog`. `useDeleteReviewCard` removes the card from the cached
     list, so the others keep their state, and shows "Card deleted".
 - **Scrolling past**: `useScrolledPast(ref, onPassed)` watches the article with an `IntersectionObserver`. It
-  calls `onPassed` when a card that was in view no longer is. The card then approves, else saves its changes, else
-  does nothing. If a request of the card is still running, this waits for its end. A failure is reported and not
-  repeated until the card is passed again. Leaving the page disconnects the observer, so it saves nothing.
+  calls `onPassed` when a card that was in view no longer is. A card in review then approves if it can, else saves
+  its changes, else does nothing. A failure is reported and not repeated until the card is passed again. Leaving
+  the page disconnects the observer, so it saves nothing.
+  - A card already approved on this page is left as it is: no request is sent, and its unsaved changes stay on the
+    page until "Save card". Reason: `canBeApproved` stays true for it, so it would ask for approval again and be
+    refused with 409.
+  - If a request of the card is still running, the action waits for its end. Whether the card is approved, can be
+    approved or has changes is checked only then, so a card whose approval ends out of view is left as it is too.
 
 ### Client: Edit Card page and progress dialog
 
@@ -187,6 +192,12 @@ More tests cover rules of this design:
 
 - `approval api`: "refuses to approve a card without a favourite picture" (no page sends such a request).
 - `approval`: "a card that no longer waits in review is not approved".
+- `approval`: "scrolling past an approved card leaves it as it is". Of ten cards the learner approves the first with
+  "Mark as reviewed", then changes "Hungarian translation" of the first and of the second, which has no favourite,
+  without saving, and scrolls until both are out of view. Once the second card's change is stored, which shows that
+  passing cards has been handled, the learner scrolls back. No error notification has appeared, the first card's
+  field still shows the change, its "Save card" is available, and the stored card is reviewed with the translation it
+  was approved with.
 - `approval`: "approves a card while another picture is still being made". GPT Image 2.6 Sunburst and Flare have the
   count 1 and Sunburst is held (`holdPictures`). The learner marks Flare's picture, and "Mark as reviewed" is
   available; after clicking it the card is reviewed with only this picture, as favourite. Once Sunburst is
@@ -226,7 +237,8 @@ These scenarios are unchanged, and so are their tests in `editing`, which guard 
 - [One card with unreadable content fails the whole list] → accepted, as on the Edit Card page; completing a draft
   always stores readable content.
 - [A card can also leave the view when another one grows, for example by new pictures] → treated as scrolled past;
-  the learner had it in view, and it can be corrected.
+  the learner had it in view, and it can be corrected. Telling the two apart is not simple: the browser also moves
+  the scroll position by itself when content above grows, so a scroll event does not prove that the learner scrolled.
 - [The answer to an approval can get lost] → trying again answers that the card does not wait in review; its
   changes are already saved.
 
@@ -244,8 +256,8 @@ These scenarios are unchanged, and so are their tests in `editing`, which guard 
 - **The state of the pictures can no longer be read**: those ready by then stay on the page as changes that are
   not saved.
 - **"Add example image" while no image model is enabled** changes and saves nothing on the Cards In Review page.
-- **A picture that becomes ready after its card was scrolled past** is saved with "Save card" or when the card is
-  passed again.
+- **A picture that becomes ready after its card was scrolled past**: on a card still in review it is saved with "Save
+  card", "Mark as reviewed" or when the card is passed again; on an approved card only with "Save card".
 - **Cards due at the same moment**: ordered by identifier.
 - **A flagged card**: the page neither shows the flag nor offers to remove it, and approving keeps it.
 - **"Remove flag" on the Edit Card page** stays right after "Delete card", so "Mark as reviewed" comes after it.
