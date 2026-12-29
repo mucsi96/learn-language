@@ -13,7 +13,13 @@ import {
   translationRequests,
   useTokens,
 } from "../ai.ts";
-import { expectNoSidewaysScrolling, expectWithinScreenWidth, pictureColor, tableColumns } from "../app.ts";
+import {
+  expectNoSidewaysScrolling,
+  expectNoSidewaysScrollingIn,
+  expectWithinScreenWidth,
+  pictureColor,
+  tableColumns,
+} from "../app.ts";
 import {
   createGrammarCard,
   createPictures,
@@ -505,15 +511,7 @@ test("many failures fit a phone screen", async ({ page }) => {
   await last.scrollIntoViewIfNeeded();
   await expect(last).toBeInViewport({ ratio: 1 });
   await expectNoSidewaysScrolling(page);
-  // Neither the dialog nor the part of it that scrolls.
-  expect(
-    await dialog.evaluate((element) =>
-      [element, ...element.querySelectorAll("*")]
-        .filter((part) => getComputedStyle(part).overflowX !== "visible")
-        .filter((part) => part.clientWidth > 0 && part.scrollWidth > part.clientWidth)
-        .map((part) => part.textContent),
-    ),
-  ).toEqual([]);
+  await expectNoSidewaysScrollingIn(dialog);
   const close = dialog.getByRole("button", { name: "Close", exact: true });
   await expect(close).toBeInViewport({ ratio: 1 });
   await expect(reviewLink(page)).toBeInViewport({ ratio: 1 });

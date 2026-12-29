@@ -25,6 +25,15 @@ export function wav(seconds: number): Buffer {
   return Buffer.concat([header, Buffer.from(samples.buffer)]);
 }
 
+/** How many seconds of sound the browser finds in a stored `sound`. It fails when the browser cannot play it. */
+export function playableSeconds(page: Page, sound: Buffer): Promise<number> {
+  return page.evaluate(async (base64) => {
+    const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
+    const { duration } = await new OfflineAudioContext(1, 1, 24_000).decodeAudioData(bytes.buffer);
+    return duration;
+  }, sound.toString("base64"));
+}
+
 /** A text the browser has begun to play, read by the learner's voice with the id `voiceId`. */
 export type Reading = {
   voiceId: number;
