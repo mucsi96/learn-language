@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::{Gender, Readiness, WordType};
+use super::{Gender, Readiness, WordType, blank_gaps};
 use crate::sources::CardType;
 
 /// A card with everything the Edit Card page shows of it.
@@ -299,7 +299,13 @@ impl CardEdit {
             Self::Speech(edit) => has_favourite(&edit.pictures)
                 .then_some(())
                 .ok_or("The sentence needs a favourite picture"),
-            Self::Simple(_) | Self::Grammar(_) => Err("Cards of this kind cannot be approved"),
+            Self::Grammar(edit) => {
+                let (_, gaps) = blank_gaps(&edit.de);
+                (!gaps.is_empty())
+                    .then_some(())
+                    .ok_or("The sentence needs a gap")
+            }
+            Self::Simple(_) => Err("Cards of this kind cannot be approved"),
         }
     }
 }

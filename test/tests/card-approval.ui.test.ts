@@ -8,7 +8,13 @@ import {
   tableColumns,
   themeColor,
 } from "../app.ts";
-import { createPictures, createSentenceCard, createVocabularyCard, yellowPictureId } from "../cards.ts";
+import {
+  createGrammarCard,
+  createPictures,
+  createSentenceCard,
+  createVocabularyCard,
+  yellowPictureId,
+} from "../cards.ts";
 import { createExampleImage, createSource, enableModels, getCard, setImageCounts, setReadiness } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { redPicture, yellowPicture } from "../pictures.ts";
@@ -19,6 +25,7 @@ const redPictureId = "3c5e7a9b-1d2f-4b6a-8e0c-5f7a9b1c3d2e";
 
 const goetheA1 = { id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" };
 const speechA1 = { id: "speech-a1", name: "Speech A1", languageLevel: "A1", cardTypes: "SPEECH" };
+const grammarA1 = { id: "grammar-a1", name: "Grammar A1", languageLevel: "A1", cardTypes: "GRAMMAR" };
 
 const field = (page: Page, name: string) => page.getByRole("textbox", { name, exact: true });
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
@@ -1228,6 +1235,53 @@ test("approves a sentence card on its Edit Card page", async ({ page }) => {
           isSelected: true,
           images: [{ id: yellowPictureId, isFavorite: true }],
         },
+      ],
+    },
+  });
+});
+
+/** Selects the first `words` in `field`, as a learner would with the mouse. */
+async function selectWords(field: Locator, words: string): Promise<void> {
+  await expect(field).toHaveValue(new RegExp(words));
+  await field.evaluate((input: HTMLTextAreaElement, words) => {
+    const start = input.value.indexOf(words);
+    input.focus();
+    input.setSelectionRange(start, start + words.length);
+  }, words);
+}
+
+test("approves a grammar card on its Edit Card page", async ({ page }) => {
+  await createSource(grammarA1);
+  await createGrammarCard({
+    id: "gehen-perfekt",
+    readiness: "IN_REVIEW",
+    german: "Ich bin nach Hause gegangen.",
+    hungarian: "Hazamentem.",
+  });
+  const before = await getCard("gehen-perfekt");
+
+  await page.goto("/sources/grammar-a1/cards/gehen-perfekt");
+
+  await expect(page.getByRole("button", { name: /^(Delete card|Mark as reviewed|Update)$/ })).toHaveText([
+    "Delete card",
+    "Mark as reviewed",
+    "Update",
+  ]);
+  await expect(approveButton(page)).toBeDisabled();
+
+  await selectWords(field(page, "German sentence"), "gegangen");
+  await button(page, "Add Gap from Selection").click();
+  await approveButton(page).click();
+
+  await expect(notice(page, "Card marked as reviewed successfully")).toBeVisible();
+  await expect(approveButton(page)).toHaveCount(0);
+  await expect(field(page, "German sentence")).toHaveValue("Ich bin nach Hause [gegangen].");
+  expect(await getCard("gehen-perfekt")).toEqual({
+    ...before,
+    readiness: "REVIEWED",
+    data: {
+      examples: [
+        { de: "Ich bin nach Hause [gegangen].", translation: { hu: "Hazamentem." }, isSelected: true },
       ],
     },
   });
