@@ -8,6 +8,10 @@ use crate::chat_model_settings::{ChatModel, Provider};
 /// Leaves room for models that think before they answer.
 const TIMEOUT: Duration = Duration::from_mins(5);
 
+/// Anthropic requires a limit. It includes thinking, so it is far more than an
+/// answer needs.
+const ANTHROPIC_MAX_TOKENS: u32 = 16_000;
+
 /// What a chat model answered.
 pub struct ChatAnswer {
     /// `None` when the answer holds no text, as when the model declines.
@@ -34,56 +38,130 @@ impl AiClient {
         schema: &Value,
     ) -> Result<ChatAnswer, AiError> {
         match model.provider {
-            Provider::OpenAi => {
-                // Not stored at the provider: the prompts hold the learner's sentences.
-                let request = json!({
-                    "model": model.name,
-                    "input": prompt,
-                    "store": false,
-                    "text": {
-                        "format": {
-                            "type": "json_schema",
-                            "name": "answer",
-                            "strict": true,
-                            "schema": schema,
-                        },
-                    },
-                });
-                let answer = self.post_openai("/v1/responses", &request, TIMEOUT).await?;
-                Ok(ChatAnswer {
-                    text: response_text(&answer),
-                    tokens: response_tokens(&answer["usage"]),
-                })
-            }
-            provider @ (Provider::Anthropic | Provider::Xai | Provider::Google) => {
-                Err(AiError::UnsupportedProvider(provider))
-            }
+            Provider::OpenAi | Provider::Xai => self.ask_responses(model, prompt, schema).await,
+            Provider::Anthropic => self.ask_messages(model, prompt, schema).await,
+            Provider::Google => self.ask_generate_content(model, prompt, schema).await,
         }
+    }
+
+    /// The Responses API, which OpenAI and xAI share.
+    async fn ask_responses(
+        &self,
+        model: &ChatModel,
+        prompt: &str,
+        schema: &Value,
+    ) -> Result<ChatAnswer, AiError> {
+        let mut format = json!({ "type": "json_schema", "name": "answer", "schema": schema });
+        // xAI documents no such option: it always follows the schema.
+        if matches!(model.provider, Provider::OpenAi) {
+            format["strict"] = json!(true);
+        }
+        // Not stored at the provider: the prompts hold the learner's sentences.
+        let request = json!({
+            "model": model.name,
+            "input": prompt,
+            "store": false,
+            "text": { "format": format },
+        });
+        let answer = self
+            .post(model.provider, "/v1/responses", &request, TIMEOUT)
+            .await?;
+        // Besides messages, the output can hold what the model thought.
+        let messages = items(&answer["output"])
+            .filter(|item| item["type"] == "message")
+            .flat_map(|message| items(&message["content"]))
+            .filter(|part| part["type"] == "output_text");
+        Ok(ChatAnswer {
+            text: joined_text(messages),
+            tokens: responses_tokens(&answer["usage"]),
+        })
+    }
+
+    /// Anthropic's Messages API.
+    async fn ask_messages(
+        &self,
+        model: &ChatModel,
+        prompt: &str,
+        schema: &Value,
+    ) -> Result<ChatAnswer, AiError> {
+        let request = json!({
+            "model": model.name,
+            "max_tokens": ANTHROPIC_MAX_TOKENS,
+            "messages": [{ "role": "user", "content": prompt }],
+            "output_config": { "format": { "type": "json_schema", "schema": schema } },
+        });
+        let answer = self
+            .post(model.provider, "/v1/messages", &request, TIMEOUT)
+            .await?;
+        let texts = items(&answer["content"]).filter(|block| block["type"] == "text");
+        Ok(ChatAnswer {
+            text: joined_text(texts),
+            tokens: messages_tokens(&answer["usage"]),
+        })
+    }
+
+    /// Google's Gemini API.
+    async fn ask_generate_content(
+        &self,
+        model: &ChatModel,
+        prompt: &str,
+        schema: &Value,
+    ) -> Result<ChatAnswer, AiError> {
+        let request = json!({
+            "contents": [{ "role": "user", "parts": [{ "text": prompt }] }],
+            "generationConfig": {
+                "responseFormat": {
+                    "text": { "mimeType": "APPLICATION_JSON", "schema": schema },
+                },
+            },
+        });
+        let path = format!("/v1beta/models/{}:generateContent", model.name);
+        let answer = self.post(model.provider, &path, &request, TIMEOUT).await?;
+        let texts = items(&answer["candidates"][0]["content"]["parts"])
+            .filter(|part| part["thought"] != true);
+        Ok(ChatAnswer {
+            text: joined_text(texts),
+            tokens: generate_content_tokens(&answer["usageMetadata"]),
+        })
     }
 }
 
-/// The text of a Responses API answer: the `output_text` parts of its
-/// messages, among which there can also be what the model thought.
-fn response_text(answer: &Value) -> Option<String> {
-    let parts: Vec<&str> = answer["output"]
-        .as_array()?
-        .iter()
-        .filter(|item| item["type"] == "message")
-        .filter_map(|message| message["content"].as_array())
-        .flatten()
-        .filter(|part| part["type"] == "output_text")
-        .filter_map(|part| part["text"].as_str())
-        .collect();
-    (!parts.is_empty()).then(|| parts.concat())
+/// The items of a list in an answer, none when there is no list.
+fn items(list: &Value) -> impl Iterator<Item = &Value> {
+    list.as_array().into_iter().flatten()
 }
 
-/// The tokens of a Responses API answer. All but the input is output: not every
-/// provider counts thinking among its `output_tokens`, but the total has it.
-fn response_tokens(usage: &Value) -> Option<Tokens> {
+/// The `text` of all `parts` in a row, `None` when no part has one.
+fn joined_text<'a>(parts: impl Iterator<Item = &'a Value>) -> Option<String> {
+    let texts: Vec<&str> = parts.filter_map(|part| part["text"].as_str()).collect();
+    (!texts.is_empty()).then(|| texts.concat())
+}
+
+/// All but the input is output: OpenAI counts thinking among its
+/// `output_tokens` and xAI does not, but the total has it for both.
+fn responses_tokens(usage: &Value) -> Option<Tokens> {
     let input = token_count(&usage["input_tokens"])?;
     let total = token_count(&usage["total_tokens"])?;
     Some(Tokens {
         input,
         output: total.checked_sub(input)?,
+    })
+}
+
+/// Anthropic counts thinking among its `output_tokens`.
+fn messages_tokens(usage: &Value) -> Option<Tokens> {
+    Some(Tokens {
+        input: token_count(&usage["input_tokens"])?,
+        output: token_count(&usage["output_tokens"])?,
+    })
+}
+
+/// Google counts thinking apart, and leaves that count out when there was none.
+fn generate_content_tokens(usage: &Value) -> Option<Tokens> {
+    let answer = token_count(&usage["candidatesTokenCount"])?;
+    let thinking = token_count(&usage["thoughtsTokenCount"]).unwrap_or(0);
+    Some(Tokens {
+        input: token_count(&usage["promptTokenCount"])?,
+        output: answer.checked_add(thinking)?,
     })
 }

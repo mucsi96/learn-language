@@ -4,7 +4,7 @@ use azure_identity::WorkloadIdentityCredential;
 use azure_security_keyvault_secrets::SecretClient;
 use url::Url;
 
-use crate::ai::Endpoint;
+use crate::ai::{Endpoint, Endpoints};
 
 /// Settings read at startup. A missing value stops the server.
 pub struct Config {
@@ -16,7 +16,7 @@ pub struct Config {
     pub api_client_id: String,
     /// The secret that protects the stored API tokens, so it is never logged.
     pub token_encryption_key: String,
-    pub openai: Endpoint,
+    pub ai: Endpoints,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -57,9 +57,23 @@ impl Config {
             oidc_issuer: oidc_issuer(required("OIDC_ISSUER")?)?,
             api_client_id: required("API_CLIENT_ID")?,
             token_encryption_key: required("TOKEN_ENCRYPTION_KEY")?,
-            openai: Endpoint {
-                base_url: required("OPENAI_BASE_URL")?,
-                api_key: required("OPENAI_API_KEY")?,
+            ai: Endpoints {
+                openai: Endpoint {
+                    base_url: required("OPENAI_BASE_URL")?,
+                    api_key: required("OPENAI_API_KEY")?,
+                },
+                anthropic: Endpoint {
+                    base_url: required("ANTHROPIC_BASE_URL")?,
+                    api_key: required("ANTHROPIC_API_KEY")?,
+                },
+                xai: Endpoint {
+                    base_url: required("XAI_BASE_URL")?,
+                    api_key: required("XAI_API_KEY")?,
+                },
+                gemini: Endpoint {
+                    base_url: required("GEMINI_BASE_URL")?,
+                    api_key: required("GEMINI_API_KEY")?,
+                },
             },
         })
     }
@@ -80,9 +94,23 @@ impl Config {
             oidc_issuer: oidc_issuer(entra_issuer(&secret(&client, "tenant-id").await?))?,
             api_client_id: secret(&client, "api-client-id").await?,
             token_encryption_key: secret(&client, "token-encryption-key").await?,
-            openai: Endpoint {
-                base_url: "https://api.openai.com".to_owned(),
-                api_key: secret(&client, "openai-api-key").await?,
+            ai: Endpoints {
+                openai: Endpoint {
+                    base_url: "https://api.openai.com".to_owned(),
+                    api_key: secret(&client, "openai-api-key").await?,
+                },
+                anthropic: Endpoint {
+                    base_url: "https://api.anthropic.com".to_owned(),
+                    api_key: secret(&client, "anthropic-api-key").await?,
+                },
+                xai: Endpoint {
+                    base_url: "https://api.grok.com".to_owned(),
+                    api_key: secret(&client, "xai-api-key").await?,
+                },
+                gemini: Endpoint {
+                    base_url: "https://generativelanguage.googleapis.com".to_owned(),
+                    api_key: secret(&client, "gemini-api-key").await?,
+                },
             },
         })
     }

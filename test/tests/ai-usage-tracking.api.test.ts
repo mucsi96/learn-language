@@ -1,9 +1,16 @@
 // The usage log routes' own checks: learners without the needed permission, and wishes to clear
 // that the page never sends. Also the exact cost of a call, which no page shows.
 import { expect, test } from "vitest";
-import { answerScenes, drawPicture, makePictures, useTokens } from "../ai.ts";
+import { answerScenes, type ChatTokens, drawPicture, makePictures, useTokens } from "../ai.ts";
 import { getAccessToken, getReaderAccessToken } from "../auth.ts";
-import { enableModels, rememberCalls, rememberedCalls, rememberedUsage, setImageCounts } from "../db.ts";
+import {
+  enableModels,
+  rememberCalls,
+  rememberedCalls,
+  rememberedUsage,
+  setImageCounts,
+  type StoredUsage,
+} from "../db.ts";
 import { redPicture } from "../pictures.ts";
 import { pod } from "../pod.ts";
 
@@ -93,4 +100,70 @@ test("prices image input tokens on their own", async () => {
         response: null,
       },
     ]);
+});
+
+const scenes = ["A woman asks a conductor beside a waiting train"];
+
+/**
+ * Has `model` describe a scene and report `tokens` for it. No picture is arranged,
+ * so drawing is refused and the chat call is the only one logged.
+ */
+async function describeScene(model: string, tokens: ChatTokens): Promise<void> {
+  await setImageCounts([{ model: "gpt-image-2.6-flare-medium", count: 1 }]);
+  await enableModels([{ model, task: "IMAGE_DESCRIPTION", primary: true }]);
+  await answerScenes(scenes);
+  await useTokens({ chat: tokens });
+
+  await makePictures("Wann fährt der Zug ab?");
+}
+
+/** The logged call of `describeScene`. */
+function sceneCall(model: string, usage: { inputTokens: number; outputTokens: number; costUsd: number }): StoredUsage {
+  return {
+    model,
+    type: "CHAT",
+    task: "IMAGE_DESCRIPTION",
+    imageCount: null,
+    ...usage,
+    response: JSON.stringify({ scenes }),
+  };
+}
+
+for (const { model, costUsd } of [
+  { model: "gpt-6.1-sol", costUsd: 0.007 },
+  { model: "gpt-6-astra", costUsd: 0.035 },
+  { model: "gpt-6-sol", costUsd: 0.007 },
+  { model: "gpt-5.5", costUsd: 0.02 },
+  { model: "gpt-5.6-sol", costUsd: 0.02 },
+  { model: "gpt-5.6-terra", costUsd: 0.008 },
+  { model: "gpt-5.6-luna", costUsd: 0.0008 },
+  { model: "claude-sonnet-4-5", costUsd: 0.0105 },
+  { model: "claude-sonnet-5", costUsd: 0.007 },
+  { model: "claude-haiku-4-5", costUsd: 0.0035 },
+  { model: "claude-opus-4-8", costUsd: 0.0175 },
+  { model: "claude-opus-5-5", costUsd: 0.014 },
+  { model: "grok-4.6", costUsd: 0.005 },
+  { model: "grok-4.3", costUsd: 0.0025 },
+  { model: "gemini-3.1-pro-preview", costUsd: 0.008 },
+  { model: "gemini-3-flash-preview", costUsd: 0.002 },
+  { model: "gemini-3.5-flash", costUsd: 0.00525 },
+  { model: "gemini-3.6-flash", costUsd: 0.00525 },
+  { model: "gemini-3.7-flash", costUsd: 0.00525 },
+]) {
+  test(`prices a call by ${model}`, async () => {
+    // The 500 output tokens of the call include those spent on thinking.
+    await describeScene(model, { input: 1000, answer: 300, thinking: 200 });
+
+    await expect
+      .poll(rememberedUsage, { timeout: 3000 })
+      .toEqual([sceneCall(model, { inputTokens: 1000, outputTokens: 500, costUsd })]);
+  });
+}
+
+test("rounds each part of a chat call's cost", async () => {
+  await describeScene("grok-4.3", { input: 3, answer: 1, thinking: 0 });
+
+  await expect
+    .poll(rememberedUsage, { timeout: 3000 })
+    .toEqual([sceneCall("grok-4.3", { inputTokens: 3, outputTokens: 1, costUsd: 0.000007 })]);
 });

@@ -1,7 +1,8 @@
 // Who may have pictures made: the browser tests stand in for the gateway with a
-// token that may create decks, so a refusal can only be seen here.
+// token that may create decks, so a refusal can only be seen here. Also what each
+// provider is asked, which no page shows.
 import { expect, test } from "vitest";
-import { aiRequests, answerScenes, drawPicture } from "../ai.ts";
+import { aiRequests, answerScenes, drawPicture, makePictures } from "../ai.ts";
 import { getAccessToken, getReaderAccessToken } from "../auth.ts";
 import { createVocabularyCard } from "../cards.ts";
 import { createSource, enableModels, rememberedCalls, setImageCounts } from "../db.ts";
@@ -35,13 +36,13 @@ test("refuses learners without permission to create decks", async () => {
   await enableModels([{ model: "gemini-3.1-pro-preview", task: "IMAGE_DESCRIPTION", primary: true }]);
   await answerScenes(["A woman asks a conductor beside a waiting train"]);
   await drawPicture("gpt-image-2.6-flare", redPicture);
-  const makePictures = (token: string) =>
+  const requestPictures = (token: string) =>
     fromApp("image-generation-jobs", token, "POST", { sentence: "Wann fährt der Zug ab?" });
   const readJob = (id: string, token: string) => fromApp(`image-generation-jobs?id=${id}`, token);
 
   const reader = await getReaderAccessToken();
   const refusals = [
-    await makePictures(reader),
+    await requestPictures(reader),
     await readJob("8a9b0c1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d", reader),
   ];
 
@@ -55,7 +56,7 @@ test("refuses learners without permission to create decks", async () => {
   // The same request by a learner who may create decks, with a primary model of OpenAI.
   const learner = await getAccessToken();
   await fromApp("chat-model-settings/primary", learner, "PUT", { task: "IMAGE_DESCRIPTION", model: "gpt-5.6-sol" });
-  const accepted = await makePictures(learner);
+  const accepted = await requestPictures(learner);
 
   expect(accepted.status).toBe(201);
   const jobs = (await accepted.json()) as { id: string; model: string }[];
@@ -87,3 +88,59 @@ test("refuses learners without permission to create decks", async () => {
     },
   ]);
 });
+
+/** The form every provider is asked to answer in. */
+const scenesSchema = expect.objectContaining({ type: "object", required: ["scenes"] });
+const promptWithSentence = expect.stringContaining("Wann fährt der Zug ab?");
+
+for (const { model, path, body } of [
+  {
+    model: "claude-opus-5-5",
+    path: "/anthropic/v1/messages",
+    body: {
+      model: "claude-opus-5-5",
+      max_tokens: 16000,
+      messages: [{ role: "user", content: promptWithSentence }],
+      output_config: { format: { type: "json_schema", schema: scenesSchema } },
+    },
+  },
+  {
+    model: "grok-4.6",
+    path: "/xai/v1/responses",
+    body: {
+      model: "grok-4.6",
+      input: promptWithSentence,
+      store: false,
+      text: { format: { type: "json_schema", name: "answer", schema: scenesSchema } },
+    },
+  },
+  {
+    model: "gemini-3.7-flash",
+    path: "/gemini/v1beta/models/gemini-3.7-flash:generateContent",
+    body: {
+      contents: [{ role: "user", parts: [{ text: promptWithSentence }] }],
+      generationConfig: { responseFormat: { text: { mimeType: "APPLICATION_JSON", schema: scenesSchema } } },
+    },
+  },
+]) {
+  test(`draws the scene that ${model} describes`, async () => {
+    await setImageCounts([{ model: "gpt-image-2.6-flare-medium", count: 1 }]);
+    await enableModels([{ model, task: "IMAGE_DESCRIPTION", primary: true }]);
+    await answerScenes(["A woman asks a conductor beside a waiting train"]);
+    await drawPicture("gpt-image-2.6-flare", redPicture);
+
+    await makePictures("Wann fährt der Zug ab?");
+
+    await expect.poll(aiRequests, { timeout: 3000 }).toEqual([
+      { path, body },
+      {
+        path: "/openai/v1/images/generations",
+        body: expect.objectContaining({
+          prompt: expect.stringContaining("A woman asks a conductor beside a waiting train"),
+        }),
+      },
+    ]);
+    // Until the picture is logged, too, so that nothing of it reaches the next test.
+    await expect.poll(async () => (await rememberedCalls()).length, { timeout: 3000 }).toBe(2);
+  });
+}
