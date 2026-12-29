@@ -2,8 +2,8 @@
 // answers. Each provider is served under its own name, such as /openai. The
 // tests say what is answered (POST /control) and read what was asked
 // (GET /requests); until they say it, a call is refused with 503, and the account
-// at ElevenLabs has no voices. POST /hold and
-// POST /release decide when an image model answers.
+// at ElevenLabs has no voices. POST /hold and POST /release decide when an image
+// model answers.
 import { createServer } from "node:http";
 
 const port = 8154;
