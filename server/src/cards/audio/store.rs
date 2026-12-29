@@ -8,7 +8,7 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use super::{Recording, texts};
-use crate::cards::Readiness;
+use crate::cards::{Readiness, parse_card_type};
 use crate::error::AppError;
 use crate::schema::learn_language::{card_audio, cards};
 use crate::sources::CardType;
@@ -17,25 +17,29 @@ use crate::voices;
 /// How ready a card is that gets audio: approved, or already offered for study.
 const NEEDING_AUDIO: [&str; 2] = [Readiness::Reviewed.as_str(), Readiness::Ready.as_str()];
 
+/// The kinds of cards that get audio.
+const TYPES_WITH_AUDIO: [&str; 2] = [CardType::Vocabulary.as_str(), CardType::Speech.as_str()];
+
 /// A card whose texts need audio, with what its existing audio reads.
 pub struct Candidate {
     pub id: String,
     pub source_id: String,
+    pub card_type: CardType,
     /// Its content as stored.
     pub data: Value,
     /// The text of each of its audios, in no particular order.
     pub audio_texts: Vec<String>,
 }
 
-/// Every reviewed or ready vocabulary card, whatever its source: the earliest
-/// due first, then by identifier by code point. The sound itself is not read,
-/// since it is large.
-pub async fn candidates(conn: &mut AsyncPgConnection) -> diesel::QueryResult<Vec<Candidate>> {
-    let cards: Vec<(String, String, Value)> = cards::table
-        .filter(cards::type_.eq(CardType::Vocabulary.as_str()))
+/// Every reviewed or ready card of a kind that gets audio, whatever its source:
+/// the earliest due first, then by identifier by code point. The sound itself is
+/// not read, since it is large.
+pub async fn candidates(conn: &mut AsyncPgConnection) -> Result<Vec<Candidate>, AppError> {
+    let cards: Vec<(String, String, String, Value)> = cards::table
+        .filter(cards::type_.eq_any(TYPES_WITH_AUDIO))
         .filter(cards::readiness.eq_any(NEEDING_AUDIO))
         .order((cards::due, cards::id.collate(C)))
-        .select((cards::id, cards::source_id, cards::data))
+        .select((cards::id, cards::source_id, cards::type_, cards::data))
         .load(conn)
         .await?;
     let audio: Vec<(String, String)> = card_audio::table
@@ -47,24 +51,27 @@ pub async fn candidates(conn: &mut AsyncPgConnection) -> diesel::QueryResult<Vec
     for (card_id, text) in audio {
         texts_by_card.entry(card_id).or_default().push(text);
     }
-    Ok(cards
+    cards
         .into_iter()
-        .map(|(id, source_id, data)| Candidate {
-            audio_texts: texts_by_card.remove(&id).unwrap_or_default(),
-            id,
-            source_id,
-            data,
+        .map(|(id, source_id, card_type, data)| {
+            Ok(Candidate {
+                audio_texts: texts_by_card.remove(&id).unwrap_or_default(),
+                id,
+                source_id,
+                card_type: parse_card_type(card_type).map_err(AppError::internal)?,
+                data,
+            })
         })
-        .collect())
+        .collect()
 }
 
-/// Stores the `recordings` of the texts that the source's vocabulary card `id`
-/// misses, each as the one chosen for its text, deletes the card's audio that
-/// reads none of its texts any more, and makes the card ready to study, touching
+/// Stores the `recordings` of the texts that the source's card `id` misses,
+/// each as the one chosen for its text, deletes the card's audio that reads
+/// none of its texts any more, and makes the card ready to study, touching
 /// nothing else of it. A recording of a text that has its audio by now, or that
-/// the card no longer has, is dropped. Refuses with the reason, writing nothing,
-/// when the card would still miss audio or is no longer one that gets audio, or
-/// when a voice is gone.
+/// the card no longer has, is dropped. Refuses with the reason, writing
+/// nothing, when the card would still miss audio or is no longer one that gets
+/// audio, or when a voice is gone.
 pub async fn complete(
     conn: &mut AsyncPgConnection,
     source_id: &str,
@@ -75,11 +82,11 @@ pub async fn complete(
     let refused = |reason: &'static str| AppError::Conflict(reason.into());
     conn.transaction(async |conn| {
         // Locked, so its texts and its audio stay as they are read here.
-        let (readiness, data): (String, Value) = cards::table
+        let (readiness, card_type, data): (String, String, Value) = cards::table
             .find(id)
             .filter(cards::source_id.eq(source_id))
-            .filter(cards::type_.eq(CardType::Vocabulary.as_str()))
-            .select((cards::readiness, cards::data))
+            .filter(cards::type_.eq_any(TYPES_WITH_AUDIO))
+            .select((cards::readiness, cards::type_, cards::data))
             .for_update()
             .first(conn)
             .await
@@ -100,7 +107,8 @@ pub async fn complete(
                 .ok_or_else(|| refused("The voice no longer exists"))?;
             read.push((voice, recording));
         }
-        let needed = texts::needed(&data);
+        let card_type = parse_card_type(card_type).map_err(AppError::internal)?;
+        let needed = texts::needed(card_type, &data);
         let needed_texts: Vec<String> = needed.iter().map(|needed| needed.text.clone()).collect();
         let rows = texts::missing(needed, &existing_texts)
             .iter()

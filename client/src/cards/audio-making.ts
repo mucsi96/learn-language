@@ -35,7 +35,7 @@ type AudioState =
   | Working
   | { state: "failed"; reason: string }
 
-export type CardProgress = Pick<CardMissingAudio, "id" | "word"> & AudioState
+export type CardProgress = Pick<CardMissingAudio, "id" | "name"> & AudioState
 
 export type AudioProgress = {
   /** How many cards were to get their audio. */
@@ -72,7 +72,7 @@ export function useAudioMaking(onDone: () => void) {
         progress && {
           ...progress,
           cards: progress.cards.map((card) =>
-            card.id === id ? { id, word: card.word, ...next(card) } : card
+            card.id === id ? { id, name: card.name, ...next(card) } : card
           ),
         }
     )
@@ -112,7 +112,7 @@ export function useAudioMaking(onDone: () => void) {
     const { signal } = (leaving.current = new AbortController())
     setProgress({
       total: cards.length,
-      cards: cards.map(({ id, word }) => ({ id, word, state: "waiting" })),
+      cards: cards.map(({ id, name }) => ({ id, name, state: "waiting" })),
     })
 
     function makeNothing(reason: string) {

@@ -8,7 +8,7 @@ import {
   tableColumns,
 } from "../app.ts";
 import { playableSeconds } from "../audio.ts";
-import { createPictures, createVocabularyCard, yellowPictureId } from "../cards.ts";
+import { createPictures, createSentenceCard, createVocabularyCard, yellowPictureId } from "../cards.ts";
 import {
   cardAudio,
   createCard,
@@ -91,6 +91,10 @@ const germanVoice = { voiceId: testVoiceDe.id, language: "de" };
 /** Adds a vocabulary card that is reviewed unless told otherwise. */
 const createReviewed = (card: Parameters<typeof createVocabularyCard>[0]) =>
   createVocabularyCard({ readiness: "REVIEWED", ...card });
+
+/** Adds the source "Speech A1", which holds sentence cards. */
+const createSpeechA1 = () =>
+  createSource({ id: "speech-a1", name: "Speech A1", languageLevel: "A1", cardTypes: "SPEECH" });
 
 const verstehen = {
   id: "verstehen-erteni",
@@ -373,6 +377,68 @@ test("missing and blank texts need no audio", async ({ page }) => {
   await expectSuccess(page, 1);
   expect(await readTexts("nur-deutsch")).toEqual([["Haus", "de"]]);
   expect(await readiness("nur-deutsch")).toBe("READY");
+});
+
+test("a sentence card gets audio", async ({ page }) => {
+  await createBothVoices();
+  await createSpeechA1();
+  await createPictures();
+  await createSentenceCard({
+    id: "a1b2c3d4",
+    sourcePageNumber: 20,
+    readiness: "REVIEWED",
+    german: "Guten Morgen, wie geht es Ihnen?",
+    hungarian: "Jó reggelt, hogy van?",
+    english: "Good morning, how are you?",
+    pictures: [{ id: yellowPictureId, favourite: true }],
+  });
+  const before = await getCard("a1b2c3d4");
+
+  await generateAudio(page, 1);
+
+  await expectSuccess(page, 1);
+  await expect(mark(page, "Guten Morgen, wie geht es Ihnen?")).toHaveAccessibleDescription(
+    "Completed. Guten Morgen, wie geht es Ihnen?: Done",
+  );
+  expect(await cardAudio("a1b2c3d4")).toMatchObject([
+    { text: "Guten Morgen, wie geht es Ihnen?", language: "de", voiceId: testVoiceDe.id },
+    { text: "Jó reggelt, hogy van?", language: "hu", voiceId: testVoiceHu.id },
+  ]);
+  await expectPlayable(page, "a1b2c3d4");
+  // Its favourite picture among the rest.
+  expect(await getCard("a1b2c3d4")).toEqual({ ...before, readiness: "READY" });
+});
+
+test("a sentence card without a Hungarian translation needs only German audio", async ({ page }) => {
+  await createVoices([germanVoice]);
+  await createSpeechA1();
+  await createSentenceCard({ id: "ich-gehe", readiness: "REVIEWED", german: "Ich gehe nach Hause." });
+
+  await generateAudio(page, 1);
+
+  await expectSuccess(page, 1);
+  expect(await readTexts("ich-gehe")).toEqual([["Ich gehe nach Hause.", "de"]]);
+  expect(await readiness("ich-gehe")).toBe("READY");
+});
+
+test("reads only the first of several sentences", async ({ page }) => {
+  await createBothVoices();
+  await createSpeechA1();
+  await createSentenceCard({
+    id: "gruesse",
+    german: "Guten Morgen!",
+    hungarian: "Jó reggelt!",
+    chosen: false,
+    furtherSentences: [{ german: "Guten Abend!", hungarian: "Jó estét!", chosen: true }],
+  });
+
+  await generateAudio(page, 1);
+
+  await expectSuccess(page, 1);
+  expect(await readTexts("gruesse")).toEqual([
+    ["Guten Morgen!", "de"],
+    ["Jó reggelt!", "hu"],
+  ]);
 });
 
 test("makes only the missing audio", async ({ page }) => {
