@@ -10,12 +10,13 @@ Telling the learner when an AI provider refuses work for billing reasons: which 
 
 A refusal by OpenAI, Anthropic or ElevenLabs SHALL count as billing trouble when the provider gives as its
 reason that payment is required, that credits, balance or the paid quota are used up or too low, or that a
-spending or billing limit is reached. This SHALL hold for all work asked of the provider: chat answers,
-pictures, audio and the list of voices.
+spending or billing limit is reached. For ElevenLabs, a refusal because the work needs a paid or higher
+subscription SHALL count as well. This SHALL hold for all work asked of the provider: chat answers, pictures,
+audio and the list of voices.
 
 #### Scenario: Reasons that count
 
-- **GIVEN** a signed-in learner without billing alerts, and each of these refusals in turn: OpenAI with the reason "insufficient_quota" and "You have no credits remaining.", or with "You exceeded your current quota, please check your plan and billing details."; Anthropic with "Your credit balance is too low to access the Anthropic API.", with "Your organization has reached its monthly spend cap.", or by requiring payment with "Check your payment method."; ElevenLabs with the reason "quota_exceeded" and "This request exceeds your quota of characters.", or by requiring payment with "Not enough credits."
+- **GIVEN** a signed-in learner without billing alerts, and each of these refusals in turn: OpenAI with the reason "insufficient_quota" and "You have no credits remaining.", or with "You exceeded your current quota, please check your plan and billing details."; Anthropic with "Your credit balance is too low to access the Anthropic API.", with "Your organization has reached its monthly spend cap.", or by requiring payment with "Check your payment method."; ElevenLabs with the reason "quota_exceeded" and "This request exceeds your quota of characters.", with the reason "subscription_required", or by requiring payment with "Not enough credits."
 - **WHEN** the provider refuses work with it
 - **THEN** exactly one alert is shown, "OpenAI billing needs attention", "Anthropic billing needs attention" or "ElevenLabs billing needs attention", that of the provider that refused
 
@@ -27,9 +28,9 @@ pictures, audio and the list of voices.
 
 ### Requirement: Failures that are no billing trouble
 
-Being asked to slow down or to try again later, a refused key, missing permission, invalid input, a fault
-on the provider's side and no answer at all SHALL NOT raise a billing alert. They stay the failures they are
-without this capability.
+Being asked to slow down or to try again later, a refused key, missing permission that no payment or
+subscription would give, invalid input, a fault on the provider's side and no answer at all SHALL NOT raise a
+billing alert. They stay the failures they are without this capability.
 
 #### Scenario: Temporary rate limiting is no billing trouble
 
@@ -190,28 +191,31 @@ trouble SHALL stay and the alert SHALL show its time. Trouble already resolved e
 
 When marking as resolved cannot be saved, the alert SHALL stay and say "Could not mark this issue resolved.
 Please try again.", in addition to the app's error notification (see `app-shell`), and its button SHALL be
-available again. Other alerts SHALL NOT show this text.
+available again.
 
 #### Scenario: Resolving fails and is tried again
 
 - **GIVEN** a signed-in learner on the home page with the alerts "OpenAI billing needs attention" and "Anthropic billing needs attention"
 - **WHEN** the learner clicks "I've resolved billing" in the alert of OpenAI, and saving fails with the reason "Service unavailable"
-- **THEN** the alert of OpenAI says "Could not mark this issue resolved. Please try again." and that of Anthropic does not
+- **THEN** the alert of OpenAI says "Could not mark this issue resolved. Please try again.", its button is available, and the alert of Anthropic is still shown
+- **AND** a notification shows "An error occurred." followed by "Service unavailable"
 - **WHEN** the learner clicks the button again and saving succeeds
 - **THEN** only the alert of Anthropic is shown
 
 ### Requirement: Billing status that cannot be checked
 
 When the app cannot find out whether there is billing trouble, the page SHALL say "Could not check AI billing
-status." with a button "Retry billing status", announced to assistive technology without interrupting. Alerts
-already shown SHALL stay, and the rest of the page SHALL stay usable. The text SHALL disappear as soon as a
-check succeeds, by the button or by itself.
+status." with a button "Retry billing status", announced to assistive technology without interrupting, in
+addition to the app's error notification for each failed check (see `app-shell`). Alerts already shown SHALL
+stay, and the rest of the page SHALL stay usable. The text SHALL disappear as soon as a check succeeds, by the
+button or by itself.
 
 #### Scenario: Checking fails and is tried again
 
 - **GIVEN** a signed-in learner, and billing trouble at OpenAI
 - **WHEN** the learner opens the Sources page and checking the billing status fails with the reason "Service unavailable"
 - **THEN** the heading "Sources", the text "Could not check AI billing status." and the button "Retry billing status" are shown, and no alert
+- **AND** a notification shows "An error occurred." followed by "Service unavailable"
 - **WHEN** checking works again and the learner clicks "Retry billing status"
 - **THEN** the text and the button are gone and the alert "OpenAI billing needs attention" is shown
 
@@ -226,9 +230,10 @@ check succeeds, by the button or by itself.
 ### Requirement: Billing trouble as the reason
 
 Wherever the app gives a reason for AI work that failed, and billing trouble was among the causes, the reason
-SHALL be "<provider> reported an API credit or billing problem. Review credits, payment settings and spending
-limits, then retry the failed operation." It SHALL take the place of the reason given otherwise. When several
-providers refused for billing reasons, one of them SHALL be named.
+SHALL, except as "Voices refused when making audio starts" says, be "<provider> reported an API credit or
+billing problem. Review credits, payment settings and spending limits, then retry the failed operation." It
+SHALL take the place of the reason given otherwise. When several providers refused for billing reasons, one of
+them SHALL be named.
 
 #### Scenario: The scene for a picture is refused
 
@@ -237,12 +242,27 @@ providers refused for billing reasons, one of them SHALL be named.
 - **THEN** exactly one notification shows "An error occurred." followed by "OpenAI reported an API credit or billing problem. Review credits, payment settings and spending limits, then retry the failed operation."
 - **AND** no picture is shown and "Add example image" is available
 
+### Requirement: Voices refused when making audio starts
+
+When ElevenLabs refuses the list of voices for billing reasons as making audio for cards starts, the message
+SHALL stay "Batch audio creation failed: Failed to fetch voice configurations" (see "Voices that cannot be
+loaded" in `card-audio`), and the alert SHALL be raised all the same.
+
+#### Scenario: The voices are refused for billing reasons
+
+- **GIVEN** a signed-in learner without billing alerts, with the enabled male German voice Test Voice DE of the model Eleven v3, no remembered AI calls, and only the reviewed vocabulary card haus for "Haus" without translations, examples and audio
+- **WHEN** the learner opens the Cards In Review page, ElevenLabs begins to refuse to list the voices with the reason "quota_exceeded" and "This request exceeds your quota of characters.", and the learner clicks "Generate audio for 1 cards"
+- **THEN** the message "Batch audio creation failed: Failed to fetch voice configurations" is shown, marked as an error
+- **AND** no text is read, haus is still reviewed and has no audio, and the product remembers no AI call
+- **WHEN** the learner clicks "Close"
+- **THEN** the alert "ElevenLabs billing needs attention" is shown
+
 ### Requirement: Billing alerts on small screens and while studying
 
 On a phone-sized screen alerts SHALL fit the screen width without scrolling the page sideways. While a card is
-studied, all alerts together SHALL take up at most a third of the screen's height and scroll inside themselves
-when they need more, so that the header, the flashcard and the grading controls stay in view (see
-`card-study`).
+studied, the header, the flashcard and the grading controls SHALL stay in view however many alerts there are
+(see "The study page fits the screen" in `card-study`), and the link and the button of every alert SHALL stay
+within reach.
 
 #### Scenario: Alerts on a phone-sized screen
 
@@ -254,8 +274,8 @@ when they need more, so that the header, the flashcard and the grading controls 
 
 - **GIVEN** a signed-in learner on a screen 390 pixels wide and 844 pixels high, billing trouble at OpenAI and ElevenLabs, and the source "Goethe A1" (identifier goethe-a1, card type Vocabulary) holding the ready vocabulary card lernen, translated as "tanulni", in the new state and due now
 - **WHEN** the learner starts a study session of goethe-a1 and clicks "tanulni" on the flashcard
-- **THEN** the alerts take up at most 281 pixels of the height, and scrolling inside them brings the button "I've resolved billing" of ElevenLabs into view
-- **AND** the buttons "Profile menu", "Incorrect" and "Correct" are entirely visible, the flashcard shows "lernen", if needed after scrolling inside the card, and the page does not scroll
+- **THEN** the buttons "Profile menu", "Incorrect" and "Correct" are entirely visible, the flashcard shows "lernen", if needed after scrolling inside the card, and the page does not scroll
+- **AND** the learner can bring the link and the button "I've resolved billing" of each of the two alerts into view and use them
 
 ### Requirement: Who may see and resolve billing alerts
 

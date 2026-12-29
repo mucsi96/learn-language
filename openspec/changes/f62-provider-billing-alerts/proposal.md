@@ -16,7 +16,7 @@ persistent alert now names the provider, explains what to do and links there.
 - Being asked to slow down, a wrong key and other failures raise no alert.
 - Where the app gives a reason for failed AI work (completing drafts, making pictures, making and previewing
   audio), a billing refusal is named as such.
-- When the billing status itself cannot be checked, a quiet line on the page says so and offers a retry.
+- When the billing status itself cannot be checked, a line on the page says so and offers a retry.
 
 ## Capabilities
 
@@ -30,7 +30,6 @@ persistent alert now names the provider, explains what to do and links there.
 - `draft-completion`: the reason for a card that no model could complete when billing was involved.
 - `card-images`: the reason for pictures that an image model refused for billing reasons.
 - `card-audio`: the reason for previews and cards whose audio was refused for billing reasons.
-- `app-shell`: checks for billing alerts report their failure on the page instead of in a notification.
 
 ## Impact
 
