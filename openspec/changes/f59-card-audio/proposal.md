@@ -16,9 +16,11 @@ that has its audio becomes ready to study.
 - A card whose audio is complete becomes ready. Its learning progress is not touched.
 - A dialog shows the progress of every card, and how many texts are being read and are waiting.
 - A card fails as a whole and stays as it was; the others are still made. Messages say how many cards
-  succeeded and how many failed, and the failed ones can be tried again.
-- When a needed language has no voice that may be used, nothing is made and the learner is told which
-  language it is.
+  succeeded and how many failed, and the failed ones can be tried again. The message about failed cards
+  only gives their number; the reason is in the hint of each card's mark.
+- When a language of the cards has no voice that may be used, nothing is made and the learner is told
+  which language it is. When the voices cannot be loaded, nothing is made either, and the learner is told
+  so and can try again.
 - Every text read appears in the usage log.
 
 ## Capabilities

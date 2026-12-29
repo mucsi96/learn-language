@@ -7,7 +7,7 @@
 A vocabulary card SHALL need audio for up to four texts: its German word, its Hungarian translation, and
 the German and the Hungarian sentence of its chosen example. A text that is missing or blank needs none,
 nor does anything else on the card. A text has its audio when the card has audio that reads exactly this
-text, whichever voice and model made it. A simple card SHALL never need audio.
+text, in whichever voice, model and language. A simple card SHALL never need audio.
 
 #### Scenario: Only the chosen example is read
 
@@ -26,6 +26,12 @@ text, whichever voice and model made it. A simple card SHALL never need audio.
 - **GIVEN** a signed-in learner with only the ready vocabulary card haus-haz for "Haus" (Hungarian "ház") without examples, which has audio for both texts
 - **WHEN** the learner changes "Hungarian translation" to "épület" on its Edit Card page, clicks "Update" and opens the Cards In Review page
 - **THEN** the button "Generate audio for 1 cards" is shown
+
+#### Scenario: Audio of the same text in the other language counts
+
+- **GIVEN** a signed-in learner whose only card is the reviewed vocabulary card modern for "modern" (Hungarian "modern") without examples, which has one audio, reading "modern" in German
+- **WHEN** the learner opens the Cards In Review page
+- **THEN** no button to generate audio is shown
 
 #### Scenario: Simple cards need no audio
 
@@ -107,8 +113,9 @@ page.
 ### Requirement: Making the missing audio
 
 Clicking the button SHALL make audio for every text that misses it, of every card counted, and add it to
-its card for good. Audio the card already has for its texts SHALL be kept and not made again. The rules
-of "Spoken text" and "Audio without silence" apply.
+its card for good. Audio the card already has for its texts SHALL be kept and not made again. When the
+German and the Hungarian text are the same and miss audio, each SHALL be read in its own language. The
+rules of "Spoken text" and "Audio without silence" apply.
 
 #### Scenario: All four texts of a card get audio
 
@@ -124,6 +131,12 @@ of "Spoken text" and "Audio without silence" apply.
 - **THEN** the message "Audio generated successfully for 1 card!" is shown
 - **AND** verstehen-erteni still has the same audio for "verstehen", and new playable audio for "érteni", "Ich verstehe Deutsch." and "Értem a németet."
 - **AND** the product remembers exactly three AI calls
+
+#### Scenario: The same text in both languages without audio
+
+- **GIVEN** a signed-in learner with enabled male voices for German and Hungarian, and only the reviewed vocabulary card modern for "modern" (Hungarian "modern") without examples and audio
+- **WHEN** the learner opens the Cards In Review page, clicks "Generate audio for 1 cards" and the card is finished
+- **THEN** modern has exactly two audios, "modern" read in German and "modern" read in Hungarian
 
 ### Requirement: Voice that reads a card
 
@@ -270,7 +283,8 @@ progress are not started yet, as "<n> waiting", also when none are.
 
 While audio is being made the dialog SHALL NOT be closable, neither with Escape nor by clicking beside
 it, and the button to generate audio SHALL NOT be shown. When all cards are finished, completed or
-failed, the dialog SHALL offer the button "Close" and stay open until the learner uses it.
+failed, or no audio can be made at all (see "A language without a voice" and "Voices that cannot be
+loaded"), the dialog SHALL offer the button "Close" and stay open until the learner uses it.
 
 #### Scenario: The dialog stays until all cards are finished
 
@@ -333,11 +347,11 @@ be read, "The card no longer exists" for a card deleted meanwhile, and otherwise
 
 ### Requirement: A language without a voice
 
-When a text to be read is in a language for which the learner has no voice that may be used, no audio
-SHALL be made for any card and no provider asked. A message marked as an error SHALL read "Batch audio
+The learner SHALL have a voice that may be used for the language of every text needing audio on the
+counted cards, also of a text that already has its audio. Otherwise no audio SHALL be made for any card
+and no text read. A message marked as an error SHALL read "Batch audio
 creation failed: No enabled voice configurations for languages: " followed by "de" for German, "hu" for
-Hungarian or "de, hu" for both. The dialog SHALL show no marks and offer "Close". Languages that no
-missing text needs do not matter.
+Hungarian or "de, hu" for both. The dialog SHALL show no marks and offer "Close".
 
 #### Scenario: The Hungarian voice is disabled
 
@@ -353,6 +367,34 @@ missing text needs do not matter.
 - **GIVEN** a signed-in learner without voices, and only the reviewed vocabulary card haus-haz for "Haus" (Hungarian "ház") without audio
 - **WHEN** the learner opens the Cards In Review page and clicks "Generate audio for 1 cards"
 - **THEN** the message "Batch audio creation failed: No enabled voice configurations for languages: de, hu" is shown
+
+#### Scenario: The language of a text that already has audio
+
+- **GIVEN** a signed-in learner with the enabled male German voice Test Voice DE of the model Eleven v3 as the only voice, no remembered AI calls, and only the reviewed vocabulary card haus-haz for "Haus" (Hungarian "ház") without examples, which has audio only for "ház"
+- **WHEN** the learner opens the Cards In Review page and clicks "Generate audio for 1 cards"
+- **THEN** the message "Batch audio creation failed: No enabled voice configurations for languages: hu" is shown
+- **AND** haus-haz is still reviewed with its audio for "ház" only, and the product remembers no AI call
+
+### Requirement: Voices that cannot be loaded
+
+After the click the learner's voices SHALL be loaded before any text is read. When loading them fails,
+also because ElevenLabs cannot be reached, no audio SHALL be made for any card, no text read and every
+card stays as it was. A message marked as an error SHALL read "Batch audio creation failed: Failed to
+fetch voice configurations". The dialog SHALL show no marks and offer "Close", and the learner can try
+again with the button afterwards.
+
+#### Scenario: ElevenLabs cannot be reached when making audio starts
+
+- **GIVEN** a signed-in learner with the enabled voices Test Voice DE for German and Test Voice HU for Hungarian, both male and of the model Eleven v3, no remembered AI calls, and only the reviewed vocabulary card haus-haz for "Haus" (Hungarian "ház") without examples and audio
+- **AND** ElevenLabs answers every request with a failure
+- **WHEN** the learner opens the Cards In Review page and clicks "Generate audio for 1 cards"
+- **THEN** the message "Batch audio creation failed: Failed to fetch voice configurations" is shown, marked as an error, and no message beginning with "Failed to generate audio"
+- **AND** the dialog "Creating Audio" shows no marks and the button "Close"
+- **AND** haus-haz is still reviewed and has no audio, and the product remembers no AI call
+- **WHEN** the learner clicks "Close"
+- **THEN** the dialog is gone and the button "Generate audio for 1 cards" is shown
+- **WHEN** ElevenLabs answers again and the learner clicks the button
+- **THEN** the message "Audio generated successfully for 1 card!" is shown, and haus-haz has audio for "Haus" and "ház" and is ready
 
 ### Requirement: Leaving while audio is being made
 
