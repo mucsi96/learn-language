@@ -76,6 +76,13 @@ impl BillingProvider {
             self.name()
         )
     }
+
+    /// Whether `text` is the `reason` of one of them.
+    pub fn is_reason(text: &str) -> bool {
+        Self::ALL
+            .into_iter()
+            .any(|provider| provider.reason() == text)
+    }
 }
 
 /// Remembers that `provider` has just refused work for billing reasons. A

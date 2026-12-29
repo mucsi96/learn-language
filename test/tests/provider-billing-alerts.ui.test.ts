@@ -108,6 +108,48 @@ for (const [provider, failures] of Object.entries(otherFailures) as [BillingProv
   });
 }
 
+for (const { work, refused } of [
+  { work: "describing the scene", refused: "gpt-5.6-sol" },
+  { work: "drawing the picture", refused: "gpt-image-2.6-sunburst" },
+]) {
+  test(`an alert stays until it is resolved: ${work}`, async ({ page }) => {
+    await setImageCounts([{ model: "gpt-image-2.6-sunburst-medium", count: 1 }]);
+    await enableModels([{ model: "gpt-5.6-sol", task: "IMAGE_DESCRIPTION", primary: true }]);
+    await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" });
+    await createVocabularyCard({
+      id: "abfahren-elindulni",
+      word: "abfahren",
+      examples: [{ german: "Wann fährt der Zug ab?", chosen: true }],
+    });
+    await answerScenes(["A woman asks a conductor beside a waiting train"]);
+    await refuseWork(refused, billingRefusals.OpenAI.insufficient_quota);
+    const alert = billingAlert(page, "OpenAI");
+    await page.clock.install();
+    await openEditCardWithoutTrouble(page);
+    await stopRegularChecks(page);
+
+    await addPictureButton(page).click();
+
+    await expectAlertAtOnce(page);
+    await expect(billingLink(alert, "OpenAI")).toBeVisible();
+    await expect(alert).toContainText("AI operations using OpenAI may fail until this is resolved.");
+
+    await page.clock.resume();
+    await page.reload();
+    await expect(alert).toBeVisible();
+    await page.goto("/sources");
+    await expect(alert).toBeVisible();
+
+    await resolveButton(alert).click();
+    await expect(alert).toHaveCount(0);
+    await reloadAndExpectNoAlert(page);
+
+    await openEditCardWithoutTrouble(page);
+    await addPictureButton(page).click();
+    await expect(alert).toBeVisible();
+  });
+}
+
 test("a later success does not hide the alert", async ({ page }) => {
   await enableModels([{ model: "gpt-5.6-sol", task: "TRANSLATION", primary: true }]);
   await createDraft("abfahren", "Wann fährt der Zug ab?");
@@ -667,11 +709,22 @@ async function expectNoAlertAfter(page: Page, load: () => Promise<unknown>): Pro
 }
 
 /** Opens the home page and waits until the app knows of no trouble. */
-async function openHomeWithoutTrouble(page: Page): Promise<void> {
+const openHomeWithoutTrouble = (page: Page) =>
+  openWithoutTrouble(page, "/", page.getByRole("heading", { level: 1, name: "Welcome to Learn Language", exact: true }));
+
+/** The button on the Edit Card page that makes pictures for the card's only example. */
+const addPictureButton = (page: Page) => page.getByRole("button", { name: "Add example image", exact: true });
+
+/** Opens the Edit Card page of abfahren-elindulni and waits until the app knows of no trouble. */
+const openEditCardWithoutTrouble = (page: Page) =>
+  openWithoutTrouble(page, "/sources/goethe-a1/cards/abfahren-elindulni", addPictureButton(page));
+
+/** Opens the page at `path`, which shows `content`, and waits until the app knows of no trouble. */
+async function openWithoutTrouble(page: Page, path: string, content: Locator): Promise<void> {
   const checked = page.waitForResponse(billingRequest);
-  await page.goto("/");
+  await page.goto(path);
   await (await checked).finished();
-  await expect(page.getByRole("heading", { level: 1, name: "Welcome to Learn Language", exact: true })).toBeVisible();
+  await expect(content).toBeVisible();
   await expect(billingAlertHeadings(page)).toHaveCount(0);
 }
 

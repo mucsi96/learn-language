@@ -1,7 +1,8 @@
-import { useMutation, useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useEffectEvent, useReducer } from "react"
 import { fetchApi } from "@/lib/api"
 import { reportFailure } from "@/lib/query-client"
+import { refreshBillingIssues } from "@/provider-billing/api"
 import type { EditablePicture } from "./api"
 
 /** A picture that was asked for. Once made, it has the job's identifier. */
@@ -11,9 +12,13 @@ type Job = {
   model: string
 }
 
-/** How far a job is; a failed one says why, as shown to the learner. */
+/**
+ * How far a job is; a failed one says why, as shown to the learner, and whether
+ * that is a provider's billing refusal.
+ */
 type JobProgress = { id: string } & (
-  { status: "PENDING" | "COMPLETED" } | { status: "FAILED"; error: string }
+  | { status: "PENDING" | "COMPLETED" }
+  | { status: "FAILED"; error: string; billing: boolean }
 )
 
 /** The place of a picture that is not among the example's yet, before those of its click that `before` identifies. */
@@ -40,8 +45,9 @@ const maxFailedReads = 30
  * `onFinished` is called after that, once all of the click are finished, also
  * when there was nothing to make. It is not called when every picture failed or
  * their state can no longer be read.
- * Failures are reported once per click. Leaving the page forgets the pictures
- * still to come.
+ * Failures are reported once per click, a billing refusal before any other, and
+ * each billing refusal has the billing alerts checked at once. Leaving the page
+ * forgets the pictures still to come.
  */
 export function usePictureMaking({
   sentence,
@@ -54,6 +60,7 @@ export function usePictureMaking({
   onReady: (picture: EditablePicture, before: string[]) => void
   onFinished?: () => void
 }) {
+  const queryClient = useQueryClient()
   const [run, dispatch] = useReducer(runAfter, null)
   const request = useMutation({
     mutationFn: (sentence: string) =>
@@ -92,10 +99,16 @@ export function usePictureMaking({
   // After every render: a picture handed over is among `pictures` in the next one.
   useEffect(() => handOverReady())
 
+  const failures = progress.filter((job) => job.status === "FAILED")
+  const billingRefusals = failures.filter((job) => job.billing)
+  useEffect(() => {
+    if (billingRefusals.length > 0) void refreshBillingIssues(queryClient)
+  }, [billingRefusals.length, queryClient])
+
   const finish = useEffectEvent(() => {
     // Else the query client has reported why the jobs can no longer be followed.
     if (!lostTrack) {
-      const failure = progress.find((job) => job.status === "FAILED")
+      const failure = billingRefusals[0] ?? failures[0]
       if (failure) reportFailure(new Error(failure.error))
       const anyMade = jobs.some(({ id }) => statusOf(id) === "COMPLETED")
       if (anyMade || jobs.length === 0) onFinished?.()

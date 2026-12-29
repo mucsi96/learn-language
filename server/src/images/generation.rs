@@ -12,7 +12,7 @@ use uuid::Uuid;
 
 use super::illustration::{self, NewPicture};
 use super::store;
-use crate::ai::AiClient;
+use crate::ai::{self, AiClient};
 use crate::auth::CreateDeck;
 use crate::chat_answers::Failure;
 use crate::chat_model_settings::{self, ChatModel, ChatTask};
@@ -20,8 +20,10 @@ use crate::db::{DbConn, DbPool};
 use crate::error::AppError;
 use crate::extract;
 use crate::image_model_settings::ImageModel;
+use crate::provider_billing::BillingProvider;
 
-/// What the learner is told when there is no picture.
+/// What the learner is told when there is no picture, unless a provider refused
+/// it for billing reasons.
 const DESCRIPTION_FAILED: &str = "Image description failed";
 const GENERATION_FAILED: &str = "Image generation failed";
 
@@ -128,7 +130,7 @@ async fn make_pictures(
             Err(error) => {
                 tracing::error!(?error, model = chat_model.name, "describing scenes failed");
                 let ids: Vec<Uuid> = jobs.iter().map(|job| job.id).collect();
-                return fail_jobs(&pool, &ids, DESCRIPTION_FAILED).await;
+                return fail_jobs(&pool, &ids, &reason(&error, DESCRIPTION_FAILED)).await;
             }
         };
     let mut drawings: JoinSet<()> = jobs
@@ -143,7 +145,7 @@ async fn make_pictures(
 async fn make_picture(ai: AiClient, pool: DbPool, job: Job, scene: String) {
     if let Err(error) = draw_and_store(&ai, &pool, job, &scene).await {
         tracing::error!(?error, model = job.model.name, "making a picture failed");
-        fail_jobs(&pool, &[job.id], GENERATION_FAILED).await;
+        fail_jobs(&pool, &[job.id], &reason(&error, GENERATION_FAILED)).await;
     }
 }
 
@@ -159,6 +161,13 @@ async fn draw_and_store(
     let mut conn = pool.get().await?;
     store::complete_job(&mut conn, &picture, Utc::now().naive_utc()).await?;
     Ok(())
+}
+
+/// What the learner is told about `failure`: the provider's reason if it refused
+/// for billing reasons, else `otherwise`.
+fn reason(failure: &Failure, otherwise: &str) -> String {
+    ai::billing_refusal(failure.as_ref())
+        .map_or_else(|| otherwise.to_owned(), BillingProvider::reason)
 }
 
 /// Ends the jobs with the `reason` shown to the learner. When even that fails,
@@ -193,7 +202,11 @@ pub struct JobProgress {
 enum JobState {
     Pending,
     Completed,
-    Failed { error: String },
+    Failed {
+        error: String,
+        /// Whether a provider refused the picture or its scene for billing reasons.
+        billing: bool,
+    },
 }
 
 /// How far the jobs with the given identifiers are, in no particular order.
@@ -219,8 +232,12 @@ fn state(job: store::StoredJob, now: NaiveDateTime) -> JobState {
     match job.status.as_str() {
         store::COMPLETED => JobState::Completed,
         store::PENDING if now - job.created_at <= LONGEST_JOB => JobState::Pending,
-        _ => JobState::Failed {
-            error: job.error.unwrap_or_else(|| GENERATION_FAILED.to_owned()),
-        },
+        _ => {
+            let error = job.error.unwrap_or_else(|| GENERATION_FAILED.to_owned());
+            JobState::Failed {
+                billing: BillingProvider::is_reason(&error),
+                error,
+            }
+        }
     }
 }
