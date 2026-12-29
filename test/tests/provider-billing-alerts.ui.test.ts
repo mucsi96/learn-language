@@ -1,7 +1,8 @@
 import type { Locator, Page } from "@playwright/test";
-import { expectNoSidewaysScrolling, expectWithinScreenWidth } from "../app.ts";
+import { edges, expectNoSidewaysScrolling, expectPageFillsScreen, expectWithinScreenWidth } from "../app.ts";
 import { signInAsReader } from "../auth.ts";
-import { createBillingIssue } from "../db.ts";
+import { createVocabularyCard } from "../cards.ts";
+import { createBillingIssue, createSource } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { billingAlert, billingAlertHeadings, billingLink, resolveButton } from "../provider-billing.ts";
 
@@ -231,6 +232,58 @@ test("alerts fit a phone screen", async ({ page }) => {
   await expectNoSidewaysScrolling(page);
 });
 
+test("studying with alerts fits a phone screen", async ({ context, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await createBillingIssue({ provider: "OPENAI", last: new Date("2026-03-05T13:30:00Z") });
+  await createBillingIssue({ provider: "ELEVENLABS", last: new Date("2026-03-05T13:35:00Z") });
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" });
+  await createVocabularyCard({ id: "lernen", word: "lernen", hungarian: "tanulni" });
+  // The providers' own pages are not part of the test.
+  await context.route(/^https:/, (route) => route.fulfill({ contentType: "text/html", body: "Billing" }));
+  const flashcard = page.getByRole("region", { name: "Flashcard", exact: true });
+
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session", exact: true }).click();
+  await flashcard.getByRole("heading", { name: "tanulni", exact: true }).click();
+
+  const word = flashcard.getByRole("heading", { name: "lernen", exact: true });
+  await expect(word).toBeVisible();
+  await expect(billingAlertHeadings(page)).toHaveCount(2);
+  for (const name of ["Profile menu", "Incorrect", "Correct"]) {
+    await expect(page.getByRole("button", { name, exact: true })).toBeInViewport({ ratio: 1 });
+  }
+  await expect(flashcard).toBeInViewport({ ratio: 1 });
+  // The alerts between the header and the card take at most a quarter of the screen.
+  const header = await edges(page.getByRole("banner"));
+  expect((await edges(page.getByRole("main"))).top - header.bottom).toBeLessThanOrEqual(844 / 4);
+  await flashcard.hover();
+  await page.mouse.wheel(0, 10_000);
+  await expect(word).toBeInViewport({ ratio: 1 });
+  await expectPageFillsScreen(page);
+
+  for (const [provider, url] of [
+    ["OpenAI", "https://platform.openai.com/settings/organization/billing/"],
+    ["ElevenLabs", "https://elevenlabs.io/app/subscription"],
+  ] as const) {
+    const link = billingLink(billingAlert(page, provider), provider);
+    await scrollAlertsTo(page, link);
+    const opened = context.waitForEvent("page");
+    await link.click();
+    const billingPage = await opened;
+    await expect(billingPage).toHaveURL(url);
+    await billingPage.close();
+    await scrollAlertsTo(page, resolveButton(billingAlert(page, provider)));
+  }
+  // From the last to the first, as the alerts are now scrolled to their end.
+  for (const provider of ["ElevenLabs", "OpenAI"] as const) {
+    const alert = billingAlert(page, provider);
+    await scrollAlertsTo(page, resolveButton(alert));
+    await resolveButton(alert).click();
+    await expect(alert).toHaveCount(0);
+  }
+  await expectPageFillsScreen(page);
+});
+
 test("returning to the page shows new trouble at once", async ({ page }) => {
   await openHomeWithoutTrouble(page);
   await setInBackground(page, true);
@@ -252,6 +305,20 @@ test("being online again shows new trouble at once", async ({ context, page }) =
 
   await expectAlertAtOnce(page);
 });
+
+/** Scrolls down with the mouse over the alerts, right below the header, until all of `control` is in view. */
+async function scrollAlertsTo(page: Page, control: Locator): Promise<void> {
+  const { left, bottom } = await edges(page.getByRole("banner"));
+  await page.mouse.move(left + 20, bottom + 20);
+  await expect(async () => {
+    await expect(control)
+      .toBeInViewport({ ratio: 1, timeout: 200 })
+      .catch(async (outOfView) => {
+        await page.mouse.wheel(0, 40);
+        throw outOfView;
+      });
+  }).toPass({ timeout: 10_000, intervals: [0] });
+}
 
 /** Leaves the page's checks for billing trouble unanswered from now on, so it does not notice what changes. */
 async function holdBackChecks(page: Page): Promise<void> {

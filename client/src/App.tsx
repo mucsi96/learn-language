@@ -75,7 +75,15 @@ export function App() {
             )}
           </ProfileMenu>
         </header>
-        <BillingAlerts />
+        <div
+          className={cn(
+            // However many alerts there are, the card and its controls keep
+            // the rest of the screen.
+            studyPageOf !== null && "max-h-[25dvh] shrink-0 overflow-y-auto"
+          )}
+        >
+          <BillingAlerts />
+        </div>
         {studyPageOf !== null && pomodoro.loadFailed && (
           <PomodoroAlert onRetry={pomodoro.retry} />
         )}
