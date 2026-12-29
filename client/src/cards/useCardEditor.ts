@@ -30,7 +30,11 @@ export function useCardEditor<
     "Card updated successfully"
   )
   const removeFlag = useRemoveFlag(card.sourceId, card.id)
-  const approval = useApproveCard(card.sourceId, card.id)
+  const approval = useApproveCard(
+    card.sourceId,
+    card.id,
+    "Card marked as reviewed successfully"
+  )
 
   function save() {
     if (!needsSaving(state)) return
