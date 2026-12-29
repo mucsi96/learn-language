@@ -2,8 +2,6 @@
 //! only starts the work, one job per picture, and the app asks for the jobs'
 //! state until they are finished. The work goes on when nobody asks any more.
 
-use std::iter;
-
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -12,16 +10,16 @@ use serde::{Deserialize, Serialize};
 use tokio::task::JoinSet;
 use uuid::Uuid;
 
-use super::{scenes, store};
+use super::illustration::{self, NewPicture};
+use super::store;
 use crate::ai::AiClient;
 use crate::auth::CreateDeck;
-use crate::chat_answers::{self, Failure};
+use crate::chat_answers::Failure;
 use crate::chat_model_settings::{self, ChatModel, ChatTask};
 use crate::db::{DbConn, DbPool};
 use crate::error::AppError;
 use crate::extract;
-use crate::image_model_settings::{self, ImageModel};
-use crate::model_usage;
+use crate::image_model_settings::ImageModel;
 
 /// What the learner is told when there is no picture.
 const DESCRIPTION_FAILED: &str = "Image description failed";
@@ -77,10 +75,9 @@ pub async fn start(
     State(ai): State<AiClient>,
     extract::Json(PicturesRequest { sentence }): extract::Json<PicturesRequest>,
 ) -> Result<(StatusCode, Json<Vec<StartedJob>>), AppError> {
-    let jobs: Vec<Job> = image_model_settings::enabled_models(&mut conn)
+    let jobs: Vec<Job> = illustration::pictures_to_make(&mut conn)
         .await?
         .into_iter()
-        .flat_map(|(model, count)| iter::repeat_n(model, count))
         .map(|model| Job {
             id: Uuid::new_v4(),
             model,
@@ -125,40 +122,21 @@ async fn make_pictures(
     sentence: String,
     jobs: Vec<Job>,
 ) {
-    let scenes = match describe_scenes(&ai, &pool, chat_model, &sentence, jobs.len()).await {
-        Ok(scenes) => scenes,
-        Err(error) => {
-            tracing::error!(?error, model = chat_model.name, "describing scenes failed");
-            let ids: Vec<Uuid> = jobs.iter().map(|job| job.id).collect();
-            return fail_jobs(&pool, &ids, DESCRIPTION_FAILED).await;
-        }
-    };
+    let scenes =
+        match illustration::describe_scenes(&ai, &pool, chat_model, &sentence, jobs.len()).await {
+            Ok(scenes) => scenes,
+            Err(error) => {
+                tracing::error!(?error, model = chat_model.name, "describing scenes failed");
+                let ids: Vec<Uuid> = jobs.iter().map(|job| job.id).collect();
+                return fail_jobs(&pool, &ids, DESCRIPTION_FAILED).await;
+            }
+        };
     let mut drawings: JoinSet<()> = jobs
         .into_iter()
         .zip(scenes)
         .map(|(job, scene)| make_picture(ai.clone(), pool.clone(), job, scene))
         .collect();
     while drawings.join_next().await.is_some() {}
-}
-
-/// Asks for the scenes and logs the call, whether or not they can be used.
-async fn describe_scenes(
-    ai: &AiClient,
-    pool: &DbPool,
-    model: &ChatModel,
-    sentence: &str,
-    count: usize,
-) -> Result<Vec<String>, Failure> {
-    let scenes = chat_answers::logged_answer(
-        ai,
-        pool,
-        model,
-        ChatTask::ImageDescription,
-        &scenes::question(sentence, count),
-        scenes::read_scenes,
-    )
-    .await?;
-    Ok(scenes::check_scenes(scenes, count)?)
 }
 
 /// Draws the job's picture from `scene` and finishes the job either way.
@@ -169,24 +147,17 @@ async fn make_picture(ai: AiClient, pool: DbPool, job: Job, scene: String) {
     }
 }
 
-/// Draws the job's picture, logs the call, whether or not it brought a picture,
-/// and stores the picture.
+/// Draws the job's picture and stores it under the job's identifier.
 async fn draw_and_store(
     ai: &AiClient,
     pool: &DbPool,
-    job: Job,
+    Job { id, model }: Job,
     scene: &str,
 ) -> Result<(), Failure> {
-    let prompt = format!(
-        "A photorealistic image without any text, letters, numbers or signs in it.\n\nScene: {scene}"
-    );
-    let (drawing, time) = model_usage::timed(ai.draw(job.model, &prompt)).await;
-    let drawing = drawing?;
-    // Only now: a connection is not kept while the model draws.
+    let picture = illustration::draw(ai, pool, model, scene).await?;
+    let picture = NewPicture { id, model, picture };
     let mut conn = pool.get().await?;
-    model_usage::log_image(&mut conn, job.model, drawing.tokens, time).await?;
-    let picture = drawing.picture.ok_or("the answer has no picture")?;
-    store::complete_job(&mut conn, job.id, &picture, Utc::now().naive_utc()).await?;
+    store::complete_job(&mut conn, &picture, Utc::now().naive_utc()).await?;
     Ok(())
 }
 

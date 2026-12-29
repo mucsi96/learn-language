@@ -2,13 +2,17 @@ import type { Page } from "@playwright/test";
 import {
   aiRequests,
   answerDrafts,
+  answerScenes,
+  drawPicture,
   holdAnswers,
+  holdPictures,
   releaseAnswers,
+  releasePictures,
   type TranslationRequest,
   translationRequests,
   useTokens,
 } from "../ai.ts";
-import { expectNoSidewaysScrolling, tableColumns } from "../app.ts";
+import { expectNoSidewaysScrolling, pictureColor, tableColumns } from "../app.ts";
 import {
   createGrammarCard,
   createPictures,
@@ -16,8 +20,18 @@ import {
   createVocabularyCard,
   yellowPictureId,
 } from "../cards.ts";
-import { createCard, createSource, deleteCard, enableModels, getCard, rememberedCalls } from "../db.ts";
+import {
+  createCard,
+  createExampleImage,
+  createSource,
+  deleteCard,
+  enableModels,
+  getCard,
+  rememberedCalls,
+  setImageCounts,
+} from "../db.ts";
 import { expect, test } from "../fixtures.ts";
+import { bluePicture, redPicture, yellowPicture } from "../pictures.ts";
 import { whilePaused } from "../pod.ts";
 
 const cardsTable = (page: Page) => page.getByRole("table", { name: "Cards", exact: true });
@@ -1305,4 +1319,301 @@ test("remembers the models that answered", async ({ page }) => {
       classificationModel: "gpt-5.6-sol",
     },
   });
+});
+
+/** The image models by the provider's names for them. */
+const sunburst = "gpt-image-2.6-sunburst";
+const flare = "gpt-image-2.6-flare";
+
+const bluePictureId = "5c6d7e8f-9a0b-4c1d-8e2f-3a4b5c6d7e8f";
+
+/** The AI calls that illustrate a sentence, as remembered. */
+const describedBySol = { model: "gpt-5.6-sol", type: "CHAT", task: "IMAGE_DESCRIPTION" };
+const drawnBy = (model: string) => ({ model: `${model}-medium`, type: "IMAGE", task: "IMAGE_GENERATION" });
+
+/** A picture as a completed card stores it, by the image model's name as the learner sees it. */
+const newPicture = (model: string) => ({ id: expect.any(String), isFavorite: false, model });
+
+/** Sets the image count 1 for each of the image models and makes "gpt-5.6-sol" the only model of these tasks. */
+async function enableOnePictureBy(models: string[], tasks = ["IMAGE_DESCRIPTION"]): Promise<void> {
+  await setImageCounts(models.map((model) => ({ model: `${model}-medium`, count: 1 })));
+  await enableModels(tasks.map((task) => ({ model: "gpt-5.6-sol", task, primary: true })));
+}
+
+/** Adds the source "Sätze" with the only card tag, a draft for "Guten Tag!" that misses no translation. */
+async function createTag(card: Pick<Parameters<typeof createSentenceCard>[0], "pictures"> = {}): Promise<void> {
+  await createSource(saetze);
+  await createSentenceCard({
+    id: "tag",
+    sourceId: "saetze",
+    readiness: "DRAFT",
+    german: "Guten Tag!",
+    hungarian: "Jó napot!",
+    english: "Good day!",
+    ...card,
+  });
+}
+
+/** Opens the draft view of "Sätze" and completes its only card. */
+async function completeSaetze(page: Page): Promise<void> {
+  await page.goto("/sources/saetze/cards?readiness=draft");
+  await completeAll(page, 1);
+}
+
+/** The examples of the card as stored. */
+async function storedExamples(id: string) {
+  const card = await getCard(id);
+  return (card?.data as { examples: { de: string; images?: object[] }[] }).examples;
+}
+
+test("illustrates only the sentence that stays", async ({ page }) => {
+  await enableOnePictureBy([flare]);
+  await answerScenes(["Two neighbours greet each other at sunrise"]);
+  await drawPicture(flare, yellowPicture);
+  await createSource(saetze);
+  await createSentenceCard({
+    id: "gruesse",
+    sourceId: "saetze",
+    readiness: "DRAFT",
+    german: "Guten Morgen!",
+    hungarian: "Jó reggelt!",
+    english: "Good morning!",
+    furtherSentences: [{ german: "Guten Abend!", hungarian: "Jó estét!", english: "Good evening!" }],
+  });
+
+  await completeSaetze(page);
+
+  await expect(notification(page, "1 card(s) completed")).toBeVisible();
+  expect((await getCard("gruesse"))?.readiness).toBe("IN_REVIEW");
+  expect(await storedExamples("gruesse")).toEqual([
+    {
+      de: "Guten Morgen!",
+      translation: { hu: "Jó reggelt!", en: "Good morning!" },
+      isSelected: true,
+      images: [newPicture("GPT Image 2.6 Flare")],
+    },
+  ]);
+  expect(await rememberedCalls()).toEqual([describedBySol, drawnBy(flare)]);
+  const [question, drawing] = await aiRequests();
+  expect(question.body.input).toContain("Guten Morgen!");
+  expect(question.body.input).toContain("Number of scenes: 1.");
+  expect(drawing.body.prompt).toContain("Two neighbours greet each other at sunrise");
+});
+
+test("a new picture replaces the earlier favourite", async ({ page }) => {
+  await enableOnePictureBy([flare]);
+  await answerScenes(["A shopkeeper greets a customer"]);
+  await drawPicture(flare, redPicture);
+  await createExampleImage({ id: bluePictureId, png: bluePicture.png });
+  await createTag({ pictures: [{ id: bluePictureId, favourite: true }] });
+
+  await completeSaetze(page);
+  await expect(notification(page, "1 card(s) completed")).toBeVisible();
+  await page.goto("/sources/saetze/cards/tag");
+
+  const picture = page.getByRole("main").getByRole("img", { name: "Guten Tag!", exact: true });
+  await expect(picture).toHaveCount(1);
+  expect(await pictureColor(picture)).toBe(redPicture.color);
+  await expect(page.getByRole("button", { name: "Toggle favorite", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+});
+
+test("makes no pictures without an enabled image model", async ({ page }) => {
+  await enableOnePictureBy([]);
+  await answerScenes(["A shopkeeper greets a customer"]);
+  await createTag();
+
+  await completeSaetze(page);
+
+  await expect(notification(page, "1 card(s) completed")).toBeVisible();
+  expect((await getCard("tag"))?.readiness).toBe("IN_REVIEW");
+  expect((await storedExamples("tag"))[0]).not.toHaveProperty("images");
+  expect(await aiRequests()).toEqual([]);
+  expect(await rememberedCalls()).toEqual([]);
+});
+
+test("makes no pictures for grammar and simple cards", async ({ page }) => {
+  await enableOnePictureBy([flare]);
+  await answerScenes(["A dog races across a meadow"]);
+  await drawPicture(flare, yellowPicture);
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "GRAMMAR,SIMPLE" });
+  await createGrammarCard({
+    id: "hund-laeuft",
+    sourceId: "goethe-a1",
+    readiness: "DRAFT",
+    german: "Der Hund [läuft] schnell.",
+    hungarian: "A kutya gyorsan fut.",
+  });
+  await createCard({
+    id: "pod",
+    sourceId: "goethe-a1",
+    readiness: "DRAFT",
+    frontText: "What is a Pod?",
+    backText: "The smallest deployable unit.",
+  });
+  const [grammar, simple] = [await getCard("hund-laeuft"), await getCard("pod")];
+
+  await page.goto("/sources/goethe-a1/cards?readiness=draft");
+  await completeAll(page, 2);
+
+  await expect(notification(page, "2 card(s) completed")).toBeVisible();
+  expect(await getCard("hund-laeuft")).toEqual({ ...grammar, readiness: "IN_REVIEW" });
+  expect(await getCard("pod")).toEqual({ ...simple, readiness: "READY" });
+  expect(await aiRequests()).toEqual([]);
+  expect(await rememberedCalls()).toEqual([]);
+});
+
+test("leaves out the picture of a model that fails", async ({ page }) => {
+  await enableOnePictureBy([sunburst, flare]);
+  await answerScenes(["A shopkeeper greets a customer", "Two hikers meet on a mountain path"]);
+  // Without an arranged picture, GPT Image 2.6 Sunburst fails.
+  await drawPicture(flare, redPicture);
+  await createTag();
+
+  await completeSaetze(page);
+
+  await expect(notification(page, "1 card(s) completed")).toBeVisible();
+  await expect(progressDialog(page).getByText("1 / 1", { exact: true })).toBeVisible();
+  await expect(progressDialog(page).getByText("Some cards could not be created")).toHaveCount(0);
+  await expect(notification(page, "An error occurred.")).toHaveCount(0);
+  expect((await getCard("tag"))?.readiness).toBe("IN_REVIEW");
+  expect((await storedExamples("tag"))[0].images).toEqual([newPicture("GPT Image 2.6 Flare")]);
+  const drawings = (await aiRequests()).filter(({ path }) => path === "/openai/v1/images/generations");
+  expect(drawings.map(({ body }) => body.model).toSorted()).toEqual([flare, sunburst]);
+});
+
+test("completes without pictures when Image Description has no primary model", async ({ page }) => {
+  await setImageCounts([{ model: `${flare}-medium`, count: 1 }]);
+  await enableModels([{ model: "gpt-5.6-sol", task: "IMAGE_DESCRIPTION" }]);
+  await answerScenes(["A shopkeeper greets a customer"]);
+  await drawPicture(flare, redPicture);
+  await createTag();
+
+  await completeSaetze(page);
+
+  await expect(notification(page, "1 card(s) completed")).toBeVisible();
+  await expect(progressDialog(page).getByText("Some cards could not be created")).toHaveCount(0);
+  expect((await getCard("tag"))?.readiness).toBe("IN_REVIEW");
+  expect((await storedExamples("tag"))[0]).not.toHaveProperty("images");
+  expect(await aiRequests()).toEqual([]);
+  expect(await rememberedCalls()).toEqual([]);
+});
+
+/** Adds the source "Sätze" with the only card danke, a draft for "Vielen Dank!" with a blue picture. */
+async function createDankeWithPicture(hungarian?: string): Promise<void> {
+  await createSource(saetze);
+  await createExampleImage({ id: bluePictureId, png: bluePicture.png });
+  await createSentenceCard({
+    id: "danke",
+    sourceId: "saetze",
+    readiness: "DRAFT",
+    german: "Vielen Dank!",
+    hungarian,
+    pictures: [{ id: bluePictureId, favourite: false }],
+  });
+}
+
+test("a card that fails gets no pictures and keeps its own", async ({ page }) => {
+  await enableOnePictureBy([flare], ["TRANSLATION", "IMAGE_DESCRIPTION"]);
+  await drawPicture(flare, redPicture);
+  await createDankeWithPicture();
+  const draft = await getCard("danke");
+
+  // Without an arranged answer, gpt-5.6-sol refuses.
+  await completeSaetze(page);
+
+  await expect(failures(page)).toHaveText([
+    "danke: Error - Primary model gpt-5.6-sol failed and no other models succeeded",
+  ]);
+  expect(await getCard("danke")).toEqual(draft);
+  // Only translations were asked for.
+  expect(await aiRequests()).toHaveLength((await translationRequests()).length);
+  expect(await rememberedCalls()).toEqual([]);
+});
+
+test("a card keeps its picture when the page is reloaded while new ones are made", async ({ page }) => {
+  await enableOnePictureBy([flare], ["TRANSLATION", "IMAGE_DESCRIPTION"]);
+  await answerDrafts({ english: { "Vielen Dank!": "Thank you very much!" } }, "gpt-5.6-sol");
+  await answerScenes(["A child hugs her grandmother for a gift"]);
+  await drawPicture(flare, redPicture);
+  await holdPictures(flare);
+  await createDankeWithPicture("Nagyon köszönöm!");
+  const draft = await getCard("danke");
+  await completeSaetze(page);
+  await expect
+    .poll(async () => (await aiRequests()).map(({ path }) => path))
+    .toContain("/openai/v1/images/generations");
+
+  await page.reload();
+  await releasePictures(flare);
+  // The call goes on without the learner and is logged once it is answered.
+  await expect
+    .poll(rememberedCalls)
+    .toEqual([{ model: "gpt-5.6-sol", type: "CHAT", task: "TRANSLATION" }, describedBySol, drawnBy(flare)]);
+  await page.goto("/sources/saetze/cards?readiness=draft");
+
+  await expect
+    .poll(() => tableColumns(cardsTable(page), ["ID", "Readiness"]))
+    .toEqual([{ ID: "danke", Readiness: "DRAFT" }]);
+  expect(await getCard("danke")).toEqual(draft);
+});
+
+test("names the step while pictures are made", async ({ page }) => {
+  await enableOnePictureBy([flare], ["TRANSLATION", "IMAGE_DESCRIPTION"]);
+  await answerDrafts({ english: { "Vielen Dank!": "Thank you very much!" } }, "gpt-5.6-sol");
+  await answerScenes(["A child hugs her grandmother for a gift"]);
+  await drawPicture(flare, redPicture);
+  await holdAnswers("english");
+  await holdPictures(flare);
+  await createSource(saetze);
+  await createSentenceCard({
+    id: "danke",
+    sourceId: "saetze",
+    readiness: "DRAFT",
+    german: "Vielen Dank!",
+    hungarian: "Nagyon köszönöm!",
+  });
+
+  await completeSaetze(page);
+  await mark(page, "danke").hover();
+
+  await expect(page.getByText("Vielen Dank!: Translating to English...", { exact: true })).toBeVisible();
+
+  await releaseAnswers("english");
+
+  await expect(page.getByText("Vielen Dank!: Generating images...", { exact: true })).toBeVisible();
+  await expect(mark(page, "danke")).toHaveAccessibleDescription("In progress. Vielen Dank!: Generating images...");
+
+  await releasePictures(flare);
+
+  await expect(page.getByText("Vielen Dank!: Done", { exact: true })).toBeVisible();
+});
+
+test("logs the calls that illustrate a sentence", async ({ page }) => {
+  await enableOnePictureBy([sunburst, flare]);
+  await answerScenes(["A shopkeeper greets a customer", "Two hikers meet on a mountain path"]);
+  await drawPicture(sunburst, yellowPicture);
+  await drawPicture(flare, redPicture);
+  await createTag();
+
+  await completeSaetze(page);
+  await expect(notification(page, "1 card(s) completed")).toBeVisible();
+  await page.goto("/model-usage");
+
+  const drawing = { Type: "IMAGE", Operation: "Image Generation", Usage: "1 image(s)" };
+  const usageLogs = page.getByRole("table", { name: "Usage Logs", exact: true });
+  // Both pictures are drawn at the same time, so they are logged in any order.
+  await expect
+    .poll(async () =>
+      (await tableColumns(usageLogs, ["Type", "Model", "Operation", "Usage"])).toSorted((a, b) =>
+        a.Model.localeCompare(b.Model),
+      ),
+    )
+    .toEqual([
+      { Type: "CHAT", Model: "gpt-5.6-sol", Operation: "Image Description", Usage: "150 / 50 tokens" },
+      { ...drawing, Model: "gpt-image-2.6-flare-medium" },
+      { ...drawing, Model: "gpt-image-2.6-sunburst-medium" },
+    ]);
 });

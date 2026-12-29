@@ -53,6 +53,7 @@ const stepTexts: Record<CompletionStep, string> = {
   TRANSLATIONS: "Translating to multiple languages...",
   HUNGARIAN: "Translating to Hungarian...",
   ENGLISH: "Translating to English...",
+  IMAGES: "Generating images...",
 }
 
 /** What is happening to the draft, or what became of it. */

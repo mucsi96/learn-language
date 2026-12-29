@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use super::questions::Language;
 use crate::cards::{Gender, WordType};
 use crate::chat_answers::BestAnswer;
+use crate::images::NewPicture;
 use crate::sources::CardType;
 
 /// The longest sentence the models are asked to translate, in characters.
@@ -223,6 +224,29 @@ impl<'a> SentenceDraft<'a> {
     }
 }
 
+/// The `completed` content with the new `pictures` in place of all its examples
+/// had: the n-th example gets the n-th list, none of them a favourite. An
+/// example without new pictures has none.
+pub fn replace_pictures(mut completed: Value, pictures: &[Vec<NewPicture>]) -> Value {
+    let examples = completed.get_mut("examples").and_then(Value::as_array_mut);
+    for (index, example) in examples.into_iter().flatten().enumerate() {
+        let images: Vec<_> = pictures
+            .get(index)
+            .into_iter()
+            .flatten()
+            .map(|NewPicture { id, model, .. }| {
+                json!({ "id": id, "isFavorite": false, "model": model.label })
+            })
+            .collect();
+        if !images.is_empty() {
+            example["images"] = json!(images);
+        } else if let Some(example) = example.as_object_mut() {
+            example.remove("images");
+        }
+    }
+    completed
+}
+
 /// What a translation into `language` is stored under.
 fn stored_key(language: Language) -> &'static str {
     match language {
@@ -244,8 +268,12 @@ fn given(text: &Value) -> Option<&str> {
 
 #[cfg(test)]
 mod tests {
+    use uuid::Uuid;
+
     use super::*;
+    use crate::ai::Picture;
     use crate::chat_model_settings::{ChatModel, Provider, TokenPrice};
+    use crate::image_model_settings::ImageModel;
 
     const fn model(name: &'static str) -> ChatModel {
         ChatModel {
@@ -614,6 +642,57 @@ mod tests {
                 .map(|draft| draft.completed(&translations));
             assert_eq!(completed, Ok(expected));
         }
+    }
+
+    #[test]
+    fn replaces_the_pictures_of_each_example() {
+        static FLARE: ImageModel = ImageModel {
+            name: "gpt-image-2.6-flare-medium",
+            label: "GPT Image 2.6 Flare",
+            provider_model: "gpt-image-2.6-flare",
+        };
+        let picture = |id| NewPicture {
+            id: Uuid::from_u128(id),
+            model: &FLARE,
+            picture: Picture {
+                content_type: "image/webp".to_owned(),
+                data: Vec::new(),
+            },
+        };
+        let stored = |id| json!({ "id": Uuid::from_u128(id), "isFavorite": false, "model": "GPT Image 2.6 Flare" });
+        let earlier = json!([{ "id": "p1", "isFavorite": true }]);
+        let completed = json!({
+            "word": "gehen",
+            "examples": [
+                { "de": "Ich gehe.", "note": 1, "images": earlier },
+                { "de": "Geh!", "note": 2, "images": earlier },
+                { "de": "Wir gehen." },
+            ],
+        });
+
+        let pictures = [vec![picture(1), picture(2)], vec![], vec![picture(3)]];
+        assert_eq!(
+            replace_pictures(completed.clone(), &pictures),
+            json!({
+                "word": "gehen",
+                "examples": [
+                    { "de": "Ich gehe.", "note": 1, "images": [stored(1), stored(2)] },
+                    { "de": "Geh!", "note": 2 },
+                    { "de": "Wir gehen.", "images": [stored(3)] },
+                ],
+            })
+        );
+        assert_eq!(
+            replace_pictures(completed, &[]),
+            json!({
+                "word": "gehen",
+                "examples": [
+                    { "de": "Ich gehe.", "note": 1 },
+                    { "de": "Geh!", "note": 2 },
+                    { "de": "Wir gehen." },
+                ],
+            })
+        );
     }
 
     #[test]
