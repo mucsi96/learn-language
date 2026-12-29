@@ -8,8 +8,8 @@ import { ReviewCard } from "./ReviewCard"
 /**
  * The page of the cards of every kind waiting in review, each with its edit
  * form, and the number of those left to review, which stays at the top of the
- * screen with the heading. When they cannot be loaded, only the heading is
- * shown; the failure is reported as a notification.
+ * screen, on wider screens with the heading. When they cannot be loaded, only
+ * the heading is shown; the failure is reported as a notification.
  */
 export function CardsInReviewPage() {
   const { data: cards, isPending } = useCardsInReview()
@@ -21,12 +21,16 @@ export function CardsInReviewPage() {
     // and some space for the focus ring.
     <section className="flex min-w-0 flex-col gap-6 [&_:is(a,button,input,textarea,[tabindex])]:scroll-mt-[calc(env(safe-area-inset-top)+4rem)]">
       <title>{pageTitle("Cards In Review")}</title>
-      {/* As high with the counter as without it, so nothing jumps. */}
-      <div className="sticky top-[env(safe-area-inset-top)] z-10 -my-3 flex h-14 items-center justify-between gap-3 bg-background">
+      {/* One row that stays at the top. On a phone, where not all of it fits one
+          line, the heading scrolls away and only the row below it stays. */}
+      <div className="contents sm:sticky sm:top-[env(safe-area-inset-top)] sm:z-10 sm:-my-3 sm:flex sm:h-14 sm:items-center sm:justify-between sm:gap-3 sm:bg-background">
         <h1 className="font-heading text-2xl font-semibold text-strong-foreground">
           Cards In Review
         </h1>
-        {remaining > 0 && <RemainingCards count={remaining} />}
+        {/* As high with the counter as without it, so nothing jumps. */}
+        <div className="sticky top-[env(safe-area-inset-top)] z-10 -my-3 flex h-14 items-center justify-end bg-background sm:static sm:my-0">
+          {remaining > 0 && <RemainingCards count={remaining} />}
+        </div>
       </div>
       {isPending && (
         <Spinner
