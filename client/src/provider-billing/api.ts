@@ -30,14 +30,21 @@ const checkEveryMs = 10_000
 /**
  * The billing trouble the product knows of. It is checked regularly while the
  * page is visible, and at once when the learner returns to the page or the
- * device is online again.
+ * device is online again. `status` is what the last successful check found, and
+ * `checkFailed` tells that a later one failed and none has succeeded since.
  */
 export function useBillingIssues() {
-  return useQuery({
+  const { data, isError, isPending, errorUpdateCount, refetch } = useQuery({
     queryKey: billingKey,
     queryFn: () => fetchApi<BillingStatus>("/api/provider-billing-issues"),
     refetchInterval: checkEveryMs,
   })
+  return {
+    status: data,
+    // Until a check has succeeded, the next one makes the query pending again.
+    checkFailed: isError || (isPending && errorUpdateCount > 0),
+    checkAgain: () => void refetch(),
+  }
 }
 
 /**
