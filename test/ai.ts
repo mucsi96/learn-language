@@ -10,9 +10,10 @@ export function resetAi(): Promise<void> {
   return post("reset");
 }
 
-/** Makes every chat model answer with these scene descriptions. */
-export function answerScenes(scenes: string[]): Promise<void> {
-  return answerText(JSON.stringify({ scenes }));
+/** Makes every chat model answer with these scene descriptions, or only when asked for scenes of `sentence`. */
+export function answerScenes(scenes: string[], sentence?: string): Promise<void> {
+  const text = JSON.stringify({ scenes });
+  return sentence === undefined ? answerText(text) : post("control", { scenes: { [sentence]: text } });
 }
 
 /** Makes every chat model answer with this text. */
@@ -44,6 +45,11 @@ export function releaseAnswers(name: string): Promise<void> {
 /** Makes the image model draw `picture`, by the provider's name for it, such as `gpt-image-2.6-flare`. */
 export function drawPicture(model: string, picture: Picture): Promise<void> {
   return post("control", { pictures: { [model]: picture.png.toString("base64") } });
+}
+
+/** Makes every image model draw `picture` when asked for exactly this scene, in place of the model's own picture. */
+export function drawScene(scene: string, picture: Picture): Promise<void> {
+  return post("control", { scenePictures: { [scene]: picture.png.toString("base64") } });
 }
 
 /** Holds back the image model's answers from now on, by the provider's name for it, until they are released. */

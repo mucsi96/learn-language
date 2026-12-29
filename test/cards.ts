@@ -127,6 +127,7 @@ export async function createGrammarCard({
   hungarian,
   english,
   chosen = true,
+  pictures,
   grammarTopic,
   hint,
   ...card
@@ -136,6 +137,7 @@ export async function createGrammarCard({
   hungarian?: string;
   english?: string;
   chosen?: boolean;
+  pictures?: ExamplePicture[];
   grammarTopic?: string;
   hint?: string;
 } & Partial<Omit<Parameters<typeof createCard>[0], "data" | "type">>): Promise<void> {
@@ -144,7 +146,7 @@ export async function createGrammarCard({
     readiness: "READY",
     type: "GRAMMAR",
     data: {
-      examples: [{ de: german, translation: { hu: hungarian, en: english }, isSelected: chosen }],
+      examples: [storedExample({ german, hungarian, english, chosen, pictures })],
       grammarTopic,
       hint,
     },

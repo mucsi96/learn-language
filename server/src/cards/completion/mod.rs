@@ -1,8 +1,6 @@
 //! Completes a draft card and tells the learner how it went as an event stream
 //! that lasts as long as the work.
 
-use std::slice;
-
 use axum::extract::State;
 use axum::response::Sse;
 use axum::response::sse::{Event, KeepAlive};
@@ -74,7 +72,7 @@ enum Step {
     Gender,
     /// Everything a vocabulary card misses, in all languages at the same time.
     Translations,
-    /// Pictures of the card's sentence, with the scenes they show.
+    /// Pictures of the card's sentence or examples, with the scenes they show.
     Images,
     /// A sentence in one language.
     #[serde(untagged)]
@@ -111,9 +109,9 @@ pub async fn complete(
 }
 
 /// Completes the draft `id`: a simple one is ready to study as it is, any other
-/// gets what the models tell about it and waits in review, a sentence card with
-/// new pictures. Each step is told to `events` as it begins. Returns what the
-/// learner knows the card by.
+/// gets what the models tell about it and waits in review, a vocabulary or
+/// sentence card with new pictures. Each step is told to `events` as it begins.
+/// Returns what the learner knows the card by.
 async fn complete_draft(
     ai: &AiClient,
     pool: &DbPool,
@@ -127,6 +125,7 @@ async fn complete_draft(
     // Not kept while the models think.
     drop(conn);
     let unusable = |reason: &'static str| AppError::Conflict(reason.into());
+    // Made last, so a card that fails before costs no picture.
     let mut pictures = Vec::new();
     let (text, completed, readiness) = match card_type {
         CardType::Simple => {
@@ -137,6 +136,8 @@ async fn complete_draft(
         CardType::Vocabulary => {
             let draft = WordDraft::read(&data).map_err(unusable)?;
             let completed = complete_word(ai, pool, &draft, events).await?;
+            pictures = make_pictures(ai, pool, draft.word(), draft.examples(), events).await?;
+            let completed = draft::replace_pictures(completed, &pictures);
             (draft.word(), completed, Readiness::InReview)
         }
         CardType::Speech | CardType::Grammar => {
@@ -144,13 +145,14 @@ async fn complete_draft(
             let translations = translate_sentence(ai, pool, &draft, events).await?;
             let mut completed = draft.completed(&translations);
             if card_type == CardType::Speech {
-                // Last, so a card that fails before costs no picture.
-                pictures = make_pictures(ai, pool, draft.sentence(), events).await?;
-                completed = draft::replace_pictures(completed, slice::from_ref(&pictures));
+                let sentence = draft.sentence();
+                pictures = make_pictures(ai, pool, sentence, &[sentence], events).await?;
+                completed = draft::replace_pictures(completed, &pictures);
             }
             (draft.sentence(), completed, Readiness::InReview)
         }
     };
+    let pictures: Vec<_> = pictures.into_iter().flatten().collect();
     let mut conn = pool.get().await?;
     let now = Utc::now().naive_utc();
     store::complete(&mut conn, id, &data, &completed, &pictures, readiness, now).await?;
@@ -276,16 +278,21 @@ async fn translate_sentence(
     Ok(translations)
 }
 
-/// Makes the pictures of a card's `sentence` with every enabled image model.
-/// There are none when no model is enabled or none can describe the scenes,
-/// which does not keep the card from being completed. Tells `events` how many
-/// are being drawn, whenever that changes.
+/// Makes the pictures of each of the `sentences` of the card known by `text`,
+/// all at the same time, with every enabled image model. Returns a list for each
+/// sentence, in their order, or no list when no model is enabled or none can
+/// describe the scenes, which does not keep the card from being completed. Tells
+/// `events` how many are being drawn, whenever that changes.
 async fn make_pictures(
     ai: &AiClient,
     pool: &DbPool,
-    sentence: &str,
+    text: &str,
+    sentences: &[&str],
     events: &mpsc::Sender<CompletionEvent>,
-) -> Result<Vec<NewPicture>, AppError> {
+) -> Result<Vec<Vec<NewPicture>>, AppError> {
+    if sentences.is_empty() {
+        return Ok(Vec::new());
+    }
     let mut conn = pool.get().await?;
     let models = images::pictures_to_make(&mut conn).await?;
     if models.is_empty() {
@@ -302,12 +309,15 @@ async fn make_pictures(
     // Owns `active`, so the changes end with the last drawing.
     let illustrate = async {
         let active = active;
-        images::illustrate(ai, pool, chat_model, &models, sentence, &active).await
+        let illustrations = sentences
+            .iter()
+            .map(|sentence| images::illustrate(ai, pool, chat_model, &models, sentence, &active));
+        future::join_all(illustrations).await
     };
     let tell_changes = async {
         loop {
             let count = *changes.borrow_and_update();
-            tell_progress(events, sentence, Step::Images, count).await;
+            tell_progress(events, text, Step::Images, count).await;
             if changes.changed().await.is_err() {
                 break;
             }

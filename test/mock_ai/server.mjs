@@ -11,9 +11,11 @@ const port = 8154;
 /**
  * @type {{
  *   text?: string,
+ *   scenes: Record<string, string>,
  *   drafts: { model?: string, answers: Record<string, Record<string, string>> }[],
  *   chatTokens: { input: number, answer: number, thinking: number },
  *   pictures: Record<string, string>,
+ *   scenePictures: Record<string, string>,
  *   pictureTokens: { textInput: number, imageInput: number, output: number },
  *   speech?: { before: number, sound: number, after: number },
  *   refusedSpeech: string[],
@@ -42,9 +44,11 @@ function release(name) {
 /** Forgets every answer and request. Answers still held back become refusals. */
 function reset() {
   answers = {
+    scenes: {},
     drafts: [],
     chatTokens: { input: 150, answer: 30, thinking: 20 },
     pictures: {},
+    scenePictures: {},
     pictureTokens: { textInput: 20, imageInput: 0, output: 439 },
     refusedSpeech: [],
     voices: [],
@@ -138,10 +142,15 @@ function geminiChat(_model, text) {
   });
 }
 
-/** OpenAI's Images API. The pictures are PNGs, whatever format was asked for. */
-async function openAiPicture({ model }) {
+/**
+ * OpenAI's Images API. The pictures are PNGs, whatever format was asked for. A
+ * scene with a picture of its own, named in the prompt's last line, is drawn
+ * alike by every model.
+ */
+async function openAiPicture({ model, prompt }) {
   await held.get(model)?.promise;
-  const picture = answers.pictures[model];
+  const scene = prompt.split("\n").at(-1).match(/^Scene: (.*)$/)?.[1];
+  const picture = answers.scenePictures[scene] ?? answers.pictures[model];
   if (picture === undefined) return refusal(503, `No picture was arranged for ${model}`);
   const { textInput, imageInput, output } = answers.pictureTokens;
   const input = textInput + imageInput;
@@ -277,6 +286,12 @@ function draftAsked(prompt, schema) {
   return { property, texts: translate ?? [word], isTranslation: translate !== undefined };
 }
 
+/** The scenes arranged for the sentence that a question for scenes quotes in its last line. */
+function arrangedScenes(prompt) {
+  const sentence = prompt.split("\n").at(-1).match(/^German sentence: "(.*)"$/)?.[1];
+  return answers.scenes[sentence];
+}
+
 /**
  * The model's answer: a list of translations, without the texts none was
  * arranged for, or one value about the word. The one arranged last counts.
@@ -301,7 +316,7 @@ const arranged = (read, chat) => async (body, address) => {
   if (asked?.isTranslation) translations.push({ language: asked.property, texts: asked.texts, prompt });
   const holds = [model, ...(asked ? [asked.property, ...asked.texts] : [])];
   await Promise.all(holds.map((name) => held.get(name)?.promise));
-  const text = (asked && arrangedAnswer(model, asked)) ?? answers.text;
+  const text = (asked ? arrangedAnswer(model, asked) : arrangedScenes(prompt)) ?? answers.text;
   return text === undefined ? refusal(503, "No chat answer was arranged") : chat(model, text);
 };
 
@@ -370,7 +385,9 @@ function answer(method, url, headers, body) {
       answers = {
         ...answers,
         ...body,
+        scenes: { ...answers.scenes, ...body.scenes },
         pictures: { ...answers.pictures, ...body.pictures },
+        scenePictures: { ...answers.scenePictures, ...body.scenePictures },
         drafts: [...answers.drafts, ...(body.drafts ?? [])],
       };
       return ok({});

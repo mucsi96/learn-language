@@ -4,6 +4,7 @@ import {
   answerDrafts,
   answerScenes,
   drawPicture,
+  drawScene,
   holdAnswers,
   holdPictures,
   releaseAnswers,
@@ -789,34 +790,34 @@ async function translationsByLanguage(): Promise<TranslationRequest[]> {
   return (await translationRequests()).toSorted((a, b) => a.language.localeCompare(b.language));
 }
 
-test("keeps a word's forms and pictures", async ({ page }) => {
-  await enableOnlySol();
-  await createSource(wortschatz);
+test("keeps a word's forms and a grammar card's pictures", async ({ page }) => {
+  await enableModels([{ model: "gpt-5.6-sol", task: "CLASSIFICATION", primary: true }]);
+  await setImageCounts([{ model: "gpt-image-2.6-flare-medium", count: 1 }]);
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY,GRAMMAR" });
   await createPictures();
   await createVocabularyCard({
     id: "fahren",
-    sourceId: "wortschatz",
     readiness: "DRAFT",
     word: "fahren",
     hungarian: "menni",
     english: "to go",
     swissGerman: "fahre",
     forms: ["fährt", "fuhr", "gefahren"],
-    examples: [
-      {
-        german: "Wir fahren.",
-        hungarian: "Megyünk.",
-        english: "We are going.",
-        swissGerman: "Mir fahred.",
-        pictures: [{ id: yellowPictureId, favourite: true }],
-      },
-    ],
+  });
+  await createGrammarCard({
+    id: "hund-laeuft",
+    sourceId: "goethe-a1",
+    readiness: "DRAFT",
+    german: "Der Hund [läuft] schnell.",
+    hungarian: "A kutya gyorsan fut.",
+    pictures: [{ id: yellowPictureId, favourite: true }],
   });
   await answerDrafts({ wordType: { fahren: "VERB" } }, "gpt-5.6-sol");
 
-  await completeWortschatz(page);
+  await page.goto("/sources/goethe-a1/cards?readiness=draft");
+  await completeAll(page, 2);
 
-  await expect(notification(page, "1 card(s) completed")).toBeVisible();
+  await expect(notification(page, "2 card(s) completed")).toBeVisible();
   const fahren = await getCard("fahren");
   expect(fahren?.readiness).toBe("IN_REVIEW");
   expect(fahren?.data).toEqual({
@@ -824,15 +825,20 @@ test("keeps a word's forms and pictures", async ({ page }) => {
     wordType: "VERB",
     forms: ["fährt", "fuhr", "gefahren"],
     translation: { hu: "menni", en: "to go", ch: "fahre" },
+    examples: [],
+    classificationModel: "gpt-5.6-sol",
+  });
+  const hundLaeuft = await getCard("hund-laeuft");
+  expect(hundLaeuft?.readiness).toBe("IN_REVIEW");
+  expect(hundLaeuft?.data).toEqual({
     examples: [
       {
-        de: "Wir fahren.",
-        translation: { hu: "Megyünk.", en: "We are going.", ch: "Mir fahred." },
+        de: "Der Hund [läuft] schnell.",
+        translation: { hu: "A kutya gyorsan fut." },
         isSelected: true,
         images: [{ id: yellowPictureId, isFavorite: true }],
       },
     ],
-    classificationModel: "gpt-5.6-sol",
   });
 });
 
@@ -1694,4 +1700,246 @@ test("shows no image calls when no pictures are made", async ({ page }) => {
   await expect(progressDialog(page).getByText("1 / 1", { exact: true })).toBeVisible();
   await expect(imageCalls(page).getByText("0 active", { exact: true })).toBeVisible();
   await expect(imageCalls(page).getByText("0 waiting", { exact: true })).toBeVisible();
+});
+
+const zwoelfUhr = "Wir fahren um zwölf Uhr ab.";
+const wannZug = "Wann fährt der Zug ab?";
+
+/** Four different scenes for each of the examples of abfahren. */
+const zwoelfUhrScenes = [
+  "A family loads suitcases into a car at noon",
+  "A coach leaves the village square under the midday sun",
+  "Two friends start their motorbikes in front of a church",
+  "A ferry casts off from the pier at midday",
+];
+const wannZugScenes = [
+  "A traveller asks a conductor on the platform",
+  "A woman with a backpack looks along the empty tracks",
+  "A boy tugs at his father's sleeve beside a waiting train",
+  "A man leans over the counter of a small station",
+];
+
+/**
+ * Adds the source "Wortschatz" with the only card abfahren, a draft with two examples that misses only its word
+ * type, which "gpt-5.6-sol" knows.
+ */
+async function createAbfahren(): Promise<void> {
+  await createSource(wortschatz);
+  await createVocabularyCard({
+    id: "abfahren",
+    sourceId: "wortschatz",
+    readiness: "DRAFT",
+    word: "abfahren",
+    hungarian: "elindulni",
+    english: "to leave",
+    swissGerman: "abfahre",
+    examples: [
+      {
+        german: zwoelfUhr,
+        hungarian: "Tizenkettőkor indulunk.",
+        english: "We leave at twelve.",
+        swissGerman: "Mir fahred am zwölfi ab.",
+      },
+      {
+        german: wannZug,
+        hungarian: "Mikor indul a vonat?",
+        english: "When does the train leave?",
+        swissGerman: "Wenn fahrt de Zug ab?",
+      },
+    ],
+  });
+  await answerDrafts({ wordType: { abfahren: "VERB" } }, "gpt-5.6-sol");
+}
+
+test("illustrates every example of a word with every enabled model", async ({ page }) => {
+  await setImageCounts([
+    { model: `${sunburst}-medium`, count: 1 },
+    { model: `${flare}-medium`, count: 3 },
+  ]);
+  await enableModels([
+    { model: "gpt-5.6-sol", task: "CLASSIFICATION", primary: true },
+    { model: "gpt-5.6-sol", task: "IMAGE_DESCRIPTION", primary: true },
+  ]);
+  await answerScenes(zwoelfUhrScenes, zwoelfUhr);
+  await answerScenes(wannZugScenes, wannZug);
+  for (const scene of zwoelfUhrScenes) await drawScene(scene, yellowPicture);
+  for (const scene of wannZugScenes) await drawScene(scene, redPicture);
+  await holdPictures(sunburst);
+  await holdPictures(flare);
+  await createAbfahren();
+
+  await completeWortschatz(page);
+
+  // None is ready yet, so the pictures of both examples are drawn at the same time.
+  await expect(imageCalls(page).getByText("8 active", { exact: true })).toBeVisible();
+  await expect(mark(page, "abfahren")).toHaveAccessibleDescription("In progress. abfahren: Generating images...");
+
+  await releasePictures(sunburst);
+  await releasePictures(flare);
+
+  await expect(notification(page, "1 card(s) completed")).toBeVisible();
+  expect((await getCard("abfahren"))?.readiness).toBe("IN_REVIEW");
+
+  await page.goto("/sources/wortschatz/cards/abfahren");
+
+  for (const [number, color] of [
+    [1, yellowPicture.color],
+    [2, redPicture.color],
+  ] as const) {
+    const figures = page.getByRole("group", { name: `Example ${number}`, exact: true }).getByRole("figure");
+    await expect(figures).toHaveText([
+      "GPT Image 2.6 Sunburst",
+      "GPT Image 2.6 Flare",
+      "GPT Image 2.6 Flare",
+      "GPT Image 2.6 Flare",
+    ]);
+    for (const figure of await figures.all()) expect(await pictureColor(figure.getByRole("img"))).toBe(color);
+  }
+  const favourites = page.getByRole("button", { name: "Toggle favorite", exact: true });
+  await expect(favourites).toHaveCount(8);
+  for (const favourite of await favourites.all()) await expect(favourite).toHaveAttribute("aria-pressed", "false");
+});
+
+test("models with the count zero make no pictures", async ({ page }) => {
+  await setImageCounts([
+    { model: `${sunburst}-medium`, count: 2 },
+    { model: `${flare}-medium`, count: 0 },
+  ]);
+  await enableModels([
+    { model: "gpt-5.6-sol", task: "CLASSIFICATION", primary: true },
+    { model: "gpt-5.6-sol", task: "IMAGE_DESCRIPTION", primary: true },
+  ]);
+  await answerScenes(zwoelfUhrScenes.slice(0, 2));
+  await drawPicture(sunburst, yellowPicture);
+  await drawPicture(flare, redPicture);
+  await createAbfahren();
+
+  await completeWortschatz(page);
+
+  await expect(notification(page, "1 card(s) completed")).toBeVisible();
+  const bySunburst = newPicture("GPT Image 2.6 Sunburst");
+  expect(await storedExamples("abfahren")).toMatchObject([
+    { de: zwoelfUhr, images: [bySunburst, bySunburst] },
+    { de: wannZug, images: [bySunburst, bySunburst] },
+  ]);
+});
+
+test("the primary model describes own scenes for each example", async ({ page }) => {
+  await setImageCounts([
+    { model: `${sunburst}-medium`, count: 1 },
+    { model: `${flare}-medium`, count: 3 },
+  ]);
+  await enableModels([
+    { model: "gpt-5.6-sol", task: "CLASSIFICATION", primary: true },
+    { model: "gpt-5.6-sol", task: "IMAGE_DESCRIPTION", primary: true },
+    { model: "grok-4.6", task: "IMAGE_DESCRIPTION" },
+  ]);
+  await answerScenes(zwoelfUhrScenes, zwoelfUhr);
+  await answerScenes(wannZugScenes, wannZug);
+  await drawPicture(sunburst, yellowPicture);
+  await drawPicture(flare, redPicture);
+  await createAbfahren();
+
+  await completeWortschatz(page);
+
+  await expect(notification(page, "1 card(s) completed")).toBeVisible();
+  const requests = await aiRequests();
+  const questions = requests.filter(({ path }) => path !== "/openai/v1/images/generations");
+  // The first question is for the word type. The examples are asked about at the same time, so in no fixed order.
+  expect(questions.map(({ path, body }) => `${path} ${body.model}`)).toEqual(
+    Array.from({ length: 3 }, () => "/openai/v1/responses gpt-5.6-sol"),
+  );
+  const sceneQuestions = questions.slice(1).map(({ body }) => String(body.input));
+  for (const sentence of [zwoelfUhr, wannZug]) {
+    const about = sceneQuestions.filter((question) => question.includes(sentence));
+    expect(about).toEqual([expect.stringContaining("Number of scenes: 4.")]);
+  }
+  const drawn = requests
+    .filter(({ path }) => path === "/openai/v1/images/generations")
+    .map(({ body }) => String(body.prompt).split("Scene: ")[1]);
+  expect(drawn.toSorted()).toEqual([...zwoelfUhrScenes, ...wannZugScenes].toSorted());
+});
+
+test("an example without usable scenes gets no pictures", async ({ page }) => {
+  await setImageCounts([{ model: `${flare}-medium`, count: 2 }]);
+  await enableModels([
+    { model: "gpt-5.6-sol", task: "CLASSIFICATION", primary: true },
+    { model: "gpt-5.6-sol", task: "IMAGE_DESCRIPTION", primary: true },
+  ]);
+  await answerScenes(zwoelfUhrScenes.slice(0, 1), zwoelfUhr);
+  await answerScenes(wannZugScenes.slice(0, 2), wannZug);
+  await drawPicture(flare, redPicture);
+  await createAbfahren();
+
+  await completeWortschatz(page);
+
+  await expect(notification(page, "1 card(s) completed")).toBeVisible();
+  await expect(progressDialog(page).getByText("Some cards could not be created")).toHaveCount(0);
+  expect((await getCard("abfahren"))?.readiness).toBe("IN_REVIEW");
+  const [first, second] = await storedExamples("abfahren");
+  expect(first.de).toBe(zwoelfUhr);
+  expect(first).not.toHaveProperty("images");
+  const byFlare = newPicture("GPT Image 2.6 Flare");
+  expect(second).toMatchObject({ de: wannZug, images: [byFlare, byFlare] });
+});
+
+test("asks for no scene for a word without examples", async ({ page }) => {
+  await enableOnePictureBy([flare], ["CLASSIFICATION", "IMAGE_DESCRIPTION"]);
+  await answerScenes(["A woman runs along the beach"]);
+  await drawPicture(flare, redPicture);
+  await createSource(wortschatz);
+  await createVocabularyCard({
+    id: "laufen",
+    sourceId: "wortschatz",
+    readiness: "DRAFT",
+    word: "laufen",
+    hungarian: "futni",
+    english: "to run",
+    swissGerman: "laufe",
+  });
+  await answerDrafts({ wordType: { laufen: "VERB" } }, "gpt-5.6-sol");
+
+  await completeWortschatz(page);
+
+  await expect(notification(page, "1 card(s) completed")).toBeVisible();
+  expect((await getCard("laufen"))?.readiness).toBe("IN_REVIEW");
+  expect(await aiRequests()).toHaveLength(1);
+  expect(await rememberedCalls()).toEqual([{ model: "gpt-5.6-sol", type: "CHAT", task: "CLASSIFICATION" }]);
+});
+
+test("earlier pictures go also when none are made", async ({ page }) => {
+  await enableOnePictureBy([], ["CLASSIFICATION"]);
+  await createSource(wortschatz);
+  await createPictures();
+  await createVocabularyCard({
+    id: "fahren",
+    sourceId: "wortschatz",
+    readiness: "DRAFT",
+    word: "fahren",
+    hungarian: "menni",
+    english: "to go",
+    swissGerman: "fahre",
+    examples: [
+      {
+        german: "Wir fahren.",
+        hungarian: "Megyünk.",
+        english: "We are going.",
+        swissGerman: "Mir fahred.",
+        pictures: [{ id: yellowPictureId, favourite: true }],
+      },
+    ],
+  });
+  await answerDrafts({ wordType: { fahren: "VERB" } }, "gpt-5.6-sol");
+
+  await completeWortschatz(page);
+
+  await expect(notification(page, "1 card(s) completed")).toBeVisible();
+  expect((await getCard("fahren"))?.readiness).toBe("IN_REVIEW");
+  expect(await storedExamples("fahren")).toEqual([
+    {
+      de: "Wir fahren.",
+      translation: { hu: "Megyünk.", en: "We are going.", ch: "Mir fahred." },
+      isSelected: true,
+    },
+  ]);
 });
