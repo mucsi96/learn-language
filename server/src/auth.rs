@@ -191,7 +191,10 @@ where
 }
 
 /// A signed-in learner who may read decks or create them: either role is enough.
-pub struct DeckAccess;
+pub struct DeckAccess {
+    /// Whether they have the `createDeck` role, so they may make changes too.
+    pub may_create: bool,
+}
 
 impl<S> FromRequestParts<S> for DeckAccess
 where
@@ -202,8 +205,9 @@ where
 
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
         let claims = verified_claims(parts, state).await?;
-        if claims.has_role(READ_DECKS) || claims.has_role(CREATE_DECK) {
-            Ok(Self)
+        let may_create = claims.has_role(CREATE_DECK);
+        if may_create || claims.has_role(READ_DECKS) {
+            Ok(Self { may_create })
         } else {
             Err(AppError::Forbidden)
         }

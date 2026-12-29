@@ -12,6 +12,8 @@ type Client = { id: string; secret: string };
 const learner: Client = { id: "learn-language-e2e", secret: "learn-language-e2e-secret" };
 /** A sign-in that may read decks but not create them. */
 const reader: Client = { id: "learn-language-e2e-reader", secret: "learn-language-e2e-reader-secret" };
+/** A sign-in that may create decks but not read them. */
+const creator: Client = { id: "learn-language-e2e-creator", secret: "learn-language-e2e-creator-secret" };
 // Only compared by the mock; the helper never follows the redirect.
 const redirectUri = "http://localhost/test";
 
@@ -44,6 +46,11 @@ export async function getAccessTokenOf(user: User): Promise<string> {
 /** A valid access token that may read decks but not create them. */
 export function getReaderAccessToken(): Promise<string> {
   return requestAccessToken(reader);
+}
+
+/** A valid access token that may create decks but not read them. */
+export function getCreatorAccessToken(): Promise<string> {
+  return requestAccessToken(creator);
 }
 
 /**

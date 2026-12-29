@@ -1,5 +1,5 @@
 use chrono::{DateTime, Utc};
-use diesel::{QueryDsl, Queryable, Selectable, SelectableHelper};
+use diesel::{ExpressionMethods, QueryDsl, Queryable, Selectable, SelectableHelper};
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 use uuid::Uuid;
 
@@ -25,4 +25,16 @@ pub async fn list(conn: &mut AsyncPgConnection) -> diesel::QueryResult<Vec<Issue
         .select(Issue::as_select())
         .load(conn)
         .await
+}
+
+/// Forgets the trouble whose latest refusal is `occurrence_id`. A newer refusal
+/// has another id, so it stays.
+pub async fn resolve(conn: &mut AsyncPgConnection, occurrence_id: Uuid) -> diesel::QueryResult<()> {
+    diesel::delete(
+        provider_billing_issues::table
+            .filter(provider_billing_issues::occurrence_id.eq(occurrence_id)),
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
 }

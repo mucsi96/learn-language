@@ -1,6 +1,6 @@
 import { useId } from "react"
-import { buttonVariants } from "@/components/ui/button"
-import { type BillingIssue, useBillingIssues } from "./api"
+import { Button, buttonVariants } from "@/components/ui/button"
+import { type BillingIssue, useBillingIssues, useResolveBilling } from "./api"
 
 /** The time of a refusal in the learner's time zone, as "Mar 5, 2026, 2:30:00 PM". */
 const reportTime = new Intl.DateTimeFormat("en-US", {
@@ -13,20 +13,31 @@ const reportTime = new Intl.DateTimeFormat("en-US", {
  * take their own room, so they cover none of the page's controls.
  */
 export function BillingAlerts() {
-  const { data: issues = [] } = useBillingIssues()
-  if (issues.length === 0) return null
+  const { data: status } = useBillingIssues()
+  if (!status?.issues.length) return null
   return (
     <div className="divide-y divide-destructive-soft-foreground/30 bg-destructive-soft text-destructive-soft-foreground">
-      {issues.map((issue) => (
+      {status.issues.map((issue) => (
         // By provider, so an alert stays the same one when its time is renewed.
-        <BillingAlert key={issue.provider} issue={issue} />
+        <BillingAlert
+          key={issue.provider}
+          issue={issue}
+          canResolve={status.canResolve}
+        />
       ))}
     </div>
   )
 }
 
-function BillingAlert({ issue }: { issue: BillingIssue }) {
-  const { provider, reason, billingUrl, lastDetectedAt } = issue
+function BillingAlert({
+  issue,
+  canResolve,
+}: {
+  issue: BillingIssue
+  canResolve: boolean
+}) {
+  const { occurrenceId, provider, reason, billingUrl, lastDetectedAt } = issue
+  const resolveBilling = useResolveBilling()
   const headingId = useId()
   return (
     <div
@@ -34,7 +45,7 @@ function BillingAlert({ issue }: { issue: BillingIssue }) {
       aria-labelledby={headingId}
       className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3 text-sm sm:px-6"
     >
-      <div className="space-y-1">
+      <div className="min-w-0 flex-1 basis-80 space-y-1">
         <h2 id={headingId} className="font-heading text-base font-semibold">
           {provider} billing needs attention
         </h2>
@@ -44,15 +55,35 @@ function BillingAlert({ issue }: { issue: BillingIssue }) {
           Last reported {reportTime.format(new Date(lastDetectedAt))}. This
           alert stays visible across visits until marked resolved.
         </p>
+        {resolveBilling.isError && (
+          <p className="font-semibold">
+            Could not mark this issue resolved. Please try again.
+          </p>
+        )}
       </div>
-      <a
-        href={billingUrl}
-        target="_blank"
-        rel="noreferrer"
-        className={buttonVariants({ variant: "secondary", size: "sm" })}
-      >
-        Open {provider} billing
-      </a>
+      <div className="flex flex-wrap gap-2">
+        <a
+          href={billingUrl}
+          target="_blank"
+          rel="noreferrer"
+          className={buttonVariants({ variant: "secondary", size: "sm" })}
+        >
+          Open {provider} billing
+        </a>
+        {canResolve && (
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={resolveBilling.isPending}
+            // So that the focus stays when the alert does.
+            focusableWhenDisabled
+            className="aria-disabled:opacity-50"
+            onClick={() => resolveBilling.mutate(occurrenceId)}
+          >
+            I&apos;ve resolved billing
+          </Button>
+        )}
+      </div>
     </div>
   )
 }

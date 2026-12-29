@@ -2,21 +2,25 @@
 //! credits, payment or a spending limit, remembered until the learner says
 //! that it is resolved.
 
-use axum::routing::get;
+use axum::routing::{delete, get};
 use axum::{Json, Router};
 use chrono::{DateTime, Utc};
+use diesel_async::AsyncPgConnection;
 use serde::Serialize;
 use uuid::Uuid;
 
 use crate::AppState;
-use crate::auth::DeckAccess;
+use crate::auth::{CreateDeck, DeckAccess};
 use crate::db::DbConn;
 use crate::error::AppError;
+use crate::extract;
 
 mod store;
 
 pub fn routes() -> Router<AppState> {
-    Router::new().route("/provider-billing-issues", get(list))
+    Router::new()
+        .route("/provider-billing-issues", get(list))
+        .route("/provider-billing-issues/{occurrence_id}", delete(resolve))
 }
 
 /// An AI provider whose billing refusals are told to the learner.
@@ -76,7 +80,10 @@ impl BillingProvider {
 
 /// What every page shows about billing.
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct BillingStatus {
+    /// Whether the learner may mark trouble as resolved.
+    can_resolve: bool,
     /// At most one for each provider, in the order in which the trouble began.
     issues: Vec<BillingIssue>,
 }
@@ -111,11 +118,35 @@ impl TryFrom<store::Issue> for BillingIssue {
 }
 
 /// The billing trouble the product remembers.
-async fn list(_: DeckAccess, DbConn(mut conn): DbConn) -> Result<Json<BillingStatus>, AppError> {
-    let issues = store::list(&mut conn)
+async fn list(
+    access: DeckAccess,
+    DbConn(mut conn): DbConn,
+) -> Result<Json<BillingStatus>, AppError> {
+    status(&mut conn, access.may_create).await.map(Json)
+}
+
+/// Ends the trouble of one refusal and answers what is left. That may be a
+/// newer refusal of the same provider. Trouble that is already gone is no failure.
+async fn resolve(
+    _: CreateDeck,
+    DbConn(mut conn): DbConn,
+    extract::Path(occurrence_id): extract::Path<Uuid>,
+) -> Result<Json<BillingStatus>, AppError> {
+    store::resolve(&mut conn, occurrence_id).await?;
+    status(&mut conn, true).await.map(Json)
+}
+
+async fn status(
+    conn: &mut AsyncPgConnection,
+    can_resolve: bool,
+) -> Result<BillingStatus, AppError> {
+    let issues = store::list(conn)
         .await?
         .into_iter()
         .map(BillingIssue::try_from)
         .collect::<Result<_, _>>()?;
-    Ok(Json(BillingStatus { issues }))
+    Ok(BillingStatus {
+        can_resolve,
+        issues,
+    })
 }
