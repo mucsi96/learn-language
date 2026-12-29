@@ -48,8 +48,20 @@ test("shows no failures when every card is completed", async ({ page }) => {
 
 test("shows the cards in the order of the table", async ({ page }) => {
   await createSource({ id: "ckad-prep", name: "CKAD Prep", languageLevel: "A1" });
-  for (const id of ["ckad-node", "ckad-pod", "ckad-service"]) {
-    await createCard({ id, sourceId: "ckad-prep", readiness: "DRAFT", frontText: "Q", backText: "A" });
+  // The column "ID" sorts by the due date.
+  for (const [id, due] of [
+    ["ckad-node", "2026-01-01T10:00:00Z"],
+    ["ckad-pod", "2026-01-02T10:00:00Z"],
+    ["ckad-service", "2026-01-03T10:00:00Z"],
+  ] as const) {
+    await createCard({
+      id,
+      sourceId: "ckad-prep",
+      readiness: "DRAFT",
+      due: new Date(due),
+      frontText: "Q",
+      backText: "A",
+    });
   }
   await page.goto("/sources/ckad-prep/cards?readiness=draft");
   const sortById = cardsTable(page).getByRole("button", { name: "ID", exact: true });
