@@ -8,6 +8,11 @@ import { billingAlert, billingAlertHeadings, billingLink, resolveButton } from "
 const billingRequest = "**/api/provider-billing-issues";
 const resolveRequest = "**/api/provider-billing-issues/*";
 
+/** The line that says that the billing status could not be checked. */
+const failedCheck = (page: Page) =>
+  page.getByRole("status").filter({ hasText: /^Could not check AI billing status\.$/ });
+const retryButton = (page: Page) => page.getByRole("button", { name: "Retry billing status", exact: true });
+
 const notifications = (page: Page) => page.getByRole("region", { name: /^Notifications/ }).getByRole("listitem");
 
 test.describe("in Budapest", () => {
@@ -137,6 +142,61 @@ test("a failed resolving can be tried again", async ({ page }) => {
   await expect(billingAlertHeadings(page)).toHaveText(["Anthropic billing needs attention"]);
 });
 
+test("a failed check can be tried again", async ({ page }) => {
+  await createBillingIssue({ provider: "OPENAI", last: new Date("2026-03-05T13:30:00Z") });
+  await failChecks(page);
+  await page.clock.install();
+
+  await page.goto("/sources");
+
+  await expect(page.getByRole("heading", { level: 1, name: "Sources", exact: true })).toBeVisible();
+  await expect(failedCheck(page)).toBeVisible();
+  await expect(retryButton(page)).toBeVisible();
+  await expect(billingAlertHeadings(page)).toHaveCount(0);
+  await expect(notifications(page)).toHaveText(/^An error occurred\.\s*Service unavailable$/);
+
+  await stopRegularChecks(page);
+  let answer = () => {};
+  const answering = new Promise<void>((resolve) => (answer = resolve));
+  await page.unroute(billingRequest);
+  await page.route(billingRequest, async (route) => {
+    await answering;
+    await route.fallback();
+  });
+  const retried = page.waitForRequest(billingRequest);
+  await retryButton(page).click();
+
+  // The line stays until the check has succeeded.
+  await retried;
+  await page.clock.runFor(100);
+  await expect(failedCheck(page)).toBeVisible();
+  answer();
+  await expectAlertAtOnce(page);
+  await expect(failedCheck(page)).toHaveCount(0);
+  await expect(retryButton(page)).toHaveCount(0);
+});
+
+test("alerts stay while checking fails", async ({ page }) => {
+  await createBillingIssue({ provider: "OPENAI", last: new Date("2026-03-05T13:30:00Z") });
+  await page.clock.install();
+  await page.goto("/");
+  await expect(billingAlert(page, "OpenAI")).toBeVisible();
+  await expect(failedCheck(page)).toHaveCount(0);
+
+  await failChecks(page);
+  await page.clock.runFor(15_000);
+
+  await expect(failedCheck(page)).toBeVisible();
+  await expect(billingAlert(page, "OpenAI")).toBeVisible();
+
+  await page.unroute(billingRequest);
+  await page.clock.runFor(15_000);
+
+  await expect(failedCheck(page)).toHaveCount(0);
+  await expect(retryButton(page)).toHaveCount(0);
+  await expect(billingAlert(page, "OpenAI")).toBeVisible();
+});
+
 test("a learner who may only read decks cannot resolve", async ({ context, page }) => {
   const occurrenceId = "0b9c1f6e-3d52-4c1a-9a57-6f0e2d8b4c31";
   await createBillingIssue({ provider: "OPENAI", occurrenceId, last: new Date("2026-03-05T13:30:00Z") });
@@ -196,6 +256,13 @@ test("being online again shows new trouble at once", async ({ context, page }) =
 /** Leaves the page's checks for billing trouble unanswered from now on, so it does not notice what changes. */
 async function holdBackChecks(page: Page): Promise<void> {
   await page.route(billingRequest, () => {});
+}
+
+/** Lets the page's checks for billing trouble fail from now on. */
+async function failChecks(page: Page): Promise<void> {
+  await page.route(billingRequest, (route) =>
+    route.fulfill({ status: 503, json: { error: "Service unavailable" } }),
+  );
 }
 
 /** Reloads the Sources page and checks that it shows no billing alert once the app knows of all trouble. */
