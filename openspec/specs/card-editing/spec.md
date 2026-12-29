@@ -215,9 +215,9 @@ button is selected until the learner picks one.
 
 ### Requirement: Saving with Update
 
-Changes on the page SHALL NOT change the card until the learner clicks "Update", which saves the
-card's content as shown (a vocabulary card's word, translations, word type, gender, forms, examples
-and chosen example; sentence, grammar and simple cards as their own requirements say) and then shows
+Changes on the page SHALL NOT change the card until the learner clicks "Update" or new pictures are
+saved (see `card-images`). "Update" saves the card's content as shown (for a vocabulary card also its
+chosen example and favourite marks; for other kinds as their own requirements say) and then shows
 "Card updated successfully". Saving SHALL keep the card's source, pictures, readiness, learning
 state, repetitions, due date and learning history. Leaving without "Update" discards the changes.
 
@@ -396,12 +396,11 @@ none.
 
 ### Requirement: Saving a sentence card
 
-"Update" SHALL save, for a sentence card, the German sentence and its Hungarian and English
-translations as shown, keeping the sentence's pictures (with their favourite marks) and the card's
-recorded audio. The saved sentence SHALL be the one the card shows while studying, even when it was
-not chosen before. A sentence card holds one sentence: saving keeps only the sentence shown. The
-page does not show a Swiss German translation of the sentence, and saving SHALL remove the one the
-sentence had.
+"Update" SHALL save, for a sentence card, the German sentence, its Hungarian and English translations
+and the favourite marks of its pictures as shown, keeping its pictures and recorded audio. The saved
+sentence SHALL be the one the card shows while studying, even when it was not chosen before. Saving
+keeps only the sentence shown, as a sentence card holds one. The page does not show a Swiss German
+translation of the sentence, and saving SHALL remove the one the sentence had.
 
 #### Scenario: Saving changed translations of a sentence card
 
@@ -427,6 +426,13 @@ sentence had.
 - **WHEN** the learner clicks "Update"
 - **THEN** the message "Card updated successfully" is shown
 - **AND** the sentence of saetze-abend is the German "Guten Abend!" translated as "Jó estét!" in Hungarian, with no Swiss German translation
+
+#### Scenario: Saving a changed favourite mark of a sentence card
+
+- **GIVEN** a signed-in learner with the source "Speech A1" (identifier speech-a1) holding the sentence card wetter-heute for the German "Das Wetter ist heute sehr schön." with two pictures: a green one marked as favourite and a yellow one not marked as favourite
+- **WHEN** the learner opens the Edit Card page of wetter-heute, clicks "Toggle favorite" of the green picture and of the yellow picture, and clicks "Update"
+- **THEN** the message "Card updated successfully" is shown
+- **AND** the sentence still has both pictures, the yellow one marked as favourite and the green one not
 
 ### Requirement: Speaker of a sentence
 
@@ -555,7 +561,8 @@ a save").
 
 The first "Update" after opening the page SHALL save the card as shown, even when nothing was
 changed. After a successful save, clicking "Update" again SHALL save nothing and show no message
-until a field is changed while the card can be saved (its required fields filled).
+until a field or a favourite mark is changed, or a picture is added, while the card can be saved (its
+required fields filled).
 
 #### Scenario: Update again without a change saves nothing
 
@@ -565,6 +572,13 @@ until a field is changed while the card can be saved (its required fields filled
 - **WHEN** the learner changes the field "Back text" to "The smallest deployable unit." and clicks "Update"
 - **THEN** the message "Card updated successfully" is shown
 - **AND** ckad-pod has the back "The smallest deployable unit."
+
+#### Scenario: A changed favourite mark can be saved again
+
+- **GIVEN** a signed-in learner on the Edit Card page of the vocabulary card abfahren-elindulni, whose only picture is not marked as favourite, who has just clicked "Update", which showed "Card updated successfully"
+- **WHEN** that message is gone and the learner clicks "Toggle favorite" and then "Update"
+- **THEN** the message "Card updated successfully" is shown
+- **AND** the picture is a favourite
 
 ### Requirement: Fields of a grammar card
 
@@ -753,4 +767,3 @@ keeps its German sentence, and changes made to any field while it is empty SHALL
 - **THEN** the message "Card updated successfully" is shown
 - **AND** the sentence of grammar-hint-edit-card is still the German "Heute [bin] ich müde." translated as "Ma fáradt vagyok." in Hungarian
 - **AND** it still has the hint "sein"
-

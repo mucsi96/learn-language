@@ -183,7 +183,7 @@ AI completes draft cards, and the learner illustrates, approves and voices them,
 - [x] **F52 `card-images` (new)** - Image model settings: the learner chooses how many images each image model makes per example.
   - Scope: "Image Models" settings page with the four GPT Image models (2.6 and 2.5, Sunburst and Flare) and an image count each; zero disables a model.
   - Notes: Depends on: F22.
-- [~] **F53 `card-images` (extend)** - Illustrate examples: the learner generates images for an example and picks favourites.
+- [x] **F53 `card-images` (extend)** - Illustrate examples: the learner generates images for an example and picks favourites.
   - Scope: "Add image" per example generates images with every enabled model; each image shows its model; favourite toggle; the card is saved after generating; image calls appear in the usage log; favourite images show on study cards.
   - Notes: Depends on: F52, F15, F51, F50. The scenes to draw are described by the primary Image Description model alone. States the prices of the image and chat models it calls.
 - [ ] **F54 `card-audio` (new)** - Voices: the learner picks text-to-speech voices per language.
