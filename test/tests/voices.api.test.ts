@@ -289,3 +289,15 @@ test("refuses to read a blank text and with an unknown voice", async () => {
 
   expect(await aiRequests()).toEqual([]);
 });
+
+test("reads a text with a blank context as one without", async () => {
+  await answerSpeech();
+  await createVoices([{ ...storedVoice, model: "eleven_v4" }]);
+
+  const speech = await send("POST", `${firstVoiceUrl}/speech`, await getAccessToken(), { text: "Haus", context: " \n" });
+
+  expect(speech.status).toBe(200);
+  expect((await aiRequests()).map(({ body }) => body)).toEqual([
+    { text: "Haus", model_id: "eleven_v4", language_code: "de" },
+  ]);
+});

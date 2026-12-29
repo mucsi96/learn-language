@@ -3,7 +3,12 @@ import { fetchApi } from "@/lib/api"
 import type { Language } from "@/voices/api"
 
 /** A text of a card that nobody has read yet. */
-export type MissingText = { text: string; language: Language }
+export type MissingText = {
+  text: string
+  language: Language
+  /** The sentence that shows how a word is pronounced; `null` for a sentence and without one. */
+  context: string | null
+}
 
 /** A reviewed or ready vocabulary card that misses audio. */
 export type CardMissingAudio = {

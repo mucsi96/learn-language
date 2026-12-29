@@ -23,6 +23,9 @@ type Failure = Box<dyn Error + Send + Sync>;
 #[serde(deny_unknown_fields)]
 pub struct SpeechRequest {
     text: SpokenText,
+    /// A sentence `text` is pronounced as in, without being read itself. A
+    /// blank one counts as none.
+    context: Option<String>,
 }
 
 /// A text to read exactly as it is written, not blank.
@@ -50,7 +53,7 @@ pub async fn speech(
     State(pool): State<DbPool>,
     State(ai): State<AiClient>,
     extract::Path(id): extract::Path<i32>,
-    extract::Json(SpeechRequest { text }): extract::Json<SpeechRequest>,
+    extract::Json(request): extract::Json<SpeechRequest>,
 ) -> Result<impl IntoResponse, AppError> {
     let voice = store::find(&mut conn, id)
         .await?
@@ -59,7 +62,7 @@ pub async fn speech(
     drop(conn);
     // In a task of its own: when the learner leaves, this handler is dropped, but
     // the call is paid for all the same and has to be logged.
-    let audio = tokio::spawn(async move { read_aloud(&ai, &pool, &voice, &text.0).await })
+    let audio = tokio::spawn(async move { read_aloud(&ai, &pool, &voice, &request).await })
         .await
         .map_err(Failure::from)
         .flatten()
@@ -70,18 +73,24 @@ pub async fn speech(
     Ok(([(header::CONTENT_TYPE, "audio/wav")], audio))
 }
 
-/// Has `voice` read `text`, logs the call, whether or not it brought audio, and
-/// returns a WAV file without silence.
+/// Has `voice` read the requested text, logs the call, whether or not it brought
+/// audio, and returns a WAV file without silence.
 async fn read_aloud(
     ai: &AiClient,
     pool: &DbPool,
     voice: &StoredVoice,
-    text: &str,
+    request: &SpeechRequest,
 ) -> Result<Vec<u8>, Failure> {
+    let text = request.text.0.as_str();
+    let context = request
+        .context
+        .as_deref()
+        .filter(|context| !context.trim().is_empty());
     let model = models::find(&voice.model).ok_or("the voice's model is not offered")?;
     let language = Language::parse(&voice.language).ok_or("the voice's language is not offered")?;
     let characters = u32::try_from(text.chars().count())?;
-    let (answer, time) = model_usage::timed(ai.speak(model, &voice.voice_id, language, text)).await;
+    let (answer, time) =
+        model_usage::timed(ai.speak(model, &voice.voice_id, language, text, context)).await;
     let answer = answer?;
     // Only now: a connection is not kept while the provider answers.
     let mut conn = pool.get().await?;

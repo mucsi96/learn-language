@@ -23,17 +23,20 @@ const SEGMENT: &AsciiSet = &NON_ALPHANUMERIC.remove(b'-').remove(b'_');
 
 impl AiClient {
     /// Has `model` read `text` in `language` with the voice its provider knows
-    /// as `voice_id`. `None` when the answer holds no audio.
+    /// as `voice_id`. A model that takes context pronounces `text` as in the
+    /// sentence `context`, which is not read. `None` when the answer holds no audio.
     pub(crate) async fn speak(
         &self,
         model: &VoiceModel,
         voice_id: &str,
         language: Language,
         text: &str,
+        context: Option<&str>,
     ) -> Result<Option<Sound>, AiError> {
         match model.provider {
             VoiceProvider::ElevenLabs => {
-                self.speak_elevenlabs(model, voice_id, language, text).await
+                self.speak_elevenlabs(model, voice_id, language, text, context)
+                    .await
             }
             VoiceProvider::Google => self.speak_gemini(model, voice_id, language, text).await,
         }
@@ -46,14 +49,19 @@ impl AiClient {
         voice_id: &str,
         language: Language,
         text: &str,
+        context: Option<&str>,
     ) -> Result<Option<Sound>, AiError> {
         let Endpoint { base_url, api_key } = &self.endpoints.elevenlabs;
         let voice = utf8_percent_encode(voice_id, SEGMENT);
-        let request = json!({
+        let mut request = json!({
             "text": text,
             "model_id": model.name,
             "language_code": language.as_str(),
         });
+        // Not supported by every model of ElevenLabs.
+        if let Some(context) = context.filter(|_| model.takes_context) {
+            request["previous_text"] = context.into();
+        }
         let answer = self
             .http
             .post(format!(

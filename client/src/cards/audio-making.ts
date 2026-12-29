@@ -90,9 +90,11 @@ export function useAudioMaking(onDone: () => void) {
     mutationFn: ({
       voiceId,
       text,
+      context,
       signal,
-    }: Omit<Recording, "sound"> & { signal: AbortSignal }) =>
-      unlessGivenUp(makeSpeech(voiceId, text, signal), signal),
+    }: Omit<Recording, "sound"> &
+      Pick<MissingText, "context"> & { signal: AbortSignal }) =>
+      unlessGivenUp(makeSpeech(voiceId, text, { context, signal }), signal),
   })
   const { mutateAsync: save } = useMutation({
     mutationFn: ({
@@ -132,7 +134,7 @@ export function useAudioMaking(onDone: () => void) {
 
     const record = async (
       card: CardMissingAudio,
-      { text, language }: MissingText
+      { text, language, context }: MissingText
     ): Promise<Recording> => {
       advance(card.id, ({ unstarted }) => ({ unstarted: unstarted - 1 }))
       // Reading is paid for, and this card fails anyway.
@@ -140,11 +142,13 @@ export function useAudioMaking(onDone: () => void) {
       // Every language of the cards has a voice, as checked above.
       const { id: voiceId } = voiceFor(voices, language)!
       advance(card.id, ({ reading }) => ({ reading: reading + 1 }))
-      const sound = await readAloud({ voiceId, text, signal }).catch(() => {
-        unreadable.add(card)
-        advance(card.id, ({ reading }) => ({ reading: reading - 1 }))
-        throw new Error(readingFailed)
-      })
+      const sound = await readAloud({ voiceId, text, context, signal }).catch(
+        () => {
+          unreadable.add(card)
+          advance(card.id, ({ reading }) => ({ reading: reading - 1 }))
+          throw new Error(readingFailed)
+        }
+      )
       if (!sound) throw signal.reason
       advance(card.id, ({ reading }) => ({
         step: { name: "read", text },
