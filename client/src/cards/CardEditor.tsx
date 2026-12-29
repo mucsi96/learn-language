@@ -7,19 +7,17 @@ import { useCardEditor } from "./useCardEditor"
 /**
  * A card's heading row and the fields of its `form`, starting from `card`. The
  * changes stay here until "Update", "Remove flag", "Mark as reviewed", offered
- * while the card waits in review, or finished new pictures save them; `kind` is
- * the heading, from the saved card.
+ * while the card waits in review, or finished new pictures save them. The
+ * heading is the kind of the saved card.
  */
 export function CardEditor<T extends EditableCardBase>({
   card,
   form,
-  kind,
 }: {
   card: T
   form: CardForm<T>
-  kind: string
 }) {
-  const { Fields, canSave, canApprove, toEdit } = form
+  const { Fields, canSave, canApprove, toEdit, heading } = form
   const { state, draft, change, finishPictures, approve, headerProps } =
     useCardEditor(card, canSave, toEdit)
 
@@ -27,7 +25,7 @@ export function CardEditor<T extends EditableCardBase>({
     <>
       <CardHeader
         {...headerProps}
-        kind={kind}
+        kind={heading(card).kind}
         approval={
           card.readiness === "IN_REVIEW"
             ? {

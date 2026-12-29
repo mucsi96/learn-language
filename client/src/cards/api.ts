@@ -237,14 +237,14 @@ export function useCard(sourceId: string, cardId: string) {
 }
 
 /**
- * The vocabulary cards of all sources that wait in review, earliest due first.
- * Loaded afresh on every visit of the page and never while it is open, which
- * would drop the learner's changes.
+ * The vocabulary and sentence cards of all sources that wait in review,
+ * earliest due first. Loaded afresh on every visit of the page and never while
+ * it is open, which would drop the learner's changes.
  */
 export function useCardsInReview() {
   return useQuery({
     queryKey: ["cards-in-review"],
-    queryFn: () => fetchApi<EditableVocabularyCard[]>("/api/cards/in-review"),
+    queryFn: () => fetchApi<EditableCard[]>("/api/cards/in-review"),
     staleTime: Infinity,
     gcTime: 0,
   })
@@ -431,9 +431,8 @@ export function useDeleteReviewCard(sourceId: string, cardId: string) {
     mutationFn: () => deleteCard(sourceId, cardId),
     onSuccess: () => {
       toast.success("Card deleted", notice)
-      queryClient.setQueryData<EditableVocabularyCard[]>(
-        ["cards-in-review"],
-        (cards) => cards?.filter((card) => card.id !== cardId)
+      queryClient.setQueryData<EditableCard[]>(["cards-in-review"], (cards) =>
+        cards?.filter((card) => card.id !== cardId)
       )
       return refreshCard(queryClient, sourceId, cardId)
     },

@@ -2,12 +2,13 @@ import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { Spinner } from "@/components/ui/spinner"
 import { pageTitle } from "@/lib/title"
 import { useCardsInReview } from "./api"
+import { withForm } from "./card-forms"
 import { ReviewCard } from "./ReviewCard"
 
 /**
- * The page of the vocabulary cards waiting in review, each with its edit form.
- * When they cannot be loaded, only the heading is shown; the failure is
- * reported as a notification.
+ * The page of the vocabulary and sentence cards waiting in review, each with
+ * its edit form. When they cannot be loaded, only the heading is shown; the
+ * failure is reported as a notification.
  */
 export function CardsInReviewPage() {
   const { data: cards, isPending } = useCardsInReview()
@@ -31,9 +32,11 @@ export function CardsInReviewPage() {
           </EmptyHeader>
         </Empty>
       )}
-      {cards?.map((card) => (
-        <ReviewCard key={card.id} card={card} />
-      ))}
+      {cards?.map((card) =>
+        withForm(card, (draft, form) => (
+          <ReviewCard key={card.id} card={draft} form={form} />
+        ))
+      )}
     </section>
   )
 }

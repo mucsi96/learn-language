@@ -1,7 +1,6 @@
 import { Spinner } from "@/components/ui/spinner"
 import { pageTitle } from "@/lib/title"
-import { wordTypeHeading } from "@/study/vocabulary"
-import { useCard, type EditableCard } from "./api"
+import { useCard } from "./api"
 import { withForm } from "./card-forms"
 import { CardEditor } from "./CardEditor"
 
@@ -27,28 +26,9 @@ export function EditCardPage({
       ) : (
         card &&
         withForm(card, (draft, form) => (
-          <CardEditor
-            key={card.id}
-            card={draft}
-            form={form}
-            kind={kindName(card)}
-          />
+          <CardEditor key={card.id} card={draft} form={form} />
         ))
       )}
     </section>
   )
-}
-
-/** What the heading calls the card: a vocabulary card's word type, else its kind. */
-function kindName(card: EditableCard): string {
-  switch (card.type) {
-    case "VOCABULARY":
-      return wordTypeHeading(card.wordType)
-    case "SIMPLE":
-      return "Simple"
-    case "SPEECH":
-      return "Sentence"
-    case "GRAMMAR":
-      return "Grammar"
-  }
 }

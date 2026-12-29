@@ -104,8 +104,8 @@ async fn show(
     }))
 }
 
-/// The vocabulary cards of all sources that wait in review, each with
-/// everything needed to edit it, earliest due first.
+/// The vocabulary and sentence cards of all sources that wait in review, each
+/// with everything needed to edit it, earliest due first.
 async fn list_in_review(
     _: CreateDeck,
     DbConn(mut conn): DbConn,
@@ -113,17 +113,18 @@ async fn list_in_review(
     let cards = store::in_review(&mut conn)
         .await?
         .into_iter()
-        .map(|(id, source_id, flagged, data)| {
+        .map(|(id, source_id, flagged, card_type, data)| {
+            let card_type = parse_card_type(card_type).map_err(AppError::internal)?;
+            let content = edit::ContentDetails::new(card_type, data).map_err(AppError::internal)?;
             Ok(edit::CardDetails {
                 id,
                 source_id,
                 flagged,
                 readiness: Readiness::InReview,
-                content: edit::ContentDetails::new(CardType::Vocabulary, data)?,
+                content,
             })
         })
-        .collect::<Result<_, edit::ContentError>>()
-        .map_err(AppError::internal)?;
+        .collect::<Result<_, AppError>>()?;
     Ok(Json(cards))
 }
 
@@ -334,6 +335,11 @@ enum UnknownStoredValue {
     CardType(String),
 }
 
+/// The type a card is stored with.
+fn parse_card_type(card_type: String) -> Result<CardType, UnknownStoredValue> {
+    CardType::parse(&card_type).ok_or(UnknownStoredValue::CardType(card_type))
+}
+
 /// The readiness and type a card is stored with.
 fn parse_stored(
     readiness: String,
@@ -341,7 +347,7 @@ fn parse_stored(
 ) -> Result<(Readiness, CardType), UnknownStoredValue> {
     Ok((
         Readiness::parse(&readiness).ok_or(UnknownStoredValue::Readiness(readiness))?,
-        CardType::parse(&card_type).ok_or(UnknownStoredValue::CardType(card_type))?,
+        parse_card_type(card_type)?,
     ))
 }
 
