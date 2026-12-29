@@ -3,7 +3,7 @@
 import { expect, test } from "vitest";
 import { offerVoices } from "../ai.ts";
 import { getAccessToken, getReaderAccessToken } from "../auth.ts";
-import { createVoices, rememberedVoices, type VoiceRow } from "../db.ts";
+import { createCard, createSource, createVoices, rememberedCalls, rememberedVoices, type VoiceRow } from "../db.ts";
 import { pod } from "../pod.ts";
 import { accountVoices, geminiModel, kore, testVoiceDe, testVoiceHu } from "../voices.ts";
 
@@ -36,6 +36,11 @@ function fromApp(token: string): Record<string, string> {
 /** Asks for the learner's voices and for those offered, signed in with `token`. */
 function readVoices(token: string): Promise<Response[]> {
   return Promise.all([voicesUrl, `${voicesUrl}/offered`].map((url) => fetch(url, { headers: fromApp(token) })));
+}
+
+/** Asks for the cards of the preview, signed in with `token`. */
+function readPreviewCards(token: string): Promise<Response> {
+  return fetch(`${voicesUrl}/preview-cards`, { headers: fromApp(token) });
 }
 
 /** Sends `body` to `url` as the app does, signed in with `token`. */
@@ -212,4 +217,46 @@ test("refuses learners without permission to create decks", async () => {
   });
   expect(changed.map((response) => response.status)).toEqual([204, 204, 204]);
   expect(await rememberedVoices()).toEqual([addedVoice]);
+});
+
+test("refuses previews without permission to create decks", async () => {
+  await createVoices([{ ...storedVoice, model: "eleven_v4" }]);
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" });
+  await createCard({
+    id: "haus-haz",
+    sourceId: "goethe-a1",
+    readiness: "READY",
+    type: "VOCABULARY",
+    data: {
+      word: "Haus",
+      wordType: "NOUN",
+      gender: "NEUTER",
+      forms: ["die Häuser", "des Hauses"],
+      translation: { hu: "ház", en: "house" },
+      examples: [
+        { de: "Wir kaufen ein Haus.", translation: { hu: "Házat veszünk." } },
+        { de: "Das Haus ist groß.", translation: { hu: "A ház nagy." }, isSelected: true },
+      ],
+    },
+  });
+
+  const refused = await readPreviewCards(await getReaderAccessToken());
+  expect(refused.status).toBe(403);
+  expect(await refused.json()).toEqual({ error: "Forbidden" });
+  expect(await rememberedCalls()).toEqual([]);
+
+  // With the permission, the same request is answered, with only what the preview shows.
+  const answered = await readPreviewCards(await getAccessToken());
+  expect(answered.status).toBe(200);
+  expect(await answered.json()).toEqual([
+    {
+      id: "haus-haz",
+      word: "Haus",
+      gender: "NEUTER",
+      forms: ["die Häuser", "des Hauses"],
+      hungarian: "ház",
+      germanSentence: "Das Haus ist groß.",
+      hungarianSentence: "A ház nagy.",
+    },
+  ]);
 });
