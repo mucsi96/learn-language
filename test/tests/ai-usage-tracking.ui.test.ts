@@ -1,5 +1,13 @@
 import type { Locator, Page } from "@playwright/test";
-import { answerScenes, answerText, drawPicture, makePictures, useTokens } from "../ai.ts";
+import {
+  answerScenes,
+  answerSpeech,
+  answerText,
+  drawPicture,
+  makePictures,
+  refuseSpeech,
+  useTokens,
+} from "../ai.ts";
 import {
   chooseOption,
   edges,
@@ -11,11 +19,21 @@ import {
   textLines,
   timeZoneWhereItIs,
 } from "../app.ts";
+import { listen } from "../audio.ts";
 import { createVocabularyCard } from "../cards.ts";
-import { createSource, enableModels, rememberCalls, rememberedCalls, rememberedUsage, setImageCounts } from "../db.ts";
+import {
+  createSource,
+  createVoices,
+  enableModels,
+  rememberCalls,
+  rememberedCalls,
+  rememberedUsage,
+  setImageCounts,
+} from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { redPicture } from "../pictures.ts";
 import { restart } from "../pod.ts";
+import { geminiModel, kore, testVoiceDe } from "../voices.ts";
 
 const address = "/model-usage";
 const headers = ["Time", "Type", "Model", "Operation", "Usage", "Per $1", "Seconds"];
@@ -270,6 +288,61 @@ test("does not log a refused image call", async ({ page }) => {
 
   await expect(notification(page)).toHaveText(/^An error occurred\.\s*Image generation failed$/);
   expect(await rememberedCalls()).toEqual([{ model: "gpt-5.6-sol", type: "CHAT", task: "IMAGE_DESCRIPTION" }]);
+});
+
+test("logs each text of a voice preview", async ({ page }) => {
+  await createVoices([{ voiceId: kore.id, model: geminiModel.name }]);
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" });
+  await createVocabularyCard({
+    id: "haus-haz",
+    word: "Haus",
+    examples: [{ german: "Das Haus ist groß.", chosen: true }],
+  });
+  await answerSpeech();
+  const { heard } = await listen(page);
+  await page.goto("/settings/voices");
+
+  await page.getByRole("button", { name: "Preview voice", exact: true }).click();
+  await expect.poll(heard).toMatchObject([
+    { text: "Haus", state: "ended" },
+    { text: "Das Haus ist groß.", state: "ended" },
+  ]);
+  await page.goto(address);
+
+  const call = { Type: "AUDIO", Model: "gemini-3.1-flash-tts-preview", Operation: "Audio Generation" };
+  // Both texts are read at the same time, so either may be logged first.
+  await expect
+    .poll(async () =>
+      (await tableColumns(usageTable(page), ["Type", "Model", "Operation", "Usage"])).sort((one, other) =>
+        other.Usage.localeCompare(one.Usage),
+      ),
+    )
+    .toEqual([
+      { ...call, Usage: "4 chars" },
+      { ...call, Usage: "18 chars" },
+    ]);
+  const costs = (await rememberedUsage()).map(({ inputCharacters, costUsd }) => ({ inputCharacters, costUsd }));
+  expect(costs).toHaveLength(2);
+  expect(costs).toEqual(
+    expect.arrayContaining([
+      { inputCharacters: 4, costUsd: 0.00008 },
+      { inputCharacters: 18, costUsd: 0.00036 },
+    ]),
+  );
+});
+
+test("does not log a refused audio call", async ({ page }) => {
+  await createVoices([{ voiceId: testVoiceDe.id, model: "eleven_v4" }]);
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" });
+  await createVocabularyCard({ id: "haus-haz", word: "Haus" });
+  await answerSpeech();
+  await refuseSpeech(["Haus"]);
+  await page.goto("/settings/voices");
+
+  await page.getByRole("button", { name: "Preview voice", exact: true }).click();
+
+  await expect(notification(page)).toHaveText(/^An error occurred\.\s*Audio generation failed$/);
+  expect(await rememberedCalls()).toEqual([]);
 });
 
 test("calls of models and tasks no longer offered stay", async ({ page }) => {

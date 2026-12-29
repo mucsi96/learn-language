@@ -53,6 +53,11 @@ export function answerSpeech({ before = 0, sound = 0.2, after = 0 } = {}): Promi
   return post("control", { speech: { before, sound, after } });
 }
 
+/** Makes every voice refuse to read exactly these texts, in place of those refused before. */
+export function refuseSpeech(texts: string[]): Promise<void> {
+  return post("control", { refusedSpeech: texts });
+}
+
 /** Holds back what the voice reads from now on, by its identifier at its provider, until it is released. */
 export function holdSpeech(voiceId: string): Promise<void> {
   return post("hold", { name: voiceId });
