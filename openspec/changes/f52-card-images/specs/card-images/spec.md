@@ -185,10 +185,11 @@ SHALL return to the count it had before that change. Nothing else changes.
 
 ### Requirement: Names of the image models
 
-Outside the settings page, such as in the usage log (see `ai-usage-tracking`), the four models are known
-as "gpt-image-2.6-sunburst-medium", "gpt-image-2.6-flare-medium", "gpt-image-2.5-sunburst-medium" and
-"gpt-image-2.5-flare-medium", in the order of the page. Counts the product remembers under these names
-SHALL be the counts the page shows, also when the product is set up on data that already holds them.
+On the Model Usage page (see `ai-usage-tracking`) and in remembered counts, the four models SHALL be
+named "gpt-image-2.6-sunburst-medium", "gpt-image-2.6-flare-medium", "gpt-image-2.5-sunburst-medium"
+and "gpt-image-2.5-flare-medium", in the order of the settings page. Counts already stored under these
+names SHALL be kept when the product is set up. Wherever else a learner sees one of these models
+named, it SHALL have its name from the settings page, such as "GPT Image 2.6 Flare".
 
 #### Scenario: Existing counts are kept at setup
 
