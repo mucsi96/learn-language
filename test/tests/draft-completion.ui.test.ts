@@ -47,6 +47,9 @@ const failures = (page: Page) => progressDialog(page).getByRole("log").getByRole
 const notification = (page: Page, text: string) =>
   page.getByRole("region", { name: /^Notifications/ }).getByRole("listitem").filter({ hasText: text });
 
+/** Leads from the progress dialog to the cards waiting in review, once all cards are finished. */
+const reviewLink = (page: Page) => progressDialog(page).getByRole("link", { name: "Review cards", exact: true });
+
 /** Closes the progress dialog, which hides the page behind it, once all cards are finished. */
 async function closeProgress(page: Page): Promise<void> {
   await progressDialog(page).getByRole("button", { name: "Close", exact: true }).click();
@@ -513,6 +516,7 @@ test("many failures fit a phone screen", async ({ page }) => {
   ).toEqual([]);
   const close = dialog.getByRole("button", { name: "Close", exact: true });
   await expect(close).toBeInViewport({ ratio: 1 });
+  await expect(reviewLink(page)).toBeInViewport({ ratio: 1 });
 
   await close.click();
 
@@ -603,10 +607,12 @@ test("the dialog cannot be closed until all cards are finished", async ({ page }
 
   await expect(dialog).toBeVisible();
   await expect(close).toHaveCount(0);
+  await expect(reviewLink(page)).toHaveCount(0);
 
   await releaseAnswers("gpt-5.6-sol");
 
   await expect(notification(page, "1 card(s) completed")).toBeVisible();
+  await expect(reviewLink(page)).toBeVisible();
   await expect(close).toBeVisible();
   await expect(dialog).toBeVisible();
 
@@ -1905,6 +1911,32 @@ test("asks for no scene for a word without examples", async ({ page }) => {
   expect((await getCard("laufen"))?.readiness).toBe("IN_REVIEW");
   expect(await aiRequests()).toHaveLength(1);
   expect(await rememberedCalls()).toEqual([{ model: "gpt-5.6-sol", type: "CHAT", task: "CLASSIFICATION" }]);
+});
+
+test("goes on to review the completed cards", async ({ page }) => {
+  await enableModels([{ model: "gpt-5.6-sol", task: "CLASSIFICATION", primary: true }]);
+  await createSource(wortschatz);
+  await createVocabularyCard({
+    id: "laufen",
+    sourceId: "wortschatz",
+    readiness: "DRAFT",
+    word: "laufen",
+    hungarian: "futni",
+    english: "to run",
+    swissGerman: "laufe",
+  });
+  await answerDrafts({ wordType: { laufen: "VERB" } }, "gpt-5.6-sol");
+
+  await completeWortschatz(page);
+
+  await expect(reviewLink(page)).toBeVisible();
+  await expect(progressDialog(page).getByRole("button", { name: "Close", exact: true })).toBeVisible();
+
+  await reviewLink(page).click();
+
+  await expect(progressDialog(page)).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Cards In Review", exact: true })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "German translation", exact: true })).toHaveValue("laufen");
 });
 
 test("earlier pictures go also when none are made", async ({ page }) => {

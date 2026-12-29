@@ -6,7 +6,8 @@ import {
   Clock01Icon,
   Loading03Icon,
 } from "@hugeicons/core-free-icons"
-import { Button } from "@/components/ui/button"
+import { AppLink } from "@/components/nav-link"
+import { Button, buttonVariants } from "@/components/ui/button"
 import {
   Dialog,
   DialogClose,
@@ -72,7 +73,7 @@ function hint(draft: DraftProgress): string {
 
 /**
  * Shows how far the completion of each draft is, and why drafts failed. It can
- * only be closed once all are finished.
+ * only be closed, or left to review the completed cards, once all are finished.
  */
 export function CompletionDialog({
   progress,
@@ -162,6 +163,9 @@ export function CompletionDialog({
         </div>
         {finished && (
           <DialogFooter>
+            <AppLink href="/cards-in-review" className={buttonVariants()}>
+              Review cards
+            </AppLink>
             <DialogClose render={<Button variant="outline" />}>
               Close
             </DialogClose>

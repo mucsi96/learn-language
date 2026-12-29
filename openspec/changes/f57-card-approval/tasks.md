@@ -19,4 +19,4 @@
 
 ## 3. Go on to review after completing drafts
 
-- [ ] 3.1 The finished progress dialog offers "Review cards" next to "Close". Client: the link in the footer of `CompletionDialog`, also checked at phone size. Verify in `completion` with "goes on to review the completed cards", and with "the dialog cannot be closed until all cards are finished" and "many failures fit a phone screen", which also check the link. Scenarios: The dialog stays until all cards are finished; Going on to review the completed cards; Many failures on a phone-sized screen.
+- [x] 3.1 The finished progress dialog offers "Review cards" next to "Close". Client: the link in the footer of `CompletionDialog`, also checked at phone size. Verify in `completion` with "goes on to review the completed cards", and with "the dialog cannot be closed until all cards are finished" and "many failures fit a phone screen", which also check the link. Scenarios: The dialog stays until all cards are finished; Going on to review the completed cards; Many failures on a phone-sized screen.
