@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use axum::extract::DefaultBodyLimit;
 use axum::http::StatusCode;
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
@@ -45,6 +46,10 @@ pub fn routes() -> Router<AppState> {
         .route("/cards/suggested-known", get(count_suggested_known))
         .route("/card", get(show).put(update).delete(remove))
         .route("/card/approve", post(approve))
+        .route(
+            "/card/audio",
+            post(audio::save).layer(DefaultBodyLimit::max(audio::MAX_BODY_LEN)),
+        )
         .route("/card/flag", put(set_flag))
 }
 

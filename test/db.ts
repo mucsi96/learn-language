@@ -3,6 +3,7 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import pg from "pg";
 import { resetAi } from "./ai.ts";
+import { wav } from "./audio.ts";
 import { pod } from "./pod.ts";
 
 const pool = new pg.Pool({
@@ -831,6 +832,53 @@ export async function createExampleImage({ id, png }: ExampleImageRow): Promise<
      VALUES ($1, 'image/png', $2, now() AT TIME ZONE 'UTC')`,
     [id, png],
   );
+}
+
+/** An audio of a card, as the product remembers it. */
+export type CardAudio = {
+  /** What it reads. */
+  text: string;
+  /** `de` or `hu`. */
+  language: string;
+  /** The voice's identifier at its provider. */
+  voiceId: string;
+  /** The provider's name of the voice model, such as `eleven_v3`. */
+  model: string;
+  /** Whether it is the audio chosen for its text. */
+  isSelected: boolean;
+  /** A WAV file. */
+  sound: Buffer;
+};
+
+/**
+ * Adds an audio to the card `cardId`: by default the chosen one for its text, a short tone made by the test
+ * voice of its language with the model `eleven_v3`.
+ */
+export async function createCardAudio({
+  cardId,
+  text,
+  language,
+  voiceId = `test-voice-${language}`,
+  model = "eleven_v3",
+  isSelected = true,
+  sound = wav(0.2),
+}: { cardId: string } & Pick<CardAudio, "text" | "language"> & Partial<CardAudio>): Promise<void> {
+  await pool.query(
+    `INSERT INTO learn_language.card_audio
+       (id, card_id, text, language, voice_id, model, is_selected, data, created_at)
+     VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, now() AT TIME ZONE 'UTC')`,
+    [cardId, text, language, voiceId, model, isSelected, sound],
+  );
+}
+
+/** Every audio of the card `cardId`, in ascending order of text, then language. */
+export async function cardAudio(cardId: string): Promise<CardAudio[]> {
+  const { rows } = await pool.query<CardAudio>(
+    `SELECT text, language, voice_id AS "voiceId", model, is_selected AS "isSelected", data AS sound
+     FROM learn_language.card_audio WHERE card_id = $1 ORDER BY text COLLATE "C", language, id`,
+    [cardId],
+  );
+  return rows;
 }
 
 /** A learner's Pomodoro, as the product remembers it: with the end or, while it is paused, the time left. */
