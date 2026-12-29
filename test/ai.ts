@@ -85,14 +85,14 @@ export function refuseSpeech(texts: string[]): Promise<void> {
   return post("control", { refusedSpeech: texts });
 }
 
-/** Holds back what the voice reads from now on, by its identifier at its provider, until it is released. */
-export function holdSpeech(voiceId: string): Promise<void> {
-  return post("hold", { name: voiceId });
+/** Holds back what is read from now on until it is released: by a voice, by its identifier at its provider, or of a text. */
+export function holdSpeech(voiceIdOrText: string): Promise<void> {
+  return post("hold", { name: voiceIdOrText });
 }
 
-/** Lets the voice be heard again, first what was held back. */
-export function releaseSpeech(voiceId: string): Promise<void> {
-  return post("release", { name: voiceId });
+/** Lets the voice or the text be heard again, first what was held back. */
+export function releaseSpeech(voiceIdOrText: string): Promise<void> {
+  return post("release", { name: voiceIdOrText });
 }
 
 /** What an image model reports to have used for one picture. */

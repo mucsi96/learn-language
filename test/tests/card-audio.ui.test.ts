@@ -1,0 +1,761 @@
+import type { Locator, Page } from "@playwright/test";
+import { aiRequests, answerSpeech, holdSpeech, offerVoices, refuseSpeech, releaseSpeech } from "../ai.ts";
+import {
+  edges,
+  expectNoSidewaysScrolling,
+  expectNoSidewaysScrollingIn,
+  expectReadableTogether,
+  tableColumns,
+} from "../app.ts";
+import { playableSeconds } from "../audio.ts";
+import { createPictures, createVocabularyCard, yellowPictureId } from "../cards.ts";
+import {
+  cardAudio,
+  createCard,
+  createCardAudio,
+  createSource,
+  createVoices,
+  getCard,
+  rememberedCalls,
+  rememberedUsage,
+} from "../db.ts";
+import { expect, test } from "../fixtures.ts";
+import { accountVoices, testVoiceDe, testVoiceHu } from "../voices.ts";
+
+const reviewAddress = "/cards-in-review";
+
+/** The button that generates audio, by its name for assistive technology. */
+const generateButton = (page: Page) => page.getByRole("button", { name: "Generate audio for cards", exact: true });
+const audioDialog = (page: Page) => page.getByRole("dialog", { name: "Creating Audio", exact: true });
+const closeButton = (page: Page) => audioDialog(page).getByRole("button", { name: "Close", exact: true });
+/** Every card's mark in the dialog. */
+const marks = (page: Page) =>
+  audioDialog(page).getByRole("list", { name: "Audio", exact: true }).getByRole("button");
+/** The mark of the card for the German `word`. */
+const mark = (page: Page, word: string) => audioDialog(page).getByRole("button", { name: word, exact: true });
+/** How many of the cards are completed, such as "1 / 2". */
+const finished = (page: Page, text: string) => audioDialog(page).getByText(text, { exact: true });
+const germanWords = (page: Page) => page.getByRole("textbox", { name: "German translation", exact: true });
+const counter = (page: Page) => page.getByRole("status", { name: /^Remaining cards/ });
+const notifications = (page: Page) => page.getByRole("region", { name: /^Notifications/ });
+const notification = (page: Page, text: string) =>
+  notifications(page).getByRole("listitem").filter({ hasText: text });
+/** Any message that cards failed. */
+const failures = (page: Page) => notification(page, "Failed to generate audio");
+
+/** The moment `days` days ago, or to come when negative. */
+const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+
+/** Opens the Cards In Review page and waits until the cards that miss audio are counted. */
+async function openReviewPage(page: Page): Promise<void> {
+  const counting = page.waitForResponse("**/api/cards/missing-audio");
+  await page.goto(reviewAddress);
+  await (await counting).finished();
+  await expect(page.getByRole("heading", { level: 1, name: "Cards In Review", exact: true })).toBeVisible();
+}
+
+/** Opens the Cards In Review page and has the missing audio of `count` cards made. */
+async function generateAudio(page: Page, count: number): Promise<void> {
+  await page.goto(reviewAddress);
+  await expect(generateButton(page)).toHaveText(`Generate audio for ${count} cards`);
+  await generateButton(page).click();
+}
+
+/** Waits for the message that `count` cards got their audio. */
+async function expectSuccess(page: Page, count: number): Promise<void> {
+  await expect(
+    notification(page, `Audio generated successfully for ${count} ${count === 1 ? "card" : "cards"}!`),
+  ).toBeVisible();
+}
+
+/** Closes the progress dialog, which hides the page behind it. */
+async function closeDialog(page: Page): Promise<void> {
+  await closeButton(page).click();
+  await expect(audioDialog(page)).toHaveCount(0);
+}
+
+/** Adds Test Voice DE for German and Test Voice HU for Hungarian, both enabled, male and of the model Eleven v3. */
+const createBothVoices = () => createVoices([germanVoice, { voiceId: testVoiceHu.id, language: "hu" }]);
+
+const germanVoice = { voiceId: testVoiceDe.id, language: "de" };
+
+/** Adds a vocabulary card that is reviewed unless told otherwise. */
+const createReviewed = (card: Parameters<typeof createVocabularyCard>[0]) =>
+  createVocabularyCard({ readiness: "REVIEWED", ...card });
+
+const verstehen = {
+  id: "verstehen-erteni",
+  word: "verstehen",
+  hungarian: "érteni",
+  examples: [{ german: "Ich verstehe Deutsch.", hungarian: "Értem a németet.", chosen: true }],
+};
+const sprechen = {
+  id: "sprechen-beszelni",
+  word: "sprechen",
+  hungarian: "beszélni",
+  examples: [{ german: "Ich spreche Deutsch.", hungarian: "Németül beszélek.", chosen: true }],
+};
+const haus = { id: "haus-haz", word: "Haus", hungarian: "ház" };
+const hund = { id: "hund-kutya", word: "Hund", hungarian: "kutya" };
+
+/** Gives verstehen-erteni audio for all its texts. */
+async function createAllAudioOfVerstehen(model?: string): Promise<void> {
+  for (const [text, language] of [
+    ["verstehen", "de"],
+    ["érteni", "hu"],
+    ["Ich verstehe Deutsch.", "de"],
+    ["Értem a németet.", "hu"],
+  ]) {
+    await createCardAudio({ cardId: "verstehen-erteni", text, language, model });
+  }
+}
+
+/** What the card's audio reads in which language, in ascending order of the text. */
+const readTexts = async (cardId: string) => (await cardAudio(cardId)).map(({ text, language }) => [text, language]);
+
+/** Checks that the browser can play each of the card's audios, which the voices read in 0.2 seconds. */
+async function expectPlayable(page: Page, cardId: string): Promise<void> {
+  for (const { sound } of await cardAudio(cardId)) {
+    expect(await playableSeconds(page, sound)).toBeCloseTo(0.2, 1);
+  }
+}
+
+const readiness = async (cardId: string) => (await getCard(cardId))?.readiness;
+
+test.beforeEach(async () => {
+  await offerVoices(accountVoices);
+  await answerSpeech();
+  await createSource({
+    id: "goethe-a1",
+    name: "Goethe A1",
+    languageLevel: "A1",
+    cardTypes: "VOCABULARY,SIMPLE",
+  });
+});
+
+test("offers to generate audio when cards miss it", async ({ page }) => {
+  await createReviewed(verstehen);
+  await createReviewed(sprechen);
+
+  await page.goto(reviewAddress);
+
+  await expect(generateButton(page)).toHaveText("Generate audio for 2 cards");
+  await expect(page.getByRole("heading", { name: "No cards in review", exact: true })).toBeVisible();
+});
+
+test("a changed text needs new audio", async ({ page }) => {
+  await createVocabularyCard(haus);
+  await createCardAudio({ cardId: "haus-haz", text: "Haus", language: "de" });
+  await createCardAudio({ cardId: "haus-haz", text: "ház", language: "hu" });
+  await openReviewPage(page);
+  await expect(generateButton(page)).toHaveCount(0);
+
+  await page.goto("/sources/goethe-a1/cards/haus-haz");
+  await page.getByRole("textbox", { name: "Hungarian translation", exact: true }).fill("épület");
+  await page.getByRole("button", { name: "Update", exact: true }).click();
+  await expect(notification(page, "Card updated successfully")).toBeVisible();
+  await page.goto(reviewAddress);
+
+  await expect(generateButton(page)).toHaveText("Generate audio for 1 cards");
+});
+
+test("audio of the same text in the other language counts", async ({ page }) => {
+  await createReviewed({ id: "modern", word: "modern", hungarian: "modern" });
+  await createCardAudio({ cardId: "modern", text: "modern", language: "de" });
+
+  await openReviewPage(page);
+
+  await expect(generateButton(page)).toHaveCount(0);
+});
+
+test("simple cards need no audio", async ({ page }) => {
+  await createCard({
+    id: "ckad-pod",
+    sourceId: "goethe-a1",
+    readiness: "REVIEWED",
+    frontText: "What is a Pod?",
+    backText: "The smallest deployable unit.",
+  });
+
+  await openReviewPage(page);
+
+  await expect(generateButton(page)).toHaveCount(0);
+});
+
+test("offers nothing when all cards have audio", async ({ page }) => {
+  await createReviewed(verstehen);
+  await createAllAudioOfVerstehen("eleven_turbo_v2_5");
+
+  await openReviewPage(page);
+
+  await expect(generateButton(page)).toHaveCount(0);
+});
+
+test("counts only cards that miss audio", async ({ page }) => {
+  await createReviewed(verstehen);
+  await createAllAudioOfVerstehen();
+  await createReviewed({ id: "sprechen-beszelni", word: "sprechen" });
+  await createReviewed({ id: "lernen-tanulni", word: "lernen" });
+
+  await page.goto(reviewAddress);
+
+  await expect(generateButton(page)).toHaveText("Generate audio for 2 cards");
+});
+
+test("counts reviewed and ready cards of all sources", async ({ page }) => {
+  await createSource({ id: "goethe-a2", name: "Goethe A2", languageLevel: "A2", cardTypes: "VOCABULARY" });
+  await createSource({ id: "goethe-b1", name: "Goethe B1", languageLevel: "B1", cardTypes: "VOCABULARY" });
+  await createVocabularyCard(hund);
+  await createCardAudio({ cardId: "hund-kutya", text: "Hund", language: "de" });
+  await createVocabularyCard({ id: "katze", sourceId: "goethe-a2", word: "Katze" });
+  await createReviewed({ id: "maus", sourceId: "goethe-b1", word: "Maus" });
+
+  await page.goto(reviewAddress);
+
+  await expect(generateButton(page)).toHaveText("Generate audio for 3 cards");
+});
+
+test("leaves out drafts", async ({ page }) => {
+  await createBothVoices();
+  await createVocabularyCard({ id: "draft-card", readiness: "DRAFT", word: "verstehen", hungarian: "érteni" });
+
+  await openReviewPage(page);
+
+  await expect(generateButton(page)).toHaveCount(0);
+});
+
+test("leaves out known cards", async ({ page }) => {
+  await createVocabularyCard({ id: "verstehen-erteni", readiness: "KNOWN", word: "verstehen", hungarian: "érteni" });
+
+  await openReviewPage(page);
+
+  await expect(generateButton(page)).toHaveCount(0);
+});
+
+test("leaves out cards waiting in review", async ({ page }) => {
+  await createVocabularyCard({ id: "hoeren-hallani", readiness: "IN_REVIEW", word: "hören", hungarian: "hallani" });
+
+  await openReviewPage(page);
+
+  await expect(germanWords(page)).toHaveValue("hören");
+  await expect(generateButton(page)).toHaveCount(0);
+});
+
+test("counts a card just approved when the page is opened again", async ({ page }) => {
+  await createPictures();
+  await createVocabularyCard({
+    id: "hoeren-hallani",
+    readiness: "IN_REVIEW",
+    word: "hören",
+    hungarian: "hallani",
+    examples: [{ german: "Ich höre Musik.", chosen: true, pictures: [{ id: yellowPictureId, favourite: true }] }],
+  });
+  await createVocabularyCard({ id: "sehen-latni", readiness: "IN_REVIEW", word: "sehen", hungarian: "látni" });
+  await page.goto(reviewAddress);
+
+  await page
+    .getByRole("article", { name: "hören", exact: true })
+    .getByRole("button", { name: "Mark as reviewed", exact: true })
+    .click();
+  await expect(notification(page, "Card marked as reviewed")).toBeVisible();
+  await page.reload();
+
+  await expect(generateButton(page)).toHaveText("Generate audio for 1 cards");
+  await expect(germanWords(page)).toHaveCount(1);
+  await expect(germanWords(page)).toHaveValue("sehen");
+});
+
+test("reports that counting failed and keeps the page", async ({ page }) => {
+  await createVocabularyCard({ id: "sehen", readiness: "IN_REVIEW", word: "sehen" });
+  await createReviewed({ id: "hoeren", word: "hören" });
+  await page.route("**/api/cards/missing-audio", (route) =>
+    route.fulfill({ status: 503, json: { error: "Service unavailable" } }),
+  );
+
+  await page.goto(reviewAddress);
+
+  await expect(notifications(page).getByRole("listitem")).toHaveText(/^An error occurred\.\s*Service unavailable$/);
+  await expect(germanWords(page)).toHaveValue("sehen");
+  await expect(generateButton(page)).toHaveCount(0);
+});
+
+test("all four texts of a card get audio", async ({ page }) => {
+  await createBothVoices();
+  await createReviewed(verstehen);
+
+  await generateAudio(page, 1);
+
+  await expectSuccess(page, 1);
+  expect(await readTexts("verstehen-erteni")).toEqual([
+    ["Ich verstehe Deutsch.", "de"],
+    ["verstehen", "de"],
+    ["Értem a németet.", "hu"],
+    ["érteni", "hu"],
+  ]);
+  await expectPlayable(page, "verstehen-erteni");
+});
+
+test("reads only the chosen example", async ({ page }) => {
+  await createBothVoices();
+  await createReviewed({
+    ...haus,
+    forms: ["Häuser"],
+    english: "house",
+    swissGerman: "Huus",
+    examples: [
+      { german: "Wir kaufen ein Haus.", hungarian: "Házat veszünk." },
+      { german: "Das Haus ist groß.", hungarian: "A ház nagy.", english: "The house is big.", chosen: true },
+    ],
+  });
+
+  await generateAudio(page, 1);
+
+  await expectSuccess(page, 1);
+  expect(await readTexts("haus-haz")).toEqual([
+    ["A ház nagy.", "hu"],
+    ["Das Haus ist groß.", "de"],
+    ["Haus", "de"],
+    ["ház", "hu"],
+  ]);
+});
+
+test("missing and blank texts need no audio", async ({ page }) => {
+  await createVoices([germanVoice]);
+  await createReviewed({
+    id: "nur-deutsch",
+    word: "Haus",
+    hungarian: "   ",
+    examples: [{ german: "Das Haus ist groß." }],
+  });
+
+  await generateAudio(page, 1);
+
+  await expectSuccess(page, 1);
+  expect(await readTexts("nur-deutsch")).toEqual([["Haus", "de"]]);
+  expect(await readiness("nur-deutsch")).toBe("READY");
+});
+
+test("makes only the missing audio", async ({ page }) => {
+  await createBothVoices();
+  await createReviewed(verstehen);
+  await createCardAudio({
+    cardId: "verstehen-erteni",
+    text: "verstehen",
+    language: "de",
+    model: "eleven_turbo_v2_5",
+  });
+  const [existing] = await cardAudio("verstehen-erteni");
+
+  await generateAudio(page, 1);
+
+  await expectSuccess(page, 1);
+  const audio = await cardAudio("verstehen-erteni");
+  expect(audio.map(({ text }) => text)).toEqual(["Ich verstehe Deutsch.", "verstehen", "Értem a németet.", "érteni"]);
+  expect(audio[1]).toEqual(existing);
+  await expectPlayable(page, "verstehen-erteni");
+  expect(await rememberedCalls()).toHaveLength(3);
+});
+
+test("reads the same text in both languages", async ({ page }) => {
+  await createBothVoices();
+  await createReviewed({ id: "modern", word: "modern", hungarian: "modern" });
+
+  await generateAudio(page, 1);
+
+  await expectSuccess(page, 1);
+  expect(await cardAudio("modern")).toMatchObject([
+    { text: "modern", language: "de", voiceId: testVoiceDe.id },
+    { text: "modern", language: "hu", voiceId: testVoiceHu.id },
+  ]);
+});
+
+test("passes over disabled voices and voices without a gender", async ({ page }) => {
+  await createVoices([
+    { voiceId: "voice-a", displayName: "Voice A", isEnabled: false, model: "eleven_v3" },
+    { voiceId: "voice-b", displayName: "Voice B", gender: null, model: "eleven_v3" },
+    { voiceId: "voice-c", displayName: "Voice C", gender: "female", model: "eleven_v4" },
+    { voiceId: "voice-d", displayName: "Voice D", model: "eleven_v3" },
+    { voiceId: "voice-e", displayName: "Voice E", language: "hu", model: "eleven_turbo_v2_5" },
+  ]);
+  await createReviewed(haus);
+
+  await generateAudio(page, 1);
+
+  await expectSuccess(page, 1);
+  expect(await cardAudio("haus-haz")).toMatchObject([
+    { text: "Haus", voiceId: "voice-c", model: "eleven_v4" },
+    { text: "ház", voiceId: "voice-e", model: "eleven_turbo_v2_5" },
+  ]);
+  const asked = (await aiRequests()).map(({ path, body }) => [body.text, path.split("/").at(-1), body.model_id]);
+  expect(asked.toSorted()).toEqual([
+    ["Haus", "voice-c", "eleven_v4"],
+    ["ház", "voice-e", "eleven_turbo_v2_5"],
+  ]);
+});
+
+test("remembers the voice and the model", async ({ page }) => {
+  await createVoices([
+    { ...germanVoice, model: "eleven_v4" },
+    { voiceId: testVoiceHu.id, language: "hu", model: "eleven_v3" },
+  ]);
+  await createReviewed(haus);
+
+  await generateAudio(page, 1);
+
+  await expectSuccess(page, 1);
+  const sound = expect.any(Buffer);
+  expect(await cardAudio("haus-haz")).toEqual([
+    { text: "Haus", language: "de", voiceId: testVoiceDe.id, model: "eleven_v4", isSelected: true, sound },
+    { text: "ház", language: "hu", voiceId: testVoiceHu.id, model: "eleven_v3", isSelected: true, sound },
+  ]);
+});
+
+test("a reviewed card becomes ready", async ({ page }) => {
+  await createBothVoices();
+  await createPictures();
+  await createReviewed({
+    ...verstehen,
+    flagged: true,
+    state: "NEW",
+    due: daysAgo(1),
+    examples: [{ ...verstehen.examples[0], pictures: [{ id: yellowPictureId, favourite: true }] }],
+  });
+  const before = await getCard("verstehen-erteni");
+
+  // The home page is shown first, so its counts have to follow without a reload.
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: "Goethe A1", exact: true })).toBeVisible();
+  await page.getByRole("banner").getByRole("button", { name: "Profile menu", exact: true }).click();
+  await page.getByRole("menu").getByRole("menuitem", { name: "Review cards", exact: true }).click();
+  await generateButton(page).click();
+
+  await expectSuccess(page, 1);
+
+  await closeDialog(page);
+  await page.getByRole("link", { name: "Learn language", exact: true }).click();
+
+  await expect(
+    page
+      .getByRole("link", { name: "Goethe A1", exact: true })
+      .getByRole("listitem", { name: "New", exact: true }),
+  ).toHaveText("1");
+
+  await page.goto("/sources/goethe-a1/cards");
+
+  await expect
+    .poll(() =>
+      tableColumns(page.getByRole("table", { name: "Cards", exact: true }), ["ID", "Readiness", "State", "Reps"]),
+    )
+    .toEqual([{ ID: "verstehen-erteni", Readiness: "READY", State: "NEW", Reps: "0" }]);
+  // Its flag, due date and favourite picture among the rest.
+  expect(await getCard("verstehen-erteni")).toEqual({ ...before, readiness: "READY" });
+});
+
+test("a ready card keeps its progress", async ({ page }) => {
+  await createBothVoices();
+  await createVocabularyCard({
+    ...haus,
+    state: "REVIEW",
+    reps: 5,
+    due: daysAgo(-3),
+    lastReview: daysAgo(4),
+    stability: 7,
+    difficulty: 5,
+  });
+  const before = await getCard("haus-haz");
+
+  await generateAudio(page, 1);
+
+  await expectSuccess(page, 1);
+  expect(await readTexts("haus-haz")).toEqual([
+    ["Haus", "de"],
+    ["ház", "hu"],
+  ]);
+  expect(await getCard("haus-haz")).toEqual(before);
+});
+
+test("opens the progress dialog", async ({ page }) => {
+  await createBothVoices();
+  await createReviewed({ ...verstehen, examples: [] });
+
+  await generateAudio(page, 1);
+
+  await expect(audioDialog(page).getByRole("heading", { name: "Creating Audio", exact: true })).toBeVisible();
+});
+
+test("shows the progress of every card", async ({ page }) => {
+  await createBothVoices();
+  // The one due later is added first, so the order shown is not the order they were added in.
+  await createReviewed({ ...sprechen, examples: [], due: daysAgo(1) });
+  await createReviewed({ ...verstehen, examples: [], due: daysAgo(2) });
+  await holdSpeech("beszélni");
+
+  await generateAudio(page, 2);
+
+  await expect(marks(page)).toHaveCount(2);
+  await expect(marks(page).first()).toHaveAccessibleName("verstehen");
+  await expect(marks(page).last()).toHaveAccessibleName("sprechen");
+  await expect(finished(page, "1 / 2")).toBeVisible();
+  await expect(mark(page, "verstehen")).toHaveAccessibleDescription("Completed. verstehen: Done");
+  await expect(mark(page, "sprechen")).toHaveAccessibleDescription(/^In progress\./);
+
+  await releaseSpeech("beszélni");
+
+  await expect(finished(page, "2 / 2")).toBeVisible();
+  await expect(mark(page, "sprechen")).toHaveAccessibleDescription("Completed. sprechen: Done");
+});
+
+test("reads at most three texts at once, card by card", async ({ page }) => {
+  await createBothVoices();
+  await createReviewed({ ...verstehen, due: daysAgo(2) });
+  await createReviewed({ ...sprechen, examples: [], due: daysAgo(1) });
+  const asked = async () => (await aiRequests()).map(({ body }) => String(body.text)).toSorted();
+  await holdSpeech(testVoiceDe.id);
+  await holdSpeech(testVoiceHu.id);
+
+  await generateAudio(page, 2);
+
+  await expect.poll(asked).toEqual(["Ich verstehe Deutsch.", "verstehen", "érteni"]);
+  await expect(mark(page, "verstehen")).toHaveAccessibleDescription(/^In progress\./);
+  await expect(mark(page, "sprechen")).toHaveAccessibleDescription("Waiting. sprechen: Queued");
+
+  await releaseSpeech(testVoiceHu.id);
+
+  // The texts of the first card go before those of the second, whose turn comes only then.
+  await expect
+    .poll(asked)
+    .toEqual(["Ich verstehe Deutsch.", "sprechen", "verstehen", "Értem a németet.", "érteni"]);
+
+  await releaseSpeech(testVoiceDe.id);
+
+  await expect(finished(page, "2 / 2")).toBeVisible();
+});
+
+test("the dialog stays until all cards are finished", async ({ page }) => {
+  await createVoices([germanVoice]);
+  await createReviewed({ id: "haus", word: "Haus" });
+  await holdSpeech(testVoiceDe.id);
+  await generateAudio(page, 1);
+  await expect(mark(page, "Haus")).toHaveAccessibleDescription(/^In progress\./);
+
+  await page.keyboard.press("Escape");
+  await page.mouse.click(5, 5);
+
+  await expect(audioDialog(page)).toBeVisible();
+  await expect(closeButton(page)).toHaveCount(0);
+
+  await releaseSpeech(testVoiceDe.id);
+
+  await expectSuccess(page, 1);
+  await expect(closeButton(page)).toBeVisible();
+
+  await closeButton(page).click();
+
+  await expect(audioDialog(page)).toHaveCount(0);
+});
+
+test("the button is gone after all audio was made", async ({ page }) => {
+  await createBothVoices();
+  await createReviewed(verstehen);
+  await createReviewed(sprechen);
+
+  await generateAudio(page, 2);
+
+  await expectSuccess(page, 2);
+  await expect(failures(page)).toHaveCount(0);
+
+  await closeDialog(page);
+
+  await expect(generateButton(page)).toHaveCount(0);
+});
+
+test("a card that failed can be tried again", async ({ page }) => {
+  await createBothVoices();
+  await createReviewed({ ...haus, due: daysAgo(2) });
+  await createReviewed({ ...hund, due: daysAgo(1) });
+  await refuseSpeech(["kutya"]);
+
+  await generateAudio(page, 2);
+
+  await expectSuccess(page, 1);
+  await expect(notification(page, "Failed to generate audio for 1 card.")).toBeVisible();
+  await expect(finished(page, "1 / 2")).toBeVisible();
+  await expect(mark(page, "Haus")).toHaveAccessibleDescription("Completed. Haus: Done");
+  await expect(mark(page, "Hund")).toHaveAccessibleDescription("Failed. Hund: Error - Audio generation failed");
+  await mark(page, "Hund").hover();
+  await expect(page.getByText("Hund: Error - Audio generation failed", { exact: true })).toBeVisible();
+  expect(await readiness("haus-haz")).toBe("READY");
+  expect(await readiness("hund-kutya")).toBe("REVIEWED");
+  expect(await cardAudio("hund-kutya")).toEqual([]);
+
+  await closeDialog(page);
+
+  await expect(generateButton(page)).toHaveText("Generate audio for 1 cards");
+
+  await refuseSpeech([]);
+  await generateButton(page).click();
+
+  await expect(finished(page, "1 / 1")).toBeVisible();
+  expect(await readTexts("hund-kutya")).toEqual([
+    ["Hund", "de"],
+    ["kutya", "hu"],
+  ]);
+  expect(await readiness("hund-kutya")).toBe("READY");
+
+  await closeDialog(page);
+
+  await expect(generateButton(page)).toHaveCount(0);
+});
+
+test("reloading ends the work and keeps finished cards", async ({ page }) => {
+  await createVoices([germanVoice]);
+  await createReviewed({ id: "haus", word: "Haus", due: daysAgo(2) });
+  await createReviewed({ id: "hund", word: "Hund", due: daysAgo(1) });
+  const before = await getCard("hund");
+  await holdSpeech("Hund");
+  await generateAudio(page, 2);
+  await expect(mark(page, "Haus")).toHaveAccessibleDescription("Completed. Haus: Done");
+  await expect(mark(page, "Hund")).toHaveAccessibleDescription(/^In progress\./);
+  await expect.poll(aiRequests).toHaveLength(2);
+
+  await page.reload();
+
+  await expect(generateButton(page)).toHaveText("Generate audio for 1 cards");
+  await expect(audioDialog(page)).toHaveCount(0);
+
+  await releaseSpeech("Hund");
+  // The call goes on without the learner and is logged once it is answered.
+  await expect.poll(rememberedCalls).toHaveLength(2);
+
+  expect(await readiness("haus")).toBe("READY");
+  expect(await readTexts("haus")).toEqual([["Haus", "de"]]);
+  expect(await getCard("hund")).toEqual(before);
+  expect(await cardAudio("hund")).toEqual([]);
+});
+
+test("going to another page ends the work without a message", async ({ page }) => {
+  await createVoices([germanVoice]);
+  await createReviewed({ id: "haus", word: "Haus", due: daysAgo(2) });
+  await createReviewed({ id: "hund", word: "Hund", due: daysAgo(1) });
+  await page.goto("/");
+  await page.getByRole("banner").getByRole("button", { name: "Profile menu", exact: true }).click();
+  await page.getByRole("menu").getByRole("menuitem", { name: "Review cards", exact: true }).click();
+  await holdSpeech("Hund");
+  await generateButton(page).click();
+  await expect(mark(page, "Haus")).toHaveAccessibleDescription("Completed. Haus: Done");
+  await expect.poll(aiRequests).toHaveLength(2);
+
+  await page.goBack();
+
+  // The home page counts the card completed before.
+  await expect(
+    page
+      .getByRole("link", { name: "Goethe A1", exact: true })
+      .getByRole("listitem", { name: "New", exact: true }),
+  ).toHaveText("1");
+  await releaseSpeech("Hund");
+  await expect.poll(rememberedCalls).toHaveLength(2);
+  await expect(notifications(page).getByRole("listitem")).toHaveCount(0);
+  expect(await readiness("hund")).toBe("REVIEWED");
+  expect(await cardAudio("hund")).toEqual([]);
+});
+
+test("shows the audio calls in the usage log", async ({ page }) => {
+  await createBothVoices();
+  await createReviewed({ ...verstehen, id: "verstehen" });
+
+  await generateAudio(page, 1);
+  await expectSuccess(page, 1);
+  await page.goto("/model-usage");
+
+  const call = { Type: "AUDIO", Model: "eleven_v3", Operation: "Audio Generation" };
+  // The texts are read at the same time, so they are logged in any order.
+  await expect
+    .poll(async () =>
+      (
+        await tableColumns(page.getByRole("table", { name: "Usage Logs", exact: true }), [
+          "Type",
+          "Model",
+          "Operation",
+          "Usage",
+        ])
+      ).toSorted((one, other) => parseInt(one.Usage) - parseInt(other.Usage)),
+    )
+    .toEqual([
+      { ...call, Usage: "6 chars" },
+      { ...call, Usage: "9 chars" },
+      { ...call, Usage: "16 chars" },
+      { ...call, Usage: "21 chars" },
+    ]);
+});
+
+test("logs what was read for a card that failed", async ({ page }) => {
+  await createBothVoices();
+  await createReviewed(hund);
+  await refuseSpeech(["kutya"]);
+
+  await generateAudio(page, 1);
+
+  await expect(notification(page, "Failed to generate audio for 1 card.")).toBeVisible();
+  expect(await rememberedUsage()).toMatchObject([{ type: "AUDIO", inputCharacters: 4 }]);
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  /** Every field, choice and button of the card. */
+  const controls = (card: Locator) =>
+    card
+      .getByRole("textbox")
+      .or(card.getByRole("combobox"))
+      .or(card.getByRole("radio"))
+      .or(card.getByRole("button"));
+
+  /** Checks that the button and the counter are within the screen and that neither covers the other. */
+  async function expectButtonAndCounter(page: Page): Promise<void> {
+    await expect(generateButton(page)).toHaveText("Generate audio for 60 cards");
+    await expect(counter(page)).toHaveText("4");
+    await expect(generateButton(page)).toBeInViewport({ ratio: 1 });
+    await expect(counter(page)).toBeInViewport({ ratio: 1 });
+    await expectReadableTogether([generateButton(page), counter(page)]);
+    expect((await edges(generateButton(page))).right).toBeLessThanOrEqual((await edges(counter(page))).left);
+  }
+
+  test("many cards fit a phone screen", async ({ page }) => {
+    await createVoices([germanVoice]);
+    for (const [index, word] of ["lernen", "gehen", "sehen", "sprechen"].entries()) {
+      await createVocabularyCard({ id: word, readiness: "IN_REVIEW", word, due: daysAgo(4 - index) });
+    }
+    for (let number = 1; number <= 60; number++) {
+      await createReviewed({ id: `wort-${number}`, word: `Wort ${number}` });
+    }
+    await page.goto(reviewAddress);
+    await expectButtonAndCounter(page);
+
+    await page.mouse.wheel(0, 100_000);
+
+    const last = page.getByRole("article").last();
+    await expect(last).toHaveAccessibleName("sprechen");
+    await expect(controls(last).last()).toBeInViewport({ ratio: 1 });
+    await expectButtonAndCounter(page);
+    await expectNoSidewaysScrolling(page);
+    for (const control of await controls(last).all()) {
+      await control.evaluate((element) => element.scrollIntoView({ block: "center" }));
+      await expect(control).toBeInViewport({ ratio: 1 });
+      const { top } = await edges(control);
+      expect(top).toBeGreaterThanOrEqual((await edges(generateButton(page))).bottom);
+      expect(top).toBeGreaterThanOrEqual((await edges(counter(page))).bottom);
+    }
+
+    await generateButton(page).tap();
+
+    await expect(finished(page, "60 / 60")).toBeVisible({ timeout: 30_000 });
+    await expectNoSidewaysScrolling(page);
+    await expectNoSidewaysScrollingIn(audioDialog(page));
+    await expect(closeButton(page)).toBeInViewport({ ratio: 1 });
+
+    await closeButton(page).tap();
+
+    await expect(audioDialog(page)).toHaveCount(0);
+  });
+});

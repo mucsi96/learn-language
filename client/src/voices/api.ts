@@ -1,4 +1,5 @@
 import {
+  queryOptions,
   useMutation,
   useMutationState,
   useQuery,
@@ -104,6 +105,12 @@ type VoiceChange = { id: number } & (
 /** Names both the saved voices and the saving of changes. */
 const voicesKey = ["voices"]
 
+/** The learner's voices as the server has them, in the order they were added. */
+export const savedVoices = queryOptions({
+  queryKey: voicesKey,
+  queryFn: () => fetchApi<Voice[]>("/api/voices"),
+})
+
 /** Saves one at a time, so the server too ends up with the last change. */
 const savingScope = { id: "voices" }
 
@@ -119,16 +126,24 @@ function withChange(voices: Voice[], change: VoiceChange): Voice[] {
  * is `undefined` until they are loaded and when loading failed.
  */
 export function useVoices() {
-  const { data, isPending } = useQuery({
-    queryKey: voicesKey,
-    queryFn: () => fetchApi<Voice[]>("/api/voices"),
-  })
+  const { data, isPending } = useQuery(savedVoices)
   // In the order the changes were made, so the last one wins.
   const pendingChanges = useMutationState({
     filters: { mutationKey: voicesKey, status: "pending" },
     select: (mutation) => mutation.state.variables as VoiceChange,
   })
   return { voices: data && pendingChanges.reduce(withChange, data), isPending }
+}
+
+/** The first of the `voices` that may read cards in the language, if there is one. */
+export function voiceFor(
+  voices: Voice[],
+  language: Language
+): Voice | undefined {
+  return voices.find(
+    (voice) =>
+      voice.language === language && voice.isEnabled && voice.gender !== null
+  )
 }
 
 /**
@@ -169,16 +184,19 @@ export function usePreviewCards() {
 
 /**
  * Has the learner's voice `voiceId` read `text`, in its language and with its
- * model, and returns the sound file. Every call is paid for.
+ * model, and returns the sound file. Every call is paid for, also when `signal`
+ * gives it up.
  */
 export async function makeSpeech(
   voiceId: number,
-  text: string
+  text: string,
+  signal?: AbortSignal
 ): Promise<ArrayBuffer> {
   const file = await fetchFile(`/api/voices/${voiceId}/speech`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ text }),
+    signal,
   })
   if (!file) throw new Error("Audio generation failed")
   return file.arrayBuffer()

@@ -29,7 +29,7 @@ let requests;
 let translations;
 /**
  * What is held back until it is released: the answers of a model or a voice, by
- * the provider's name for it, or those about a draft, by what is asked for, such
+ * the provider's name for it, what any voice reads, by the text, or the answers about a draft, by what is asked for, such
  * as `hungarian` or `gender`, or by a text asked about.
  * @type {Map<string, PromiseWithResolvers<void>>}
  */
@@ -217,6 +217,9 @@ function speech(voice, text) {
   return Buffer.from(audio.buffer);
 }
 
+/** Waits until neither the voice nor the text is held back. */
+const speechReleased = (voice, text) => Promise.all([voice, text].map((name) => held.get(name)?.promise));
+
 /** Why `text` is not read, if it is not. */
 function speechRefusal(text) {
   if (answers.speech === undefined) return refusal(503, "No speech was arranged");
@@ -226,7 +229,7 @@ function speechRefusal(text) {
 /** ElevenLabs' speech: nothing but the samples. The voice is in the path. */
 async function elevenLabsSpeech({ text }, { path, query }) {
   const voice = decodeURIComponent(path.split("/").at(-1));
-  await held.get(voice)?.promise;
+  await speechReleased(voice, text);
   const refused = speechRefusal(text);
   if (refused) return refused;
   if (query.get("output_format") !== "pcm_24000") return refusal(400, "Only pcm_24000 is stood in for");
@@ -236,10 +239,11 @@ async function elevenLabsSpeech({ text }, { path, query }) {
 /** Google's Gemini API answers with the samples as text. The voice is in the request. */
 async function geminiSpeech({ contents, generationConfig }) {
   const { voiceName } = generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig;
-  await held.get(voiceName)?.promise;
   const prompt = contents[0].parts[0].text;
   // The text to read is the last line, after the directions.
-  const refused = speechRefusal(prompt.split("\n").at(-1));
+  const text = prompt.split("\n").at(-1);
+  await speechReleased(voiceName, text);
+  const refused = speechRefusal(text);
   if (refused) return refused;
   const data = speech(voiceName, prompt).toString("base64");
   return ok({

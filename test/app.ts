@@ -137,6 +137,20 @@ export async function expectNoSidewaysScrolling(page: Page): Promise<void> {
     .toBeLessThanOrEqual(0);
 }
 
+/** Checks that neither the open dialog nor a part of it that scrolls does so sideways. */
+export async function expectNoSidewaysScrollingIn(dialog: Locator): Promise<void> {
+  await expect
+    .poll(() =>
+      dialog.evaluate((element) =>
+        [element, ...element.querySelectorAll("*")]
+          .filter((part) => getComputedStyle(part).overflowX !== "visible")
+          .filter((part) => part.clientWidth > 0 && part.scrollWidth > part.clientWidth)
+          .map((part) => part.textContent),
+      ),
+    )
+    .toEqual([]);
+}
+
 /** Checks that each of `elements` is shown between the left and right edges of the screen. */
 export async function expectWithinScreenWidth(page: Page, elements: Locator[]): Promise<void> {
   for (const element of elements) {
