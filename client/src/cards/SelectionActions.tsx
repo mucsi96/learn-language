@@ -3,6 +3,7 @@ import { cn } from "cn"
 import { ConfirmationDialog } from "@/components/confirmation-dialog"
 import { Button } from "@/components/ui/button"
 import { useChangeCards, type CardSummary } from "./api"
+import { CompletionDialog } from "./CompletionDialog"
 import { useDraftCompletion } from "./draft-completion"
 
 /** What "Yes" does to which cards, for the actions that forget learning progress. */
@@ -19,7 +20,7 @@ function questionText(action: Question["action"], count: number): string {
  * What the learner can do with the selected cards. The buttons stay at the top
  * of the screen while the table scrolls below them. `onDone` is called when the
  * selection is to be cleared: after the cards were changed, not after a failure,
- * and after a completion however it went.
+ * and after a completion however it went. `cards` are in the table's order.
  */
 export function SelectionActions({
   sourceId,
@@ -40,7 +41,7 @@ export function SelectionActions({
   const drafts = cards
     .filter((card) => card.readiness === "DRAFT")
     .map((card) => card.id)
-  const busy = change.isPending || completion.isPending
+  const busy = change.isPending || completion.progress !== null
 
   return (
     // As high as its buttons even without any, two lines of them on a phone, so
@@ -103,6 +104,12 @@ export function SelectionActions({
       >
         {question && questionText(question.action, question.ids.length)}
       </ConfirmationDialog>
+      {completion.progress && (
+        <CompletionDialog
+          progress={completion.progress}
+          onClose={completion.close}
+        />
+      )}
     </div>
   )
 }

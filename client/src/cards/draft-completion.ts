@@ -9,6 +9,17 @@ type CompletionEvent =
   { type: "completed"; text: string } | { type: "failed"; reason: string }
 
 /**
+ * How far a draft's completion is. A completed one is told by its `text`, what
+ * the learner knows the card by.
+ */
+type CompletionState =
+  | { state: "waiting" }
+  | { state: "completed"; text: string }
+  | { state: "failed"; reason: string }
+
+export type DraftProgress = { id: string } & CompletionState
+
+/**
  * How many drafts are completed at the same time: enough that a slow one does
  * not stop the others, and few enough to leave the page some of the six
  * connections a browser opens to one address.
@@ -17,26 +28,32 @@ const cardsAtOnce = 4
 
 /**
  * Completes drafts of the source, one request per card, so a card that cannot
- * be completed stays a draft without stopping the others. When all are
- * finished, the learner is told how many were completed and `onDone` is called,
- * however it went. Leaving the page gives up the cards not finished yet; they
- * stay drafts.
+ * be completed stays a draft without stopping the others. `progress` tells how
+ * far each of them is, from `start` until `close`. When all are finished, the
+ * learner is told how many were completed and `onDone` is called, however it
+ * went. Leaving the page gives up the cards not finished yet; they stay drafts.
  */
 export function useDraftCompletion(sourceId: string, onDone: () => void) {
   const queryClient = useQueryClient()
-  const [isPending, setPending] = useState(false)
+  const [progress, setProgress] = useState<DraftProgress[] | null>(null)
   const leaving = useRef<AbortController>(null)
   useEffect(() => () => leaving.current?.abort(), [])
 
   // A mutation per card: rate-limited requests are retried and requests that
   // fail are reported as everywhere in the app.
   const { mutateAsync: complete } = useMutation({
-    mutationFn: async ({ id, signal }: { id: string; signal: AbortSignal }) => {
+    mutationFn: async ({
+      id,
+      signal,
+    }: {
+      id: string
+      signal: AbortSignal
+    }): Promise<CompletionState> => {
       try {
         return await completeDraft(id, signal)
       } catch (error) {
         // Given up on purpose, which is no failure to report.
-        if (signal.aborted) return false
+        if (signal.aborted) return { state: "waiting" }
         throw error
       }
     },
@@ -44,19 +61,32 @@ export function useDraftCompletion(sourceId: string, onDone: () => void) {
 
   async function start(ids: string[]) {
     const { signal } = (leaving.current = new AbortController())
-    setPending(true)
+    setProgress(ids.map((id) => ({ id, state: "waiting" })))
     let completed = 0
     const waiting = ids.values()
     async function completeWaiting() {
       for (const id of waiting) {
         if (signal.aborted) return
-        // A failed request has been reported by the query client.
-        if (await complete({ id, signal }).catch(() => false)) completed += 1
+        const outcome = await complete({ id, signal }).catch(
+          (error: Error): CompletionState => ({
+            state: "failed",
+            reason: error.message,
+          })
+        )
+        if (outcome.state === "completed") completed += 1
+        setProgress(
+          (progress) =>
+            progress?.map((draft) =>
+              draft.id === id ? { id, ...outcome } : draft
+            ) ?? null
+        )
       }
     }
     await Promise.all(Array.from({ length: cardsAtOnce }, completeWaiting))
 
     if (completed > 0) toast.success(`${completed} card(s) completed`, notice)
+    // Not after the refresh: by then the dialog may be closed and other cards selected.
+    onDone()
     // Their content may have changed.
     queryClient.removeQueries({ queryKey: ["card", sourceId] })
     await Promise.all([
@@ -67,24 +97,26 @@ export function useDraftCompletion(sourceId: string, onDone: () => void) {
       // Completed cards may be studied and counted as due.
       queryClient.invalidateQueries({ queryKey: ["study"] }),
     ])
-    setPending(false)
-    onDone()
   }
 
-  return { start, isPending }
+  return { progress, start, close: () => setProgress(null) }
 }
 
-/** Has the draft completed. Resolves to whether it was. */
+/** Has the draft completed. Resolves to how that ended. */
 async function completeDraft(
   id: string,
   signal: AbortSignal
-): Promise<boolean> {
+): Promise<CompletionState> {
   const events = fetchEvents<CompletionEvent>("/api/cards/complete", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ id }),
     signal,
   })
-  for await (const event of events) return event.type === "completed"
+  for await (const event of events) {
+    return event.type === "completed"
+      ? { state: "completed", text: event.text }
+      : { state: "failed", reason: event.reason }
+  }
   throw new Error("The connection was lost")
 }
