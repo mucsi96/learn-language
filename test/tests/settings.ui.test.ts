@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { edges, expectNoSidewaysScrolling } from "../app.ts";
+import { edges, expectNoSidewaysScrolling, expectWithinScreenWidth } from "../app.ts";
 import { createApiToken, createKnownWords, createSourceGroup } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 
@@ -219,16 +219,6 @@ test("the API Tokens page fits a phone screen", async ({ page }) => {
   ]);
   await expectNoSidewaysScrolling(page);
 });
-
-/** Checks that each of `elements` is shown between the left and right edges of the screen. */
-async function expectWithinScreenWidth(page: Page, elements: Locator[]) {
-  for (const element of elements) {
-    await expect(element).toBeVisible();
-    const { left, right } = await edges(element);
-    expect(left).toBeGreaterThanOrEqual(0);
-    expect(right).toBeLessThanOrEqual(page.viewportSize()!.width);
-  }
-}
 
 /** Scrolls the table of chat models sideways, as with a finger or a wheel, until its last column is in view. */
 async function scrollMatrixToItsEnd(page: Page) {
