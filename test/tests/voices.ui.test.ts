@@ -193,6 +193,10 @@ test("lists the voices grouped by language", async ({ page }) => {
       .poll(() => tableColumns(group(page, language), ["Name", "Model", "Voice gender"]))
       .toEqual([{ Name: name, Model: "Eleven v3", "Voice gender": "Male" }]);
     await expect(disableSwitch(voiceRow(page, name))).toBeChecked();
+    const lastButtons = voiceRow(page, name).getByRole("cell").last().getByRole("button");
+    await expect(lastButtons).toHaveCount(2);
+    await expect(lastButtons.first()).toHaveAccessibleName("Preview voice");
+    await expect(lastButtons.last()).toHaveAccessibleName("Delete voice");
   }
   await expect(emptyState(page)).toHaveCount(0);
 });
