@@ -15,6 +15,24 @@ pub mod learn_language {
     }
 
     diesel::table! {
+        learn_language.card_audio (id) {
+            id -> Uuid,
+            #[max_length = 255]
+            card_id -> Varchar,
+            text -> Text,
+            #[max_length = 10]
+            language -> Varchar,
+            #[max_length = 255]
+            voice_id -> Varchar,
+            #[max_length = 255]
+            model -> Varchar,
+            is_selected -> Bool,
+            data -> Bytea,
+            created_at -> Timestamp,
+        }
+    }
+
+    diesel::table! {
         learn_language.cards (id) {
             #[max_length = 255]
             id -> Varchar,
@@ -240,6 +258,7 @@ pub mod learn_language {
         }
     }
 
+    diesel::joinable!(card_audio -> cards (card_id));
     diesel::joinable!(cards -> sources (source_id));
     diesel::joinable!(review_logs -> cards (card_id));
     diesel::joinable!(review_logs -> learning_partners (learning_partner_id));
@@ -252,6 +271,7 @@ pub mod learn_language {
 
     diesel::allow_tables_to_appear_in_same_query!(
         api_tokens,
+        card_audio,
         cards,
         chat_model_settings,
         example_images,

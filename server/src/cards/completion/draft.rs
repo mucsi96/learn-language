@@ -6,7 +6,7 @@ use std::iter;
 use serde_json::{Value, json};
 
 use super::questions::Language;
-use crate::cards::{Gender, WordType};
+use crate::cards::{Gender, WordType, given};
 use crate::chat_answers::BestAnswer;
 use crate::images::NewPicture;
 use crate::sources::CardType;
@@ -259,11 +259,6 @@ fn stored_key(language: Language) -> &'static str {
 /// Whether the stored word or example has no translation into `language`.
 fn misses(stored: &Value, language: Language) -> bool {
     given(&stored["translation"][stored_key(language)]).is_none()
-}
-
-/// The stored text, or none when it is absent, `null` or blank.
-fn given(text: &Value) -> Option<&str> {
-    text.as_str().filter(|text| !text.trim().is_empty())
 }
 
 #[cfg(test)]
