@@ -1796,6 +1796,7 @@ dependencies = [
  "fsrs",
  "jsonwebtoken",
  "krilla",
+ "percent-encoding",
  "rand",
  "reqwest",
  "serde",

@@ -30,6 +30,12 @@ pub enum AppError {
     Conflict(Cow<'static, str>),
     #[error("request body too large")]
     PayloadTooLarge,
+    /// Another service did not do its part, with a message for the caller.
+    #[error("{message}: {source}")]
+    BadGateway {
+        message: &'static str,
+        source: Source,
+    },
     #[error("a dependency is unavailable: {0}")]
     Unavailable(Source),
     #[error("internal error: {0}")]
@@ -101,6 +107,10 @@ impl IntoResponse for AppError {
             Self::NotFound => (StatusCode::NOT_FOUND, "Not found"),
             Self::Conflict(message) => (StatusCode::CONFLICT, message.as_ref()),
             Self::PayloadTooLarge => (StatusCode::PAYLOAD_TOO_LARGE, "Request body too large"),
+            Self::BadGateway { message, source } => {
+                tracing::error!(?source, "{message}");
+                (StatusCode::BAD_GATEWAY, *message)
+            }
             Self::Unavailable(_) => {
                 tracing::warn!(error = %self);
                 (StatusCode::SERVICE_UNAVAILABLE, "Service unavailable")

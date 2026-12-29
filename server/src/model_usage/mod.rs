@@ -18,6 +18,7 @@ use crate::db::DbConn;
 use crate::error::AppError;
 use crate::extract;
 use crate::image_model_settings::ImageModel;
+use crate::voices::VoiceModel;
 
 mod cost;
 mod store;
@@ -67,6 +68,7 @@ pub async fn log_chat(
         operation_type: task.as_str(),
         input_tokens: tokens.map(|tokens| tokens.input.into()),
         output_tokens: tokens.map(|tokens| tokens.output.into()),
+        input_characters: None,
         image_count: None,
         cost_usd: tokens.map(|tokens| cost::of_chat(&model.price, tokens)),
         processing_time_ms: time.took_ms(),
@@ -91,8 +93,33 @@ pub async fn log_image(
         input_tokens: tokens
             .map(|tokens| i64::from(tokens.text_input) + i64::from(tokens.image_input)),
         output_tokens: tokens.map(|tokens| tokens.output.into()),
+        input_characters: None,
         image_count: Some(1),
         cost_usd: tokens.map(cost::of_picture),
+        processing_time_ms: time.took_ms(),
+        response_content: None,
+        created_at: time.began.naive_utc(),
+    };
+    store::add(conn, call).await
+}
+
+/// Remembers a call for one text read aloud, of `characters` characters, that
+/// the provider answered.
+pub async fn log_audio(
+    conn: &mut AsyncPgConnection,
+    model: &VoiceModel,
+    characters: u32,
+    time: CallTime,
+) -> diesel::QueryResult<()> {
+    let call = store::NewCall {
+        model_name: model.name,
+        model_type: CallType::Audio.as_str(),
+        operation_type: Task::AudioGeneration.as_str(),
+        input_tokens: None,
+        output_tokens: None,
+        input_characters: Some(characters.into()),
+        image_count: None,
+        cost_usd: Some(cost::of_audio(model, characters)),
         processing_time_ms: time.took_ms(),
         response_content: None,
         created_at: time.began.naive_utc(),

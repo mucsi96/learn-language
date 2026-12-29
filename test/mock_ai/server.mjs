@@ -14,6 +14,7 @@ const port = 8154;
  *   chatTokens: { input: number, answer: number, thinking: number },
  *   pictures: Record<string, string>,
  *   pictureTokens: { textInput: number, imageInput: number, output: number },
+ *   speech?: { before: number, sound: number, after: number },
  *   voices: { id: string, name: string, category: string, verifiedLanguages: string[], labelLanguage?: string }[] | null,
  * }}
  */
@@ -180,6 +181,31 @@ function elevenLabsVoices(headers, query) {
   });
 }
 
+/** Of the raw audio both speech providers answer with: 16-bit mono samples. */
+const samplesPerSecond = 24_000;
+
+/** The arranged silence, tone and silence. The tone's pitch follows from `voice` and `text`. */
+function speech(voice, text) {
+  const { before, sound, after } = answers.speech;
+  const hash = [...`${voice}: ${text}`].reduce((sum, character) => (sum * 31 + character.codePointAt(0)) % 9973, 0);
+  const pitch = 220 + (hash % 660);
+  const samples = (seconds) => Math.round(seconds * samplesPerSecond);
+  const tone = Int16Array.from(
+    { length: samples(sound) },
+    (_, index) => 8000 * Math.sin((2 * Math.PI * pitch * index) / samplesPerSecond),
+  );
+  const audio = new Int16Array(samples(before) + tone.length + samples(after));
+  audio.set(tone, samples(before));
+  return Buffer.from(audio.buffer);
+}
+
+/** ElevenLabs' speech: nothing but the samples. The voice is in the path. */
+function elevenLabsSpeech({ text }, { path, query }) {
+  if (answers.speech === undefined) return refusal(503, "No speech was arranged");
+  if (query.get("output_format") !== "pcm_24000") return refusal(400, "Only pcm_24000 is stood in for");
+  return { status: 200, audio: speech(decodeURIComponent(path.split("/").at(-1)), text) };
+}
+
 const ok = (body) => ({ status: 200, body });
 const refusal = (status, message) => ({ status, body: { error: { message } } });
 
@@ -214,6 +240,11 @@ const providerRoutes = [
     headers: { "x-goog-api-key": "test-gemini-key" },
     respond: arranged(geminiChat),
   },
+  {
+    path: /^\/elevenlabs\/v1\/text-to-speech\/[^/]+$/,
+    headers: { "xi-api-key": "test-elevenlabs-key" },
+    respond: elevenLabsSpeech,
+  },
 ];
 
 function answer(method, url, headers, body) {
@@ -223,7 +254,7 @@ function answer(method, url, headers, body) {
     const wrong = Object.keys(route.headers).find((name) => headers[name] !== route.headers[name]);
     if (wrong) return refusal(401, `Incorrect ${wrong} provided`);
     requests.push({ path, body });
-    return route.respond(body);
+    return route.respond(body, { path, query });
   }
   switch (`${method} ${path}`) {
     case "GET /health":
@@ -255,11 +286,12 @@ async function readJson(request) {
 }
 
 const server = createServer(async (request, response) => {
-  const { status, body } = await readJson(request).then(
+  const { status, body, audio } = await readJson(request).then(
     (json) => answer(request.method, request.url, request.headers, json),
     () => refusal(400, "The request is not JSON"),
   );
-  response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
+  if (audio) response.writeHead(status, { "content-type": "audio/pcm" }).end(audio);
+  else response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
 });
 server.listen(port);
 

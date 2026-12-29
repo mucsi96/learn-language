@@ -3,7 +3,7 @@
 
 use axum::extract::State;
 use axum::http::StatusCode;
-use axum::routing::{get, patch};
+use axum::routing::{get, patch, post};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 
@@ -15,11 +15,14 @@ use crate::error::AppError;
 use crate::extract;
 
 use gemini::GeminiVoice;
-use models::{ChosenModel, MODELS, VoiceModel, VoiceProvider};
+use models::{ChosenModel, MODELS};
+pub use models::{VoiceModel, VoiceProvider};
 
 mod gemini;
 mod models;
 mod preview;
+mod sound;
+mod speech;
 mod store;
 
 pub fn routes() -> Router<AppState> {
@@ -28,11 +31,12 @@ pub fn routes() -> Router<AppState> {
         .route("/voices/offered", get(offered))
         .route("/voices/preview-cards", get(preview::cards))
         .route("/voices/{id}", patch(change).delete(remove))
+        .route("/voices/{id}/speech", post(speech::speech))
 }
 
 /// A language voices can be chosen for.
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
-enum Language {
+pub enum Language {
     #[serde(rename = "de")]
     German,
     #[serde(rename = "hu")]
@@ -44,7 +48,7 @@ impl Language {
     const ALL: [Self; 2] = [Self::German, Self::Hungarian];
 
     /// The code it is stored as, which is also ElevenLabs' code for it.
-    fn as_str(self) -> &'static str {
+    pub fn as_str(self) -> &'static str {
         match self {
             Self::German => "de",
             Self::Hungarian => "hu",

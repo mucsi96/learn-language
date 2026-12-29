@@ -41,6 +41,7 @@ pub struct NewCall<'a> {
     pub operation_type: &'a str,
     pub input_tokens: Option<i64>,
     pub output_tokens: Option<i64>,
+    pub input_characters: Option<i64>,
     pub image_count: Option<i32>,
     pub cost_usd: Option<BigDecimal>,
     pub processing_time_ms: i64,
