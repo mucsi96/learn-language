@@ -1,7 +1,22 @@
-import type { Page } from "@playwright/test";
-import { edges, pictureColor } from "../app.ts";
-import { createSentenceCard, createVocabularyCard } from "../cards.ts";
-import { createExampleImage, createSource, getCard } from "../db.ts";
+import type { Locator, Page } from "@playwright/test";
+import {
+  aiRequests,
+  answerScenes,
+  answerText,
+  drawPicture,
+  holdPictures,
+  releasePictures,
+} from "../ai.ts";
+import { edges, expectNoSidewaysScrolling, expectWithinScreenWidth, pictureColor } from "../app.ts";
+import { createSentenceCard, createVocabularyCard, type VocabularyExample } from "../cards.ts";
+import {
+  createExampleImage,
+  createSource,
+  enableModels,
+  getCard,
+  rememberedCalls,
+  setImageCounts,
+} from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { bluePicture, greenPicture, redPicture, yellowPicture } from "../pictures.ts";
 
@@ -15,10 +30,19 @@ const greenPictureId = "3d4e5f60-7182-4a93-8b4c-5d6e7f809102";
 
 /** The pictures on the page, each with what is written below it. */
 const figures = (page: Page) => page.getByRole("main").getByRole("figure");
+const pictures = (scope: Page | Locator, sentence: string) => scope.getByRole("img", { name: sentence, exact: true });
+/** The places of pictures that are still being made, each with the name of its model. */
+const placeholders = (scope: Page | Locator) =>
+  scope.getByRole("figure").filter({ has: ("page" in scope ? scope.page() : scope).getByRole("status", { name: "Making picture", exact: true }) });
+const example = (page: Page, number: number) => page.getByRole("group", { name: `Example ${number}`, exact: true });
+const addButton = (scope: Page | Locator) => scope.getByRole("button", { name: "Add example image", exact: true });
+const field = (page: Page, name: string) => page.getByRole("textbox", { name, exact: true });
+const notifications = (page: Page) => page.getByRole("region", { name: /^Notifications/ });
+/** The app's error notifications. */
+const errors = (page: Page) => notifications(page).getByRole("listitem").filter({ hasText: "An error occurred." });
 const favouriteButtons = (page: Page) => page.getByRole("button", { name: "Toggle favorite", exact: true });
 const updateButton = (page: Page) => page.getByRole("button", { name: "Update", exact: true });
-const updated = (page: Page) =>
-  page.getByRole("region", { name: /^Notifications/ }).getByText("Card updated successfully", { exact: true });
+const updated = (page: Page) => notifications(page).getByText("Card updated successfully", { exact: true });
 
 test("shows the model name below each picture", async ({ page }) => {
   await createSource(goetheA1);
@@ -132,4 +156,564 @@ test("a mark made by keyboard is not saved without Update", async ({ page }) => 
   await page.reload();
 
   await expect(favouriteButtons(page)).toHaveAttribute("aria-pressed", "false");
+});
+
+const sunburst = "gpt-image-2.6-sunburst";
+const flare = "gpt-image-2.6-flare";
+const zwoelfUhr = "Wir fahren um zwölf Uhr ab.";
+const zugAb = "Wann fährt der Zug ab?";
+const scenes = [
+  "A woman asks a conductor beside a waiting train",
+  "A man checks his watch on an empty platform",
+  "Two friends run along a platform with their suitcases",
+  "A child waves from the window of a train",
+];
+
+/**
+ * Sets how many pictures each image model makes per click, by the provider's
+ * name for it, and has `primary` describe as many scenes. No picture is drawn
+ * until `drawPicture` arranges it.
+ */
+async function arrangeModels(
+  counts: Record<string, number>,
+  primary = "gemini-3.1-pro-preview",
+): Promise<void> {
+  await setImageCounts(Object.entries(counts).map(([model, count]) => ({ model: `${model}-medium`, count })));
+  await enableModels([{ model: primary, task: "IMAGE_DESCRIPTION", primary: true }]);
+  await answerScenes(scenes.slice(0, Object.values(counts).reduce((sum, count) => sum + count, 0)));
+}
+
+/** Adds Goethe A1 holding abfahren-elindulni with these examples, and stores the blue and the yellow picture. */
+async function createAbfahren(
+  examples: VocabularyExample[],
+  card: { hungarian?: string; english?: string } = {},
+): Promise<void> {
+  await createSource(goetheA1);
+  await createExampleImage({ id: bluePictureId, png: bluePicture.png });
+  await createExampleImage({ id: yellowPictureId, png: yellowPicture.png });
+  await createVocabularyCard({ id: "abfahren-elindulni", word: "abfahren", examples, ...card });
+}
+
+const withBluePicture = [{ id: bluePictureId, favourite: false }];
+
+async function openAbfahren(page: Page): Promise<void> {
+  await page.goto("/sources/goethe-a1/cards/abfahren-elindulni");
+  await expect(addButton(page).first()).toBeVisible();
+}
+
+/** abfahren-elindulni as stored. */
+type StoredAbfahren = {
+  word: string;
+  translation: { hu?: string; en?: string };
+  examples: { de: string; isSelected?: boolean; images?: { id: string; isFavorite?: boolean; model?: string }[] }[];
+};
+
+async function storedAbfahren(): Promise<StoredAbfahren> {
+  return (await getCard("abfahren-elindulni"))?.data as StoredAbfahren;
+}
+
+/** Checks the colours of the pictures of `sentence`, in their order. */
+async function expectColors(scope: Page | Locator, sentence: string, colors: string[]): Promise<void> {
+  await expect(pictures(scope, sentence)).toHaveCount(colors.length);
+  for (const [i, color] of colors.entries()) {
+    expect(await pictureColor(pictures(scope, sentence).nth(i))).toBe(color);
+  }
+}
+
+test("every example has its own button", async ({ page }) => {
+  await createAbfahren([{ german: zwoelfUhr, chosen: true }, { german: zugAb }]);
+
+  await openAbfahren(page);
+
+  await expect(addButton(page)).toHaveCount(2);
+  await expect(addButton(example(page, 1))).toHaveCount(1);
+  await expect(addButton(example(page, 2))).toHaveCount(1);
+});
+
+test("adds pictures of every enabled model after the existing one", async ({ page }) => {
+  await arrangeModels({ [sunburst]: 1, [flare]: 3 });
+  await drawPicture(sunburst, yellowPicture);
+  await drawPicture(flare, yellowPicture);
+  await createAbfahren([{ german: zwoelfUhr, chosen: true, pictures: withBluePicture }]);
+  await openAbfahren(page);
+
+  await addButton(page).click();
+
+  await expectColors(page, zwoelfUhr, [bluePicture.color, ...Array<string>(4).fill(yellowPicture.color)]);
+  await expect(figures(page)).toHaveText([
+    "",
+    "GPT Image 2.6 Sunburst",
+    "GPT Image 2.6 Flare",
+    "GPT Image 2.6 Flare",
+    "GPT Image 2.6 Flare",
+  ]);
+  await expect(favouriteButtons(page)).toHaveCount(5);
+  for (const button of await favouriteButtons(page).all()) {
+    await expect(button).toHaveAttribute("aria-pressed", "false");
+  }
+});
+
+test("makes one picture with GPT Image 2.6 Flare only", async ({ page }) => {
+  await arrangeModels({ [flare]: 1 });
+  await drawPicture(flare, redPicture);
+  await createAbfahren([{ german: zugAb, chosen: true, pictures: withBluePicture }]);
+  await openAbfahren(page);
+
+  await addButton(page).click();
+
+  await expect(updated(page)).toBeVisible();
+  await expectColors(page, zugAb, [bluePicture.color, redPicture.color]);
+  await expect(page.getByText("GPT Image 2.6 Flare", { exact: true })).toHaveCount(1);
+});
+
+for (const version of ["2.6", "2.5"]) {
+  test(`makes pictures with both models of version ${version}`, async ({ page }) => {
+    const models = [`gpt-image-${version}-sunburst`, `gpt-image-${version}-flare`];
+    await arrangeModels({ [models[0]]: 1, [models[1]]: 1 }, "gpt-5.6-sol");
+    for (const model of models) await drawPicture(model, redPicture);
+    await createAbfahren([{ german: zugAb, chosen: true, pictures: withBluePicture }]);
+    await openAbfahren(page);
+
+    await addButton(page).click();
+
+    await expect(updated(page)).toBeVisible();
+    await expectColors(page, zugAb, [bluePicture.color, redPicture.color, redPicture.color]);
+    await expect(page.getByText(`GPT Image ${version} Sunburst`, { exact: true })).toHaveCount(1);
+    await expect(page.getByText(`GPT Image ${version} Flare`, { exact: true })).toHaveCount(1);
+  });
+}
+
+test("the primary model describes one scene per picture", async ({ page }) => {
+  await arrangeModels({ [sunburst]: 1, [flare]: 1 }, "gpt-5.6-sol");
+  await enableModels([{ model: "grok-4.6", task: "IMAGE_DESCRIPTION" }]);
+  await drawPicture(sunburst, redPicture);
+  await drawPicture(flare, redPicture);
+  await createAbfahren([{ german: zugAb, chosen: true }]);
+  await openAbfahren(page);
+
+  await addButton(page).click();
+
+  await expect(updated(page)).toBeVisible();
+  const requests = await aiRequests();
+  const drawings = requests.filter(({ path }) => path === "/openai/v1/images/generations");
+  const questions = requests.filter((request) => !drawings.includes(request));
+  expect(questions).toEqual([
+    {
+      path: "/openai/v1/responses",
+      body: expect.objectContaining({ model: "gpt-5.6-sol", input: expect.stringContaining(zugAb) }),
+    },
+  ]);
+  expect(questions[0].body.input).toContain("Number of scenes: 2.");
+  // Both are drawn at the same time, so they are asked for in any order.
+  const scenesDrawn = drawings.map(({ body }) => [
+    body.model,
+    scenes.filter((scene) => String(body.prompt).includes(scene)),
+  ]);
+  expect(scenesDrawn).toHaveLength(2);
+  expect(Object.fromEntries(scenesDrawn)).toEqual({ [sunburst]: [scenes[0]], [flare]: [scenes[1]] });
+});
+
+test("illustrates the sentence as typed", async ({ page }) => {
+  await arrangeModels({ [flare]: 1 });
+  await drawPicture(flare, redPicture);
+  await createAbfahren([{ german: zwoelfUhr, chosen: true }]);
+  await openAbfahren(page);
+
+  await field(page, "Example in German").fill(zugAb);
+  await addButton(page).click();
+
+  await expect(pictures(page, zugAb)).toHaveCount(1);
+  const question = JSON.stringify((await aiRequests())[0].body);
+  expect(question).toContain(zugAb);
+  expect(question).not.toContain(zwoelfUhr);
+});
+
+test("placeholders stand in until the pictures are ready", async ({ page }) => {
+  await arrangeModels({ [sunburst]: 1, [flare]: 1 });
+  await drawPicture(sunburst, redPicture);
+  await drawPicture(flare, yellowPicture);
+  await holdPictures(sunburst);
+  await holdPictures(flare);
+  await createAbfahren([{ german: zwoelfUhr, chosen: true }, { german: zugAb }]);
+  await openAbfahren(page);
+  const first = example(page, 1);
+
+  await addButton(first).click();
+
+  await expect(placeholders(first)).toHaveText(["GPT Image 2.6 Sunburst", "GPT Image 2.6 Flare"]);
+  await expect(first.getByRole("img")).toHaveCount(0);
+  await expect(favouriteButtons(page)).toHaveCount(0);
+  await expect(addButton(first)).toBeDisabled();
+  await expect(addButton(example(page, 2))).toBeEnabled();
+
+  await releasePictures(sunburst);
+
+  await expect(first.getByRole("figure").first().getByRole("img", { name: zwoelfUhr, exact: true })).toBeVisible();
+  await expect(first.getByRole("figure")).toHaveText(["GPT Image 2.6 Sunburst", "GPT Image 2.6 Flare"]);
+  await expect(placeholders(first)).toHaveText(["GPT Image 2.6 Flare"]);
+  await expect(addButton(first)).toBeDisabled();
+
+  await releasePictures(flare);
+
+  await expectColors(first, zwoelfUhr, [redPicture.color, yellowPicture.color]);
+  await expect(placeholders(first)).toHaveCount(0);
+  await expect(addButton(first)).toBeEnabled();
+});
+
+test("makes pictures for two examples at the same time", async ({ page }) => {
+  await arrangeModels({ [flare]: 1 });
+  await drawPicture(flare, redPicture);
+  await holdPictures(flare);
+  await createAbfahren([{ german: zwoelfUhr, chosen: true }, { german: zugAb }]);
+  await openAbfahren(page);
+
+  await addButton(example(page, 1)).click();
+  await expect(placeholders(example(page, 1))).toHaveCount(1);
+  await addButton(example(page, 2)).click();
+  await expect(placeholders(example(page, 2))).toHaveCount(1);
+  await releasePictures(flare);
+
+  await expect(pictures(example(page, 1), zwoelfUhr)).toHaveCount(1);
+  await expect(pictures(example(page, 2), zugAb)).toHaveCount(1);
+  await expect
+    .poll(async () => (await storedAbfahren()).examples.map(({ images }) => images?.length))
+    .toEqual([1, 1]);
+
+  await page.reload();
+
+  await expect(pictures(example(page, 1), zwoelfUhr)).toHaveCount(1);
+  await expect(pictures(example(page, 2), zugAb)).toHaveCount(1);
+  await expect(figures(page)).toHaveCount(2);
+});
+
+test("saves new pictures together with the other changes", async ({ page }) => {
+  await arrangeModels({ [sunburst]: 1, [flare]: 3 });
+  await drawPicture(sunburst, redPicture);
+  await drawPicture(flare, redPicture);
+  await createAbfahren(
+    [
+      { german: zwoelfUhr, chosen: true, pictures: withBluePicture },
+      { german: zugAb, pictures: [{ id: yellowPictureId, favourite: false }] },
+    ],
+    { hungarian: "elindulni, elhagyni", english: "to leave" },
+  );
+  await openAbfahren(page);
+
+  await field(page, "Hungarian translation").fill("elindulni, elutazni");
+  await field(page, "English translation").fill("to depart");
+  await addButton(example(page, 2)).click();
+
+  await expect(updated(page)).toBeVisible();
+  await expect(page.getByRole("main").getByRole("img")).toHaveCount(6);
+  const saved = await storedAbfahren();
+  expect(saved.translation).toMatchObject({ hu: "elindulni, elutazni", en: "to depart" });
+  expect(saved.examples.map(({ de, isSelected }) => [de, isSelected])).toEqual([
+    [zwoelfUhr, true],
+    [zugAb, false],
+  ]);
+
+  const secondExample = page.getByRole("radio", { name: "Example 2", exact: true });
+  await secondExample.check();
+  await updateButton(page).click();
+  await expect.poll(async () => (await storedAbfahren()).examples.map(({ isSelected }) => isSelected)).toEqual([false, true]);
+  await page.reload();
+
+  await expect(secondExample).toBeChecked();
+  await expectColors(example(page, 1), zwoelfUhr, [bluePicture.color]);
+  await expectColors(example(page, 2), zugAb, [yellowPicture.color, ...Array<string>(4).fill(redPicture.color)]);
+  await expect(example(page, 2).getByRole("figure")).toHaveText([
+    "",
+    "GPT Image 2.6 Sunburst",
+    "GPT Image 2.6 Flare",
+    "GPT Image 2.6 Flare",
+    "GPT Image 2.6 Flare",
+  ]);
+});
+
+test("keeps new pictures on the page when saving fails", async ({ page }) => {
+  await arrangeModels({ [flare]: 1 });
+  await drawPicture(flare, redPicture);
+  await createAbfahren([{ german: zugAb, chosen: true }]);
+  await page.route(
+    "**/api/card?*",
+    (route) =>
+      route.request().method() === "PUT"
+        ? route.fulfill({ status: 503, json: { error: "Service unavailable" } })
+        : route.fallback(),
+  );
+  await openAbfahren(page);
+
+  await addButton(page).click();
+
+  await expect(errors(page)).toHaveText(/^An error occurred\.\s*Service unavailable$/);
+  await expect(pictures(page, zugAb)).toHaveCount(1);
+  expect((await storedAbfahren()).examples[0].images ?? []).toEqual([]);
+
+  await page.unroute("**/api/card?*");
+  await updateButton(page).click();
+  await expect(updated(page)).toBeVisible();
+  await page.reload();
+
+  await expectColors(page, zugAb, [redPicture.color]);
+});
+
+test("new pictures wait for the German word", async ({ page }) => {
+  await arrangeModels({ [flare]: 1 });
+  await drawPicture(flare, redPicture);
+  await createAbfahren([{ german: zugAb, chosen: true }]);
+  await openAbfahren(page);
+
+  await field(page, "German translation").fill("");
+  await addButton(page).click();
+
+  await expect(pictures(page, zugAb)).toHaveCount(1);
+  // The rest of the card, as it could last be saved, is saved without them.
+  await expect(updated(page)).toBeVisible();
+  const saved = await storedAbfahren();
+  expect(saved.word).toBe("abfahren");
+  expect(saved.examples[0].images ?? []).toEqual([]);
+
+  await field(page, "German translation").fill("abfahren");
+  await updateButton(page).click();
+
+  await expect
+    .poll(async () => (await storedAbfahren()).examples[0].images)
+    .toEqual([{ id: expect.any(String), isFavorite: false, model: "GPT Image 2.6 Flare" }]);
+  expect((await storedAbfahren()).word).toBe("abfahren");
+});
+
+test("leaving before the picture is ready adds none", async ({ page }) => {
+  await arrangeModels({ [flare]: 1 });
+  await drawPicture(flare, redPicture);
+  await holdPictures(flare);
+  await createAbfahren([{ german: zugAb, chosen: true, pictures: withBluePicture }]);
+  await openAbfahren(page);
+
+  await addButton(page).click();
+  await expect(placeholders(page)).toHaveCount(1);
+  await page.getByRole("banner").getByRole("link", { name: "Learn language", exact: true }).click();
+  await expect(page).toHaveURL("/");
+  await releasePictures(flare);
+  // The picture is made all the same: its call is logged after the one for the scene.
+  await expect.poll(async () => (await rememberedCalls()).length).toBe(2);
+  await openAbfahren(page);
+
+  await expectColors(page, zugAb, [bluePicture.color]);
+  await expect(placeholders(page)).toHaveCount(0);
+  expect((await storedAbfahren()).examples[0].images).toEqual([{ id: bluePictureId, isFavorite: false }]);
+});
+
+test("without an enabled image model the card is only saved", async ({ page }) => {
+  await arrangeModels({});
+  await createAbfahren([{ german: zugAb, chosen: true, pictures: withBluePicture }]);
+  await openAbfahren(page);
+
+  await addButton(page).click();
+
+  await expect(updated(page)).toBeVisible();
+  await expect(addButton(page)).toBeEnabled();
+  await expectColors(page, zugAb, [bluePicture.color]);
+  expect(await aiRequests()).toEqual([]);
+  expect(await rememberedCalls()).toEqual([]);
+});
+
+test("an example without a sentence gets no picture", async ({ page }) => {
+  await arrangeModels({ [flare]: 1 });
+  await drawPicture(flare, redPicture);
+  await createAbfahren([{ german: zugAb, chosen: true }]);
+  await openAbfahren(page);
+  const changes: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() !== "GET") changes.push(request.url());
+  });
+
+  for (const blank of ["", "   "]) {
+    await field(page, "Example in German").fill(blank);
+    await addButton(page).click();
+
+    await expect(addButton(page)).toBeEnabled();
+    await expect(figures(page)).toHaveCount(0);
+    await expect(notifications(page).getByRole("listitem")).toHaveCount(0);
+  }
+  expect(changes.filter((url) => /image-generation-jobs|api\/card/.test(url))).toEqual([]);
+  expect(await rememberedCalls()).toEqual([]);
+});
+
+test("reports a missing primary model and saves nothing", async ({ page }) => {
+  await setImageCounts([{ model: "gpt-image-2.6-flare-medium", count: 1 }]);
+  await enableModels([{ model: "gpt-5.6-sol", task: "IMAGE_DESCRIPTION" }]);
+  await createAbfahren([{ german: zugAb, chosen: true }], { hungarian: "elindulni" });
+  await openAbfahren(page);
+
+  await field(page, "Hungarian translation").fill("elutazni");
+  await addButton(page).click();
+
+  await expect(errors(page)).toHaveText(
+    /^An error occurred\.\s*No primary chat model configured for Image Description$/,
+  );
+  await expect(addButton(page)).toBeEnabled();
+  await expect(figures(page)).toHaveCount(0);
+  await expect(updated(page)).toHaveCount(0);
+  await expect(field(page, "Hungarian translation")).toHaveValue("elutazni");
+  expect((await storedAbfahren()).translation.hu).toBe("elindulni");
+  expect(await rememberedCalls()).toEqual([]);
+});
+
+for (const { answer, described } of [
+  { answer: "too few scenes", described: ["A train leaves a station"] },
+  { answer: "equal scenes", described: ["A train leaves a station", "a train leaves a station "] },
+  { answer: "an empty scene", described: ["A train leaves a station", ""] },
+]) {
+  test(`refuses ${answer}`, async ({ page }) => {
+    await arrangeModels({ [flare]: 2 }, "gpt-5.6-sol");
+    await answerText(JSON.stringify({ scenes: described }));
+    await drawPicture(flare, redPicture);
+    await createAbfahren([{ german: zugAb, chosen: true }]);
+    await openAbfahren(page);
+
+    await addButton(page).click();
+
+    await expect(errors(page)).toHaveText(/^An error occurred\./);
+    await expect(addButton(page)).toBeEnabled();
+    await expect(figures(page)).toHaveCount(0);
+    await expect(updated(page)).toHaveCount(0);
+    expect((await aiRequests()).map(({ path }) => path)).toEqual(["/openai/v1/responses"]);
+  });
+}
+
+test("keeps the picture of the model that did not fail", async ({ page }) => {
+  await arrangeModels({ [sunburst]: 1, [flare]: 1 });
+  // No picture is arranged for Sunburst, so it fails.
+  await drawPicture(flare, redPicture);
+  await createAbfahren([{ german: zugAb, chosen: true }]);
+  await openAbfahren(page);
+
+  await addButton(page).click();
+
+  await expect(errors(page)).toHaveText(/^An error occurred\.\s*Image generation failed$/);
+  await expect(updated(page)).toBeVisible();
+  await expect(figures(page)).toHaveText(["GPT Image 2.6 Flare"]);
+  await expect(pictures(page, zugAb)).toHaveCount(1);
+  await expect(placeholders(page)).toHaveCount(0);
+  await expect(addButton(page)).toBeEnabled();
+
+  await page.reload();
+
+  await expect(figures(page)).toHaveText(["GPT Image 2.6 Flare"]);
+  await expectColors(page, zugAb, [redPicture.color]);
+});
+
+test("reports once when every picture fails", async ({ page }) => {
+  await arrangeModels({ [flare]: 2 });
+  await createAbfahren([{ german: zugAb, chosen: true, pictures: withBluePicture }]);
+  await openAbfahren(page);
+
+  await addButton(page).click();
+
+  await expect(errors(page)).toHaveText(/^An error occurred\.\s*Image generation failed$/);
+  await expect(addButton(page)).toBeEnabled();
+  await expect(notifications(page).getByRole("listitem")).toHaveCount(1);
+  await expect(updated(page)).toHaveCount(0);
+  await expect(figures(page)).toHaveCount(1);
+  await expectColors(page, zugAb, [bluePicture.color]);
+  expect((await aiRequests()).filter(({ body }) => body.model === flare)).toHaveLength(2);
+});
+
+test("marks a new picture as favourite", async ({ page }) => {
+  await arrangeModels({ [sunburst]: 1, [flare]: 3 });
+  await drawPicture(sunburst, yellowPicture);
+  await drawPicture(flare, yellowPicture);
+  await createAbfahren([{ german: zwoelfUhr, chosen: true, pictures: withBluePicture }]);
+  await openAbfahren(page);
+
+  await addButton(page).click();
+  await expect(pictures(page, zwoelfUhr)).toHaveCount(5);
+  await favouriteButtons(page).nth(1).click();
+
+  await expect(favouriteButtons(page).nth(1)).toHaveAttribute("aria-pressed", "true");
+  await expect(favouriteButtons(page).first()).toHaveAttribute("aria-pressed", "false");
+
+  // The new pictures are saved by themselves first.
+  await expect(updated(page)).toBeVisible();
+  await updated(page).waitFor({ state: "hidden", timeout: 10_000 });
+  await updateButton(page).click();
+
+  await expect(updated(page)).toBeVisible();
+  const marks = (await storedAbfahren()).examples[0].images?.map(({ isFavorite }) => isFavorite);
+  expect(marks).toEqual([false, true, false, false, false]);
+});
+
+test("a picture marked while others are being made keeps its mark", async ({ page }) => {
+  await arrangeModels({ [sunburst]: 1, [flare]: 1 });
+  await drawPicture(sunburst, redPicture);
+  await drawPicture(flare, yellowPicture);
+  await holdPictures(flare);
+  await createAbfahren([{ german: zugAb, chosen: true }]);
+  await openAbfahren(page);
+
+  await addButton(page).click();
+  await favouriteButtons(page).click();
+  await expect(favouriteButtons(page)).toHaveAttribute("aria-pressed", "true");
+  await releasePictures(flare);
+
+  await expect(updated(page)).toBeVisible();
+  await expect(favouriteButtons(page).first()).toHaveAttribute("aria-pressed", "true");
+  await expect(favouriteButtons(page).last()).toHaveAttribute("aria-pressed", "false");
+  const marks = (await storedAbfahren()).examples[0].images?.map(({ isFavorite }) => isFavorite);
+  expect(marks).toEqual([true, false]);
+});
+
+test("a new favourite is shown while studying", async ({ page }) => {
+  await arrangeModels({ [flare]: 1 });
+  await drawPicture(flare, redPicture);
+  await createAbfahren([{ german: zugAb, hungarian: "Mikor indul a vonat?", chosen: true }]);
+  await openAbfahren(page);
+
+  await addButton(page).click();
+  await expect(updated(page)).toBeVisible();
+  await favouriteButtons(page).click();
+  await updateButton(page).click();
+  await expect
+    .poll(async () => (await storedAbfahren()).examples[0].images?.map(({ isFavorite }) => isFavorite))
+    .toEqual([true]);
+  await page.goto("/sources/goethe-a1/study");
+  await page.getByRole("button", { name: "Start study session", exact: true }).click();
+
+  const picture = page.getByRole("region", { name: "Flashcard", exact: true }).getByRole("img");
+  await expect(picture).toHaveCount(1);
+  await expect(picture).toHaveAccessibleName("Mikor indul a vonat?");
+  expect(await pictureColor(picture)).toBe(redPicture.color);
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test("making pictures fits a phone screen", async ({ page }) => {
+    await arrangeModels({ [sunburst]: 1, [flare]: 3 });
+    await drawPicture(sunburst, redPicture);
+    await drawPicture(flare, redPicture);
+    await createAbfahren([{ german: zwoelfUhr, chosen: true }]);
+    await openAbfahren(page);
+    await expectWithinScreenWidth(page, [addButton(page)]);
+
+    await addButton(page).tap();
+
+    await expect(pictures(page, zwoelfUhr)).toHaveCount(4);
+    await expect(addButton(page)).toBeEnabled();
+    const names = ["GPT Image 2.6 Sunburst", ...Array<string>(3).fill("GPT Image 2.6 Flare")];
+    await expect(figures(page)).toHaveText(names);
+    for (const [i, name] of names.entries()) {
+      const figure = figures(page).nth(i);
+      await expectWithinScreenWidth(page, [
+        figure.getByRole("img"),
+        figure.getByText(name, { exact: true }),
+        favouriteButtons(page).nth(i),
+      ]);
+    }
+    await expectNoSidewaysScrolling(page);
+
+    await favouriteButtons(page).last().tap();
+
+    await expect(favouriteButtons(page).last()).toHaveAttribute("aria-pressed", "true");
+  });
 });

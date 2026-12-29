@@ -1,4 +1,4 @@
-import { useReducer } from "react"
+import { useEffect, useEffectEvent, useReducer } from "react"
 import { useRemoveFlag, useUpdateCard, type CardEdit } from "./api"
 import * as editing from "./edit-state"
 
@@ -6,7 +6,14 @@ import * as editing from "./edit-state"
 type Change<T> = T | ((draft: T) => T)
 
 type EditorAction<T> =
-  { type: "change"; change: Change<T> } | { type: "saved"; card: T }
+  | { type: "change"; change: Change<T> }
+  | { type: "finishPictures"; change: Change<T> }
+  | { type: "startDueSave" }
+  | { type: "saved"; card: T }
+
+function draftAfter<T>(draft: T, change: Change<T>): T {
+  return change instanceof Function ? change(draft) : change
+}
 
 /**
  * Edits `card` on the page: `draft` is what the page shows and `change`
@@ -14,22 +21,33 @@ type EditorAction<T> =
  * `headerProps`, for `CardHeader`) saves `toEdit` of the last draft for which
  * `canSave` held, or of the card as opened, unless that version is already
  * saved. "Remove flag" clears the card's flag and saves with it the version
- * "Update" would save, if any.
+ * "Update" would save, if any. `finishPictures` changes the draft like `change`
+ * and then saves as "Update" does, with everything changed on the page so far.
  */
 export function useCardEditor<
   T extends { sourceId: string; id: string; flagged: boolean },
 >(card: T, canSave: (draft: T) => boolean, toEdit: (draft: T) => CardEdit) {
   const [state, dispatch] = useReducer(
-    (state: editing.EditState<T>, action: EditorAction<T>) =>
-      action.type === "change"
-        ? editing.change(
+    (state: editing.EditState<T>, action: EditorAction<T>) => {
+      switch (action.type) {
+        case "change":
+          return editing.change(
             state,
-            action.change instanceof Function
-              ? action.change(state.draft)
-              : action.change,
+            draftAfter(state.draft, action.change),
             canSave
           )
-        : editing.markSaved(state, action.card),
+        case "finishPictures":
+          return editing.finishPictures(
+            state,
+            draftAfter(state.draft, action.change),
+            canSave
+          )
+        case "startDueSave":
+          return editing.startDueSave(state)
+        case "saved":
+          return editing.markSaved(state, action.card)
+      }
+    },
     card,
     editing.startEditing
   )
@@ -44,6 +62,14 @@ export function useCardEditor<
     })
   }
 
+  const saveWhatIsDue = useEffectEvent(() => {
+    dispatch({ type: "startDueSave" })
+    save()
+  })
+  useEffect(() => {
+    if (state.saveDue) saveWhatIsDue()
+  }, [state.saveDue])
+
   function unflag() {
     const sent = editing.needsSaving(state) ? state.saveable : undefined
     removeFlag.mutate(sent && toEdit(sent), {
@@ -56,6 +82,8 @@ export function useCardEditor<
   return {
     draft: state.draft,
     change: (change: Change<T>) => dispatch({ type: "change", change }),
+    finishPictures: (change: Change<T>) =>
+      dispatch({ type: "finishPictures", change }),
     headerProps: {
       sourceId: card.sourceId,
       cardId: card.id,

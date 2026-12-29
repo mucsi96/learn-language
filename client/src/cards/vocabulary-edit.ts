@@ -1,6 +1,7 @@
 import type { Gender, WordType } from "@/study/api"
 import type {
   EditableExample,
+  EditablePicture,
   EditableVocabularyCard,
   Translations,
   VocabularyEdit,
@@ -21,7 +22,7 @@ export type VocabularyDraft = Omit<EditableVocabularyCard, "forms"> & {
   forms: FormField[]
 }
 
-/** A change the learner makes on the page. */
+/** A change to the card on the page. */
 export type VocabularyEditAction =
   | { type: "changeWord"; word: string }
   | { type: "changeTranslation"; language: TranslationLanguage; text: string }
@@ -37,6 +38,8 @@ export type VocabularyEditAction =
   | { type: "chooseExample"; index: number }
   /** Marks a picture of the example at `index` as a favourite, or takes the mark away. */
   | { type: "toggleFavourite"; index: number; pictureId: string }
+  /** Adds new pictures after those of the example at `index`. */
+  | { type: "addPictures"; index: number; pictures: EditablePicture[] }
   /** Inserts an empty form with `key` so that it becomes the form at `index`. */
   | { type: "insertForm"; index: number; key: string }
   | { type: "changeForm"; index: number; value: string }
@@ -72,7 +75,7 @@ export function hasWord(draft: VocabularyDraft): boolean {
   return draft.word.trim() !== ""
 }
 
-/** The draft once the learner made the change `action`. */
+/** The draft once the change `action` is made: the same one when it adds no picture. */
 export function applyAction(
   card: VocabularyDraft,
   action: VocabularyEditAction
@@ -111,6 +114,12 @@ export function applyAction(
       return updateExample(card, action.index, (example) => ({
         ...example,
         pictures: toggleFavourite(example.pictures, action.pictureId),
+      }))
+    case "addPictures":
+      if (action.pictures.length === 0) return card
+      return updateExample(card, action.index, (example) => ({
+        ...example,
+        pictures: [...example.pictures, ...action.pictures],
       }))
     case "insertForm":
       return {

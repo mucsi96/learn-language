@@ -1,7 +1,8 @@
 // Stands in for the AI providers in the test pod, in the shape of their real
 // answers. Each provider is served under its own name, such as /openai. The
 // tests say what is answered (POST /control) and read what was asked
-// (GET /requests); until they say it, a call is refused with 503.
+// (GET /requests); until they say it, a call is refused with 503. POST /hold and
+// POST /release decide when an image model answers.
 import { createServer } from "node:http";
 
 const port = 8154;
@@ -17,8 +18,19 @@ const port = 8154;
 let answers;
 /** @type {{ path: string, body: any }[]} */
 let requests;
+/**
+ * The image models whose answers are held back until they are released.
+ * @type {Map<string, PromiseWithResolvers<void>>}
+ */
+const held = new Map();
 
-/** Forgets every answer and request. */
+/** Lets the held back answers of an image model go. */
+function release(model) {
+  held.get(model)?.resolve();
+  held.delete(model);
+}
+
+/** Forgets every answer and request. Answers still held back become refusals. */
 function reset() {
   answers = {
     chatTokens: { input: 150, answer: 30, thinking: 20 },
@@ -26,6 +38,7 @@ function reset() {
     pictureTokens: { textInput: 20, imageInput: 0, output: 439 },
   };
   requests = [];
+  [...held.keys()].forEach(release);
 }
 reset();
 
@@ -113,7 +126,8 @@ function geminiChat() {
 }
 
 /** OpenAI's Images API. The pictures are PNGs, whatever format was asked for. */
-function openAiPicture({ model }) {
+async function openAiPicture({ model }) {
+  await held.get(model)?.promise;
   const picture = answers.pictures[model];
   if (picture === undefined) return refusal(503, `No picture was arranged for ${model}`);
   const { textInput, imageInput, output } = answers.pictureTokens;
@@ -188,6 +202,12 @@ function answer(method, path, headers, body) {
       return ok({});
     case "POST /control":
       answers = { ...answers, ...body, pictures: { ...answers.pictures, ...body.pictures } };
+      return ok({});
+    case "POST /hold":
+      held.set(body.model, Promise.withResolvers());
+      return ok({});
+    case "POST /release":
+      release(body.model);
       return ok({});
     default:
       return refusal(404, "Not found");

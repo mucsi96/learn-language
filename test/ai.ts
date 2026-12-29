@@ -11,12 +11,27 @@ export function resetAi(): Promise<void> {
 
 /** Makes every chat model answer with these scene descriptions. */
 export function answerScenes(scenes: string[]): Promise<void> {
-  return post("control", { text: JSON.stringify({ scenes }) });
+  return answerText(JSON.stringify({ scenes }));
+}
+
+/** Makes every chat model answer with this text. */
+export function answerText(text: string): Promise<void> {
+  return post("control", { text });
 }
 
 /** Makes the image model draw `picture`, by the provider's name for it, such as `gpt-image-2.6-flare`. */
 export function drawPicture(model: string, picture: Picture): Promise<void> {
   return post("control", { pictures: { [model]: picture.png.toString("base64") } });
+}
+
+/** Holds back the image model's answers from now on, by the provider's name for it, until they are released. */
+export function holdPictures(model: string): Promise<void> {
+  return post("hold", { model });
+}
+
+/** Lets the image model answer again, first what was held back. */
+export function releasePictures(model: string): Promise<void> {
+  return post("release", { model });
 }
 
 /** What an image model reports to have used for one picture. */
