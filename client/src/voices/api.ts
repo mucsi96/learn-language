@@ -135,12 +135,9 @@ export function useVoices() {
   return { voices: data && pendingChanges.reduce(withChange, data), isPending }
 }
 
-/** The first of the `voices` that may read cards in the language, if there is one. */
-export function voiceFor(
-  voices: Voice[],
-  language: Language
-): Voice | undefined {
-  return voices.find(
+/** Those of the `voices` that may read cards in the language, in their order. */
+export function voicesFor(voices: Voice[], language: Language): Voice[] {
+  return voices.filter(
     (voice) =>
       voice.language === language && voice.isEnabled && voice.gender !== null
   )
