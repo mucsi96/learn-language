@@ -4,7 +4,7 @@ import {
   RowInsertIcon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { useId, useReducer } from "react"
+import { useId } from "react"
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -24,21 +24,20 @@ import {
   wordTypeColors,
   wordTypeNames,
 } from "@/study/vocabulary"
-import {
-  useRemoveFlag,
-  useUpdateCard,
-  type EditableExample,
-  type EditableVocabularyCard,
-  type Translations,
+import type {
+  EditableExample,
+  EditableVocabularyCard,
+  Translations,
 } from "./api"
 import { CardHeader } from "./CardHeader"
-import { needsSaving } from "./edit-state"
 import { Section, TextField } from "./fields"
 import { PictureEditor } from "./PictureEditor"
+import { useCardEditor } from "./useCardEditor"
 import {
-  startEditing,
+  applyAction,
+  hasWord,
+  vocabularyDraft,
   vocabularyEdit,
-  vocabularyEditReducer,
   type FormField,
   type TranslationLanguage,
   type VocabularyEditAction,
@@ -57,8 +56,9 @@ const genderItems = Object.entries(genderNames).map(([value, label]) => ({
 /**
  * A vocabulary card's heading row and fields: its German word and
  * translations, word type and, for a noun, gender, its forms, and its examples
- * with the one it shows while studying and their pictures. The changes stay
- * here until "Update" or "Remove flag" saves them; `kind` is the heading, from the saved card.
+ * with the one it shows while studying and their pictures with their favourite
+ * marks. The changes stay here until "Update" or "Remove flag" saves them;
+ * `kind` is the heading, from the saved card.
  */
 export function VocabularyEditor({
   card,
@@ -67,42 +67,18 @@ export function VocabularyEditor({
   card: EditableVocabularyCard
   kind: string
 }) {
-  const [state, dispatch] = useReducer(
-    vocabularyEditReducer,
-    card,
-    startEditing
+  const { draft, change, headerProps } = useCardEditor(
+    vocabularyDraft(card),
+    hasWord,
+    vocabularyEdit
   )
-  const { draft } = state
-  const update = useUpdateCard(card.sourceId, card.id)
-  const removeFlag = useRemoveFlag(card.sourceId, card.id)
+  const dispatch = (action: VocabularyEditAction) =>
+    change((draft) => applyAction(draft, action))
   const chosen = draft.examples.findIndex((example) => example.isSelected)
 
   return (
     <>
-      <CardHeader
-        sourceId={card.sourceId}
-        cardId={card.id}
-        kind={kind}
-        flagged={card.flagged}
-        onRemoveFlag={() => {
-          // With it goes the version "Update" would save, if any.
-          const sent = needsSaving(state) ? state.saveable : undefined
-          removeFlag.mutate(sent && vocabularyEdit(sent), {
-            onSuccess: () => {
-              if (sent) dispatch({ type: "saved", card: sent })
-            },
-          })
-        }}
-        removingFlag={removeFlag.isPending}
-        onUpdate={() => {
-          if (!needsSaving(state)) return
-          const sent = state.saveable
-          update.mutate(vocabularyEdit(sent), {
-            onSuccess: () => dispatch({ type: "saved", card: sent }),
-          })
-        }}
-        updating={update.isPending}
-      />
+      <CardHeader {...headerProps} kind={kind} />
       <div className="flex flex-col gap-8">
         <TranslationFields
           german={draft.word}
@@ -353,7 +329,13 @@ function ExampleFields({
         }
       />
       <div className="max-w-md">
-        <PictureEditor pictures={example.pictures} name={example.de} />
+        <PictureEditor
+          pictures={example.pictures}
+          name={example.de}
+          onToggleFavourite={(pictureId) =>
+            dispatch({ type: "toggleFavourite", index, pictureId })
+          }
+        />
       </div>
     </fieldset>
   )
