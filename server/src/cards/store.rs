@@ -3,8 +3,8 @@ use diesel::dsl::count;
 use diesel::upsert::excluded;
 use diesel::{
     AggregateExpressionMethods, AnyJsonExpressionMethods, AsChangeset, BoolExpressionMethods,
-    ExpressionMethods, Insertable, OptionalExtension, QueryDsl, Queryable, Selectable,
-    SelectableHelper,
+    ExpressionMethods, Insertable, OptionalExtension, PgSortExpressionMethods,
+    PgTextExpressionMethods, QueryDsl, Queryable, Selectable, SelectableHelper,
 };
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 use serde::Serialize;
@@ -217,6 +217,25 @@ pub async fn words_in_groups(
         .filter(cards::type_.eq(CardType::Vocabulary.as_str()))
         .filter(word.is_not_null())
         .select(word)
+        .load(conn)
+        .await
+}
+
+/// The identifier and content of at most `limit` vocabulary cards with a German
+/// word that is not blank, whatever their source and readiness: the most
+/// recently reviewed first, then those never reviewed.
+pub async fn recent_vocabulary(
+    conn: &mut AsyncPgConnection,
+    limit: i64,
+) -> diesel::QueryResult<Vec<(String, serde_json::Value)>> {
+    let word = cards::data.retrieve_as_text("word");
+    cards::table
+        .filter(cards::type_.eq(CardType::Vocabulary.as_str()))
+        // Has a character that is not whitespace.
+        .filter(word.similar_to("%[^[:space:]]%"))
+        .order((cards::last_review.desc().nulls_last(), cards::id))
+        .limit(limit)
+        .select((cards::id, cards::data))
         .load(conn)
         .await
 }

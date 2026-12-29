@@ -19,12 +19,14 @@ use models::{ChosenModel, MODELS, VoiceModel, VoiceProvider};
 
 mod gemini;
 mod models;
+mod preview;
 mod store;
 
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/voices", get(list).post(add))
         .route("/voices/offered", get(offered))
+        .route("/voices/preview-cards", get(preview::cards))
         .route("/voices/{id}", patch(change).delete(remove))
 }
 

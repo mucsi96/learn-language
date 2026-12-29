@@ -26,7 +26,7 @@ mod struggled_cards;
 
 pub(crate) use history::History;
 pub(crate) use schedule::{CardState, calendar_days};
-pub(crate) use store::histories;
+pub(crate) use store::{VocabularyData, histories};
 
 pub fn routes() -> Router<AppState> {
     // The source identifier travels in the query or the body: an empty one is
