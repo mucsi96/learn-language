@@ -177,7 +177,7 @@ AI completes draft cards, and the learner illustrates, approves and voices them,
 - [x] **F50 `ai-model-settings` (extend)** - Primary model per task: the learner chooses which enabled model of a task is primary, the one whose answer counts.
   - Scope: primary choice only for enabled models, shown with an indicator; at most one primary model per task, none after it is disabled. Asking the models comes with the first AI tasks (F53, F56).
   - Notes: Depends on: F49. Also decides which of the starting choices of F49 is primary.
-- [~] **F51 `ai-usage-tracking` (new)** - AI usage log: the learner sees every AI call with its cost and time.
+- [x] **F51 `ai-usage-tracking` (new)** - AI usage log: the learner sees every AI call with its cost and time.
   - Scope: "Model usage" in the profile menu; log of chat, image and audio calls with model, task, usage, cost as calls "per $1" and seconds, sorting, filters by date, type and task, an expandable response, clearing a day's logs; model summary per task with calls, ratings and total cost.
   - Notes: Depends on: F49. Comes before the first AI calls ship, so every later item that makes AI calls logs them from its first release and states how their cost is worked out from the published prices of its models. Only calls the provider answered are logged, also when a chat answer turns out to be unusable (with an empty response).
 - [ ] **F52 `card-images` (new)** - Image model settings: the learner chooses how many images each image model makes per example.
