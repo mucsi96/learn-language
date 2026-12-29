@@ -1,7 +1,7 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { failVoices, offerVoices } from "../ai.ts";
-import { tableColumns } from "../app.ts";
-import { createVoices, forgetVoiceSetup } from "../db.ts";
+import { chooseOption, edges, tableColumns } from "../app.ts";
+import { createVoices, forgetVoiceSetup, rememberedVoices, voicesForAudio } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { restart } from "../pod.ts";
 import { accountVoices, multilingualVoice, testVoiceDe, testVoiceHu } from "../voices.ts";
@@ -11,11 +11,22 @@ const address = "/settings/voices";
 /** Where the app reads the learner's voices. */
 const voicesAddress = /\/api\/voices$/;
 
+/** Where the app saves a change of one voice. */
+const voiceAddress = /\/api\/voices\/\d+$/;
+
 const heading = (page: Page) => page.getByRole("heading", { level: 1, name: "Voice", exact: true });
 const languageHeading = (page: Page, language: string) =>
   page.getByRole("heading", { level: 2, name: language, exact: true });
 /** The table of the voices for `language`, such as "German". */
 const group = (page: Page, language: string) => page.getByRole("table", { name: language, exact: true });
+/** The row of the voice shown as `name`. */
+const voiceRow = (page: Page, name: string) =>
+  page.getByRole("row").filter({ has: page.getByRole("cell", { name, exact: true }) });
+/** The switch of a voice that is on. */
+const disableSwitch = (row: Locator) => row.getByRole("switch", { name: "Disable voice", exact: true });
+/** The switch of a voice that is off. */
+const enableSwitch = (row: Locator) => row.getByRole("switch", { name: "Enable voice", exact: true });
+const genderChoice = (row: Locator) => row.getByRole("combobox", { name: "Voice gender", exact: true });
 const placeholderRows = (page: Page) =>
   page.getByRole("list", { name: "Loading voices", exact: true }).getByRole("listitem");
 const germanVoice = (page: Page) => page.getByText("German Voice", { exact: true });
@@ -35,6 +46,21 @@ async function holdBackVoices(page: Page): Promise<() => void> {
     await route.fallback();
   });
   return answer;
+}
+
+/**
+ * Holds back the changes the app saves until the returned function is called,
+ * which makes them fail with the reason "Service unavailable".
+ */
+async function failChanges(page: Page): Promise<() => void> {
+  let fail = () => {};
+  const failing = new Promise<void>((resolve) => (fail = resolve));
+  await page.route(voiceAddress, async (route) => {
+    if (route.request().method() !== "PATCH") return route.fallback();
+    await failing;
+    await route.fulfill({ status: 503, json: { error: "Service unavailable" } });
+  });
+  return fail;
 }
 
 test("the profile menu's Settings lead to the voices", async ({ page }) => {
@@ -60,6 +86,35 @@ test("opening the Voices page by its address survives a reload", async ({ page }
   await page.reload();
 
   await expect(heading(page)).toBeVisible();
+});
+
+test("lists the voices grouped by language", async ({ page }) => {
+  await offerVoices(accountVoices);
+  await createVoices([
+    { voiceId: testVoiceDe.id, displayName: "German Voice" },
+    { voiceId: testVoiceHu.id, language: "hu", displayName: "Hungarian Voice" },
+  ]);
+
+  await page.goto(address);
+
+  await expect(languageHeading(page, "German")).toBeVisible();
+  await expect(languageHeading(page, "Hungarian")).toBeVisible();
+  expect((await edges(languageHeading(page, "German"))).bottom).toBeLessThanOrEqual(
+    (await edges(languageHeading(page, "Hungarian"))).top,
+  );
+  for (const [language, name] of [
+    ["German", "German Voice"],
+    ["Hungarian", "Hungarian Voice"],
+  ]) {
+    for (const column of ["Name", "Type", "Model", "Voice gender", "Enabled"]) {
+      await expect(group(page, language).getByRole("columnheader", { name: column, exact: true })).toBeVisible();
+    }
+    await expect
+      .poll(() => tableColumns(group(page, language), ["Name", "Model", "Voice gender"]))
+      .toEqual([{ Name: name, Model: "Eleven v3", "Voice gender": "Male" }]);
+    await expect(disableSwitch(voiceRow(page, name))).toBeChecked();
+  }
+  await expect(emptyState(page)).toHaveCount(0);
 });
 
 test("a language without voices has no group", async ({ page }) => {
@@ -180,4 +235,133 @@ test("reports that ElevenLabs cannot be reached, on this page only", async ({ pa
 
   await expect(page.getByRole("heading", { level: 1, name: "Data Models", exact: true })).toBeVisible();
   await expect(page.getByRole("table", { name: "Chat model settings matrix", exact: true })).toBeVisible();
+});
+
+test("disables and enables a voice", async ({ page }) => {
+  await createVoices([
+    { voiceId: "voice-1", displayName: "Test Voice" },
+    { voiceId: "voice-2", displayName: "Second Voice" },
+  ]);
+  const [testVoice, secondVoice] = await rememberedVoices();
+  expect(testVoice).toMatchObject({ gender: "male", model: "eleven_v3", isEnabled: true });
+  await page.goto(address);
+  const row = voiceRow(page, "Test Voice");
+
+  await disableSwitch(row).click();
+
+  await expect(enableSwitch(row)).not.toBeChecked();
+  await expect(disableSwitch(voiceRow(page, "Second Voice"))).toBeChecked();
+  await expect.poll(rememberedVoices).toEqual([{ ...testVoice, isEnabled: false }, secondVoice]);
+
+  await page.reload();
+  await enableSwitch(row).click();
+
+  await expect(disableSwitch(row)).toBeChecked();
+  await expect.poll(rememberedVoices).toEqual([testVoice, secondVoice]);
+});
+
+test("the switch goes back when saving fails", async ({ page }) => {
+  await createVoices([{ voiceId: "voice-1", displayName: "Test Voice" }]);
+  const remembered = await rememberedVoices();
+  const fail = await failChanges(page);
+  await page.goto(address);
+  const row = voiceRow(page, "Test Voice");
+
+  await disableSwitch(row).click();
+
+  await expect(enableSwitch(row)).not.toBeChecked();
+
+  fail();
+
+  await expect(errorNotification(page)).toHaveText(/An error occurred\.\s*Service unavailable/);
+  await expect(disableSwitch(row)).toBeChecked();
+  expect(await rememberedVoices()).toEqual(remembered);
+});
+
+test("changes the gender of a voice", async ({ page }) => {
+  await createVoices([{ voiceId: "voice-1", displayName: "Test Voice", isEnabled: false }]);
+  const [testVoice] = await rememberedVoices();
+  expect(testVoice).toMatchObject({ gender: "male", model: "eleven_v3" });
+  await page.goto(address);
+  const gender = genderChoice(voiceRow(page, "Test Voice"));
+  await expect(gender).toHaveText("Male");
+
+  await gender.click();
+  await expect(page.getByRole("option")).toHaveText(["Male", "Female"]);
+  await page.getByRole("option", { name: "Female", exact: true }).click();
+
+  await expect(gender).toHaveText("Female");
+  await expect.poll(rememberedVoices).toEqual([{ ...testVoice, gender: "female" }]);
+
+  await page.reload();
+
+  await expect(gender).toHaveText("Female");
+});
+
+test("the gender goes back when saving fails", async ({ page }) => {
+  await createVoices([{ voiceId: "voice-1", displayName: "Test Voice" }]);
+  const remembered = await rememberedVoices();
+  const fail = await failChanges(page);
+  await page.goto(address);
+  const gender = genderChoice(voiceRow(page, "Test Voice"));
+
+  await chooseOption(page, gender, "Female");
+
+  await expect(gender).toHaveText("Female");
+
+  fail();
+
+  await expect(errorNotification(page)).toHaveText(/An error occurred\.\s*Service unavailable/);
+  await expect(gender).toHaveText("Male");
+  expect(await rememberedVoices()).toEqual(remembered);
+});
+
+test("a stored voice without a gender needs one before it is used", async ({ page }) => {
+  await offerVoices(accountVoices);
+  await createVoices([{ voiceId: testVoiceDe.id, model: "eleven_v3", gender: null }]);
+  const [stored] = await rememberedVoices();
+  expect(await voicesForAudio()).toEqual([]);
+
+  await page.goto(address);
+
+  const row = voiceRow(page, "Test Voice DE");
+  const hint = row.getByText("Select before generating audio", { exact: true });
+  await expect(hint).toBeVisible();
+  await expect(genderChoice(row)).toHaveAccessibleDescription("Select before generating audio");
+  await expect(disableSwitch(row)).toBeChecked();
+  await expect(disableSwitch(row)).toBeDisabled();
+
+  await chooseOption(page, genderChoice(row), "Female");
+
+  await expect.poll(rememberedVoices).toEqual([{ ...stored, gender: "female" }]);
+  await expect(hint).toHaveCount(0);
+  await expect(disableSwitch(row)).toBeEnabled();
+
+  await page.reload();
+
+  await expect(genderChoice(row)).toHaveText("Female");
+  expect(await voicesForAudio()).toEqual([
+    {
+      voiceId: testVoiceDe.id,
+      language: "de",
+      model: "eleven_v3",
+      displayName: null,
+      gender: "female",
+      isEnabled: true,
+    },
+  ]);
+});
+
+test("disables a voice that is no longer offered", async ({ page }) => {
+  await offerVoices(accountVoices);
+  await createVoices([{ voiceId: "retired-voice", displayName: "Retired Voice" }]);
+  const [retiredVoice] = await rememberedVoices();
+  await page.goto(address);
+  const row = voiceRow(page, "Retired Voice");
+
+  await disableSwitch(row).click();
+
+  await expect.poll(rememberedVoices).toEqual([{ ...retiredVoice, isEnabled: false }]);
+  await expect(enableSwitch(row)).not.toBeChecked();
+  await expect(errorNotification(page)).toHaveCount(0);
 });

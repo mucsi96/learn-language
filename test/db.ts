@@ -285,6 +285,11 @@ export async function rememberedVoices(): Promise<VoiceRow[]> {
   return rows;
 }
 
+/** The voices the product may use to make audio: those that are enabled and have a gender. */
+export async function voicesForAudio(): Promise<VoiceRow[]> {
+  return (await rememberedVoices()).filter(({ isEnabled, gender }) => isEnabled && gender !== null);
+}
+
 /** An AI call as the tests arrange it: by default a chat call for `TRANSLATION`, made just now. */
 export type CallRow = {
   model: string;

@@ -1,5 +1,13 @@
 import { useId } from "react"
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { Switch } from "@/components/ui/switch"
+import {
   Table,
   TableBody,
   TableCell,
@@ -7,7 +15,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import type { Voice } from "./api"
+import { useChangeVoice, type Gender, type Voice } from "./api"
+
+const genders: { value: Gender; label: string }[] = [
+  { value: "male", label: "Male" },
+  { value: "female", label: "Female" },
+]
 
 /** The voices for one language, in the order given, under the language's name. */
 export function VoiceTable({
@@ -19,6 +32,7 @@ export function VoiceTable({
   voices: Voice[]
 }) {
   const headingId = useId()
+  const changeVoice = useChangeVoice()
   return (
     <section className="flex min-w-0 flex-col gap-2">
       <h2
@@ -33,6 +47,8 @@ export function VoiceTable({
             <TableHead>Name</TableHead>
             <TableHead>Type</TableHead>
             <TableHead>Model</TableHead>
+            <TableHead>Voice gender</TableHead>
+            <TableHead>Enabled</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -43,11 +59,74 @@ export function VoiceTable({
               </TableCell>
               <TableCell>{categoryName(voice.category)}</TableCell>
               <TableCell>{voice.model}</TableCell>
+              <TableCell>
+                <GenderChoice
+                  gender={voice.gender}
+                  onChoose={(gender) =>
+                    changeVoice.mutate({ id: voice.id, gender })
+                  }
+                />
+              </TableCell>
+              <TableCell>
+                <Switch
+                  aria-label={
+                    voice.isEnabled ? "Disable voice" : "Enable voice"
+                  }
+                  checked={voice.isEnabled}
+                  disabled={voice.gender === null}
+                  className="flex"
+                  onCheckedChange={(isEnabled) =>
+                    changeVoice.mutate({ id: voice.id, isEnabled })
+                  }
+                />
+              </TableCell>
             </TableRow>
           ))}
         </TableBody>
       </Table>
     </section>
+  )
+}
+
+/** The voice's gender, with a hint that it is needed as long as there is none. */
+function GenderChoice({
+  gender,
+  onChoose,
+}: {
+  gender: Gender | null
+  onChoose: (gender: Gender) => void
+}) {
+  const hintId = useId()
+  return (
+    <div className="flex flex-col gap-1">
+      <Select
+        items={genders}
+        value={gender}
+        onValueChange={(chosen) => {
+          if (chosen !== null) onChoose(chosen)
+        }}
+      >
+        <SelectTrigger
+          aria-label="Voice gender"
+          aria-describedby={gender === null ? hintId : undefined}
+          className="w-32"
+        >
+          <SelectValue placeholder="Not chosen" />
+        </SelectTrigger>
+        <SelectContent>
+          {genders.map(({ value, label }) => (
+            <SelectItem key={value} value={value}>
+              {label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {gender === null && (
+        <p id={hintId} className="text-xs text-muted-foreground">
+          Select before generating audio
+        </p>
+      )}
+    </div>
   )
 }
 
