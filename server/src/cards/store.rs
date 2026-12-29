@@ -11,6 +11,7 @@ use serde::Serialize;
 
 use super::{CardContent, NewCard, Readiness, Translation};
 use crate::error::AppError;
+use crate::images::{self, NewPicture};
 use crate::schema::learn_language::{cards, review_logs, sources};
 use crate::sources::CardType;
 use crate::study::CardState;
@@ -501,8 +502,9 @@ pub async fn find_draft(conn: &mut AsyncPgConnection, id: &str) -> Result<Draft,
     as_draft(card)
 }
 
-/// Gives the draft `id` its `completed` content and its new `readiness`,
-/// touching nothing else of it. Refuses, writing nothing, when it is no draft
+/// Gives the draft `id` its `completed` content and its new `readiness`, and
+/// stores the new `pictures` that content refers to, touching nothing else of
+/// the card. Refuses, writing nothing, when it is no draft
 /// any more or its content is no longer `read`, so what the learner wrote
 /// meanwhile is neither lost nor taken for complete.
 pub async fn complete(
@@ -510,7 +512,9 @@ pub async fn complete(
     id: &str,
     read: &serde_json::Value,
     completed: &serde_json::Value,
+    pictures: &[NewPicture],
     readiness: Readiness,
+    now: NaiveDateTime,
 ) -> Result<(), AppError> {
     conn.transaction(async |conn| {
         let card = cards::table
@@ -523,6 +527,7 @@ pub async fn complete(
         if as_draft(card)?.data != *read {
             return Err(AppError::Conflict("The card was changed meanwhile".into()));
         }
+        images::add(conn, pictures, now).await?;
         diesel::update(cards::table.find(id))
             .set((
                 cards::data.eq(completed),

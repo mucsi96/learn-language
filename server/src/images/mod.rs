@@ -13,8 +13,12 @@ use crate::error::AppError;
 use crate::extract;
 
 mod generation;
+mod illustration;
 mod scenes;
 mod store;
+
+pub use illustration::{NewPicture, illustrate, pictures_to_make};
+pub use store::add;
 
 pub fn routes() -> Router<AppState> {
     Router::new().route("/images/{id}", get(picture)).route(

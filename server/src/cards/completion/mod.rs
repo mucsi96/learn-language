@@ -1,9 +1,12 @@
 //! Completes a draft card and tells the learner how it went as an event stream
 //! that lasts as long as the work.
 
+use std::slice;
+
 use axum::extract::State;
 use axum::response::Sse;
 use axum::response::sse::{Event, KeepAlive};
+use chrono::Utc;
 use futures_util::{Stream, future, stream};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -20,6 +23,7 @@ use crate::chat_model_settings::{self, ChatTask, TaskModels};
 use crate::db::DbPool;
 use crate::error::AppError;
 use crate::extract;
+use crate::images::{self, NewPicture};
 use crate::sources::CardType;
 
 mod draft;
@@ -63,6 +67,8 @@ enum Step {
     Gender,
     /// Everything a vocabulary card misses, in all languages at the same time.
     Translations,
+    /// Pictures of the card's sentence, with the scenes they show.
+    Images,
     /// A sentence in one language.
     #[serde(untagged)]
     Translation(Language),
@@ -98,8 +104,9 @@ pub async fn complete(
 }
 
 /// Completes the draft `id`: a simple one is ready to study as it is, any other
-/// gets what the models tell about it and waits in review. Each step is told to
-/// `events` as it begins. Returns what the learner knows the card by.
+/// gets what the models tell about it and waits in review, a sentence card with
+/// new pictures. Each step is told to `events` as it begins. Returns what the
+/// learner knows the card by.
 async fn complete_draft(
     ai: &AiClient,
     pool: &DbPool,
@@ -113,6 +120,7 @@ async fn complete_draft(
     // Not kept while the models think.
     drop(conn);
     let unusable = |reason: &'static str| AppError::Conflict(reason.into());
+    let mut pictures = Vec::new();
     let (text, completed, readiness) = match card_type {
         CardType::Simple => {
             let front = data["frontText"].as_str();
@@ -127,12 +135,18 @@ async fn complete_draft(
         CardType::Speech | CardType::Grammar => {
             let draft = SentenceDraft::read(card_type, &data).map_err(unusable)?;
             let translations = translate_sentence(ai, pool, &draft, events).await?;
-            let completed = draft.completed(&translations);
+            let mut completed = draft.completed(&translations);
+            if card_type == CardType::Speech {
+                // Last, so a card that fails before costs no picture.
+                pictures = make_pictures(ai, pool, draft.sentence(), events).await?;
+                completed = draft::replace_pictures(completed, slice::from_ref(&pictures));
+            }
             (draft.sentence(), completed, Readiness::InReview)
         }
     };
     let mut conn = pool.get().await?;
-    store::complete(&mut conn, id, &data, &completed, readiness).await?;
+    let now = Utc::now().naive_utc();
+    store::complete(&mut conn, id, &data, &completed, &pictures, readiness, now).await?;
     Ok(text.to_owned())
 }
 
@@ -239,6 +253,31 @@ async fn translate_sentence(
         translations.push((language, translation));
     }
     Ok(translations)
+}
+
+/// Makes the pictures of a card's `sentence` with every enabled image model.
+/// There are none when no model is enabled or none can describe the scenes,
+/// which does not keep the card from being completed.
+async fn make_pictures(
+    ai: &AiClient,
+    pool: &DbPool,
+    sentence: &str,
+    events: &mpsc::Sender<CompletionEvent>,
+) -> Result<Vec<NewPicture>, AppError> {
+    let mut conn = pool.get().await?;
+    let models = images::pictures_to_make(&mut conn).await?;
+    if models.is_empty() {
+        return Ok(Vec::new());
+    }
+    let task = ChatTask::ImageDescription;
+    let Some(chat_model) = chat_model_settings::primary_model(&mut conn, task).await? else {
+        tracing::warn!("no pictures: Image Description has no primary chat model");
+        return Ok(Vec::new());
+    };
+    // Not kept while the models work.
+    drop(conn);
+    begin(events, sentence, Step::Images).await;
+    Ok(images::illustrate(ai, pool, chat_model, &models, sentence).await)
 }
 
 /// The models enabled for `task`, of which one has to be the primary one:
