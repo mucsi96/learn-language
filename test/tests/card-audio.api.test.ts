@@ -5,7 +5,16 @@ import { aiRequests, answerSpeech } from "../ai.ts";
 import { wav } from "../audio.ts";
 import { getAccessToken, getReaderAccessToken } from "../auth.ts";
 import { createVocabularyCard } from "../cards.ts";
-import { cardAudio, createCardAudio, createSource, createVoices, getCard, rememberedCalls } from "../db.ts";
+import {
+  cardAudio,
+  createCardAudio,
+  createSource,
+  createStudySession,
+  createVoices,
+  getCard,
+  rememberedCalls,
+  todaySessionCards,
+} from "../db.ts";
 import { pod } from "../pod.ts";
 import { testVoiceDe, testVoiceHu } from "../voices.ts";
 
@@ -37,6 +46,10 @@ const readHaus = (token: string) => send(token, "voices/1/speech", { text: "Haus
 /** Saves `audio` to the card `id` of Goethe A1. */
 const saveAudio = (token: string, id: string, audio: SentAudio[]) =>
   send(token, `card/audio?${new URLSearchParams({ sourceId: "goethe-a1", id })}`, { audio });
+
+/** Has the cards `cardIds` join the session of Goethe A1 on the day begun at `dayStart`. */
+const joinTodaySession = (token: string, dayStart: Date, cardIds: string[]) =>
+  send(token, "study/sessions/today/cards", { sourceId: "goethe-a1", dayStart, cardIds });
 
 const createGoetheA1 = () =>
   createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" });
@@ -87,6 +100,29 @@ test("refuses to generate audio without permission to create decks", async () =>
   expect(await cardAudio("haus")).toEqual([
     { text: "Haus", language: "de", voiceId: testVoiceDe.id, model: "eleven_v3", isSelected: true, sound },
   ]);
+});
+
+test("refuses to have cards join a session without permission to create decks", async () => {
+  await createGoetheA1();
+  const now = new Date();
+  const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+  for (const word of ["lesen", "verstehen"]) {
+    await createVocabularyCard({ id: word, word, state: "NEW", due: yesterday });
+    await createCardAudio({ cardId: word, text: word, language: "de" });
+  }
+  await createStudySession({ id: "today", sourceId: "goethe-a1", createdAt: now, cardIds: ["lesen"] });
+  const dayStart = new Date(now);
+  dayStart.setHours(0, 0, 0, 0);
+
+  const refused = await joinTodaySession(await getReaderAccessToken(), dayStart, ["verstehen"]);
+  expect(refused.status).toBe(403);
+  expect(await refused.json()).toEqual({ error: "Forbidden" });
+  expect(await todaySessionCards("goethe-a1")).toEqual(["lesen"]);
+
+  // With the permission, the same request has the card join.
+  const joined = await joinTodaySession(await getAccessToken(), dayStart, ["verstehen"]);
+  expect(joined.status).toBe(204);
+  expect(await todaySessionCards("goethe-a1")).toEqual(["lesen", "verstehen"]);
 });
 
 test("refuses audio that is no sound file", async () => {

@@ -1,9 +1,10 @@
 use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, NaiveDateTime, Utc};
+use diesel::collation::C;
 use diesel::{
     BoolExpressionMethods, ExpressionMethods, Insertable, NullableExpressionMethods,
-    OptionalExtension, QueryDsl, Queryable, Selectable, SelectableHelper,
+    OptionalExtension, QueryDsl, Queryable, Selectable, SelectableHelper, TextExpressionMethods,
 };
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 use serde::Deserialize;
@@ -53,34 +54,20 @@ pub async fn today_session(
 /// `day_end` (UTC): the one already started that day, or a new one started at
 /// `now` holding the source's cards ready to study that are due before
 /// `day_end`, within the source's limits (see [`session_cards::select`]). A
-/// source with a learning partner gives a session studied together: its cards
-/// are ranked by who finds them harder (see [`session_cards::rank`]), the
-/// learner and the partner take them in turns, from opposite ends (see
-/// [`session_cards::take_turns`]), either of them equally likely to start, and
-/// each of its new cards has a change of hands ahead (see [`grade`]). Sessions
-/// of earlier days are deleted. The source is locked meanwhile, so concurrent
-/// starts give one session, and its limits and partner are read once, so later
-/// changes leave the session as it is. `None` for an unknown source.
+/// source with a learning partner gives a session studied together, its cards
+/// shared out (see [`hold_cards`]). Sessions of earlier days are deleted. The
+/// source is locked meanwhile, so concurrent starts give one session, and its
+/// limits and partner are read once, so later changes leave the session's cards
+/// as they are. `None` for an unknown source.
 pub async fn start_session(
     conn: &mut AsyncPgConnection,
     source_id: &str,
     day_start: NaiveDateTime,
     day_end: NaiveDateTime,
     now: DateTime<Utc>,
-) -> Result<Option<String>, StartSessionError> {
+) -> Result<Option<String>, SessionCardsError> {
     conn.transaction(async |conn| {
-        let stored_source: Option<(Option<i32>, Option<i32>, Option<i32>)> = sources::table
-            .find(source_id)
-            .select((
-                sources::card_limit,
-                sources::new_card_limit,
-                sources::learning_partner_id,
-            ))
-            .for_update()
-            .first(conn)
-            .await
-            .optional()?;
-        let Some((card_limit, new_card_limit, partner)) = stored_source else {
+        let Some((limits, partner)) = lock_source(conn, source_id).await? else {
             return Ok(None);
         };
         diesel::delete(
@@ -117,49 +104,158 @@ pub async fn start_session(
             .load::<(String, String)>(conn)
             .await?
             .into_iter()
-            .map(|(card_id, state)| {
-                let state = CardState::parse(&state).ok_or(StartSessionError::State(state))?;
-                Ok((card_id, state))
-            })
-            .collect::<Result<Vec<_>, StartSessionError>>()?;
+            .map(with_state)
+            .collect::<Result<Vec<_>, _>>()?;
+        let selected = session_cards::select(due_order, limits);
+        hold_cards(conn, &id, 0, selected, partner, now).await?;
+        Ok(Some(id))
+    })
+    .await
+}
+
+/// Has those of the cards `card_ids` that are the source's, ready to study and
+/// not in its study session of the learner's day from `day_start` (UTC) join
+/// that session at `now`, whenever they are due. They come behind all its cards,
+/// in ascending order of identifier by code point, as far as the source's limits
+/// at this moment leave room (see [`Limits::left_beside`]). Without a session of
+/// that day none joins, and a session studied together takes none. The source
+/// and the session are locked meanwhile, so cards joining at the same time never
+/// exceed the limits, and no grading or skip takes the same place.
+pub async fn join_today_session(
+    conn: &mut AsyncPgConnection,
+    source_id: &str,
+    day_start: NaiveDateTime,
+    card_ids: &[String],
+    now: DateTime<Utc>,
+) -> Result<(), SessionCardsError> {
+    conn.transaction(async |conn| {
+        let Some((limits, _)) = lock_source(conn, source_id).await? else {
+            return Ok(());
+        };
+        let Some(session_id) = today_session(conn, source_id, day_start).await? else {
+            return Ok(());
+        };
+        // It can have been discarded meanwhile.
+        if !lock_session(conn, &session_id).await? {
+            return Ok(());
+        }
+        let mode: String = study_sessions::table
+            .find(&session_id)
+            .select(study_sessions::study_mode)
+            .first(conn)
+            .await?;
+        match StudyMode::parse(&mode).ok_or(SessionCardsError::Mode(mode))? {
+            StudyMode::Solo => {}
+            StudyMode::WithPartner => return Ok(()),
+        }
+
+        let (held_ids, held_states): (Vec<String>, Vec<CardState>) = study_session_cards::table
+            .inner_join(cards::table)
+            .filter(study_session_cards::session_id.eq(&session_id))
+            .select((cards::id, cards::state))
+            .load::<(String, String)>(conn)
+            .await?
+            .into_iter()
+            .map(with_state)
+            .collect::<Result<_, _>>()?;
+        let joining = cards::table
+            .filter(cards::source_id.eq(source_id))
+            .filter(cards::id.eq_any(card_ids))
+            .filter(cards::id.ne_all(held_ids))
+            .filter(ready_to_study())
+            .order(cards::id.collate(C))
+            .select((cards::id, cards::state))
+            .load::<(String, String)>(conn)
+            .await?
+            .into_iter()
+            .map(with_state)
+            .collect::<Result<Vec<_>, _>>()?;
+        let selected = session_cards::select(joining, limits.left_beside(&held_states));
+        let first_position = next_position(conn, &session_id).await?;
+        hold_cards(conn, &session_id, first_position, selected, None, now).await
+    })
+    .await
+}
+
+/// Locks the source `source_id` until the caller's transaction ends; call it
+/// inside one. Returns the limits of its sessions and its learning partner, or
+/// `None` for an unknown source.
+async fn lock_source(
+    conn: &mut AsyncPgConnection,
+    source_id: &str,
+) -> diesel::QueryResult<Option<(Limits, Option<i32>)>> {
+    let stored: Option<(Option<i32>, Option<i32>, Option<i32>)> = sources::table
+        .find(source_id)
+        .select((
+            sources::card_limit,
+            sources::new_card_limit,
+            sources::learning_partner_id,
+        ))
+        .for_update()
+        .first(conn)
+        .await
+        .optional()?;
+    Ok(stored.map(|(card_limit, new_card_limit, partner)| {
         let limits = Limits {
             cards: card_limit.map(session_limit),
             new_cards: new_card_limit.map(session_limit),
         };
-        let selected = session_cards::select(due_order, limits);
-        let held = match partner {
-            Some(partner) => rank_by_hardness(conn, selected, partner, now).await?,
-            None => selected,
-        };
-        let partner_starts = partner.is_some() && rand::random::<bool>();
-        let people = if partner_starts {
-            [partner, None]
-        } else {
-            [None, partner]
-        };
-        let session_cards: Vec<_> = session_cards::take_turns(held, people)
-            .into_iter()
-            .zip(0..)
-            .map(|(((card_id, state), person), position)| {
-                (
-                    study_session_cards::session_id.eq(&id),
-                    study_session_cards::card_id.eq(card_id),
-                    study_session_cards::position.eq(position),
-                    study_session_cards::learning_partner_id.eq(person),
-                    study_session_cards::swap_applies
-                        .eq(partner.is_some() && state == CardState::New),
-                )
-            })
-            .collect();
-        if !session_cards.is_empty() {
-            diesel::insert_into(study_session_cards::table)
-                .values(session_cards)
-                .execute(conn)
-                .await?;
-        }
-        Ok(Some(id))
-    })
-    .await
+        (limits, partner)
+    }))
+}
+
+/// A card's identifier with its stored state parsed.
+fn with_state(
+    (card_id, state): (String, String),
+) -> Result<(String, CardState), SessionCardsError> {
+    let state = CardState::parse(&state).ok_or(SessionCardsError::State(state))?;
+    Ok((card_id, state))
+}
+
+/// Adds the `selected` cards to the session `session_id`, from the place
+/// `first_position` on. With a `partner` they are ranked by who finds them harder
+/// at `now` (see [`session_cards::rank`]), the learner and the partner take them
+/// in turns, from opposite ends (see [`session_cards::take_turns`]), either of
+/// them equally likely to start, and each new card has a change of hands ahead
+/// (see [`grade`]). Without one they keep their order and are the learner's.
+async fn hold_cards(
+    conn: &mut AsyncPgConnection,
+    session_id: &str,
+    first_position: i32,
+    selected: Vec<(String, CardState)>,
+    partner: Option<i32>,
+    now: DateTime<Utc>,
+) -> Result<(), SessionCardsError> {
+    let ranked = match partner {
+        Some(partner) => rank_by_hardness(conn, selected, partner, now).await?,
+        None => selected,
+    };
+    let partner_starts = partner.is_some() && rand::random::<bool>();
+    let people = if partner_starts {
+        [partner, None]
+    } else {
+        [None, partner]
+    };
+    let session_cards: Vec<_> = session_cards::take_turns(ranked, people)
+        .into_iter()
+        .zip(first_position..)
+        .map(|(((card_id, state), person), position)| {
+            (
+                study_session_cards::session_id.eq(session_id),
+                study_session_cards::card_id.eq(card_id),
+                study_session_cards::position.eq(position),
+                study_session_cards::learning_partner_id.eq(person),
+                study_session_cards::swap_applies.eq(partner.is_some() && state == CardState::New),
+            )
+        })
+        .collect();
+    if !session_cards.is_empty() {
+        diesel::insert_into(study_session_cards::table)
+            .values(session_cards)
+            .execute(conn)
+            .await?;
+    }
+    Ok(())
 }
 
 /// The `selected` cards ranked by how hard each is at `now` for the learner and
@@ -169,7 +265,7 @@ async fn rank_by_hardness(
     selected: Vec<(String, CardState)>,
     partner: i32,
     now: DateTime<Utc>,
-) -> Result<Vec<(String, CardState)>, StartSessionError> {
+) -> Result<Vec<(String, CardState)>, SessionCardsError> {
     let card_ids = selected.iter().map(|(card_id, _)| card_id.as_str());
     let mut gradings = counting_gradings(conn, card_ids, partner).await?;
     let cards = selected
@@ -195,7 +291,7 @@ async fn counting_gradings(
     conn: &mut AsyncPgConnection,
     card_ids: impl Iterator<Item = &str>,
     partner: i32,
-) -> Result<HashMap<(String, Option<i32>), Grading>, StartSessionError> {
+) -> Result<HashMap<(String, Option<i32>), Grading>, SessionCardsError> {
     review_logs::table
         .filter(review_logs::card_id.eq_any(card_ids))
         .filter(
@@ -223,7 +319,7 @@ async fn counting_gradings(
         .into_iter()
         .map(|(card_id, person, rating, review)| {
             let grading = Grading {
-                rating: parse_rating(rating).ok_or(StartSessionError::Rating(rating))?,
+                rating: parse_rating(rating).ok_or(SessionCardsError::Rating(rating))?,
                 at: review.and_utc(),
             };
             Ok(((card_id, person), grading))
@@ -231,16 +327,19 @@ async fn counting_gradings(
         .collect()
 }
 
-/// Starting a session failed, a card's stored state is none the scheduler
-/// knows, or a grading's stored rating is none a review log can have.
+/// Adding cards to a session failed, a card's stored state is none the scheduler
+/// knows, a grading's stored rating is none a review log can have, or the
+/// session's stored study mode is unknown.
 #[derive(Debug, thiserror::Error)]
-pub enum StartSessionError {
+pub enum SessionCardsError {
     #[error(transparent)]
     Database(#[from] diesel::result::Error),
     #[error("stored card state is unknown: {0}")]
     State(String),
     #[error("stored rating is unknown: {0}")]
     Rating(i32),
+    #[error("stored study mode is unknown: {0}")]
+    Mode(String),
 }
 
 /// Deletes every study session with its order and turns, all or nothing. A
@@ -618,25 +717,32 @@ async fn lock_session(conn: &mut AsyncPgConnection, session_id: &str) -> diesel:
     Ok(session.is_some())
 }
 
-/// Moves the card `card_id` behind every other card of the session
-/// `session_id`, which the caller has locked (see [`lock_session`]), so two
-/// moves never take the same place. Returns whether the session holds the card.
-async fn move_to_back(
-    conn: &mut AsyncPgConnection,
-    session_id: &str,
-    card_id: &str,
-) -> diesel::QueryResult<bool> {
+/// The place behind the last card of the session `session_id`, which the caller
+/// has locked (see [`lock_session`]), so no two cards take it.
+async fn next_position(conn: &mut AsyncPgConnection, session_id: &str) -> diesel::QueryResult<i32> {
     let last: Option<i32> = study_session_cards::table
         .filter(study_session_cards::session_id.eq(session_id))
         .select(diesel::dsl::max(study_session_cards::position))
         .first(conn)
         .await?;
+    Ok(last.map_or(0, |last| last + 1))
+}
+
+/// Moves the card `card_id` behind every other card of the session
+/// `session_id`, which the caller has locked (see [`lock_session`]). Returns
+/// whether the session holds the card.
+async fn move_to_back(
+    conn: &mut AsyncPgConnection,
+    session_id: &str,
+    card_id: &str,
+) -> diesel::QueryResult<bool> {
+    let position = next_position(conn, session_id).await?;
     let moved = diesel::update(
         study_session_cards::table
             .filter(study_session_cards::session_id.eq(session_id))
             .filter(study_session_cards::card_id.eq(card_id)),
     )
-    .set(study_session_cards::position.eq(last.unwrap_or(0) + 1))
+    .set(study_session_cards::position.eq(position))
     .execute(conn)
     .await?;
     Ok(moved > 0)
