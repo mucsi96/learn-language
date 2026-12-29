@@ -4,11 +4,11 @@ import { chooseOption, edges, tableColumns } from "../app.ts";
 import { createVoices, forgetVoiceSetup, rememberedVoices, voicesForAudio } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { restart } from "../pod.ts";
-import { accountVoices, multilingualVoice, testVoiceDe, testVoiceHu } from "../voices.ts";
+import { accountVoices, multilingualVoice, testVoiceDe, testVoiceHu, type AccountVoice } from "../voices.ts";
 
 const address = "/settings/voices";
 
-/** Where the app reads the learner's voices. */
+/** Where the app reads the learner's voices and adds one. */
 const voicesAddress = /\/api\/voices$/;
 
 /** Where the app changes and deletes one voice. */
@@ -31,6 +31,17 @@ const deleteButton = (row: Locator) => row.getByRole("button", { name: "Delete v
 const confirmation = (page: Page) => page.getByRole("dialog", { name: "Confirmation", exact: true });
 const answerButton = (page: Page, answer: "Yes" | "No") =>
   confirmation(page).getByRole("button", { name: answer, exact: true });
+/** The button next to the heading, unlike `emptyStateAddButton`. */
+const addVoiceButton = (page: Page) => page.getByRole("button", { name: "Add voice", exact: true });
+const emptyStateAddButton = (page: Page) => page.getByRole("button", { name: "Add Voice", exact: true });
+const addDialog = (page: Page) => page.getByRole("dialog", { name: "Add Voice Configuration", exact: true });
+/** A choice of the add dialog, such as "Model". */
+const dialogChoice = (page: Page, name: string) => addDialog(page).getByRole("combobox", { name, exact: true });
+const displayNameField = (page: Page) =>
+  addDialog(page).getByRole("textbox", { name: "Display Name (optional)", exact: true });
+const dialogSwitch = (page: Page) => addDialog(page).getByRole("switch", { name: "Enabled", exact: true });
+const dialogButton = (page: Page, name: "Add" | "Cancel") =>
+  addDialog(page).getByRole("button", { name, exact: true });
 const placeholderRows = (page: Page) =>
   page.getByRole("list", { name: "Loading voices", exact: true }).getByRole("listitem");
 const germanVoice = (page: Page) => page.getByText("German Voice", { exact: true });
@@ -65,6 +76,27 @@ async function failChanges(page: Page): Promise<() => void> {
     await route.fulfill({ status: 503, json: { error: "Service unavailable" } });
   });
   return fail;
+}
+
+/** Opens the Voices page and its dialog for adding a voice. */
+async function openAddDialog(page: Page) {
+  await page.goto(address);
+  await addVoiceButton(page).click();
+  await expect(addDialog(page)).toBeVisible();
+}
+
+/** Chooses `voice` in the add dialog. */
+async function chooseVoice(page: Page, voice: AccountVoice) {
+  await dialogChoice(page, "Voice").click();
+  await page.getByRole("option", { name: voice.name }).click();
+}
+
+/** Checks which options a choice of the add dialog offers, and closes it again. */
+async function expectOptions(page: Page, choice: string, options: string[]) {
+  await dialogChoice(page, choice).click();
+  await expect(page.getByRole("option")).toHaveText(options);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("option")).toHaveCount(0);
 }
 
 test("the profile menu's Settings lead to the voices", async ({ page }) => {
@@ -442,4 +474,236 @@ test("a voice stays when deleting fails", async ({ page }) => {
   await expect(errorNotification(page)).toHaveText(/An error occurred\.\s*Service unavailable/);
   await expect(voiceRow(page, "Voice to Delete")).toBeVisible();
   expect(await rememberedVoices()).toEqual(remembered);
+});
+
+test("without voices the page offers to add one", async ({ page }) => {
+  await page.goto(address);
+
+  await expect(emptyState(page)).toBeVisible();
+  await expect(emptyStateAddButton(page)).toBeVisible();
+  expect((await edges(emptyStateAddButton(page))).top).toBeGreaterThanOrEqual((await edges(emptyState(page))).bottom);
+  await expect(addVoiceButton(page)).toBeVisible();
+  const [besideHeading, headingEdges] = [await edges(addVoiceButton(page)), await edges(heading(page))];
+  expect(besideHeading.left).toBeGreaterThanOrEqual(headingEdges.right);
+  expect(besideHeading.top).toBeLessThan(headingEdges.bottom);
+  expect(besideHeading.bottom).toBeGreaterThan(headingEdges.top);
+
+  await addVoiceButton(page).hover();
+
+  await expect(page.getByText("Add voice", { exact: true })).toBeVisible();
+
+  await emptyStateAddButton(page).click();
+
+  await expect(addDialog(page)).toBeVisible();
+  await expect(
+    addDialog(page).getByRole("heading", { name: "Add Voice Configuration", exact: true }),
+  ).toBeVisible();
+});
+
+test("offers the account's voices that speak German or Hungarian", async ({ page }) => {
+  await offerVoices(accountVoices);
+  await createVoices([{ voiceId: testVoiceDe.id }]);
+  await openAddDialog(page);
+
+  await dialogChoice(page, "Voice").click();
+
+  await expect(page.getByRole("option")).toHaveText([
+    "Test Voice DE default (German)",
+    "Test Voice HU favorite (Hungarian)",
+    "Multilingual Voice default (German, Hungarian)",
+    "Label Voice (German)",
+  ]);
+});
+
+test("choosing a voice fills in the details", async ({ page }) => {
+  await offerVoices(accountVoices);
+  await openAddDialog(page);
+  await expect(dialogChoice(page, "Voice")).toBeEnabled();
+  await expect(addDialog(page).getByRole("combobox")).toHaveCount(1);
+  await expect(addDialog(page).getByRole("textbox")).toHaveCount(0);
+  await expect(addDialog(page).getByRole("switch")).toHaveCount(0);
+  await expect(dialogButton(page, "Add")).toBeDisabled();
+
+  await chooseVoice(page, testVoiceDe);
+
+  await expect(dialogChoice(page, "Voice")).toHaveText("Test Voice DE");
+  await expect(dialogChoice(page, "Language")).toHaveText("German");
+  await expect(dialogChoice(page, "Model")).toHaveText("Eleven v4");
+  await expect(displayNameField(page)).toHaveValue("Test Voice DE");
+  await expect(dialogSwitch(page)).toBeChecked();
+  await expect(dialogChoice(page, "Voice gender")).toHaveText("Not chosen");
+  await expectOptions(page, "Voice gender", ["Male", "Female"]);
+  await expectOptions(page, "Language", ["German"]);
+  await expectOptions(page, "Model", ["Eleven v4 (default)", "Eleven v3", "Eleven Turbo v2.5"]);
+});
+
+test("changing the voice starts the details over", async ({ page }) => {
+  await offerVoices(accountVoices);
+  await openAddDialog(page);
+  await chooseVoice(page, testVoiceDe);
+  await chooseOption(page, dialogChoice(page, "Voice gender"), "Male");
+  await chooseOption(page, dialogChoice(page, "Model"), "Eleven v3");
+  await displayNameField(page).fill("Morning voice");
+  await expect(dialogChoice(page, "Voice gender")).toHaveText("Male");
+  await expect(dialogChoice(page, "Model")).toHaveText("Eleven v3");
+
+  await chooseVoice(page, multilingualVoice);
+
+  await expect(dialogChoice(page, "Voice gender")).toHaveText("Not chosen");
+  await expect(dialogChoice(page, "Language")).toHaveText("Not chosen");
+  await expect(dialogChoice(page, "Model")).toHaveText("Eleven v4");
+  await expect(displayNameField(page)).toHaveValue("Multilingual Voice");
+  await expectOptions(page, "Language", ["German", "Hungarian"]);
+});
+
+test("adds a voice", async ({ page }) => {
+  await offerVoices(accountVoices);
+  await page.goto(address);
+  await expect(emptyState(page)).toBeVisible();
+
+  await addVoiceButton(page).click();
+
+  await expect(
+    addDialog(page).getByRole("heading", { name: "Add Voice Configuration", exact: true }),
+  ).toBeVisible();
+
+  await chooseVoice(page, testVoiceDe);
+  await chooseOption(page, dialogChoice(page, "Language"), "German");
+
+  await expect(dialogButton(page, "Add")).toBeDisabled();
+
+  await chooseOption(page, dialogChoice(page, "Voice gender"), "Male");
+  await dialogButton(page, "Add").click();
+
+  await expect(addDialog(page)).toHaveCount(0);
+  await expect.poll(() => tableColumns(group(page, "German"), ["Name"])).toEqual([{ Name: "Test Voice DE" }]);
+  expect(await rememberedVoices()).toEqual([
+    {
+      voiceId: testVoiceDe.id,
+      language: "de",
+      model: "eleven_v4",
+      displayName: "Test Voice DE",
+      gender: "male",
+      isEnabled: true,
+    },
+  ]);
+
+  await page.reload();
+
+  await expect
+    .poll(() => tableColumns(group(page, "German"), ["Name", "Model", "Voice gender"]))
+    .toEqual([{ Name: "Test Voice DE", Model: "Eleven v4", "Voice gender": "Male" }]);
+});
+
+test("adds a voice with other choices", async ({ page }) => {
+  await offerVoices(accountVoices);
+  await openAddDialog(page);
+
+  await chooseVoice(page, multilingualVoice);
+  await chooseOption(page, dialogChoice(page, "Voice gender"), "Female");
+  await expect(dialogButton(page, "Add")).toBeDisabled();
+  await chooseOption(page, dialogChoice(page, "Language"), "Hungarian");
+  await chooseOption(page, dialogChoice(page, "Model"), "Eleven v3");
+  await displayNameField(page).fill("  Evening voice  ");
+  await dialogSwitch(page).click();
+  await dialogButton(page, "Add").click();
+
+  await expect
+    .poll(() => tableColumns(group(page, "Hungarian"), ["Name", "Model", "Voice gender"]))
+    .toEqual([{ Name: "Evening voice", Model: "Eleven v3", "Voice gender": "Female" }]);
+  await expect(enableSwitch(voiceRow(page, "Evening voice"))).not.toBeChecked();
+  expect(await rememberedVoices()).toEqual([
+    {
+      voiceId: multilingualVoice.id,
+      language: "hu",
+      model: "eleven_v3",
+      displayName: "Evening voice",
+      gender: "female",
+      isEnabled: false,
+    },
+  ]);
+});
+
+test("adds a voice without a display name", async ({ page }) => {
+  await offerVoices(accountVoices);
+  await openAddDialog(page);
+  await chooseVoice(page, testVoiceDe);
+  await chooseOption(page, dialogChoice(page, "Voice gender"), "Male");
+
+  await displayNameField(page).clear();
+  await dialogButton(page, "Add").click();
+
+  await expect.poll(() => tableColumns(group(page, "German"), ["Name"])).toEqual([{ Name: "Test Voice DE" }]);
+  expect(await rememberedVoices()).toMatchObject([{ voiceId: testVoiceDe.id, displayName: null }]);
+});
+
+test("cancelling adds nothing", async ({ page }) => {
+  await offerVoices(accountVoices);
+  await openAddDialog(page);
+  await chooseVoice(page, testVoiceDe);
+  await chooseOption(page, dialogChoice(page, "Voice gender"), "Male");
+  await expect(dialogButton(page, "Add")).toBeEnabled();
+
+  await dialogButton(page, "Cancel").click();
+
+  await expect(addDialog(page)).toHaveCount(0);
+  await expect(emptyState(page)).toBeVisible();
+  expect(await rememberedVoices()).toEqual([]);
+});
+
+test("reports that adding failed", async ({ page }) => {
+  await offerVoices(accountVoices);
+  await page.route(voicesAddress, (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({ status: 503, json: { error: "Service unavailable" } })
+      : route.fallback(),
+  );
+  await openAddDialog(page);
+  await chooseVoice(page, testVoiceDe);
+  await chooseOption(page, dialogChoice(page, "Voice gender"), "Male");
+
+  await dialogButton(page, "Add").click();
+
+  await expect(errorNotification(page)).toHaveText(/An error occurred\.\s*Service unavailable/);
+  await expect(addDialog(page)).toHaveCount(0);
+  await expect(emptyState(page)).toBeVisible();
+  expect(await rememberedVoices()).toEqual([]);
+});
+
+test("refuses the same voice for the same language and model", async ({ page }) => {
+  await offerVoices(accountVoices);
+  await createVoices([{ voiceId: testVoiceDe.id, model: "eleven_v4" }]);
+  const remembered = await rememberedVoices();
+  await openAddDialog(page);
+
+  await chooseVoice(page, testVoiceDe);
+  await expect(dialogChoice(page, "Language")).toHaveText("German");
+  await expect(dialogChoice(page, "Model")).toHaveText("Eleven v4");
+  await chooseOption(page, dialogChoice(page, "Voice gender"), "Female");
+  await dialogButton(page, "Add").click();
+
+  await expect(errorNotification(page)).toHaveText(
+    /An error occurred\.\s*This voice has already been added for this language and model/,
+  );
+  await expect.poll(() => tableColumns(group(page, "German"), ["Name"])).toEqual([{ Name: "Test Voice DE" }]);
+  expect(await rememberedVoices()).toEqual(remembered);
+});
+
+test("adds the same voice with another model", async ({ page }) => {
+  await offerVoices(accountVoices);
+  await createVoices([{ voiceId: testVoiceDe.id, model: "eleven_v3" }]);
+  await openAddDialog(page);
+
+  await chooseVoice(page, testVoiceDe);
+  await expect(dialogChoice(page, "Language")).toHaveText("German");
+  await expect(dialogChoice(page, "Model")).toHaveText("Eleven v4");
+  await chooseOption(page, dialogChoice(page, "Voice gender"), "Male");
+  await dialogButton(page, "Add").click();
+
+  await expect
+    .poll(() => tableColumns(group(page, "German"), ["Name", "Model"]))
+    .toEqual([
+      { Name: "Test Voice DE", Model: "Eleven v3" },
+      { Name: "Test Voice DE", Model: "Eleven v4" },
+    ]);
 });
