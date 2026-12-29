@@ -33,12 +33,33 @@ export type CallFilter = {
   task: Task | null
 }
 
+/** How a model did at a task, over all its remembered calls. */
+export type ModelSummary = {
+  /** See `taskName`. */
+  task: string
+  model: string
+  totalCalls: number
+  ratedCalls: number
+  /** To two decimals; `null` without rated calls. */
+  averageRating: number | null
+  /** A decimal string, which keeps the sum exact. */
+  totalCostUsd: `${number}`
+}
+
 /** The remembered calls that match the filter, newest first. */
 export function useCalls(filter: CallFilter) {
   return useQuery({
     queryKey: ["model-usage", "calls", filter],
     queryFn: () =>
       fetchApi<Call[]>(`/api/model-usage-logs?${filterQuery(filter)}`),
+  })
+}
+
+/** Every model at every task it was called for, best rated first. */
+export function useModelSummaries() {
+  return useQuery({
+    queryKey: ["model-usage", "summary"],
+    queryFn: () => fetchApi<ModelSummary[]>("/api/model-usage-logs/summary"),
   })
 }
 

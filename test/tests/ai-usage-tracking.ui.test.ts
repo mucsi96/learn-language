@@ -20,6 +20,11 @@ const headerCell = (page: Page, header: string) =>
 const sortButton = (page: Page, header: string) =>
   headerCell(page, header).getByRole("button", { name: header, exact: true });
 
+const tab = (page: Page, name: string) => page.getByRole("tab", { name, exact: true });
+const summaryTable = (page: Page, task: string) => page.getByRole("table", { name: `${task} summary`, exact: true });
+const noSummary = (page: Page) => page.getByRole("heading", { name: "No model data yet", exact: true });
+const notification = (page: Page) => page.getByRole("region", { name: /^Notifications/ }).getByRole("listitem");
+
 const filterSelect = (page: Page, name: string) => page.getByRole("combobox", { name, exact: true });
 const dateFilter = (page: Page) => filterSelect(page, "Filter by date");
 const typeFilter = (page: Page) => filterSelect(page, "Filter by type");
@@ -40,6 +45,9 @@ async function chooseInProfileMenu(page: Page, entry: string) {
   await page.getByRole("menu").getByRole("menuitem", { name: entry, exact: true }).click();
 }
 
+/** The moment that many times 24 hours ago. */
+const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+
 /** Checks that the log shows its headers, in their order, and no rows. */
 async function expectNoCalls(page: Page) {
   await expect(usageTable(page).getByRole("columnheader")).toHaveText(headers);
@@ -48,6 +56,23 @@ async function expectNoCalls(page: Page) {
 
 // Calls made moments ago are then always of the learner's today.
 test.use({ timezoneId: timeZoneWhereItIs(12).timezoneId });
+
+test("opening the Model Usage page by its address shows its title, heading and tabs", async ({ page }) => {
+  await page.goto(address);
+
+  await expect(page).toHaveTitle("Model Usage | Learn language");
+  await expect(mainHeading(page)).toBeVisible();
+  await expect(
+    page.getByText("Track AI model usage and costs across chat, image, and audio services.", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("tab")).toHaveText(["Usage Logs", "Model Summary"]);
+  await expect(tab(page, "Usage Logs")).toHaveAttribute("aria-selected", "true");
+  await expect(tab(page, "Model Summary")).toHaveAttribute("aria-selected", "false");
+
+  await page.reload();
+
+  await expect(mainHeading(page)).toBeVisible();
+});
 
 test("the profile menu leads to the Model Usage page", async ({ page }) => {
   await page.goto("/");
@@ -336,6 +361,33 @@ test("lists every call of a day with many calls", async ({ page }) => {
   await expect(oldest).toBeInViewport();
 });
 
+test("shows a loading indicator while the calls and the summary load", async ({ page }) => {
+  await rememberCalls([{ model: "gpt-5.6-sol", task: "TRANSLATION" }]);
+  let finishLoading = () => {};
+  const loading = new Promise<void>((resolve) => (finishLoading = resolve));
+  await page.route("**/api/model-usage-logs**", async (route) => {
+    await loading;
+    await route.fallback();
+  });
+
+  await page.goto(address);
+
+  await expect(page.getByRole("status", { name: "Loading usage logs", exact: true })).toBeVisible();
+  await expect(page.getByRole("row")).toHaveCount(0);
+
+  await tab(page, "Model Summary").click();
+
+  await expect(page.getByRole("status", { name: "Loading model summary", exact: true })).toBeVisible();
+  await expect(noSummary(page)).toHaveCount(0);
+
+  finishLoading();
+
+  await expect
+    .poll(() => tableColumns(summaryTable(page, "Translation"), ["Model"]))
+    .toEqual([{ Model: "gpt-5.6-sol" }]);
+  await expect(page.getByRole("status", { name: "Loading model summary", exact: true })).toHaveCount(0);
+});
+
 test("reports that loading the calls failed", async ({ page }) => {
   await page.route(/\/api\/model-usage-logs(\?|$)/, (route) =>
     route.fulfill({ status: 503, json: { error: "Service unavailable" } }),
@@ -343,9 +395,7 @@ test("reports that loading the calls failed", async ({ page }) => {
 
   await page.goto(address);
 
-  await expect(page.getByRole("region", { name: /^Notifications/ }).getByRole("listitem")).toHaveText(
-    /^An error occurred\.\s*Service unavailable$/,
-  );
+  await expect(notification(page)).toHaveText(/^An error occurred\.\s*Service unavailable$/);
   await expectNoCalls(page);
 });
 
@@ -512,7 +562,6 @@ test("offers every type and operation", async ({ page }) => {
 });
 
 test("the log starts with today's calls", async ({ page }) => {
-  const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
   await rememberCalls([
     { model: "gpt-5.5", createdAt: daysAgo(40) },
     { model: "grok-4.6", createdAt: daysAgo(1) },
@@ -640,4 +689,110 @@ test("calls without a response cannot be opened", async ({ page }) => {
 
     await expect(responseHeading(page)).toHaveCount(0);
   }
+});
+
+test("summarizes the models of a task", async ({ page }) => {
+  await rememberCalls([
+    { model: "gpt-5.6-sol", task: "TRANSLATION", costUsd: 0.002, rating: 5 },
+    { model: "gpt-5.6-sol", task: "TRANSLATION", costUsd: 0.003, rating: 2 },
+    { model: "gemini-3.1-pro-preview", task: "TRANSLATION", costUsd: 0.001, rating: 4 },
+  ]);
+
+  await page.goto(address);
+  await tab(page, "Model Summary").click();
+
+  await expect
+    .poll(() => tableData(summaryTable(page, "Translation")))
+    .toEqual([
+      {
+        Model: "gemini-3.1-pro-preview",
+        "Total Calls": "1",
+        "Rated Calls": "1",
+        "Avg Rating": "4.00",
+        "Total Cost": "$0.0010",
+      },
+      { Model: "gpt-5.6-sol", "Total Calls": "2", "Rated Calls": "2", "Avg Rating": "3.50", "Total Cost": "$0.0050" },
+    ]);
+  await expect(summaryTable(page, "Translation").getByRole("columnheader")).toHaveText([
+    "Model",
+    "Total Calls",
+    "Rated Calls",
+    "Avg Rating",
+    "Total Cost",
+  ]);
+});
+
+test("summarizes every task over all days", async ({ page }) => {
+  await rememberCalls([
+    { model: "gpt-5.5", task: "TRANSLATION", costUsd: 0.03, rating: 1, createdAt: daysAgo(40) },
+    { model: "gpt-5.5", task: "TRANSLATION", costUsd: 0.03, createdAt: daysAgo(40) },
+    { model: "gpt-5.6-sol", task: "TRANSLATION", costUsd: 0.002 },
+    { model: "grok-4.6", task: "TRANSLATION", costUsd: 0.001 },
+    { model: "ideogram-4", type: "IMAGE", task: "IMAGE_GENERATION", costUsd: 0.04 },
+  ]);
+
+  await page.goto(address);
+  await chooseOption(page, typeFilter(page), "IMAGE");
+  await tab(page, "Model Summary").click();
+
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Image Generation", "Translation"]);
+  await expect
+    .poll(() => tableData(summaryTable(page, "Translation")))
+    .toEqual([
+      { Model: "gpt-5.5", "Total Calls": "2", "Rated Calls": "1", "Avg Rating": "1.00", "Total Cost": "$0.0600" },
+      { Model: "gpt-5.6-sol", "Total Calls": "1", "Rated Calls": "0", "Avg Rating": "-", "Total Cost": "$0.0020" },
+      { Model: "grok-4.6", "Total Calls": "1", "Rated Calls": "0", "Avg Rating": "-", "Total Cost": "$0.0010" },
+    ]);
+  await expect
+    .poll(() => tableData(summaryTable(page, "Image Generation")))
+    .toEqual([
+      { Model: "ideogram-4", "Total Calls": "1", "Rated Calls": "0", "Avg Rating": "-", "Total Cost": "$0.0400" },
+    ]);
+});
+
+test("orders models by average rating, then by name", async ({ page }) => {
+  await rememberCalls([
+    { model: "gpt-5.6-sol", costUsd: 0.002, rating: 5 },
+    { model: "gpt-5.6-sol", costUsd: 0.002, rating: 4 },
+    { model: "gpt-5.6-sol", costUsd: 0.002, rating: 4 },
+    { model: "grok-4.6", costUsd: 1234.5, rating: 3 },
+    { model: "claude-sonnet-5", rating: 3 },
+    { model: "gpt-5.5", costUsd: 0.03 },
+  ]);
+
+  await page.goto(address);
+  await tab(page, "Model Summary").click();
+
+  await expect
+    .poll(() => tableColumns(summaryTable(page, "Translation"), ["Model", "Avg Rating", "Total Cost"]))
+    .toEqual([
+      { Model: "gpt-5.6-sol", "Avg Rating": "4.33", "Total Cost": "$0.0060" },
+      { Model: "claude-sonnet-5", "Avg Rating": "3.00", "Total Cost": "$0.0000" },
+      { Model: "grok-4.6", "Avg Rating": "3.00", "Total Cost": "$1,234.5000" },
+      { Model: "gpt-5.5", "Avg Rating": "-", "Total Cost": "$0.0300" },
+    ]);
+});
+
+test("the summary without calls says so", async ({ page }) => {
+  await page.goto(address);
+  await tab(page, "Model Summary").click();
+
+  await expect(noSummary(page)).toBeVisible();
+  await expect(
+    page.getByText("Model summaries will appear here once AI models are used and rated.", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("table")).toHaveCount(0);
+});
+
+test("a summary that failed to load does not claim that there is no data", async ({ page }) => {
+  await page.route("**/api/model-usage-logs/summary", (route) =>
+    route.fulfill({ status: 503, json: { error: "Service unavailable" } }),
+  );
+
+  await page.goto(address);
+  await tab(page, "Model Summary").click();
+
+  await expect(notification(page)).toHaveText(/^An error occurred\.\s*Service unavailable$/);
+  await expect(noSummary(page)).toHaveCount(0);
+  await expect(page.getByRole("table")).toHaveCount(0);
 });

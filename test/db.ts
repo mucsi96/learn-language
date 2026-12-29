@@ -205,6 +205,8 @@ export type CallRow = {
   processingTimeMs?: number;
   /** What the model answered; nothing by default. */
   response?: string;
+  /** How the learner rated it, from 1 to 5; not rated by default. */
+  rating?: number;
   /** When it was made; just now by default, a millisecond after the call before it in the list. */
   createdAt?: Date;
 };
@@ -223,13 +225,13 @@ export async function rememberCalls(calls: CallRow[]): Promise<void> {
   await pool.query(
     `INSERT INTO learn_language.model_usage_logs
        (model_name, model_type, operation_type, input_tokens, output_tokens, input_characters,
-        image_count, cost_usd, processing_time_ms, response_content, created_at)
+        image_count, cost_usd, processing_time_ms, response_content, rating, created_at)
      SELECT model, type, task, "inputTokens", "outputTokens", "inputCharacters", "imageCount",
-            "costUsd", "processingTimeMs", response, "createdAt" AT TIME ZONE 'UTC'
+            "costUsd", "processingTimeMs", response, rating, "createdAt" AT TIME ZONE 'UTC'
      FROM jsonb_to_recordset($1::jsonb) AS t(
        position int, model text, type text, task text, "inputTokens" bigint, "outputTokens" bigint,
        "inputCharacters" bigint, "imageCount" int, "costUsd" numeric, "processingTimeMs" bigint,
-       response text, "createdAt" timestamptz)
+       response text, rating int, "createdAt" timestamptz)
      ORDER BY position`,
     [JSON.stringify(rows)],
   );
