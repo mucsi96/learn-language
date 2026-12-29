@@ -1,5 +1,6 @@
 use bigdecimal::BigDecimal;
 use chrono::NaiveDateTime;
+use diesel::dsl::{count, count_star, sum};
 use diesel::{ExpressionMethods, QueryDsl, Queryable, Selectable, SelectableHelper};
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 
@@ -50,4 +51,36 @@ pub(super) async fn list(
         calls = calls.filter(model_usage_logs::operation_type.eq(task.as_str()));
     }
     calls.load(conn).await
+}
+
+/// What the calls of one model for one task add up to.
+#[derive(Queryable)]
+pub struct StoredSummary {
+    pub task: String,
+    pub model: String,
+    pub total_calls: i64,
+    pub rated_calls: i64,
+    /// None without rated calls.
+    pub rating_sum: Option<i64>,
+    /// None when no call's cost is known.
+    pub total_cost_usd: Option<BigDecimal>,
+}
+
+/// The sums of every model for every task it was called for, in no particular order.
+pub async fn summary(conn: &mut AsyncPgConnection) -> diesel::QueryResult<Vec<StoredSummary>> {
+    model_usage_logs::table
+        .group_by((
+            model_usage_logs::operation_type,
+            model_usage_logs::model_name,
+        ))
+        .select((
+            model_usage_logs::operation_type,
+            model_usage_logs::model_name,
+            count_star(),
+            count(model_usage_logs::rating),
+            sum(model_usage_logs::rating),
+            sum(model_usage_logs::cost_usd),
+        ))
+        .load(conn)
+        .await
 }
