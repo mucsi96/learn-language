@@ -20,6 +20,12 @@ use crate::error::AppError;
 /// Scope the platform's SPA registration grants for this API.
 const SCOPE: &str = "api-access";
 
+/// Role for reading, which every learner has.
+const READ_DECKS: &str = "readDecks";
+
+/// Role for changes.
+const CREATE_DECK: &str = "createDeck";
+
 /// Validates access tokens against the issuer's current signing keys.
 #[derive(Clone)]
 pub struct Auth {
@@ -91,19 +97,23 @@ impl Auth {
         })
     }
 
-    /// The user (`sub`) of a valid token that has the API scope and `role`.
-    async fn authorize(&self, token: &str, role: &str) -> Result<String, AppError> {
+    /// The claims of a valid token that has the API scope.
+    async fn verify(&self, token: &str) -> Result<Claims, AppError> {
         let claims = JwtDecoder::<Claims>::decode(self.decoder.as_ref(), token)
             .await
             .map_err(|_| AppError::Unauthorized)?
             .claims;
-        let has_scope = claims.scp.split_whitespace().any(|scope| scope == SCOPE);
-        let has_role = claims.roles.iter().any(|granted| granted == role);
-        if has_scope && has_role {
-            Ok(claims.sub)
+        if claims.scp.split_whitespace().any(|scope| scope == SCOPE) {
+            Ok(claims)
         } else {
             Err(AppError::Forbidden)
         }
+    }
+}
+
+impl Claims {
+    fn has_role(&self, role: &str) -> bool {
+        self.roles.iter().any(|granted| granted == role)
     }
 }
 
@@ -117,6 +127,16 @@ pub async fn bearer_token(parts: &mut Parts) -> Result<Bearer, AppError> {
     Ok(bearer)
 }
 
+/// The claims of the request's bearer token, once it is verified and has the API scope.
+async fn verified_claims<S>(parts: &mut Parts, state: &S) -> Result<Claims, AppError>
+where
+    Auth: FromRef<S>,
+    S: Send + Sync,
+{
+    let bearer = bearer_token(parts).await?;
+    Auth::from_ref(state).verify(bearer.token()).await
+}
+
 /// Checks the request's bearer token for the API scope and `role` and returns
 /// its user. Each role is an extractor whose `from_request_parts` calls this,
 /// so a handler names the role it needs among its arguments.
@@ -125,8 +145,12 @@ where
     Auth: FromRef<S>,
     S: Send + Sync,
 {
-    let bearer = bearer_token(parts).await?;
-    Auth::from_ref(state).authorize(bearer.token(), role).await
+    let claims = verified_claims(parts, state).await?;
+    if claims.has_role(role) {
+        Ok(claims.sub)
+    } else {
+        Err(AppError::Forbidden)
+    }
 }
 
 /// A signed-in learner with the `readDecks` role, the role every learner has.
@@ -143,7 +167,7 @@ where
     type Rejection = AppError;
 
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
-        let user_id = require_role(parts, state, "readDecks").await?;
+        let user_id = require_role(parts, state, READ_DECKS).await?;
         Ok(Self { user_id })
     }
 }
@@ -161,7 +185,27 @@ where
     type Rejection = AppError;
 
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
-        require_role(parts, state, "createDeck").await?;
+        require_role(parts, state, CREATE_DECK).await?;
         Ok(Self)
+    }
+}
+
+/// A signed-in learner who may read decks or create them: either role is enough.
+pub struct DeckAccess;
+
+impl<S> FromRequestParts<S> for DeckAccess
+where
+    Auth: FromRef<S>,
+    S: Send + Sync,
+{
+    type Rejection = AppError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        let claims = verified_claims(parts, state).await?;
+        if claims.has_role(READ_DECKS) || claims.has_role(CREATE_DECK) {
+            Ok(Self)
+        } else {
+            Err(AppError::Forbidden)
+        }
     }
 }

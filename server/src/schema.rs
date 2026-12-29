@@ -155,6 +155,16 @@ pub mod learn_language {
     }
 
     diesel::table! {
+        learn_language.provider_billing_issues (provider) {
+            #[max_length = 32]
+            provider -> Varchar,
+            occurrence_id -> Uuid,
+            first_detected_at -> Timestamptz,
+            last_detected_at -> Timestamptz,
+        }
+    }
+
+    diesel::table! {
         learn_language.review_logs (id) {
             id -> Int4,
             rating -> Int4,
@@ -281,6 +291,7 @@ pub mod learn_language {
         learning_partners,
         model_usage_logs,
         pomodoro_timers,
+        provider_billing_issues,
         review_logs,
         source_groups,
         sources,
