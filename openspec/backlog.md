@@ -204,7 +204,7 @@ AI completes draft cards, and the learner illustrates, approves and voices them,
 - [x] **F58 `card-approval` (extend)** - Review sentence and simple cards, with a remaining counter.
   - Scope: "Cards In Review" also lists sentence, grammar and simple cards (F57 lists vocabulary cards only), and the Edit Card page offers "Mark as reviewed" for them too: sentence cards need a favourite image, grammar cards a gap, simple cards front and back; floating remaining count hidden when all are reviewed.
   - Notes: Depends on: F57.
-- [~] **F59 `card-audio` (extend)** - Generate audio for cards: one action creates the missing audio of reviewed cards and makes them ready.
+- [x] **F59 `card-audio` (extend)** - Generate audio for cards: one action creates the missing audio of reviewed cards and makes them ready.
   - Scope: "Generate audio for N cards" for reviewed and ready cards missing audio (not drafts or known cards); progress dialog per card; partial failures reported; cards with all audio become ready; audio calls appear in the usage log.
   - Notes: Depends on: F54, F55, F57, F51. F55 states the prices of the voice models.
 - [ ] **F60 `card-audio` (extend)** - Voices and card types in audio generation.
