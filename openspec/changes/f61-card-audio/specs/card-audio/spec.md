@@ -2,10 +2,11 @@
 
 ### Requirement: Newly ready cards join today's session
 
-When all cards of a click on the button to generate audio are finished, every card that got its audio
-SHALL join the study session its source has on the learner's current day (see `card-study`), if the card is
-due before the end of that day and not in the session yet. They have joined once the message about the
-result is shown. A source without a session of today SHALL get none, and this is no error.
+When all cards of a click on the button to generate audio are finished, the ready cards among them SHALL
+join the study session their source has on the learner's current day (see `card-study`), unless they are in
+it already or no card of the click got its audio (see "Cards that join when audio fails"). They have joined
+once the message about the result is shown. A source without a session of today SHALL get none, and this is
+no error.
 
 #### Scenario: A new card joins the session of its source
 
@@ -40,15 +41,13 @@ result is shown. A source without a session of today SHALL get none, and this is
 - **THEN** today's session of "Goethe A1" holds "lesen" and then "verstehen", and that of "Goethe A2" holds "laufen" and then "sprechen"
 - **AND** the study page of "Goethe B1" shows "Ready to study?"
 
-#### Scenario: Cards already in the session and cards not due today
+### Requirement: Cards that join when audio fails
 
-- **GIVEN** a signed-in learner with enabled male voices for German and Hungarian, and the source "Goethe A1" (identifier goethe-a1) with three ready vocabulary cards without examples: haus-haz for "Haus" (Hungarian "ház") without audio and lesen for "lesen" (Hungarian "olvasni") with all its audio, both in the new state and due yesterday, and hund-kutya for "Hund" (Hungarian "kutya") without audio, in the review state and due in 3 days
-- **AND** a study session of goethe-a1 started today, holding haus-haz and then lesen
-- **WHEN** the learner opens the Cards In Review page and clicks "Generate audio for 2 cards"
-- **THEN** the message "Audio generated successfully for 2 cards!" is shown
-- **AND** today's session of goethe-a1 still holds exactly haus-haz and then lesen
+When at least one card of the click got its audio, every card of the click that is ready afterwards SHALL
+join, also one that was ready before and whose own audio failed. A failed card that is still only reviewed
+SHALL NOT join. When no card of the click got its audio, none SHALL join.
 
-#### Scenario: A failed card joins only when its audio is made
+#### Scenario: A reviewed card that fails joins only when its audio is made
 
 - **GIVEN** a signed-in learner with enabled male voices for German and Hungarian, all of ElevenLabs, and the source "Goethe A1" (identifier goethe-a1) with the ready vocabulary card lesen with all its audio and two reviewed vocabulary cards without examples and audio, haus-haz for "Haus" (Hungarian "ház") and hund-kutya for "Hund" (Hungarian "kutya"), all in the new state and due yesterday
 - **AND** a study session of goethe-a1 started today, holding only lesen
@@ -58,37 +57,72 @@ result is shown. A source without a session of today SHALL get none, and this is
 - **WHEN** the learner clicks "Close" and then "Generate audio for 1 cards", and ElevenLabs reads both texts
 - **THEN** today's session of goethe-a1 holds lesen, haus-haz and hund-kutya, in this order
 
+#### Scenario: A ready card that fails joins beside one that succeeds
+
+- **GIVEN** a signed-in learner with enabled male voices for German and Hungarian, all of ElevenLabs, and the source "Goethe A1" (identifier goethe-a1) with three vocabulary cards without examples, all in the new state and due yesterday: the ready card lesen with all its audio, the reviewed card haus-haz for "Haus" (Hungarian "ház") without audio, and the ready card hund-kutya for "Hund" (Hungarian "kutya") without audio
+- **AND** a study session of goethe-a1 started today, holding only lesen
+- **WHEN** the learner opens the Cards In Review page and clicks "Generate audio for 2 cards", and ElevenLabs refuses to read "kutya"
+- **THEN** the messages "Audio generated successfully for 1 card!" and "Failed to generate audio for 1 card." are shown
+- **AND** hund-kutya is still ready and has no audio
+- **AND** today's session of goethe-a1 holds exactly lesen, haus-haz and hund-kutya, in this order
+
+#### Scenario: No card joins when none got its audio
+
+- **GIVEN** a signed-in learner with enabled male voices for German and Hungarian, all of ElevenLabs, and the source "Goethe A1" (identifier goethe-a1) with two ready vocabulary cards without examples, both in the new state and due yesterday: lesen with all its audio, and hund-kutya for "Hund" (Hungarian "kutya") without audio
+- **AND** a study session of goethe-a1 started today, holding only lesen
+- **WHEN** the learner opens the Cards In Review page and clicks "Generate audio for 1 cards", and ElevenLabs refuses to read "kutya"
+- **THEN** the message "Failed to generate audio for 1 card." is shown, and no message beginning with "Audio generated successfully"
+- **AND** hund-kutya is still ready, and today's session of goethe-a1 still holds only lesen
+
+### Requirement: Joining cards that are due later
+
+A card SHALL join today's session whenever it is due, and SHALL count for the card limit like any other.
+While it is not due before the end of the learner's day, it is neither shown (see "The card shown next" in
+`card-study`) nor counted as due on the home page.
+
+#### Scenario: A card already in the session and a card due later
+
+- **GIVEN** a signed-in learner with enabled male voices for German and Hungarian, and the source "Goethe A1" (identifier goethe-a1) with three ready vocabulary cards without examples: haus-haz for "Haus" (Hungarian "ház") without audio and lesen for "lesen" (Hungarian "olvasni") with all its audio, both in the new state and due yesterday, and hund-kutya for "Hund" (Hungarian "kutya") without audio, in the review state and due in 3 days
+- **AND** a study session of goethe-a1 started today, holding haus-haz and then lesen
+- **WHEN** the learner opens the Cards In Review page and clicks "Generate audio for 2 cards"
+- **THEN** the message "Audio generated successfully for 2 cards!" is shown
+- **AND** today's session of goethe-a1 holds exactly haus-haz, lesen and hund-kutya, in this order
+- **WHEN** the learner clicks "Close" and follows the link "Learn language"
+- **THEN** the "Goethe A1" tile shows a count of 2 labelled "New" and no count labelled "Review"
+- **WHEN** the learner opens the study page of goethe-a1, presses "Continue study session" and answers every card shown "Correct" until "All caught up!" is shown
+- **THEN** "kutya" has not been shown at any time
+
 ### Requirement: Place of joining cards in the session
 
 Cards joining today's session SHALL come behind all cards already in it, also behind those graded or
-skipped before. Among themselves they SHALL have the order of a starting session: the cards that are not
-new first, then the new ones, each group earliest due first (see "Order of the session" in `card-study`).
+skipped before. Among themselves, the cards that are not new SHALL come first, then the new ones, each
+group in ascending order of the cards' identifiers, whatever their due dates.
 
-#### Scenario: Joining cards come last, earliest due first
+#### Scenario: Joining cards come last, in the order of their identifiers
 
-- **GIVEN** a signed-in learner with enabled male voices for German and Hungarian, and the source "Goethe A1" (identifier goethe-a1) without a learning partner, with four vocabulary cards in the new state without examples: the ready cards lesen for "lesen" (Hungarian "olvasni"), due 5 days ago, and laufen for "laufen" (Hungarian "futni"), due 4 days ago, both with all their audio, and the reviewed cards verstehen for "verstehen" (Hungarian "érteni"), due yesterday, and sprechen for "sprechen" (Hungarian "beszélni"), due 2 days ago, both without audio
+- **GIVEN** a signed-in learner with enabled male voices for German and Hungarian, and the source "Goethe A1" (identifier goethe-a1) without a learning partner, with four vocabulary cards in the new state without examples: the ready cards lesen for "lesen" (Hungarian "olvasni"), due 5 days ago, and laufen for "laufen" (Hungarian "futni"), due 4 days ago, both with all their audio, and the reviewed cards verstehen for "verstehen" (Hungarian "érteni"), due 2 days ago, and sprechen for "sprechen" (Hungarian "beszélni"), due yesterday, both without audio
 - **AND** the learner has started a study session of goethe-a1 today and graded "olvasni" Incorrect, so that it moved behind "futni"
 - **WHEN** the learner opens the Cards In Review page, clicks "Generate audio for 2 cards" and both cards are finished
 - **THEN** the order of today's session of goethe-a1 is laufen, lesen, sprechen, verstehen
 
 #### Scenario: Joining cards that are not new come before new ones
 
-- **GIVEN** a signed-in learner with enabled male voices for German and Hungarian, and the source "Goethe A1" (identifier goethe-a1, card limit 50, new-card limit 50) without a learning partner, with three vocabulary cards without examples: the ready card lesen with all its audio, in the new state and due 4 days ago, the reviewed card sprechen for "sprechen" (Hungarian "beszélni") without audio, in the new state and due 3 days ago, and the ready card haus for "Haus" (Hungarian "ház") without audio, in the review state and due yesterday
+- **GIVEN** a signed-in learner with enabled male voices for German and Hungarian, and the source "Goethe A1" (identifier goethe-a1, card limit 50, new-card limit 50) without a learning partner, with three vocabulary cards without examples: the ready card lesen with all its audio, in the new state and due 4 days ago, the reviewed card haus for "Haus" (Hungarian "ház") without audio, in the new state and due 3 days ago, and the ready card sprechen for "sprechen" (Hungarian "beszélni") without audio, in the review state and due yesterday
 - **AND** a study session of goethe-a1 started today, holding only lesen
 - **WHEN** the learner opens the Cards In Review page, clicks "Generate audio for 2 cards" and both cards are finished
-- **THEN** the order of today's session of goethe-a1 is lesen, haus, sprechen
+- **THEN** the order of today's session of goethe-a1 is lesen, sprechen, haus
 
 ### Requirement: Limits for cards joining today's session
 
-Joining cards SHALL be taken earliest due first while the session holds fewer cards than the source's card
-limit, counting all its cards, also those already done today. Of these, every card that is not new joins,
-and new ones only while the session holds fewer cards still in the new state than the new-card limit. New
-cards left out are not replaced by others. The limits are those the source has at that moment. A card left
-out SHALL still be ready, and this is no error.
+Joining cards SHALL be taken in ascending order of their identifiers while the session holds fewer cards,
+those done today included, than the source's card limit. Of the cards taken, all that are not new join, and
+new ones only while the session holds fewer cards still in the new state than the new-card limit; those left
+out are not replaced. The limits are those the source has at that moment. A card left out SHALL stay ready,
+and this is no error.
 
 #### Scenario: One place is left in the session
 
-- **GIVEN** a signed-in learner with enabled male voices for German and Hungarian, and the source "Goethe A1" (identifier goethe-a1, card limit 50, new-card limit 50) with 49 ready vocabulary cards, "wort0" to "wort48", with all their audio, in the new state and due 3 days ago, and two reviewed vocabulary cards in the new state without audio: new-card-1 for "verstehen" (Hungarian "érteni"), due 2 days ago, and new-card-2 for "sprechen" (Hungarian "beszélni"), due yesterday
+- **GIVEN** a signed-in learner with enabled male voices for German and Hungarian, and the source "Goethe A1" (identifier goethe-a1, card limit 50, new-card limit 50) with 49 ready vocabulary cards, "wort0" to "wort48", with all their audio, in the new state and due 3 days ago, and two reviewed vocabulary cards in the new state without audio: new-card-1 for "verstehen" (Hungarian "érteni"), due yesterday, and new-card-2 for "sprechen" (Hungarian "beszélni"), due 2 days ago
 - **AND** a study session of goethe-a1 started today, holding the 49 ready cards
 - **WHEN** the learner opens the Cards In Review page and clicks "Generate audio for 2 cards"
 - **THEN** the message "Audio generated successfully for 2 cards!" is shown, and no error
@@ -104,7 +138,7 @@ out SHALL still be ready, and this is no error.
 
 #### Scenario: Only cards still new count for the new-card limit
 
-- **GIVEN** a signed-in learner with enabled male voices for German and Hungarian, and the source "Goethe A1" (identifier goethe-a1, card limit 50, new-card limit 2) with four vocabulary cards in the new state without examples: the ready cards lesen for "lesen" (Hungarian "olvasni"), due 5 days ago, and laufen for "laufen" (Hungarian "futni"), due 4 days ago, both with all their audio, and the reviewed cards sprechen for "sprechen" (Hungarian "beszélni"), due 2 days ago, and verstehen for "verstehen" (Hungarian "érteni"), due yesterday, both without audio
+- **GIVEN** a signed-in learner with enabled male voices for German and Hungarian, and the source "Goethe A1" (identifier goethe-a1, card limit 50, new-card limit 2) with four vocabulary cards in the new state without examples: the ready cards lesen for "lesen" (Hungarian "olvasni"), due 5 days ago, and laufen for "laufen" (Hungarian "futni"), due 4 days ago, both with all their audio, and the reviewed cards sprechen for "sprechen" (Hungarian "beszélni"), due yesterday, and verstehen for "verstehen" (Hungarian "érteni"), due 2 days ago, both without audio
 - **AND** the learner has started a study session of goethe-a1 today and graded "olvasni" Correct once, so that lesen is in the learning state
 - **WHEN** the learner opens the Cards In Review page, clicks "Generate audio for 2 cards" and both cards are finished
 - **THEN** today's session of goethe-a1 holds exactly three cards, laufen, lesen and sprechen
@@ -112,10 +146,19 @@ out SHALL still be ready, and this is no error.
 
 #### Scenario: The card limit is applied before the new-card limit
 
-- **GIVEN** a signed-in learner with enabled male voices for German and Hungarian, and the source "Goethe A1" (identifier goethe-a1, card limit 3, new-card limit 1) with four vocabulary cards without examples: the ready card lesen with all its audio, in the review state and due 4 days ago; the reviewed cards sprechen for "sprechen" (Hungarian "beszélni"), due 3 days ago, and verstehen for "verstehen" (Hungarian "érteni"), due 2 days ago, both in the new state and without audio; and the ready card haus for "Haus" (Hungarian "ház") without audio, in the review state and due yesterday
+- **GIVEN** a signed-in learner with enabled male voices for German and Hungarian, and the source "Goethe A1" (identifier goethe-a1, card limit 3, new-card limit 1) with four vocabulary cards without examples: the ready card lesen with all its audio, in the review state and due 4 days ago; the reviewed cards haus for "Haus" (Hungarian "ház"), due 2 days ago, and sprechen for "sprechen" (Hungarian "beszélni"), due 3 days ago, both in the new state and without audio; and the ready card verstehen for "verstehen" (Hungarian "érteni") without audio, in the review state and due yesterday
 - **AND** a study session of goethe-a1 started today, holding only lesen
 - **WHEN** the learner opens the Cards In Review page, clicks "Generate audio for 3 cards" and all cards are finished
-- **THEN** today's session of goethe-a1 holds exactly lesen and then sprechen
+- **THEN** today's session of goethe-a1 holds exactly lesen and then haus
+- **AND** sprechen and verstehen are ready and not in the session
+
+#### Scenario: A card due later takes the last place
+
+- **GIVEN** a signed-in learner with enabled male voices for German and Hungarian, and the source "Goethe A1" (identifier goethe-a1, card limit 2, new-card limit 50) with three vocabulary cards without examples: the ready card lesen with all its audio, in the new state and due yesterday, the ready card haus for "Haus" (Hungarian "ház") without audio, in the review state and due in 3 days, and the reviewed card sprechen for "sprechen" (Hungarian "beszélni") without audio, in the new state and due yesterday
+- **AND** a study session of goethe-a1 started today, holding only lesen
+- **WHEN** the learner opens the Cards In Review page, clicks "Generate audio for 2 cards" and both cards are finished
+- **THEN** today's session of goethe-a1 holds exactly lesen and then haus
+- **AND** sprechen is ready and not in the session
 
 #### Scenario: A limit raised since the session started
 

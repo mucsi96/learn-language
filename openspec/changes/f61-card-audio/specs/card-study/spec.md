@@ -5,8 +5,8 @@
 A study session SHALL belong to one source and one day of the learner, from midnight to midnight in
 their time zone. A source SHALL have at most one session per day at a time, independent of other
 sources. Until it is discarded (see "Discarding all study sessions"), continuing that day SHALL resume
-it in the order it has reached, with the cards it started with and those that joined since. Only making
-its audio lets a card join (see "Newly ready cards join today's session" in `card-audio`).
+it in the order it has reached, with the cards it started with and those that joined since. Cards
+join only when audio is made for cards (see "Newly ready cards join today's session" in `card-audio`).
 
 #### Scenario: Continuing resumes the session where it was left
 

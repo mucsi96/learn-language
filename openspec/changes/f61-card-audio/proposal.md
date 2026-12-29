@@ -9,9 +9,9 @@ the learner has to reload the page before the audio can be made.
 
 ## What Changes
 
-- Cards that got their audio join the session their source already has today, behind the cards that are in
-  it, as far as the source's card limit and new-card limit leave room. Without a session today nothing
-  happens; the cards are part of the next session that starts.
+- Once audio was made, the cards of that click that are ready join the session their source already has
+  today, behind the cards that are in it, as far as the source's card limit and new-card limit leave room.
+  Without a session today nothing happens; the cards can be part of the next session that starts.
 - In a session studied together, the joining cards are shared between the learner and the partner.
 - The counts on the home page include the cards that joined.
 - The button to generate audio appears as soon as no card on the Cards In Review page is left to approve,

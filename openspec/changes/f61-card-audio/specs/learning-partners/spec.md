@@ -7,14 +7,6 @@ SHALL be shared out and ordered among themselves like the cards of a starting se
 and the partner the source has at that moment. Who takes the first of them SHALL be drawn at random anew.
 The cards already in the session SHALL keep their person and order.
 
-#### Scenario: Two joining cards are shared out
-
-- **GIVEN** a learner signed in as "Test User", with enabled male voices for German and Hungarian, the learning partner "Alice", and the source "Goethe A1" (identifier goethe-a1) with "Alice" as its learning partner, holding the ready vocabulary card lesen for "lesen" (Hungarian "olvasni") with all its audio, in the review state with a stability of 10, a difficulty of 5 and 3 repetitions, last graded 3 days ago and due yesterday, and two reviewed vocabulary cards without examples and audio, in the new state and never graded: sprechen for "sprechen" (Hungarian "beszélni"), due 2 days ago, and verstehen for "verstehen" (Hungarian "érteni"), due yesterday
-- **AND** the learner has started a study session of goethe-a1 today, holding only lesen
-- **WHEN** the learner opens the Cards In Review page, clicks "Generate audio for 2 cards" and both cards are finished
-- **THEN** today's session of goethe-a1 holds three cards, lesen first and still with the same person
-- **AND** sprechen belongs to the learner and verstehen to "Alice", in either order
-
 #### Scenario: A single joining card goes to either person
 
 - **GIVEN** a learner signed in as "Test User", with enabled male voices for German and Hungarian, the learning partner "Alice", and the source "Goethe A1" (identifier goethe-a1) with "Alice" as its learning partner, holding the ready vocabulary card lesen for "lesen" (Hungarian "olvasni") with all its audio, in the review state with a stability of 10, a difficulty of 5 and 3 repetitions, last graded 3 days ago and due yesterday, and the reviewed vocabulary card verstehen for "verstehen" (Hungarian "érteni") without examples and audio, in the new state and due yesterday
@@ -24,10 +16,24 @@ The cards already in the session SHALL keep their person and order.
 
 #### Scenario: The source has another partner by then
 
-- **GIVEN** a learner signed in as "Test User", with enabled male voices for German and Hungarian, the learning partners "Alice" and "Bob", and the source "Goethe A1" (identifier goethe-a1) with "Alice" as its learning partner, holding the ready vocabulary card lesen for "lesen" (Hungarian "olvasni") with all its audio, in the review state with a stability of 10, a difficulty of 5 and 3 repetitions, last graded 3 days ago and due yesterday, and two reviewed vocabulary cards without examples and audio, in the new state and never graded: sprechen for "sprechen" (Hungarian "beszélni"), due 2 days ago, and verstehen for "verstehen" (Hungarian "érteni"), due yesterday
+- **GIVEN** a learner signed in as "Test User", with enabled male voices for German and Hungarian, the learning partners "Alice" and "Bob", and the source "Goethe A1" (identifier goethe-a1) with "Alice" as its learning partner, holding the ready vocabulary card lesen for "lesen" (Hungarian "olvasni") with all its audio, in the review state with a stability of 10, a difficulty of 5 and 3 repetitions, last graded 3 days ago and due yesterday, and two reviewed vocabulary cards without examples and audio, in the new state and never graded: sprechen for "sprechen" (Hungarian "beszélni"), due yesterday, and verstehen for "verstehen" (Hungarian "érteni"), due 2 days ago
 - **AND** the learner has started a study session of goethe-a1 today, holding only lesen
 - **WHEN** the learner gives goethe-a1 "Bob" as its learning partner, opens the Cards In Review page, clicks "Generate audio for 2 cards" and both cards are finished
 - **THEN** lesen still belongs to the same person as before, sprechen to the learner and verstehen to "Bob"
+
+### Requirement: Ranking joining cards
+
+How hard a joining card is for each person (see "How hard a card is for a person") SHALL be counted up to
+the moment it joins. Joining cards that rank the same (see "Ranking cards with the same difference") SHALL
+keep the order of "Place of joining cards in the session" in `card-audio`, whatever their due dates.
+
+#### Scenario: Two joining cards are shared out
+
+- **GIVEN** a learner signed in as "Test User", with enabled male voices for German and Hungarian, the learning partner "Alice", and the source "Goethe A1" (identifier goethe-a1) with "Alice" as its learning partner, holding the ready vocabulary card lesen for "lesen" (Hungarian "olvasni") with all its audio, in the review state with a stability of 10, a difficulty of 5 and 3 repetitions, last graded 3 days ago and due yesterday, and two reviewed vocabulary cards without examples and audio, in the new state and never graded: sprechen for "sprechen" (Hungarian "beszélni"), due yesterday, and verstehen for "verstehen" (Hungarian "érteni"), due 2 days ago
+- **AND** the learner has started a study session of goethe-a1 today, holding only lesen
+- **WHEN** the learner opens the Cards In Review page, clicks "Generate audio for 2 cards" and both cards are finished
+- **THEN** today's session of goethe-a1 holds three cards, lesen first and still with the same person
+- **AND** sprechen belongs to the learner and verstehen to "Alice", in either order
 
 ### Requirement: Joining cards that are all the learner's
 
@@ -37,14 +43,14 @@ alone SHALL be the learner's too, also when the source has a partner by then.
 
 #### Scenario: The source has no partner any more
 
-- **GIVEN** a learner signed in as "Test User", with enabled male voices for German and Hungarian, the learning partner "Alice", and the source "Goethe A1" (identifier goethe-a1) with "Alice" as its learning partner, holding the ready vocabulary card lesen for "lesen" (Hungarian "olvasni") with all its audio, in the review state with a stability of 10, a difficulty of 5 and 3 repetitions, last graded 3 days ago and due yesterday, and two reviewed vocabulary cards without examples and audio, in the new state and never graded: sprechen for "sprechen" (Hungarian "beszélni"), due 2 days ago, and verstehen for "verstehen" (Hungarian "érteni"), due yesterday
+- **GIVEN** a learner signed in as "Test User", with enabled male voices for German and Hungarian, the learning partner "Alice", and the source "Goethe A1" (identifier goethe-a1) with "Alice" as its learning partner, holding the ready vocabulary card lesen for "lesen" (Hungarian "olvasni") with all its audio, in the review state with a stability of 10, a difficulty of 5 and 3 repetitions, last graded 3 days ago and due yesterday, and two reviewed vocabulary cards without examples and audio, in the new state and never graded: sprechen for "sprechen" (Hungarian "beszélni"), due yesterday, and verstehen for "verstehen" (Hungarian "érteni"), due 2 days ago
 - **AND** the learner has started a study session of goethe-a1 today, holding only lesen
 - **WHEN** the learner removes the learning partner of goethe-a1, opens the Cards In Review page, clicks "Generate audio for 2 cards" and both cards are finished
 - **THEN** the order of today's session of goethe-a1 is lesen, sprechen, verstehen, and both sprechen and verstehen belong to the learner
 
 #### Scenario: A session studied alone stays so
 
-- **GIVEN** a learner signed in as "Test User", with enabled male voices for German and Hungarian, the learning partner "Alice", and the source "Goethe A1" (identifier goethe-a1) without a learning partner, holding the ready vocabulary card lesen for "lesen" (Hungarian "olvasni") with all its audio, in the review state with a stability of 10, a difficulty of 5 and 3 repetitions, last graded 3 days ago and due yesterday, and two reviewed vocabulary cards without examples and audio, in the new state and never graded: sprechen for "sprechen" (Hungarian "beszélni"), due 2 days ago, and verstehen for "verstehen" (Hungarian "érteni"), due yesterday
+- **GIVEN** a learner signed in as "Test User", with enabled male voices for German and Hungarian, the learning partner "Alice", and the source "Goethe A1" (identifier goethe-a1) without a learning partner, holding the ready vocabulary card lesen for "lesen" (Hungarian "olvasni") with all its audio, in the review state with a stability of 10, a difficulty of 5 and 3 repetitions, last graded 3 days ago and due yesterday, and two reviewed vocabulary cards without examples and audio, in the new state and never graded: sprechen for "sprechen" (Hungarian "beszélni"), due yesterday, and verstehen for "verstehen" (Hungarian "érteni"), due 2 days ago
 - **AND** the learner has started a study session of goethe-a1 today, holding only lesen
 - **WHEN** the learner gives goethe-a1 "Alice" as its learning partner, opens the Cards In Review page, clicks "Generate audio for 2 cards" and both cards are finished
 - **THEN** the order of today's session of goethe-a1 is lesen, sprechen, verstehen, and all three belong to the learner
