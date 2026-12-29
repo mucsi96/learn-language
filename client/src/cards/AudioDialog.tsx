@@ -1,8 +1,8 @@
-import type { AudioProgress } from "./audio-making"
+import type { AudioProgress, CardProgress } from "./audio-making"
 import { ProgressDialog, ProgressMarks } from "./progress-dialog"
 
 /** What is happening to the card, or what became of it. */
-function hint(card: AudioProgress): string {
+function hint(card: CardProgress): string {
   switch (card.state) {
     case "waiting":
       return `${card.word}: Queued`
@@ -15,25 +15,29 @@ function hint(card: AudioProgress): string {
   }
 }
 
-/** Shows how far the making of each card's audio is, and why cards failed. */
+/**
+ * Shows how far the making of each card's audio is, and why cards failed. It
+ * shows no card when no audio can be made at all, and can be closed then.
+ */
 export function AudioDialog({
-  progress,
+  progress: { total, cards },
   onClose,
 }: {
-  progress: AudioProgress[]
+  progress: AudioProgress
   onClose: () => void
 }) {
   return (
     <ProgressDialog
       title="Creating Audio"
-      finished={progress.every(
+      finished={cards.every(
         ({ state }) => state === "completed" || state === "failed"
       )}
       onClose={onClose}
     >
       <ProgressMarks
         heading="Audio"
-        marks={progress.map((card) => ({
+        total={total}
+        marks={cards.map((card) => ({
           id: card.id,
           name: card.word,
           state: card.state,

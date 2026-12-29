@@ -11,6 +11,8 @@ export type CardMissingAudio = {
   sourceId: string
   /** What the learner knows the card by: its German word, or its identifier without one. */
   word: string
+  /** Those of all its texts that need audio, also of texts that have it. */
+  languages: Language[]
   /** Never empty. */
   missing: MissingText[]
 }

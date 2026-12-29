@@ -106,13 +106,15 @@ export function ProgressDialog({
   )
 }
 
-/** A mark for each card, below how many of them are completed. */
+/** A mark for each card, below how many of the `total` cards, by default those with a mark, are completed. */
 export function ProgressMarks({
   heading,
   marks,
+  total = marks.length,
 }: {
   heading: string
   marks: ProgressMark[]
+  total?: number
 }) {
   const headingId = useId()
   const completed = marks.filter((mark) => mark.state === "completed").length
@@ -123,7 +125,7 @@ export function ProgressMarks({
           {heading}
         </h3>
         <p className="text-muted-foreground tabular-nums">
-          {completed} / {marks.length}
+          {completed} / {total}
         </p>
       </div>
       <ul aria-labelledby={headingId} className="flex flex-wrap gap-1">
