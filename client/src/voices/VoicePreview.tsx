@@ -1,27 +1,39 @@
-import { ArrowLeft01Icon, ArrowRight01Icon } from "@hugeicons/core-free-icons"
+import {
+  ArrowLeft01Icon,
+  ArrowRight01Icon,
+  RefreshIcon,
+} from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useId, type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 import { genderColors, genderNames } from "@/study/vocabulary"
 import type { Language, PreviewCard } from "./api"
 
 /**
  * The learner's own `cards` to compare voices on, one at a time: the one at
- * `index`, with buttons to move between them in a circle.
+ * `index`, with buttons to move between them in a circle and to load them again.
  */
 export function VoicePreview({
   cards,
   isLoading,
   index,
   onMove,
+  onLoadAgain,
 }: {
-  /** `undefined` until they are loaded and when loading failed. */
+  /** `undefined` while they are loading and when loading failed. */
   cards: PreviewCard[] | undefined
   isLoading: boolean
   index: number
   /** Called with the index of the card to show instead. */
   onMove: (index: number) => void
+  /** Called to choose the cards again and show the first one. */
+  onLoadAgain: () => void
 }) {
   const headingId = useId()
   const count = cards?.length ?? 0
@@ -61,9 +73,31 @@ export function VoicePreview({
         >
           <HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} aria-hidden />
         </Button>
+        <LoadButton onClick={onLoadAgain} />
       </div>
       <PreviewContent cards={cards} isLoading={isLoading} index={index} />
     </section>
+  )
+}
+
+function LoadButton({ onClick }: { onClick: () => void }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Load new cards"
+            className="ml-auto"
+            onClick={onClick}
+          >
+            <HugeiconsIcon icon={RefreshIcon} strokeWidth={2} aria-hidden />
+          </Button>
+        }
+      />
+      <TooltipContent>Load new cards</TooltipContent>
+    </Tooltip>
   )
 }
 

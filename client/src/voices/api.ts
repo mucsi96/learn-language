@@ -148,16 +148,23 @@ export function useOfferedVoices() {
 /**
  * The learner's cards to compare voices on, in the order they are shown. They
  * are asked for once each time the page is opened, so they stay the same while
- * voices are compared.
+ * voices are compared, and again with `loadAgain`. `cards` is `undefined`
+ * while they are loading and when loading failed, also again.
  */
 export function usePreviewCards() {
-  return useQuery({
+  const { data, isFetching, isError, refetch } = useQuery({
     // Not below `voicesKey`, whose reads are cancelled when a voice changes.
     queryKey: ["preview-cards"],
     queryFn: () => fetchApi<PreviewCard[]>("/api/voices/preview-cards"),
     staleTime: Infinity,
     gcTime: 0,
   })
+  return {
+    // The query keeps the cards it had before, which are outdated by then.
+    cards: isFetching || isError ? undefined : data,
+    isLoading: isFetching,
+    loadAgain: () => void refetch(),
+  }
 }
 
 /** Applies what the server has just saved to the voices `useVoices` shows. */
