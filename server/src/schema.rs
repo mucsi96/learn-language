@@ -223,6 +223,23 @@ pub mod learn_language {
         }
     }
 
+    diesel::table! {
+        learn_language.voice_configurations (id) {
+            id -> Int4,
+            #[max_length = 255]
+            voice_id -> Varchar,
+            #[max_length = 255]
+            model -> Varchar,
+            #[max_length = 10]
+            language -> Varchar,
+            #[max_length = 255]
+            display_name -> Nullable<Varchar>,
+            is_enabled -> Bool,
+            #[max_length = 6]
+            gender -> Nullable<Varchar>,
+        }
+    }
+
     diesel::joinable!(cards -> sources (source_id));
     diesel::joinable!(review_logs -> cards (card_id));
     diesel::joinable!(review_logs -> learning_partners (learning_partner_id));
@@ -249,5 +266,6 @@ pub mod learn_language {
         sources,
         study_session_cards,
         study_sessions,
+        voice_configurations,
     );
 }

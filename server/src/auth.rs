@@ -149,7 +149,8 @@ where
 }
 
 /// A signed-in learner with the `createDeck` role, needed for every change and
-/// for the known words, the API tokens and the model choices, even to list them.
+/// for the known words, the API tokens, the model choices and the voices, even
+/// to list them.
 pub struct CreateDeck;
 
 impl<S> FromRequestParts<S> for CreateDeck

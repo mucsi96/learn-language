@@ -1,4 +1,5 @@
-//! The AI providers: asks their chat models and has their image models draw.
+//! The AI providers: asks their chat models, has their image models draw and
+//! lists the voices they offer.
 //! What a provider's requests and answers look like stays in here.
 
 use std::time::Duration;
@@ -9,9 +10,11 @@ use crate::chat_model_settings::Provider;
 
 mod chat;
 mod image;
+mod voice;
 
 pub use chat::Tokens;
 pub use image::{ImageTokens, Picture};
+pub use voice::AccountVoice;
 
 /// The version of Anthropic's API whose requests and answers are used here.
 const ANTHROPIC_VERSION: &str = "2026-10-21";
@@ -31,6 +34,7 @@ pub struct Endpoints {
     pub anthropic: Endpoint,
     pub xai: Endpoint,
     pub gemini: Endpoint,
+    pub elevenlabs: Endpoint,
 }
 
 /// Talks to the AI providers.

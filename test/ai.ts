@@ -3,6 +3,7 @@
 import { getAccessToken } from "./auth.ts";
 import type { Picture } from "./pictures.ts";
 import { pod } from "./pod.ts";
+import type { AccountVoice } from "./voices.ts";
 
 /** Forgets every arranged answer and every request. A model without an arranged answer fails. */
 export function resetAi(): Promise<void> {
@@ -32,6 +33,11 @@ export function holdPictures(model: string): Promise<void> {
 /** Lets the image model answer again, first what was held back. */
 export function releasePictures(model: string): Promise<void> {
   return post("release", { model });
+}
+
+/** Makes these the voices of the learner's ElevenLabs account, in this order. It has none until then. */
+export function offerVoices(voices: AccountVoice[]): Promise<void> {
+  return post("control", { voices });
 }
 
 /** What an image model reports to have used for one picture. */

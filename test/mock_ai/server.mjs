@@ -1,8 +1,9 @@
 // Stands in for the AI providers in the test pod, in the shape of their real
 // answers. Each provider is served under its own name, such as /openai. The
 // tests say what is answered (POST /control) and read what was asked
-// (GET /requests); until they say it, a call is refused with 503. POST /hold and
-// POST /release decide when an image model answers.
+// (GET /requests); until they say it, a call is refused with 503, and the account
+// at ElevenLabs has no voices. POST /hold and POST /release decide when an image
+// model answers.
 import { createServer } from "node:http";
 
 const port = 8154;
@@ -13,6 +14,7 @@ const port = 8154;
  *   chatTokens: { input: number, answer: number, thinking: number },
  *   pictures: Record<string, string>,
  *   pictureTokens: { textInput: number, imageInput: number, output: number },
+ *   voices: { id: string, name: string, category: string, verifiedLanguages: string[], labelLanguage?: string }[],
  * }}
  */
 let answers;
@@ -36,6 +38,7 @@ function reset() {
     chatTokens: { input: 150, answer: 30, thinking: 20 },
     pictures: {},
     pictureTokens: { textInput: 20, imageInput: 0, output: 439 },
+    voices: [],
   };
   requests = [];
   [...held.keys()].forEach(release);
@@ -148,6 +151,34 @@ async function openAiPicture({ model }) {
   });
 }
 
+/** Fewer than any page the server asks for, so that it has to read them all. */
+const voicesPerPage = 2;
+
+/** ElevenLabs' list of the account's voices, one page at a time. It is not among the recorded requests. */
+function elevenLabsVoices(headers, query) {
+  if (headers["xi-api-key"] !== "test-elevenlabs-key") return refusal(401, "Incorrect xi-api-key provided");
+  // The token is opaque to the server: here, where the page starts.
+  const start = Number(Buffer.from(query.get("next_page_token") ?? "", "base64").toString());
+  const end = start + voicesPerPage;
+  const hasMore = end < answers.voices.length;
+  return ok({
+    voices: answers.voices.slice(start, end).map(({ id, name, category, verifiedLanguages, labelLanguage }) => ({
+      voice_id: id,
+      name,
+      category,
+      labels: { accent: "standard", ...(labelLanguage && { language: labelLanguage }) },
+      verified_languages: verifiedLanguages.map((language) => ({
+        language,
+        model_id: "eleven_multilingual_v2",
+        accent: "standard",
+      })),
+    })),
+    has_more: hasMore,
+    total_count: 0,
+    next_page_token: hasMore ? Buffer.from(String(end)).toString("base64") : null,
+  });
+}
+
 const ok = (body) => ({ status: 200, body });
 const refusal = (status, message) => ({ status, body: { error: { message } } });
 
@@ -184,7 +215,8 @@ const providerRoutes = [
   },
 ];
 
-function answer(method, path, headers, body) {
+function answer(method, url, headers, body) {
+  const { pathname: path, searchParams: query } = new URL(url, "http://mock-ai");
   const route = method === "POST" && providerRoutes.find((candidate) => candidate.path.test(path));
   if (route) {
     const wrong = Object.keys(route.headers).find((name) => headers[name] !== route.headers[name]);
@@ -195,6 +227,8 @@ function answer(method, path, headers, body) {
   switch (`${method} ${path}`) {
     case "GET /health":
       return ok({});
+    case "GET /elevenlabs/v2/voices":
+      return elevenLabsVoices(headers, query);
     case "GET /requests":
       return ok(requests);
     case "POST /reset":

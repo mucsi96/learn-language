@@ -74,6 +74,10 @@ impl Config {
                     base_url: required("GEMINI_BASE_URL")?,
                     api_key: required("GEMINI_API_KEY")?,
                 },
+                elevenlabs: Endpoint {
+                    base_url: required("ELEVENLABS_BASE_URL")?,
+                    api_key: required("ELEVENLABS_API_KEY")?,
+                },
             },
         })
     }
@@ -110,6 +114,10 @@ impl Config {
                 gemini: Endpoint {
                     base_url: "https://generativelanguage.googleapis.com".to_owned(),
                     api_key: secret(&client, "gemini-api-key").await?,
+                },
+                elevenlabs: Endpoint {
+                    base_url: "https://api.elevenlabs.io".to_owned(),
+                    api_key: secret(&client, "elevenlabs-api-key").await?,
                 },
             },
         })
