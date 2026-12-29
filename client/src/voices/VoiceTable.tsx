@@ -1,4 +1,7 @@
+import { Delete02Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { useId } from "react"
+import { Button } from "@/components/ui/button"
 import {
   Select,
   SelectContent,
@@ -15,6 +18,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import { useChangeVoice, type Gender, type Voice } from "./api"
 
 const genders: { value: Gender; label: string }[] = [
@@ -26,10 +34,13 @@ const genders: { value: Gender; label: string }[] = [
 export function VoiceTable({
   language,
   voices,
+  onDelete,
 }: {
   /** The language's name. */
   language: string
   voices: Voice[]
+  /** Called with the voice whose "Delete voice" was clicked. */
+  onDelete: (voice: Voice) => void
 }) {
   const headingId = useId()
   const changeVoice = useChangeVoice()
@@ -49,6 +60,9 @@ export function VoiceTable({
             <TableHead>Model</TableHead>
             <TableHead>Voice gender</TableHead>
             <TableHead>Enabled</TableHead>
+            <TableHead className="w-0">
+              <span className="sr-only">Actions</span>
+            </TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -80,11 +94,35 @@ export function VoiceTable({
                   }
                 />
               </TableCell>
+              <TableCell>
+                <DeleteButton onClick={() => onDelete(voice)} />
+              </TableCell>
             </TableRow>
           ))}
         </TableBody>
       </Table>
     </section>
+  )
+}
+
+function DeleteButton({ onClick }: { onClick: () => void }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Delete voice"
+            className="flex"
+            onClick={onClick}
+          >
+            <HugeiconsIcon icon={Delete02Icon} strokeWidth={2} aria-hidden />
+          </Button>
+        }
+      />
+      <TooltipContent>Delete</TooltipContent>
+    </Tooltip>
   )
 }
 
