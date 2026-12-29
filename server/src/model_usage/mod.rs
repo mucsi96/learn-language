@@ -1,5 +1,6 @@
 //! The log of every AI call the product made, with its usage, cost and time.
 
+use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Json, Router};
 use bigdecimal::{BigDecimal, ToPrimitive};
@@ -16,7 +17,7 @@ mod store;
 
 pub fn routes() -> Router<AppState> {
     Router::new()
-        .route("/model-usage-logs", get(list))
+        .route("/model-usage-logs", get(list).delete(clear))
         .route("/model-usage-logs/summary", get(summary))
 }
 
@@ -265,6 +266,17 @@ async fn list(
         .collect::<Result<_, _>>()
         .map_err(AppError::internal)?;
     Ok(Json(calls))
+}
+
+/// Clears the calls that match the filter, which must name a day.
+async fn clear(
+    _: CreateDeck,
+    DbConn(mut conn): DbConn,
+    extract::Query(filter): extract::Query<CallFilter>,
+) -> Result<StatusCode, AppError> {
+    let day = filter.day.ok_or(AppError::BadRequest)?;
+    store::clear(&mut conn, day, filter.call_type, filter.task).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Every model at every task it was called for, best rated first.
