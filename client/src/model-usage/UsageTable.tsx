@@ -1,10 +1,13 @@
 import {
+  ArrowRight01Icon,
   BubbleChatIcon,
   Image01Icon,
   VolumeHighIcon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
+import { cn } from "cn"
 import { SortableHead } from "@/components/sortable-head"
+import { Button } from "@/components/ui/button"
 import {
   Table,
   TableBody,
@@ -47,71 +50,139 @@ const callTime = new Intl.DateTimeFormat("en-US", {
   timeStyle: "short",
 })
 
-/** The calls in the order given, until the learner sorts them by a column. */
+/**
+ * The calls in the order given, until the learner sorts them by a column. The
+ * open call shows its response below its row.
+ */
 export function UsageTable({
   calls,
   sorting,
   onSort,
+  openCallId,
+  onOpen,
 }: {
   calls: Call[]
   sorting: Sorting<SortColumn>
   onSort: (sorting: Sorting<SortColumn>) => void
+  openCallId: number | null
+  /** Called with the call to open instead, or `null` to close the open one. */
+  onOpen: (id: number | null) => void
 }) {
   function sortBy(column: SortColumn) {
     onSort(nextSorting(sorting, column))
   }
 
   return (
-    <Table aria-label="Usage Logs">
-      <TableHeader>
-        <TableRow>
-          <SortableHead
-            name="Time"
-            column="time"
-            sorting={sorting}
-            onSort={sortBy}
-          />
-          <SortableHead
-            name="Type"
-            column="type"
-            sorting={sorting}
-            onSort={sortBy}
-          />
-          <SortableHead
-            name="Model"
-            column="model"
-            sorting={sorting}
-            onSort={sortBy}
-          />
-          <SortableHead
-            name="Operation"
-            column="operation"
-            sorting={sorting}
-            onSort={sortBy}
-          />
-          <TableHead>Usage</TableHead>
-          <TableHead>Per $1</TableHead>
-          <SortableHead
-            name="Seconds"
-            column="seconds"
-            sorting={sorting}
-            onSort={sortBy}
-          />
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {sortRows(calls, sorting, sortValues).map((call) => (
-          <CallRow key={call.id} call={call} />
-        ))}
-      </TableBody>
-    </Table>
+    // The container a response takes its width from.
+    <div className="@container">
+      <Table aria-label="Usage Logs">
+        <TableHeader>
+          <TableRow>
+            <SortableHead
+              name="Time"
+              column="time"
+              sorting={sorting}
+              onSort={sortBy}
+            />
+            <SortableHead
+              name="Type"
+              column="type"
+              sorting={sorting}
+              onSort={sortBy}
+            />
+            <SortableHead
+              name="Model"
+              column="model"
+              sorting={sorting}
+              onSort={sortBy}
+            />
+            <SortableHead
+              name="Operation"
+              column="operation"
+              sorting={sorting}
+              onSort={sortBy}
+            />
+            <TableHead>Usage</TableHead>
+            <TableHead>Per $1</TableHead>
+            <SortableHead
+              name="Seconds"
+              column="seconds"
+              sorting={sorting}
+              onSort={sortBy}
+            />
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {sortRows(calls, sorting, sortValues).map((call) => (
+            <CallRows
+              key={call.id}
+              call={call}
+              open={call.id === openCallId}
+              onToggle={() => onOpen(call.id === openCallId ? null : call.id)}
+            />
+          ))}
+        </TableBody>
+      </Table>
+    </div>
   )
 }
 
-function CallRow({ call }: { call: Call }) {
+/** The row of a call and, while it is open, the row with its response. */
+function CallRows({
+  call,
+  open,
+  onToggle,
+}: {
+  call: Call
+  open: boolean
+  onToggle: () => void
+}) {
+  if (call.response === null) return <CallRow call={call} />
   return (
-    <TableRow>
-      <TableCell>{callTime.format(new Date(call.createdAt))}</TableCell>
+    <>
+      <CallRow call={call} toggle={{ open, onToggle }} />
+      {open && <ResponseRow response={call.response} />}
+    </>
+  )
+}
+
+/** The row of a call; with `toggle`, a click on it shows or hides the response. */
+function CallRow({
+  call,
+  toggle,
+}: {
+  call: Call
+  toggle?: { open: boolean; onToggle: () => void }
+}) {
+  return (
+    <TableRow
+      className={cn(toggle && "cursor-pointer")}
+      onClick={toggle?.onToggle}
+    >
+      <TableCell>
+        <span className="flex items-center gap-2">
+          {toggle ? (
+            // Without a handler of its own: pressing it reaches the row as a click.
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label="Expand"
+              aria-expanded={toggle.open}
+            >
+              <HugeiconsIcon
+                icon={ArrowRight01Icon}
+                strokeWidth={2}
+                aria-hidden
+                className={cn(toggle.open && "rotate-90")}
+              />
+            </Button>
+          ) : (
+            // As wide as the button, so the times line up.
+            <span className="size-6 shrink-0" />
+          )}
+          {callTime.format(new Date(call.createdAt))}
+        </span>
+      </TableCell>
       <TableCell>
         <span className="flex items-center gap-2">
           <HugeiconsIcon
@@ -129,6 +200,23 @@ function CallRow({ call }: { call: Call }) {
       <TableCell>{call.callsPerDollar}</TableCell>
       <TableCell>
         {call.processingTimeMs === null ? "-" : call.processingTimeMs / 1000}
+      </TableCell>
+    </TableRow>
+  )
+}
+
+/**
+ * Stays in the visible part of the table, and as wide as it, when the table
+ * scrolls sideways, so the response can be read without scrolling.
+ */
+function ResponseRow({ response }: { response: string }) {
+  return (
+    <TableRow className="hover:bg-transparent">
+      <TableCell colSpan={7} className="p-0 whitespace-normal">
+        <div className="sticky left-0 flex w-[100cqw] flex-col gap-1 p-3">
+          <h2 className="font-medium text-strong-foreground">Response</h2>
+          <p className="wrap-anywhere whitespace-pre-wrap">{response}</p>
+        </div>
       </TableCell>
     </TableRow>
   )

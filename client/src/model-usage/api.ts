@@ -21,6 +21,8 @@ export type Call = {
   /** How many calls of this cost one US dollar pays for; 0 when it cost nothing or its cost is not known. */
   callsPerDollar: number
   processingTimeMs: number | null
+  /** What a chat model answered; `null` when there is nothing to show. */
+  response: string | null
 }
 
 /** Which calls are meant: those that match everything that is not `null`. */

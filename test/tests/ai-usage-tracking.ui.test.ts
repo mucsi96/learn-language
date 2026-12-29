@@ -1,5 +1,5 @@
-import type { Page } from "@playwright/test";
-import { chooseOption, edges, sortDirections, tableColumns, tableData, timeZoneWhereItIs } from "../app.ts";
+import type { Locator, Page } from "@playwright/test";
+import { chooseOption, edges, sortDirections, tableColumns, tableData, textLines, timeZoneWhereItIs } from "../app.ts";
 import { rememberCalls } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { restart } from "../pod.ts";
@@ -24,6 +24,15 @@ const filterSelect = (page: Page, name: string) => page.getByRole("combobox", { 
 const dateFilter = (page: Page) => filterSelect(page, "Filter by date");
 const typeFilter = (page: Page) => filterSelect(page, "Filter by type");
 const operationFilter = (page: Page) => filterSelect(page, "Filter by operation");
+
+const callRow = (page: Page, model: string) =>
+  usageTable(page)
+    .getByRole("row")
+    .filter({ has: page.getByRole("cell", { name: model, exact: true }) });
+const expandButton = (scope: Page | Locator) => scope.getByRole("button", { name: "Expand", exact: true });
+const responseHeading = (page: Page) => page.getByRole("heading", { name: "Response", exact: true });
+/** The place below a call that shows its response under the heading. */
+const response = (page: Page) => usageTable(page).getByRole("cell").filter({ has: responseHeading(page) });
 
 /** Opens the profile menu and chooses `entry`. */
 async function chooseInProfileMenu(page: Page, entry: string) {
@@ -544,4 +553,91 @@ test("the filters stay until the app is loaded anew", async ({ page }) => {
   await expect(dateFilter(page)).toHaveText("Today");
   await expect(typeFilter(page)).toHaveText("All types");
   await expect(operationFilter(page)).toHaveText("All operations");
+});
+
+test("clicking a chat call shows and hides its response", async ({ page }) => {
+  await rememberCalls([
+    {
+      model: "gpt-5.6-sol",
+      task: "TRANSLATION",
+      inputTokens: 100,
+      outputTokens: 50,
+      costUsd: 0.002,
+      processingTimeMs: 1000,
+      response: '{"translation": "dog"}',
+    },
+  ]);
+  const row = callRow(page, "gpt-5.6-sol");
+  const text = page.getByText('{"translation": "dog"}', { exact: true });
+
+  await page.goto(address);
+
+  await expect(expandButton(row)).toHaveAttribute("aria-expanded", "false");
+  await expect(text).toHaveCount(0);
+
+  await row.click();
+
+  await expect(responseHeading(page)).toBeVisible();
+  await expect(text).toBeVisible();
+  await expect(expandButton(row)).toHaveAttribute("aria-expanded", "true");
+
+  await row.click();
+
+  await expect(text).toHaveCount(0);
+  await expect(responseHeading(page)).toHaveCount(0);
+
+  await expandButton(row).click();
+
+  await expect(text).toBeVisible();
+
+  await expandButton(row).click();
+
+  await expect(text).toHaveCount(0);
+});
+
+test("shows one response at a time", async ({ page }) => {
+  await rememberCalls([
+    { model: "gpt-5.6-sol", task: "TRANSLATION", response: "Hund" },
+    { model: "grok-4.6", task: "TRANSLATION", response: "Katze\nKater" },
+  ]);
+  await page.goto(address);
+
+  await callRow(page, "gpt-5.6-sol").click();
+
+  await expect.poll(() => textLines(response(page))).toEqual(["Response", "Hund"]);
+
+  await expandButton(callRow(page, "grok-4.6")).focus();
+  await page.keyboard.press("Enter");
+
+  await expect(page.getByText("Hund", { exact: true })).toHaveCount(0);
+  await expect(response(page)).toHaveCount(1);
+  expect(await textLines(response(page))).toEqual(["Response", "Katze", "Kater"]);
+
+  await chooseOption(page, typeFilter(page), "IMAGE");
+
+  await expectNoCalls(page);
+  await expect(responseHeading(page)).toHaveCount(0);
+
+  await chooseOption(page, typeFilter(page), "All types");
+
+  // The change of filter closed the response, so it does not come back with its call.
+  await expect.poll(() => column(page, "Model")).toEqual(["grok-4.6", "gpt-5.6-sol"]);
+  await expect(responseHeading(page)).toHaveCount(0);
+});
+
+test("calls without a response cannot be opened", async ({ page }) => {
+  await rememberCalls([
+    { model: "ideogram-4", type: "IMAGE", task: "IMAGE_GENERATION" },
+    { model: "eleven_v3", type: "AUDIO", task: "AUDIO_GENERATION" },
+    { model: "gpt-5.5", response: "" },
+  ]);
+  await page.goto(address);
+  await expect.poll(() => column(page, "Model")).toEqual(["gpt-5.5", "eleven_v3", "ideogram-4"]);
+  await expect(expandButton(page)).toHaveCount(0);
+
+  for (const model of ["ideogram-4", "eleven_v3", "gpt-5.5"]) {
+    await callRow(page, model).click();
+
+    await expect(responseHeading(page)).toHaveCount(0);
+  }
 });
