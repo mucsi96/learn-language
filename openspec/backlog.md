@@ -218,7 +218,7 @@ AI completes draft cards, and the learner illustrates, approves and voices them,
 
 Billing alerts, the e-book reader's dictionary, comparing model answers and AI help while studying.
 
-- [~] **F62 `provider-billing-alerts` (new)** - Billing alerts: when an AI provider refuses work for billing reasons, a persistent alert tells the learner and links to that provider's billing page.
+- [x] **F62 `provider-billing-alerts` (new)** - Billing alerts: when an AI provider refuses work for billing reasons, a persistent alert tells the learner and links to that provider's billing page.
   - Scope: one alert per provider with its message and last occurrence, "Open <provider> billing" and "I've resolved billing"; temporary rate limiting is not an alert; a later success does not hide it; resolving an older occurrence keeps a newer one; providers are independent; image billing failures raise the alert too; when no model could complete a draft and one failed for billing reasons, the progress dialog gives the billing message as the reason.
   - Notes: Depends on: F56, F53.
 - [ ] **F63 `ebook-dictionary` (new)** - E-book dictionary lookup: the learner's e-reader plugin looks up a highlighted word in its sentence and shows the translation, an example and the forms.
