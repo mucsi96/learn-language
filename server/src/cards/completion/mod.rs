@@ -12,7 +12,7 @@ use tokio::sync::{mpsc, watch};
 use tokio::task::JoinSet;
 
 use self::draft::{Classification, SentenceDraft, WordDraft};
-use self::questions::Language;
+use self::questions::{Language, Speaker};
 use super::{Readiness, UnknownStoredValue, WordType, store};
 use crate::ai::AiClient;
 use crate::auth::CreateDeck;
@@ -74,6 +74,8 @@ enum Step {
     Gender,
     /// Everything a vocabulary card misses, in all languages at the same time.
     Translations,
+    /// Who says the card's sentences.
+    Speakers,
     /// Pictures of the card's sentence or examples, with the scenes they show.
     Images,
     /// A sentence in one language.
@@ -152,6 +154,14 @@ async fn complete_draft(
             let draft = SentenceDraft::read(card_type, &data).map_err(unusable)?;
             let translations = translate_sentence(ai, pool, &draft, events).await?;
             let mut completed = draft.completed(&translations);
+            if card_type == CardType::Grammar {
+                let (sentence, asked) = (draft.sentence(), [draft.question_text()]);
+                // Only now: without a primary model, the translations are still asked for.
+                let classifiers =
+                    task_models(pool, ChatTask::Classification, NO_CLASSIFICATION_MODEL).await?;
+                let speakers = speakers(ai, pool, &classifiers, sentence, &asked, events).await?;
+                completed = draft::note_speakers(completed, &speakers);
+            }
             if card_type == CardType::Speech {
                 let sentence = draft.sentence();
                 pictures = make_pictures(ai, pool, turns, sentence, &[sentence], events).await?;
@@ -293,6 +303,30 @@ async fn translate_sentence(
         translations.push((language, translation));
     }
     Ok(translations)
+}
+
+/// Has the models tell who says each of the `sentences` of the card known by
+/// `text`, about all of them at the same time. Returns the speakers in the order
+/// of the sentences.
+async fn speakers(
+    ai: &AiClient,
+    pool: &DbPool,
+    models: &TaskModels,
+    text: &str,
+    sentences: &[&str],
+    events: &mpsc::Sender<CompletionEvent>,
+) -> Result<Vec<Speaker>, AppError> {
+    begin(events, text, Step::Speakers).await;
+    let answers = sentences.iter().map(|sentence| {
+        let question = questions::speaker(sentence);
+        let task = ChatTask::Classification;
+        ask(ai, pool, models, task, question, questions::read_speaker)
+    });
+    let answers = future::join_all(answers).await;
+    answers
+        .into_iter()
+        .map(|answer| Ok(answer?.content))
+        .collect()
 }
 
 /// Makes the pictures of each of the `sentences` of the card known by `text`,

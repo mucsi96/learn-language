@@ -4,6 +4,7 @@ import {
   answerDrafts,
   answerScenes,
   answerSpeech,
+  findNoSpeakers,
   makePictures,
   offerVoices,
   type Refusal,
@@ -168,7 +169,11 @@ for (const { work, refused } of [
 }
 
 test("a later success does not hide the alert", async ({ page }) => {
-  await enableModels([{ model: "gpt-5.6-sol", task: "TRANSLATION", primary: true }]);
+  await enableModels([
+    { model: "gpt-5.6-sol", task: "CLASSIFICATION", primary: true },
+    { model: "gpt-5.6-sol", task: "TRANSLATION", primary: true },
+  ]);
+  await findNoSpeakers();
   await createDraft("abfahren", "Wann fährt der Zug ab?");
   await refuseWork("gpt-5.6-sol", billingRefusals.OpenAI.insufficient_quota);
   await completeDraft(page);
@@ -199,7 +204,9 @@ test("raises the alert when another model takes over", async ({ page }) => {
   await enableModels([
     { model: "gpt-5.6-sol", task: "TRANSLATION", primary: true },
     { model: "claude-sonnet-5", task: "TRANSLATION" },
+    { model: "gemini-3.1-pro-preview", task: "CLASSIFICATION", primary: true },
   ]);
+  await findNoSpeakers();
   await createDraft("gehen", "Ich gehe.");
   await refuseWork("gpt-5.6-sol", billingRefusals.OpenAI.insufficient_quota);
   await answerDrafts({ hungarian: { "Ich gehe.": "Megyek." } }, "claude-sonnet-5");

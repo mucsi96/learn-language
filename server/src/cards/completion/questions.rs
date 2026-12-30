@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::cards::{Gender, WordType};
+use crate::cards::{Gender, SpeakerGender, WordType};
 use crate::chat_answers::Question;
 
 /// A language German is translated into.
@@ -166,6 +166,55 @@ pub fn read_gender(text: &str) -> Option<Gender> {
     Some(answer.gender)
 }
 
+/// Who says a sentence, as a model tells it. That it is unclear is an answer, too.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
+pub enum Speaker {
+    Unclear,
+    #[serde(untagged)]
+    Clear(SpeakerGender),
+}
+
+/// Asks whether a man or a woman says the German `sentence`. The question holds
+/// nothing else of the card, so only the sentence can tell.
+pub fn speaker(sentence: &str) -> Question {
+    question(
+        "Tell whether whoever says the German \"sentence\" on a learner's flashcard is male or \
+         female, so that a fitting voice can read it aloud.\n\
+         Answer MALE or FEMALE only when the sentence itself clearly identifies whoever says it \
+         as male or female, such as \"Ich bin Vater.\" or \"Ich bin Lehrerin.\". Otherwise answer \
+         UNCLEAR.\n\
+         These do not tell the speaker:\n\
+         - a person the sentence describes or addresses, such as the brother in \"Mein Bruder \
+         kocht.\"\n\
+         - the grammatical gender of a noun\n\
+         - an occupation the speaker does not claim to have\n\
+         - stereotypes about men and women\n\
+         - anything that is not in the sentence\n\
+         With several speakers, or a quotation that leaves open who speaks, answer UNCLEAR.",
+        &json!({ "sentence": sentence }),
+        "speaker",
+        &json!({
+            "type": "string",
+            "enum": [
+                Speaker::Clear(SpeakerGender::Male),
+                Speaker::Clear(SpeakerGender::Female),
+                Speaker::Unclear,
+            ],
+        }),
+    )
+}
+
+/// Who says the sentence by the answered `text`, if that is a known answer.
+pub fn read_speaker(text: &str) -> Option<Speaker> {
+    #[derive(Deserialize)]
+    struct Answer {
+        speaker: Speaker,
+    }
+    let answer: Answer = serde_json::from_str(text).ok()?;
+    Some(answer.speaker)
+}
+
 /// A question about a `card` whose answer has one `property`, which follows
 /// `schema`. The card's texts are the last line, as JSON, so nothing in them can
 /// blur where they end.
@@ -269,6 +318,30 @@ mod tests {
         ];
         for (text, gender) in genders {
             assert_eq!(read_gender(text), gender, "{text}");
+        }
+    }
+
+    #[test]
+    fn reads_only_known_speakers() {
+        let speakers = [
+            (
+                r#"{ "speaker": "MALE" }"#,
+                Some(Speaker::Clear(SpeakerGender::Male)),
+            ),
+            (
+                r#"{ "speaker": "FEMALE" }"#,
+                Some(Speaker::Clear(SpeakerGender::Female)),
+            ),
+            (r#"{ "speaker": "UNCLEAR" }"#, Some(Speaker::Unclear)),
+            (r#"{ "speaker": "neutral" }"#, None),
+            (r#"{ "speaker": "male" }"#, None),
+            (r#"{ "speaker": null }"#, None),
+            (r#"{ "gender": "MALE" }"#, None),
+            ("MALE", None),
+            ("", None),
+        ];
+        for (text, speaker) in speakers {
+            assert_eq!(read_speaker(text), speaker, "{text}");
         }
     }
 

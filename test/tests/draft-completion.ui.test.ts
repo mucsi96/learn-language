@@ -5,11 +5,13 @@ import {
   answerScenes,
   drawPicture,
   drawScene,
+  findNoSpeakers,
   holdAnswers,
   holdPictures,
   refuseWork,
   releaseAnswers,
   releasePictures,
+  speakerRequests,
   type TranslationRequest,
   translationRequests,
   useTokens,
@@ -321,7 +323,8 @@ test("completes drafts of several card types together", async ({ page }) => {
 
 test("a completed card waits in review and is not studied", async ({ page }) => {
   const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000);
-  await enableModels([{ model: "gpt-5.6-sol", task: "TRANSLATION", primary: true }]);
+  await enableOnlySol();
+  await findNoSpeakers();
   await createSource(grammatik);
   await createGrammarCard({
     id: "gehen-perfekt",
@@ -355,7 +358,8 @@ test("a completed card waits in review and is not studied", async ({ page }) => 
 });
 
 test("completes imported grammar drafts", async ({ page }) => {
-  await enableModels([{ model: "gpt-5.6-sol", task: "TRANSLATION", primary: true }]);
+  await enableOnlySol();
+  await findNoSpeakers();
   await createSource(grammatik);
   await answerDrafts({ hungarian: { "Ich bin nach Hause gegangen.": "Hazamentem." } }, "gpt-5.6-sol");
   await importDrafts(page, "grammatik", [
@@ -391,7 +395,8 @@ test("completes imported grammar drafts", async ({ page }) => {
 });
 
 test("keeps the gaps of a grammar sentence", async ({ page }) => {
-  await enableModels([{ model: "gpt-5.6-sol", task: "TRANSLATION", primary: true }]);
+  await enableOnlySol();
+  await findNoSpeakers();
   await createSource(grammatik);
   await createGrammarCard({
     id: "hund-laeuft",
@@ -411,12 +416,132 @@ test("keeps the gaps of a grammar sentence", async ({ page }) => {
   });
 });
 
+/** Who says the sentence of the card, as stored with it; undefined when no speaker is noted. */
+async function notedSpeaker(id: string): Promise<string | undefined> {
+  const card = await getCard(id);
+  const { examples } = card?.data as { examples: { speakerGender?: string }[] };
+  return examples[0].speakerGender;
+}
+
+test("notes the speakers of grammar sentences", async ({ page }) => {
+  await enableModels([{ model: "gemini-3.1-pro-preview", task: "CLASSIFICATION", primary: true }]);
+  await createSource(grammatik);
+  for (const [id, german, hungarian] of [
+    ["hint-0", "Ich bin Mutter.", "Anya vagyok."],
+    ["hint-1", "Ich bin Vater.", "Apa vagyok."],
+    ["hint-2", "Meine Mutter kommt.", "Jön az anyám."],
+  ]) {
+    await createGrammarCard({ id, sourceId: "grammatik", readiness: "DRAFT", german, hungarian, speaker: "MALE" });
+  }
+  await answerDrafts(
+    { speaker: { "Ich bin Mutter.": "FEMALE", "Ich bin Vater.": "MALE", "Meine Mutter kommt.": "UNCLEAR" } },
+    "gemini-3.1-pro-preview",
+  );
+
+  await completeGrammatik(page, 3);
+
+  await expect(notification(page, "3 card(s) completed")).toBeVisible();
+  expect(await notedSpeaker("hint-0")).toBe("FEMALE");
+  expect(await notedSpeaker("hint-1")).toBe("MALE");
+  expect(await notedSpeaker("hint-2")).toBeUndefined();
+});
+
+test("tells the model what tells the speaker", async ({ page }) => {
+  await enableModels([{ model: "gpt-5.6-sol", task: "CLASSIFICATION", primary: true }]);
+  await createSource(grammatik);
+  await createGrammarCard({
+    id: "kommen",
+    sourceId: "grammatik",
+    readiness: "DRAFT",
+    german: "Meine Mutter kommt.",
+    hungarian: "Jön az anyám.",
+  });
+  await answerDrafts({ speaker: { "Meine Mutter kommt.": "UNCLEAR" } }, "gpt-5.6-sol");
+
+  await completeGrammatik(page);
+
+  await expect(notification(page, "1 card(s) completed")).toBeVisible();
+  const requests = await speakerRequests();
+  expect(requests).toEqual([{ sentence: "Meine Mutter kommt.", prompt: expect.any(String) }]);
+  const [{ prompt }] = requests;
+  expect(prompt).not.toContain("Jön az anyám.");
+  expect(prompt).toMatch(/MALE.*FEMALE.*UNCLEAR/s);
+  expect(prompt).toContain("a person the sentence describes");
+  expect(prompt).toContain("the grammatical gender of a noun");
+  expect(await notedSpeaker("kommen")).toBeUndefined();
+});
+
+test("another model tells the speaker", async ({ page }) => {
+  await enableModels([
+    { model: "gpt-5.6-sol", task: "CLASSIFICATION" },
+    { model: "claude-sonnet-5", task: "CLASSIFICATION" },
+    { model: "grok-4.6", task: "CLASSIFICATION", primary: true },
+  ]);
+  await createSource(grammatik);
+  await createGrammarCard({
+    id: "mutter",
+    sourceId: "grammatik",
+    readiness: "DRAFT",
+    german: "Ich bin Mutter.",
+    hungarian: "Anya vagyok.",
+  });
+  // Without an arranged answer, grok-4.6 refuses.
+  await answerDrafts({ speaker: { "Ich bin Mutter.": "FEMALE" } }, "claude-sonnet-5");
+  await answerDrafts({ speaker: { "Ich bin Mutter.": "neutral" } }, "gpt-5.6-sol");
+
+  await completeGrammatik(page);
+
+  await expect(notification(page, "1 card(s) completed")).toBeVisible();
+  expect((await getCard("mutter"))?.readiness).toBe("IN_REVIEW");
+  expect(await notedSpeaker("mutter")).toBe("FEMALE");
+  expect(await speakerRequests()).toHaveLength(3);
+});
+
+test("no speaker is noted when the primary model finds none", async ({ page }) => {
+  await enableModels([
+    { model: "gpt-5.6-sol", task: "CLASSIFICATION", primary: true },
+    { model: "grok-4.6", task: "CLASSIFICATION" },
+  ]);
+  await createSource(grammatik);
+  await createGrammarCard({
+    id: "muede",
+    sourceId: "grammatik",
+    readiness: "DRAFT",
+    german: "Ich bin müde.",
+    hungarian: "Fáradt vagyok.",
+  });
+  await answerDrafts({ speaker: { "Ich bin müde.": "UNCLEAR" } }, "gpt-5.6-sol");
+  await answerDrafts({ speaker: { "Ich bin müde.": "MALE" } }, "grok-4.6");
+
+  await completeGrammatik(page);
+
+  await expect(notification(page, "1 card(s) completed")).toBeVisible();
+  expect((await getCard("muede"))?.readiness).toBe("IN_REVIEW");
+  expect(await notedSpeaker("muede")).toBeUndefined();
+  expect(await speakerRequests()).toHaveLength(2);
+});
+
+test("a sentence fails without a primary model for Classification", async ({ page }) => {
+  await enableModels([{ model: "gpt-5.6-sol", task: "TRANSLATION", primary: true }]);
+  await createSource(grammatik);
+  await createGrammarCard({ id: "gehen", sourceId: "grammatik", readiness: "DRAFT", german: "Ich gehe." });
+  await answerDrafts({ hungarian: { "Ich gehe.": "Megyek." } }, "gpt-5.6-sol");
+  const draft = await getCard("gehen");
+
+  await completeGrammatik(page);
+
+  await expect(failures(page)).toHaveText(["gehen: Error - No primary chat model configured for Classification"]);
+  expect(await translationRequests()).toHaveLength(1);
+  expect(await getCard("gehen")).toEqual(draft);
+});
+
 test("uses the primary model's answer", async ({ page }) => {
   await enableModels([
     { model: "gpt-5.6-sol", task: "TRANSLATION" },
     { model: "gemini-3.1-pro-preview", task: "TRANSLATION", primary: true },
-    { model: "grok-4.6", task: "CLASSIFICATION" },
+    { model: "grok-4.6", task: "CLASSIFICATION", primary: true },
   ]);
+  await findNoSpeakers();
   await createGehenPerfekt();
   await answerDrafts({ hungarian: { "Ich bin nach Hause gegangen.": "Hazaértem." } }, "gpt-5.6-sol");
   await answerDrafts({ hungarian: { "Ich bin nach Hause gegangen.": "Hazamentem." } }, "gemini-3.1-pro-preview");
@@ -435,6 +560,7 @@ test("uses the primary model's answer", async ({ page }) => {
   expect(await rememberedCalls()).toEqual([
     { model: "gpt-5.6-sol", type: "CHAT", task: "TRANSLATION" },
     { model: "gemini-3.1-pro-preview", type: "CHAT", task: "TRANSLATION" },
+    { model: "grok-4.6", type: "CHAT", task: "CLASSIFICATION" },
   ]);
 });
 
@@ -443,7 +569,9 @@ test("another model takes over in the order of the Data Models page", async ({ p
     { model: "gpt-5.5", task: "TRANSLATION" },
     { model: "claude-sonnet-5", task: "TRANSLATION" },
     { model: "grok-4.6", task: "TRANSLATION", primary: true },
+    { model: "gpt-5.6-sol", task: "CLASSIFICATION", primary: true },
   ]);
+  await findNoSpeakers();
   await createGehenPerfekt();
   // Without an arranged answer, grok-4.6 refuses.
   await answerDrafts({ hungarian: { "Ich bin nach Hause gegangen.": "Hazamentem." } }, "claude-sonnet-5");
@@ -545,7 +673,9 @@ test("does not log a refused call", async ({ page }) => {
   await enableModels([
     { model: "gpt-5.6-sol", task: "TRANSLATION", primary: true },
     { model: "grok-4.6", task: "TRANSLATION" },
+    { model: "claude-sonnet-5", task: "CLASSIFICATION", primary: true },
   ]);
+  await findNoSpeakers();
   await createSource(grammatik);
   await createGrammarCard({ id: "gehen", sourceId: "grammatik", readiness: "DRAFT", german: "Ich gehe." });
   // Without an arranged answer, gpt-5.6-sol refuses.
@@ -554,11 +684,15 @@ test("does not log a refused call", async ({ page }) => {
   await completeGrammatik(page);
 
   await expect(notification(page, "1 card(s) completed")).toBeVisible();
-  expect(await rememberedCalls()).toEqual([{ model: "grok-4.6", type: "CHAT", task: "TRANSLATION" }]);
+  expect(await rememberedCalls()).toEqual([
+    { model: "grok-4.6", type: "CHAT", task: "TRANSLATION" },
+    { model: "claude-sonnet-5", type: "CHAT", task: "CLASSIFICATION" },
+  ]);
 });
 
 test("shows the progress of every card", async ({ page }) => {
-  await enableModels([{ model: "gpt-5.6-sol", task: "TRANSLATION", primary: true }]);
+  await enableOnlySol();
+  await findNoSpeakers();
   await createSource(grammatik);
   await createGrammarCard({ id: "eins", sourceId: "grammatik", readiness: "DRAFT", german: "Ich gehe." });
   await createGrammarCard({ id: "zwei", sourceId: "grammatik", readiness: "DRAFT", german: "Du gehst." });
@@ -593,22 +727,28 @@ test("shows the progress of every card", async ({ page }) => {
 
 /** Adds the source "Grammatik" with the only card gehen, a draft whose translation is held back until it is released. */
 async function createSlowGehen(): Promise<void> {
-  await enableModels([{ model: "gpt-5.6-sol", task: "TRANSLATION", primary: true }]);
+  await enableOnlySol();
+  await findNoSpeakers();
   await createSource(grammatik);
   await createGrammarCard({ id: "gehen", sourceId: "grammatik", readiness: "DRAFT", german: "Ich gehe." });
   await answerDrafts({ hungarian: { "Ich gehe.": "Megyek." } }, "gpt-5.6-sol");
-  await holdAnswers("gpt-5.6-sol");
+  await holdAnswers("hungarian");
 }
 
-test("names the step of a grammar card", async ({ page }) => {
+test("names the steps of a grammar card", async ({ page }) => {
   await createSlowGehen();
+  await holdAnswers("speaker");
 
   await completeGrammatik(page);
   await mark(page, "gehen").hover();
 
   await expect(page.getByText("Ich gehe.: Translating to Hungarian...", { exact: true })).toBeVisible();
 
-  await releaseAnswers("gpt-5.6-sol");
+  await releaseAnswers("hungarian");
+
+  await expect(page.getByText("Ich gehe.: Identifying sentence voices...", { exact: true })).toBeVisible();
+
+  await releaseAnswers("speaker");
 
   await expect(page.getByText("Ich gehe.: Done", { exact: true })).toBeVisible();
 });
@@ -627,7 +767,7 @@ test("the dialog cannot be closed until all cards are finished", async ({ page }
   await expect(close).toHaveCount(0);
   await expect(reviewLink(page)).toHaveCount(0);
 
-  await releaseAnswers("gpt-5.6-sol");
+  await releaseAnswers("hungarian");
 
   await expect(notification(page, "1 card(s) completed")).toBeVisible();
   await expect(reviewLink(page)).toBeVisible();
@@ -816,6 +956,7 @@ async function translationsByLanguage(): Promise<TranslationRequest[]> {
 
 test("keeps a word's forms and a grammar card's pictures", async ({ page }) => {
   await enableModels([{ model: "gpt-5.6-sol", task: "CLASSIFICATION", primary: true }]);
+  await findNoSpeakers();
   await setImageCounts([{ model: "gpt-image-2.6-flare-medium", count: 1 }]);
   await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY,GRAMMAR" });
   await createPictures();
@@ -1512,7 +1653,8 @@ test("makes no pictures without an enabled image model", async ({ page }) => {
 });
 
 test("makes no pictures for grammar and simple cards", async ({ page }) => {
-  await enableOnePictureBy([flare]);
+  await enableOnePictureBy([flare], ["CLASSIFICATION", "IMAGE_DESCRIPTION"]);
+  await findNoSpeakers();
   await answerScenes(["A dog races across a meadow"]);
   await drawPicture(flare, yellowPicture);
   await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "GRAMMAR,SIMPLE" });
@@ -1538,8 +1680,8 @@ test("makes no pictures for grammar and simple cards", async ({ page }) => {
   await expect(notification(page, "2 card(s) completed")).toBeVisible();
   expect(await getCard("hund-laeuft")).toEqual({ ...grammar, readiness: "IN_REVIEW" });
   expect(await getCard("pod")).toEqual({ ...simple, readiness: "READY" });
-  expect(await aiRequests()).toEqual([]);
-  expect(await rememberedCalls()).toEqual([]);
+  expect(await aiRequests()).toHaveLength(1);
+  expect(await rememberedCalls()).toEqual([{ model: "gpt-5.6-sol", type: "CHAT", task: "CLASSIFICATION" }]);
 });
 
 test("leaves out the picture of a model that fails", async ({ page }) => {
@@ -1892,6 +2034,8 @@ test("leaving gives up the pictures of drafts that wait", async ({ page }) => {
 });
 
 test("shows no image calls when no pictures are made", async ({ page }) => {
+  await enableModels([{ model: "gpt-5.6-sol", task: "CLASSIFICATION", primary: true }]);
+  await findNoSpeakers();
   await createSource(grammatik);
   await createGrammarCard({
     id: "gehen",

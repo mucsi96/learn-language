@@ -7,7 +7,13 @@ import { refreshBillingIssues } from "@/provider-billing/api"
 
 /** What the models are asked for while the learner waits. */
 export type CompletionStep =
-  "WORD_TYPE" | "GENDER" | "TRANSLATIONS" | "HUNGARIAN" | "ENGLISH" | "IMAGES"
+  | "WORD_TYPE"
+  | "GENDER"
+  | "TRANSLATIONS"
+  | "HUNGARIAN"
+  | "ENGLISH"
+  | "SPEAKERS"
+  | "IMAGES"
 
 /**
  * What the server tells about a draft's completion: the steps as they begin,
