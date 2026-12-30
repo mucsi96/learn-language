@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useState } from "react"
 import { toast } from "sonner"
 import { fetchApi, fetchFile, fetchFound } from "@/lib/api"
 import { notice } from "@/lib/notice"
@@ -429,6 +430,52 @@ export function useMarkSuggestedKnown(sourceId: string) {
 /** A number of words, such as "1 word" or "2 words". */
 export function countWords(count: number): string {
   return `${count} ${count === 1 ? "word" : "words"}`
+}
+
+/** How AI judged a typed answer. */
+export type AnswerVerdict =
+  | { correct: true }
+  | {
+      correct: false
+      /** What is wrong, as the model wrote it, if it did. */
+      explanation?: string
+    }
+
+/**
+ * Has AI judge the typed `answer` to a card once `enabled`: once for each time
+ * a component using it is mounted, and never again by itself, as every check is
+ * paid for. Only that component gets the verdict, however late it arrives. A
+ * failure is reported by the app's notification.
+ */
+export function useAnswerCheck({
+  sourceId,
+  cardId,
+  answer,
+  enabled,
+}: {
+  sourceId: string
+  cardId: string
+  answer: string
+  enabled: boolean
+}) {
+  const [checkId] = useState(() => crypto.randomUUID())
+  return useQuery({
+    queryKey: ["answer-check", checkId],
+    queryFn: () => {
+      const query = new URLSearchParams({ sourceId, id: cardId })
+      return fetchApi<AnswerVerdict>(`/api/card/answer-check?${query}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ answer }),
+      })
+    },
+    enabled,
+    gcTime: 0,
+    staleTime: Infinity,
+    // A failed check counts as stale all the same.
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  })
 }
 
 /** How the learner remembered a card: they did not know it, or they did. */
