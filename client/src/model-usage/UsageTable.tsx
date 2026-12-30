@@ -23,6 +23,7 @@ import {
   type SortValues,
 } from "@/lib/sorting"
 import type { Call, CallType } from "./api"
+import { Rating } from "./Rating"
 import { taskName } from "./tasks"
 
 const typeSymbols: Record<CallType, IconSvgElement> = {
@@ -110,6 +111,7 @@ export function UsageTable({
               sorting={sorting}
               onSort={sortBy}
             />
+            <TableHead>Rating</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -201,6 +203,7 @@ function CallRow({
       <TableCell>
         {call.processingTimeMs === null ? "-" : call.processingTimeMs / 1000}
       </TableCell>
+      <TableCell>{call.type === "CHAT" && <Rating call={call} />}</TableCell>
     </TableRow>
   )
 }
@@ -212,7 +215,7 @@ function CallRow({
 function ResponseRow({ response }: { response: string }) {
   return (
     <TableRow className="hover:bg-transparent">
-      <TableCell colSpan={7} className="p-0 whitespace-normal">
+      <TableCell colSpan={8} className="p-0 whitespace-normal">
         <div className="sticky left-0 flex w-[100cqw] flex-col gap-1 p-3">
           <h2 className="font-medium text-strong-foreground">Response</h2>
           <p className="wrap-anywhere whitespace-pre-wrap">{response}</p>

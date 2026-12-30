@@ -36,12 +36,12 @@ import { restart } from "../pod.ts";
 import { geminiModel, kore, testVoiceDe } from "../voices.ts";
 
 const address = "/model-usage";
-const headers = ["Time", "Type", "Model", "Operation", "Usage", "Per $1", "Seconds"];
+const headers = ["Time", "Type", "Model", "Operation", "Usage", "Per $1", "Seconds", "Rating"];
 
 const mainHeading = (page: Page) => page.getByRole("heading", { level: 1, name: "Model Usage Logs", exact: true });
 const usageTable = (page: Page) => page.getByRole("table", { name: "Usage Logs", exact: true });
-/** Every column of the log but "Time", which depends on when the test runs. */
-const callsShown = (page: Page) => tableColumns(usageTable(page), headers.slice(1));
+/** Every column of the log but "Time", which depends on when the test runs, and "Rating", which has no text. */
+const callsShown = (page: Page) => tableColumns(usageTable(page), headers.slice(1, -1));
 
 /** The text of each row in the column `header`, from top to bottom. */
 const column = async (page: Page, header: string) =>
@@ -71,6 +71,36 @@ const expandButton = (scope: Page | Locator) => scope.getByRole("button", { name
 const responseHeading = (page: Page) => page.getByRole("heading", { name: "Response", exact: true });
 /** The place below a call that shows its response under the heading. */
 const response = (page: Page) => usageTable(page).getByRole("cell").filter({ has: responseHeading(page) });
+
+const starButton = (scope: Page | Locator, stars: number) =>
+  scope.getByRole("button", { name: `Rate ${stars} stars`, exact: true });
+/** Every star offered to rate a call. */
+const starButtons = (scope: Page | Locator) => scope.getByRole("button", { name: /^Rate \d stars$/ });
+
+/**
+ * Checks that the row of a call shows it rated with `rating` stars, or not rated
+ * for `null`: the stars up to the rating are filled, and assistive technology
+ * learns the rating from their group and the pressed star.
+ */
+async function expectRating(row: Locator, rating: number | null) {
+  const name = rating === null ? "Not rated" : `Rating: ${rating} of 5 stars`;
+  const stars = row.getByRole("group", { name, exact: true }).getByRole("button");
+  await expect(stars).toHaveCount(5);
+  const shown = await stars.evaluateAll((buttons) =>
+    buttons.map((button) => ({
+      name: button.getAttribute("aria-label"),
+      filled: getComputedStyle(button.querySelector("svg")!).fill !== "none",
+      pressed: button.getAttribute("aria-pressed"),
+    })),
+  );
+  expect(shown).toEqual(
+    [1, 2, 3, 4, 5].map((star) => ({
+      name: `Rate ${star} stars`,
+      filled: star <= (rating ?? 0),
+      pressed: String(star === rating),
+    })),
+  );
+}
 
 /** Opens the profile menu and chooses `entry`. */
 async function chooseInProfileMenu(page: Page, entry: string) {
@@ -685,7 +715,7 @@ test("sorts by time, type, model and operation only", async ({ page }) => {
 
   await expect.poll(() => column(page, "Model")).toEqual(["eleven_v3", "ideogram-4", "gpt-5.6-sol"]);
 
-  for (const header of ["Usage", "Per $1"]) {
+  for (const header of ["Usage", "Per $1", "Rating"]) {
     await headerCell(page, header).click();
 
     await expect(headerCell(page, header).getByRole("button")).toHaveCount(0);
@@ -920,6 +950,251 @@ test("calls without a response cannot be opened", async ({ page }) => {
 
     await expect(responseHeading(page)).toHaveCount(0);
   }
+});
+
+test("rates a chat call", async ({ page }) => {
+  await rememberCalls([
+    {
+      model: "gpt-5.6-sol",
+      task: "TRANSLATION",
+      inputTokens: 100,
+      outputTokens: 50,
+      costUsd: 0.002,
+      processingTimeMs: 1000,
+      response: '{"translation": "test"}',
+    },
+  ]);
+  const row = callRow(page, "gpt-5.6-sol");
+  await page.goto(address);
+  await expect(starButtons(page)).toHaveCount(5);
+  await expectRating(row, null);
+  // The summary is read before rating, so it has to follow.
+  await tab(page, "Model Summary").click();
+  await expect(summaryTable(page, "Translation")).toBeVisible();
+  await tab(page, "Usage Logs").click();
+
+  await starButton(row, 4).click();
+
+  await expectRating(row, 4);
+  await expect(page.getByText('{"translation": "test"}', { exact: true })).toHaveCount(0);
+
+  await tab(page, "Model Summary").click();
+
+  await expect
+    .poll(() => tableData(summaryTable(page, "Translation")))
+    .toEqual([
+      { Model: "gpt-5.6-sol", "Total Calls": "1", "Rated Calls": "1", "Avg Rating": "4.00", "Total Cost": "$0.0020" },
+    ]);
+});
+
+test("changes a rating with the keyboard", async ({ page }) => {
+  await rememberCalls([
+    { model: "gpt-5.6-sol", task: "TRANSLATION", response: "Hund", rating: 4 },
+    { model: "grok-4.6", task: "TRANSLATION", response: "Katze" },
+  ]);
+  await page.goto(address);
+  await expectRating(callRow(page, "gpt-5.6-sol"), 4);
+
+  await starButton(callRow(page, "gpt-5.6-sol"), 2).focus();
+  await page.keyboard.press("Enter");
+
+  await expectRating(callRow(page, "gpt-5.6-sol"), 2);
+  await expectRating(callRow(page, "grok-4.6"), null);
+  expect(await column(page, "Model")).toEqual(["grok-4.6", "gpt-5.6-sol"]);
+  await expect(starButton(callRow(page, "gpt-5.6-sol"), 2)).toBeFocused();
+  await expect(responseHeading(page)).toHaveCount(0);
+
+  await page.reload();
+
+  await expectRating(callRow(page, "gpt-5.6-sol"), 2);
+});
+
+test("rating a call leaves its response open", async ({ page }) => {
+  await rememberCalls([{ model: "gpt-5.6-sol", response: "Hund" }]);
+  const row = callRow(page, "gpt-5.6-sol");
+  await page.goto(address);
+  await row.click();
+  await expect(responseHeading(page)).toBeVisible();
+
+  await starButton(row, 3).click();
+
+  await expectRating(row, 3);
+  await expect(responseHeading(page)).toBeVisible();
+});
+
+test("rates a call with an empty response", async ({ page }) => {
+  await rememberCalls([{ model: "gpt-5.5", task: "TRANSLATION", response: "" }]);
+  await page.goto(address);
+
+  await starButton(page, 1).click();
+
+  await expectRating(callRow(page, "gpt-5.5"), 1);
+});
+
+test("clicking the same star clears the rating", async ({ page }) => {
+  await rememberCalls([
+    {
+      model: "gpt-5.6-sol",
+      task: "TRANSLATION",
+      inputTokens: 100,
+      outputTokens: 50,
+      costUsd: 0.002,
+      processingTimeMs: 1000,
+      response: '{"translation": "test"}',
+      rating: 4,
+    },
+  ]);
+  const row = callRow(page, "gpt-5.6-sol");
+  await page.goto(address);
+  await expectRating(row, 4);
+
+  await starButton(row, 4).click();
+
+  await expectRating(row, null);
+
+  await tab(page, "Model Summary").click();
+
+  await expect
+    .poll(() => tableData(summaryTable(page, "Translation")))
+    .toEqual([
+      { Model: "gpt-5.6-sol", "Total Calls": "1", "Rated Calls": "0", "Avg Rating": "-", "Total Cost": "$0.0020" },
+    ]);
+});
+
+test("offers no stars for an image call", async ({ page }) => {
+  await rememberCalls([
+    {
+      model: "ideogram-4",
+      type: "IMAGE",
+      task: "IMAGE_GENERATION",
+      imageCount: 1,
+      costUsd: 0.04,
+      processingTimeMs: 5000,
+    },
+  ]);
+
+  await page.goto(address);
+
+  await expect.poll(() => column(page, "Model")).toEqual(["ideogram-4"]);
+  await expect(starButtons(page)).toHaveCount(0);
+});
+
+test("offers no stars for an audio call", async ({ page }) => {
+  await rememberCalls([
+    {
+      model: "eleven_v3",
+      type: "AUDIO",
+      task: "AUDIO_GENERATION",
+      inputCharacters: 250,
+      costUsd: 0.005,
+      processingTimeMs: 3000,
+    },
+  ]);
+
+  await page.goto(address);
+
+  await expect.poll(() => column(page, "Model")).toEqual(["eleven_v3"]);
+  await expect(starButtons(page)).toHaveCount(0);
+});
+
+test("rates identical answers to the same request together", async ({ page }) => {
+  const call = {
+    model: "gpt-5.6-sol",
+    task: "TRANSLATION",
+    request: "hello",
+    inputTokens: 100,
+    outputTokens: 50,
+    costUsd: 0.002,
+    processingTimeMs: 1000,
+  };
+  await rememberCalls([
+    { ...call, response: '{"translation": "hello"}' },
+    { ...call, response: '{"translation": "hello"}' },
+    { ...call, response: '{"translation": "different"}' },
+  ]);
+  const rows = callRow(page, "gpt-5.6-sol");
+  await page.goto(address);
+  await expect(rows).toHaveCount(3);
+
+  await starButton(rows.nth(2), 4).click();
+
+  await expectRating(rows.nth(2), 4);
+  await expectRating(rows.nth(1), 4);
+  await expectRating(rows.nth(0), null);
+
+  await tab(page, "Model Summary").click();
+
+  await expect
+    .poll(() => tableData(summaryTable(page, "Translation")))
+    .toEqual([
+      { Model: "gpt-5.6-sol", "Total Calls": "3", "Rated Calls": "2", "Avg Rating": "4.00", "Total Cost": "$0.0060" },
+    ]);
+});
+
+test("changes and clears the rating of identical answers together", async ({ page }) => {
+  await rememberCalls([
+    { model: "gpt-5.6-sol", task: "TRANSLATION", request: "dog", response: "Hund", rating: 5 },
+    { model: "grok-4.6", task: "TRANSLATION", request: "dog", response: "Hund", rating: 2 },
+  ]);
+  await page.goto(address);
+
+  await starButton(callRow(page, "gpt-5.6-sol"), 3).click();
+
+  await expectRating(callRow(page, "gpt-5.6-sol"), 3);
+  await expectRating(callRow(page, "grok-4.6"), 3);
+
+  await starButton(callRow(page, "grok-4.6"), 3).click();
+
+  await expectRating(callRow(page, "gpt-5.6-sol"), null);
+  await expectRating(callRow(page, "grok-4.6"), null);
+});
+
+test("the same answer to other requests keeps its rating", async ({ page }) => {
+  await rememberCalls([
+    { model: "gpt-5.6-sol", task: "TRANSLATION", request: "dog", response: "Hund" },
+    { model: "grok-4.6", task: "TRANSLATION", request: "hound", response: "Hund" },
+    { model: "gpt-5.5", task: "TRANSLATION", response: "Hund" },
+    { model: "claude-sonnet-5", task: "TRANSLATION", response: "Hund" },
+  ]);
+  await page.goto(address);
+
+  await starButton(callRow(page, "gpt-5.6-sol"), 5).click();
+  await starButton(callRow(page, "gpt-5.5"), 2).click();
+
+  await expectRating(callRow(page, "gpt-5.6-sol"), 5);
+  await expectRating(callRow(page, "gpt-5.5"), 2);
+  await expectRating(callRow(page, "grok-4.6"), null);
+  await expectRating(callRow(page, "claude-sonnet-5"), null);
+});
+
+test("reports that rating failed and keeps the rating", async ({ page }) => {
+  await rememberCalls([{ model: "gpt-5.6-sol", rating: 4 }]);
+  await page.route("**/api/model-usage-logs/*/rating", (route) =>
+    route.fulfill({ status: 503, json: { error: "Service unavailable" } }),
+  );
+  await page.goto(address);
+
+  await starButton(page, 2).click();
+
+  await expect(notification(page)).toHaveText(/^An error occurred\.\s*Service unavailable$/);
+  await expectRating(callRow(page, "gpt-5.6-sol"), 4);
+});
+
+test("reports that a cleared call cannot be rated", async ({ page, context }) => {
+  await rememberCalls([{ model: "gpt-5.6-sol" }]);
+  await page.goto(address);
+  const secondTab = await context.newPage();
+  await secondTab.goto(address);
+  await expectRating(callRow(page, "gpt-5.6-sol"), null);
+  await expectRating(callRow(secondTab, "gpt-5.6-sol"), null);
+
+  await clearButton(page).click();
+  await expectNoCalls(page);
+  const answer = secondTab.waitForResponse("**/api/model-usage-logs/*/rating");
+  await starButton(secondTab, 5).click();
+
+  expect((await answer).status()).toBe(404);
+  await expect(notification(secondTab)).toHaveText(/^An error occurred\./);
 });
 
 test("clears today's calls", async ({ page }) => {
