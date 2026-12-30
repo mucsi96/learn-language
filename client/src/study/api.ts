@@ -18,6 +18,8 @@ export type SimpleStudyCard = {
   backText: string
   topic?: string
   category?: string
+  /** Whether the learner practises typing the answer. */
+  typingPractice: boolean
 }
 
 /** The part of speech of a vocabulary card's word. */
@@ -290,7 +292,8 @@ function fetchIntroduction(sessionId: string): Promise<IntroducedCard[]> {
 /**
  * The session's card to study next: the first in its order that is ready and
  * due before the end of the learner's day, or `null` when none is left, also
- * because the session was discarded.
+ * because the session was discarded. Never shown from an earlier visit, as the
+ * card or its source may have changed since.
  */
 export function useNextCard(sourceId: string, sessionId: string) {
   return useQuery({
@@ -303,6 +306,7 @@ export function useNextCard(sourceId: string, sessionId: string) {
         `/api/study/sessions/${encodeURIComponent(sessionId)}/next-card?${query}`
       )
     },
+    gcTime: 0,
     staleTime: 0,
     // The card on screen stays until the learner is done with it.
     refetchOnWindowFocus: false,

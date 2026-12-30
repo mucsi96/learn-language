@@ -498,12 +498,14 @@ pub struct QueuedCard {
     pub state: CardState,
 }
 
-/// A card to study: its identifier, whether it is flagged, its content, whose
-/// turn it is, no one's (`None`) in a session studied alone, and every card
-/// left in the session in its order, this one first.
+/// A card to study: its identifier, whether it is flagged, whether its source
+/// has typing practice turned on, its content, whose turn it is, no one's
+/// (`None`) in a session studied alone, and every card left in the session in
+/// its order, this one first.
 pub struct DueCard {
     pub id: String,
     pub flagged: bool,
+    pub typing_practice: bool,
     pub content: CardContent,
     pub turn: Option<Turn>,
     pub queue: Vec<QueuedCard>,
@@ -567,26 +569,29 @@ async fn due_card(
 ) -> Result<DueCard, NextCardError> {
     type Row = (
         bool,
+        bool,
         String,
         serde_json::Value,
         String,
         Option<(i32, String)>,
     );
-    let (flagged, card_type, data, mode, partner): Row = study_session_cards::table
-        .inner_join(cards::table)
-        .inner_join(study_sessions::table)
-        .left_join(learning_partners::table)
-        .filter(study_session_cards::session_id.eq(session_id))
-        .filter(study_session_cards::card_id.eq(&card_id))
-        .select((
-            cards::flagged,
-            cards::type_,
-            cards::data,
-            study_sessions::study_mode,
-            (learning_partners::id, learning_partners::name).nullable(),
-        ))
-        .first(conn)
-        .await?;
+    let (flagged, typing_practice, card_type, data, mode, partner): Row =
+        study_session_cards::table
+            .inner_join(cards::table)
+            .inner_join(study_sessions::table.inner_join(sources::table))
+            .left_join(learning_partners::table)
+            .filter(study_session_cards::session_id.eq(session_id))
+            .filter(study_session_cards::card_id.eq(&card_id))
+            .select((
+                cards::flagged,
+                sources::typing_practice,
+                cards::type_,
+                cards::data,
+                study_sessions::study_mode,
+                (learning_partners::id, learning_partners::name).nullable(),
+            ))
+            .first(conn)
+            .await?;
     let turn = match StudyMode::parse(&mode).ok_or(NextCardError::Mode(mode))? {
         StudyMode::Solo => None,
         StudyMode::WithPartner => Some(Turn::of(partner)),
@@ -594,6 +599,7 @@ async fn due_card(
     Ok(DueCard {
         id: card_id,
         flagged,
+        typing_practice,
         content: CardContent::parse(card_type, data)?,
         turn,
         queue,

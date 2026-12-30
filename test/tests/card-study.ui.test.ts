@@ -1465,7 +1465,7 @@ test("typing in a text field does not turn or grade the card", async ({ page }) 
   await studyPiros(page);
   await flashcard(page).click();
   await expect(correctButton(page)).toBeVisible();
-  // The study page has no text field of its own.
+  // The study page has no text field of its own while an answer is revealed.
   await page.evaluate(() => {
     const notes = document.createElement("input");
     notes.setAttribute("aria-label", "Notes");

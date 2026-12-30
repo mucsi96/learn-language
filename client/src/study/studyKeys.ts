@@ -23,13 +23,26 @@ function isTextField(target: EventTarget | null): boolean {
 }
 
 /**
+ * Whether the press is one of its own: not a held key repeating, text being
+ * composed or a shortcut with Ctrl, Alt or Command/Windows.
+ */
+export function isPlainPress(event: KeyboardEvent): boolean {
+  return !(
+    event.repeat ||
+    event.isComposing ||
+    event.ctrlKey ||
+    event.altKey ||
+    event.metaKey
+  )
+}
+
+/**
  * The study action of a key press, or `null` when the press is left alone: a
  * held key repeating, text being composed or typed, a shortcut with Ctrl, Alt
  * or Command/Windows, or Enter on a focused button, link or menu item.
  */
 export function studyKeyAction(event: KeyboardEvent): StudyKeyAction | null {
-  if (event.repeat || event.isComposing) return null
-  if (event.ctrlKey || event.altKey || event.metaKey) return null
+  if (!isPlainPress(event)) return null
   if (isTextField(event.target)) return null
   if (event.key === "Enter") {
     const owner =
