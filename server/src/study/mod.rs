@@ -335,6 +335,8 @@ enum StudyCard {
         topic: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         category: Option<String>,
+        /// Whether the learner practises typing the answer.
+        typing_practice: bool,
     },
     Vocabulary {
         id: String,
@@ -452,13 +454,14 @@ impl From<store::DueCard> for NextCard {
         store::DueCard {
             id,
             flagged,
+            typing_practice,
             content,
             turn,
             queue,
         }: store::DueCard,
     ) -> Self {
         Self {
-            card: StudyCard::new(id, flagged, content),
+            card: StudyCard::new(id, flagged, typing_practice, content),
             turn: turn.map(WireTurn::from),
             queue: queue.into_iter().map(QueuedCard::from).collect(),
         }
@@ -466,7 +469,7 @@ impl From<store::DueCard> for NextCard {
 }
 
 impl StudyCard {
-    fn new(id: String, flagged: bool, content: store::CardContent) -> Self {
+    fn new(id: String, flagged: bool, typing_practice: bool, content: store::CardContent) -> Self {
         match content {
             store::CardContent::Simple(texts) => Self::Simple {
                 id,
@@ -475,6 +478,7 @@ impl StudyCard {
                 back_text: texts.back_text,
                 topic: texts.topic,
                 category: texts.category,
+                typing_practice,
             },
             store::CardContent::Vocabulary(data) => Self::Vocabulary {
                 id,

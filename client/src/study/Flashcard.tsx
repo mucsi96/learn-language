@@ -3,6 +3,7 @@ import { Separator } from "@/components/ui/separator"
 import type { SimpleStudyCard, StudyCard } from "./api"
 import { GrammarFaces } from "./GrammarFaces"
 import { SentenceFaces } from "./SentenceFaces"
+import { TypedAnswer } from "./TypedAnswer"
 import { VocabularyFaces } from "./VocabularyFaces"
 
 /**
@@ -26,15 +27,23 @@ export function Flashcard({
       onClick={onToggle}
       className="relative col-span-full min-h-0 cursor-pointer overflow-y-auto rounded-xl bg-card break-words text-card-foreground ring-1 ring-border"
     >
-      <Faces card={card} revealed={revealed} />
+      <Faces card={card} revealed={revealed} onReveal={onToggle} />
     </section>
   )
 }
 
-function Faces({ card, revealed }: { card: StudyCard; revealed: boolean }) {
+function Faces({
+  card,
+  revealed,
+  onReveal,
+}: {
+  card: StudyCard
+  revealed: boolean
+  onReveal: () => void
+}) {
   switch (card.type) {
     case "SIMPLE":
-      return <SimpleFaces card={card} revealed={revealed} />
+      return <SimpleFaces card={card} revealed={revealed} onReveal={onReveal} />
     case "VOCABULARY":
       return <VocabularyFaces card={card} revealed={revealed} />
     case "SPEECH":
@@ -46,14 +55,17 @@ function Faces({ card, revealed }: { card: StudyCard; revealed: boolean }) {
 
 /**
  * A simple card: its category and topic when it has them, then the question,
- * and once `revealed` the answer below a line.
+ * and once `revealed` the answer below a line. With typing practice the learner's
+ * own answer comes between them; Enter in its field calls `onReveal`.
  */
 function SimpleFaces({
   card,
   revealed,
+  onReveal,
 }: {
   card: SimpleStudyCard
   revealed: boolean
+  onReveal: () => void
 }) {
   const labels = [
     { term: "Category", value: card.category },
@@ -73,6 +85,9 @@ function SimpleFaces({
         </dl>
       )}
       <Markdown>{card.frontText}</Markdown>
+      {card.typingPractice && (
+        <TypedAnswer revealed={revealed} onReveal={onReveal} />
+      )}
       {revealed && (
         <>
           <Separator />
