@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::AppState;
 use crate::auth::{CreateDeck, ReadDecks};
 use crate::cards::{Gender, WordType};
+use crate::chat_model_settings::{self, ChatTask};
 use crate::db::DbConn;
 use crate::error::AppError;
 use crate::extract;
@@ -337,6 +338,8 @@ enum StudyCard {
         category: Option<String>,
         /// Whether the learner practises typing the answer.
         typing_practice: bool,
+        /// Whether there is a model to check a typed answer with.
+        answer_check_available: bool,
     },
     Vocabulary {
         id: String,
@@ -449,8 +452,8 @@ impl From<store::Turn> for WireTurn {
     }
 }
 
-impl From<store::DueCard> for NextCard {
-    fn from(
+impl NextCard {
+    fn new(
         store::DueCard {
             id,
             flagged,
@@ -459,9 +462,16 @@ impl From<store::DueCard> for NextCard {
             turn,
             queue,
         }: store::DueCard,
+        answer_check_available: bool,
     ) -> Self {
         Self {
-            card: StudyCard::new(id, flagged, typing_practice, content),
+            card: StudyCard::new(
+                id,
+                flagged,
+                typing_practice,
+                answer_check_available,
+                content,
+            ),
             turn: turn.map(WireTurn::from),
             queue: queue.into_iter().map(QueuedCard::from).collect(),
         }
@@ -469,7 +479,13 @@ impl From<store::DueCard> for NextCard {
 }
 
 impl StudyCard {
-    fn new(id: String, flagged: bool, typing_practice: bool, content: store::CardContent) -> Self {
+    fn new(
+        id: String,
+        flagged: bool,
+        typing_practice: bool,
+        answer_check_available: bool,
+        content: store::CardContent,
+    ) -> Self {
         match content {
             store::CardContent::Simple(texts) => Self::Simple {
                 id,
@@ -479,6 +495,7 @@ impl StudyCard {
                 topic: texts.topic,
                 category: texts.category,
                 typing_practice,
+                answer_check_available,
             },
             store::CardContent::Vocabulary(data) => Self::Vocabulary {
                 id,
@@ -518,10 +535,18 @@ async fn next_card(
     if !store::session_exists(&mut conn, &session_id).await? {
         return Err(AppError::NotFound);
     }
-    let card = store::next_card(&mut conn, &session_id, due_before.naive_utc())
+    let Some(card) = store::next_card(&mut conn, &session_id, due_before.naive_utc())
         .await
-        .map_err(AppError::internal)?;
-    Ok(Json(card.map(NextCard::from)))
+        .map_err(AppError::internal)?
+    else {
+        return Ok(Json(None));
+    };
+    // Only the answers to simple cards are typed.
+    let answer_check_available = matches!(card.content, store::CardContent::Simple(_))
+        && chat_model_settings::primary_model(&mut conn, ChatTask::AnswerCheck)
+            .await?
+            .is_some();
+    Ok(Json(Some(NextCard::new(card, answer_check_available))))
 }
 
 /// How the learner says they remembered a card.

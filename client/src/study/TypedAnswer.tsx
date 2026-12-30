@@ -16,13 +16,16 @@ const codeTypography = "font-mono text-sm leading-normal font-normal"
 /**
  * The learner's own answer to a card: a field to type it into, where Enter calls
  * `onReveal`, and once `revealed` the typed text, or nothing when it is blank.
+ * Without `checkAvailable` a notice with that text tells that it is not checked.
  * The text is kept as long as the card stays shown.
  */
 export function TypedAnswer({
   revealed,
+  checkAvailable,
   onReveal,
 }: {
   revealed: boolean
+  checkAvailable: boolean
   onReveal: () => void
 }) {
   const [text, setText] = useState("")
@@ -30,7 +33,7 @@ export function TypedAnswer({
   if (!revealed)
     return <AnswerField text={text} onChange={setText} onEnter={onReveal} />
   if (text.trim() === "") return null
-  return <ShownAnswer text={text} />
+  return <ShownAnswer text={text} checkAvailable={checkAvailable} />
 }
 
 /**
@@ -91,7 +94,13 @@ function AnswerField({
   )
 }
 
-function ShownAnswer({ text }: { text: string }) {
+function ShownAnswer({
+  text,
+  checkAvailable,
+}: {
+  text: string
+  checkAvailable: boolean
+}) {
   const id = useId()
 
   return (
@@ -102,6 +111,11 @@ function ShownAnswer({ text }: { text: string }) {
       <p className={`${codeTypography} wrap-anywhere whitespace-pre-wrap`}>
         {text}
       </p>
+      {!checkAvailable && (
+        <p role="alert" className="text-sm text-muted-foreground">
+          Could not check your answer.
+        </p>
+      )}
     </div>
   )
 }

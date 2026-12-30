@@ -9,4 +9,4 @@ The tests are in the new `test/tests/typing-practice.ui.test.ts`. Each checkbox 
 
 ## 2. Tell when the answer cannot be checked
 
-- [ ] 2.1 Show the notice. Server: `answerCheckAvailable` on simple cards of `next-card`, from `chat_model_settings::primary_model`. Client: the notice "Could not check your answer." with the typed answer in `TypedAnswer.tsx`. Verify with "tells that the answer could not be checked" and "shows no notice with a primary model", and with "spaces alone are no answer", which has no enabled model. Scenarios: Answer checking is unavailable; No notice with a primary model; Revealing without an answer.
+- [x] 2.1 Show the notice. Server: `answerCheckAvailable` on simple cards of `next-card`, from `chat_model_settings::primary_model`. Client: the notice "Could not check your answer." with the typed answer in `TypedAnswer.tsx`. Verify with "tells that the answer could not be checked" and "shows no notice with a primary model", and with "spaces alone are no answer", which has no enabled model. Scenarios: Answer checking is unavailable; No notice with a primary model; Revealing without an answer.

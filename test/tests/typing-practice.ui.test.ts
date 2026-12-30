@@ -7,7 +7,7 @@ import {
   goWithinApp,
 } from "../app.ts";
 import { createVocabularyCard } from "../cards.ts";
-import { createCard, createSource, getReviewLogs } from "../db.ts";
+import { createCard, createSource, enableModels, getReviewLogs } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 
 // Cards graded today come back before the learner's midnight, so the browser's
@@ -27,6 +27,8 @@ const answerField = (page: Page) => flashcard(page).getByRole("textbox", { name:
 const typedAnswer = (page: Page) => flashcard(page).getByRole("group", { name: "Your answer", exact: true });
 /** The text of the typed answer alone. */
 const typedText = (page: Page) => typedAnswer(page).getByRole("paragraph");
+/** The notice that comes with a typed answer that cannot be checked. */
+const notice = (page: Page) => page.getByRole("alert");
 const expectedAnswer = (page: Page) => page.getByText("The smallest deployable unit.", { exact: true });
 
 /** How a card in the review state has been learned so far. */
@@ -239,7 +241,7 @@ test("spaces alone are no answer", async ({ page }) => {
   await expect(page.getByText("Your answer")).toHaveCount(0);
   await expect(answerField(page)).toHaveCount(0);
   await expect(typedAnswer(page)).toHaveCount(0);
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(notice(page)).toHaveCount(0);
 });
 
 test("shows the answer exactly as typed", async ({ page }) => {
@@ -466,4 +468,51 @@ test("a held study key types nothing into the next answer field", async ({ page 
   await page.keyboard.type("kubectl");
 
   await expect(answerField(page)).toHaveValue("kubectl");
+});
+
+test("tells that the answer could not be checked", async ({ page }) => {
+  await createSource({
+    id: "ckad-check-nomodel",
+    name: "CKAD Check No Model",
+    languageLevel: "A1",
+    aiLanguage: "ENGLISH",
+    typingPractice: true,
+  });
+  await createCard({
+    id: "ckad-check-nomodel-pod",
+    sourceId: "ckad-check-nomodel",
+    readiness: "READY",
+    frontText: "What is a **Pod**?",
+    backText: "The smallest deployable unit.",
+    ...inReview,
+  });
+  await startStudying(page, "ckad-check-nomodel");
+  await typeAnswer(page, "The smallest deployable unit.");
+
+  await expect(answerField(page)).toHaveValue("The smallest deployable unit.");
+  await expect(notice(page)).toHaveCount(0);
+
+  await page.keyboard.press("Enter");
+
+  await expect(typedAnswer(page).getByRole("alert")).toHaveText("Could not check your answer.");
+  await expect(typedText(page)).toHaveText("The smallest deployable unit.");
+  // Beside its label and the notice there is no verdict.
+  await expect(typedAnswer(page)).toHaveText("Your answerThe smallest deployable unit.Could not check your answer.");
+
+  await correctButton(page).click();
+
+  await expect(page.getByText("All caught up!", { exact: true })).toBeVisible();
+  expect((await getReviewLogs("ckad-check-nomodel-pod")).map(({ rating }) => rating)).toEqual([3]);
+});
+
+test("shows no notice with a primary model", async ({ page }) => {
+  await enableModels([{ model: "gpt-5.6-sol", task: "ANSWER_CHECK", primary: true }]);
+  await createCkadTyping();
+  await startStudying(page, "ckad-typing");
+  await typeAnswer(page, "The smallest deployable unit.");
+
+  await page.keyboard.press("Enter");
+
+  await expect(typedText(page)).toHaveText("The smallest deployable unit.");
+  await expect(notice(page)).toHaveCount(0);
 });
