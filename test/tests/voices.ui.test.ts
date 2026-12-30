@@ -1,7 +1,25 @@
 import type { Locator, Page } from "@playwright/test";
 import { failVoices, offerVoices } from "../ai.ts";
-import { chooseOption, edges, tableColumns } from "../app.ts";
-import { createVoices, forgetVoiceSetup, rememberedVoices, voicesForAudio } from "../db.ts";
+import {
+  chooseOption,
+  edges,
+  expectNoSidewaysScrolling,
+  expectWithinScreenWidth,
+  tableColumns,
+} from "../app.ts";
+import { playableSeconds } from "../audio.ts";
+import { createWithAudio, readiness } from "../audio-making.ts";
+import {
+  cardAudio,
+  createSource,
+  createVoices,
+  forgetFrontAudioSetup,
+  forgetVoiceSetup,
+  rememberedFrontAudio,
+  rememberedVoices,
+  setFrontAudio,
+  voicesForAudio,
+} from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { restart } from "../pod.ts";
 import {
@@ -23,6 +41,9 @@ const voicesAddress = /\/api\/voices$/;
 
 /** Where the app changes and deletes one voice. */
 const voiceAddress = /\/api\/voices\/\d+$/;
+
+/** Where the app reads and changes whether front audio is on. */
+const frontAudioAddress = /\/api\/front-audio$/;
 
 /** The options of the Gemini voices, in the order they are offered. */
 const geminiOptions = [
@@ -59,6 +80,7 @@ const geminiOptions = [
 ].map((name) => `${name} (German, Hungarian)`);
 
 const heading = (page: Page) => page.getByRole("heading", { level: 1, name: "Voice", exact: true });
+const frontAudioSwitch = (page: Page) => page.getByRole("switch", { name: "Front audio", exact: true });
 const languageHeading = (page: Page, language: string) =>
   page.getByRole("heading", { level: 2, name: language, exact: true });
 /** The table of the voices for `language`, such as "German". */
@@ -96,11 +118,11 @@ const errorNotification = (page: Page) =>
     .getByRole("listitem")
     .filter({ hasText: "An error occurred." });
 
-/** Holds back the learner's voices until the returned function is called. */
-async function holdBackVoices(page: Page): Promise<() => void> {
+/** Holds back what the app asks for at `address` until the returned function is called. */
+async function holdBack(page: Page, address: RegExp): Promise<() => void> {
   let answer = () => {};
   const answering = new Promise<void>((resolve) => (answer = resolve));
-  await page.route(voicesAddress, async (route) => {
+  await page.route(address, async (route) => {
     await answering;
     await route.fallback();
   });
@@ -108,14 +130,14 @@ async function holdBackVoices(page: Page): Promise<() => void> {
 }
 
 /**
- * Holds back the changes the app saves until the returned function is called,
- * which makes them fail with the reason "Service unavailable".
+ * Holds back the changes the app saves at `address` until the returned function
+ * is called, which makes them fail with the reason "Service unavailable".
  */
-async function failChanges(page: Page): Promise<() => void> {
+async function failChanges(page: Page, address: RegExp): Promise<() => void> {
   let fail = () => {};
   const failing = new Promise<void>((resolve) => (fail = resolve));
-  await page.route(voiceAddress, async (route) => {
-    if (route.request().method() !== "PATCH") return route.fallback();
+  await page.route(address, async (route) => {
+    if (route.request().method() === "GET") return route.fallback();
     await failing;
     await route.fulfill({ status: 503, json: { error: "Service unavailable" } });
   });
@@ -310,7 +332,7 @@ test("setting up keeps the voices already stored", async ({ page }) => {
 
 test("placeholder rows stand in while the voices load", async ({ page }) => {
   await createVoices([{ voiceId: "voice-1", displayName: "German Voice" }]);
-  const answer = await holdBackVoices(page);
+  const answer = await holdBack(page, voicesAddress);
 
   await page.goto(address);
 
@@ -372,7 +394,7 @@ test("disables and enables a voice", async ({ page }) => {
 test("the switch goes back when saving fails", async ({ page }) => {
   await createVoices([{ voiceId: "voice-1", displayName: "Test Voice" }]);
   const remembered = await rememberedVoices();
-  const fail = await failChanges(page);
+  const fail = await failChanges(page, voiceAddress);
   await page.goto(address);
   const row = voiceRow(page, "Test Voice");
 
@@ -410,7 +432,7 @@ test("changes the gender of a voice", async ({ page }) => {
 test("the gender goes back when saving fails", async ({ page }) => {
   await createVoices([{ voiceId: "voice-1", displayName: "Test Voice" }]);
   const remembered = await rememberedVoices();
-  const fail = await failChanges(page);
+  const fail = await failChanges(page, voiceAddress);
   await page.goto(address);
   const gender = genderChoice(voiceRow(page, "Test Voice"));
 
@@ -840,3 +862,138 @@ test("adds the same voice with another model", async ({ page }) => {
       { Name: "Test Voice DE", Model: "Eleven v4" },
     ]);
 });
+
+test("front audio is on until it is turned off", async ({ page }) => {
+  await page.goto(address);
+
+  await expect(emptyState(page)).toBeVisible();
+  await expect(frontAudioSwitch(page)).toBeChecked();
+  expect((await edges(frontAudioSwitch(page))).bottom).toBeLessThanOrEqual((await edges(emptyState(page))).top);
+});
+
+test("shows above the voices that front audio is off", async ({ page }) => {
+  await createVoices([{ voiceId: "voice-1", displayName: "German Voice" }]);
+  await setFrontAudio(false);
+
+  await page.goto(address);
+
+  await expect(languageHeading(page, "German")).toBeVisible();
+  await expect(frontAudioSwitch(page)).not.toBeChecked();
+  expect((await edges(frontAudioSwitch(page))).bottom).toBeLessThanOrEqual(
+    (await edges(languageHeading(page, "German"))).top,
+  );
+});
+
+test("the front audio switch fits a phone screen", async ({ page }) => {
+  await createVoices([{ voiceId: "voice-1", displayName: "German Voice" }]);
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  await page.goto(address);
+
+  await expect(germanVoice(page)).toBeVisible();
+  await expectWithinScreenWidth(page, [frontAudioSwitch(page), page.getByText("Front audio", { exact: true })]);
+  await expectNoSidewaysScrolling(page);
+});
+
+test("front audio stays off", async ({ page }) => {
+  await page.goto(address);
+
+  await frontAudioSwitch(page).click();
+
+  await expect(frontAudioSwitch(page)).not.toBeChecked();
+  await expect.poll(rememberedFrontAudio).toBe(1);
+
+  await page.reload();
+
+  await expect(frontAudioSwitch(page)).not.toBeChecked();
+});
+
+test("turns front audio on again", async ({ page }) => {
+  await setFrontAudio(false);
+  await page.goto(address);
+  await expect(frontAudioSwitch(page)).not.toBeChecked();
+
+  await frontAudioSwitch(page).click();
+  await expect.poll(rememberedFrontAudio).toBe(0);
+  await page.reload();
+
+  await expect(frontAudioSwitch(page)).toBeChecked();
+  expect(await rememberedFrontAudio()).toBe(0);
+});
+
+test("turning front audio off changes no voice, card or audio", async ({ page }) => {
+  await createVoices([{ voiceId: testVoiceHu.id, language: "hu", displayName: "Hungarian Voice" }]);
+  const voices = await rememberedVoices();
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" });
+  await createWithAudio({ id: "haus-haz", word: "Haus", hungarian: "ház" });
+  const audio = await cardAudio("haus-haz");
+  expect(audio.map(({ text }) => text)).toEqual(["Haus", "ház"]);
+  await page.goto(address);
+
+  await frontAudioSwitch(page).click();
+
+  await expect(frontAudioSwitch(page)).not.toBeChecked();
+  await expect.poll(rememberedFrontAudio).toBe(1);
+  await expect(disableSwitch(voiceRow(page, "Hungarian Voice"))).toBeChecked();
+  expect(await rememberedVoices()).toEqual(voices);
+  expect(await readiness("haus-haz")).toBe("READY");
+  expect(await cardAudio("haus-haz")).toEqual(audio);
+  for (const { sound } of audio) {
+    expect(await playableSeconds(page, sound)).toBeGreaterThan(0);
+  }
+});
+
+test("the front audio switch goes back when saving fails", async ({ page }) => {
+  const fail = await failChanges(page, frontAudioAddress);
+  await page.goto(address);
+
+  await frontAudioSwitch(page).click();
+
+  await expect(frontAudioSwitch(page)).not.toBeChecked();
+
+  fail();
+
+  await expect(errorNotification(page)).toHaveText(/An error occurred\.\s*Service unavailable/);
+  await expect(frontAudioSwitch(page)).toBeChecked();
+  expect(await rememberedFrontAudio()).toBeUndefined();
+});
+
+test("the front audio switch appears once the choice is known", async ({ page }) => {
+  await setFrontAudio(false);
+  const answer = await holdBack(page, frontAudioAddress);
+
+  await page.goto(address);
+
+  await expect(heading(page)).toBeVisible();
+  await expect(emptyState(page)).toBeVisible();
+  await expect(frontAudioSwitch(page)).toHaveCount(0);
+
+  answer();
+
+  await expect(frontAudioSwitch(page)).not.toBeChecked();
+});
+
+test("a front audio choice that fails to load leaves the voices", async ({ page }) => {
+  await createVoices([{ voiceId: "voice-1", displayName: "German Voice" }]);
+  await page.route(frontAudioAddress, (route) =>
+    route.fulfill({ status: 503, json: { error: "Service unavailable" } }),
+  );
+
+  await page.goto(address);
+
+  await expect(errorNotification(page)).toHaveText(/An error occurred\.\s*Service unavailable/);
+  await expect(germanVoice(page)).toBeVisible();
+  await expect(frontAudioSwitch(page)).toHaveCount(0);
+});
+
+for (const choice of ["off", "on"]) {
+  test(`setting up keeps front audio ${choice}`, async ({ page }) => {
+    await setFrontAudio(choice === "on");
+    await forgetFrontAudioSetup();
+    await restart("server");
+
+    await page.goto(address);
+
+    await expect(frontAudioSwitch(page)).toBeChecked({ checked: choice === "on" });
+  });
+}

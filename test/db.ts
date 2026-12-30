@@ -954,6 +954,17 @@ export async function rememberedFrontAudio(): Promise<number | undefined> {
   return rows[0]?.value;
 }
 
+/** The version Diesel records for the migration `create_audio_settings`. */
+const frontAudioSetupVersion = "202612301807580000";
+
+/**
+ * Makes the product forget that it has been set up to remember front audio, so
+ * the next start of the server sets that up again on the choice stored by then.
+ */
+export async function forgetFrontAudioSetup(): Promise<void> {
+  await forgetMigration(frontAudioSetupVersion);
+}
+
 /** An audio of a card, as the product remembers it. */
 export type CardAudio = {
   /** What it reads. */

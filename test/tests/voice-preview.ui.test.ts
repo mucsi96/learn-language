@@ -12,7 +12,15 @@ import {
 import { chooseOption, edges, textLines, themeColor } from "../app.ts";
 import { listen, type Reading } from "../audio.ts";
 import { createVocabularyCard } from "../cards.ts";
-import { createCard, createSource, createVoices, getCard, rememberedCalls, rememberedVoices } from "../db.ts";
+import {
+  createCard,
+  createSource,
+  createVoices,
+  getCard,
+  rememberedCalls,
+  rememberedVoices,
+  setFrontAudio,
+} from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { billingAlert, billingReason, billingRefusals } from "../provider-billing.ts";
 import { accountVoices, geminiModel, kore, multilingualVoice, puck, testVoiceDe, testVoiceHu } from "../voices.ts";
@@ -459,6 +467,21 @@ test("a German and a Hungarian voice read the card", async ({ page }) => {
       { voice: testVoiceHu.id, model: "eleven_v3", language: "hu", text: "A ház nagy." },
     ]),
   );
+});
+
+test("a Hungarian voice is heard while front audio is off", async ({ page }) => {
+  await offerVoices(accountVoices);
+  await createVoices([{ voiceId: testVoiceHu.id, model: "eleven_v3", language: "hu" }]);
+  await setFrontAudio(false);
+  await createVocabularyCard({ id: "haus-haz", word: "Haus", hungarian: "ház" });
+  await answerSpeech();
+  const { heard } = await listen(page);
+  await page.goto(address);
+  await expect(page.getByRole("switch", { name: "Front audio", exact: true })).not.toBeChecked();
+
+  await previewButton(voiceRow(page, "Test Voice HU")).click();
+
+  await expectHeard(heard, [{ voiceId: firstVoice, text: "ház", state: "ended" }]);
 });
 
 test("a voice just added is heard", async ({ page }) => {
