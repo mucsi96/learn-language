@@ -21,6 +21,8 @@ pub struct StoredCall {
     pub model_name: String,
     pub model_type: String,
     pub operation_type: String,
+    /// The request a chat call answered; none when it is not known.
+    pub operation_id: Option<String>,
     pub input_tokens: Option<i64>,
     pub output_tokens: Option<i64>,
     pub input_characters: Option<i64>,

@@ -1,7 +1,7 @@
 //! Which chat models the learner allows for each AI task, and which of them is
 //! the primary one, whose answer counts.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use axum::http::StatusCode;
 use axum::routing::{get, put};
@@ -78,6 +78,22 @@ pub async fn primary_model(
 ) -> diesel::QueryResult<Option<&'static ChatModel>> {
     let primary = store::primary(conn, task.as_str()).await?;
     Ok(primary.and_then(|name| MODELS.iter().find(|model| model.name == name)))
+}
+
+/// The name of the enabled primary model of every task that has one still
+/// offered, by the task as the database stores it.
+pub async fn primary_models(
+    conn: &mut AsyncPgConnection,
+) -> diesel::QueryResult<HashMap<String, &'static str>> {
+    let enabled = store::enabled(conn).await?;
+    Ok(enabled
+        .into_iter()
+        .filter(|(_, is_primary)| *is_primary)
+        .filter_map(|((name, task), _)| {
+            let model = MODELS.iter().find(|model| model.name == name)?;
+            Some((task, model.name))
+        })
+        .collect())
 }
 
 /// The models a task is given to.

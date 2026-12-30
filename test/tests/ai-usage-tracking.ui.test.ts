@@ -36,7 +36,7 @@ import { restart } from "../pod.ts";
 import { geminiModel, kore, testVoiceDe } from "../voices.ts";
 
 const address = "/model-usage";
-const headers = ["Time", "Type", "Model", "Operation", "Usage", "Per $1", "Seconds", "Rating"];
+const headers = ["Time", "Type", "Model", "Operation", "Usage", "Diff", "Per $1", "Seconds", "Rating"];
 
 const mainHeading = (page: Page) => page.getByRole("heading", { level: 1, name: "Model Usage Logs", exact: true });
 const usageTable = (page: Page) => page.getByRole("table", { name: "Usage Logs", exact: true });
@@ -63,10 +63,15 @@ const operationFilter = (page: Page) => filterSelect(page, "Filter by operation"
 
 const clearButton = (page: Page) => page.getByRole("button", { name: "Clear logs", exact: true });
 
+/** The rows of the calls by `model`, whether marked "primary" or not. */
 const callRow = (page: Page, model: string) =>
   usageTable(page)
     .getByRole("row")
-    .filter({ has: page.getByRole("cell", { name: model, exact: true }) });
+    .filter({
+      has: page
+        .getByRole("cell", { name: model, exact: true })
+        .or(page.getByRole("cell", { name: `${model} primary`, exact: true })),
+    });
 const expandButton = (scope: Page | Locator) => scope.getByRole("button", { name: "Expand", exact: true });
 const responseHeading = (page: Page) => page.getByRole("heading", { name: "Response", exact: true });
 /** The place below a call that shows its response under the heading. */
@@ -76,6 +81,16 @@ const starButton = (scope: Page | Locator, stars: number) =>
   scope.getByRole("button", { name: `Rate ${stars} stars`, exact: true });
 /** Every star offered to rate a call. */
 const starButtons = (scope: Page | Locator) => scope.getByRole("button", { name: /^Rate \d stars$/ });
+
+/**
+ * What the log shows about comparing its calls, from top to bottom: the model,
+ * whether it is marked "primary", and the texts under "Diff".
+ */
+const comparisons = async (page: Page) =>
+  (await tableColumns(usageTable(page), ["Model", "Diff"])).map(({ Model, Diff }) => {
+    const [model, ...marks] = Model.split(/\s+/);
+    return { model, marks, diff: Diff.split(/\s+/).filter(Boolean) };
+  });
 
 /**
  * Checks that the row of a call shows it rated with `rating` stars, or not rated
@@ -186,10 +201,31 @@ test("remembered calls survive a restart", async ({ page }) => {
         Model: "gpt-5.6-sol",
         Operation: "Translation",
         Usage: "150 / 50 tokens",
+        Diff: "",
         "Per $1": "400",
         Seconds: "1.2",
       },
     ]);
+});
+
+test("requests and ratings survive a restart", async ({ page }) => {
+  await enableModels([{ model: "gpt-5.6-sol", task: "TRANSLATION", primary: true }]);
+  await rememberCalls([
+    { model: "gpt-5.6-sol", task: "TRANSLATION", request: "dog", response: "Hund", rating: 5 },
+    { model: "grok-4.6", task: "TRANSLATION", request: "dog", response: "Köter", rating: 2 },
+  ]);
+  await restart("server");
+
+  await page.goto(address);
+
+  await expect
+    .poll(() => comparisons(page))
+    .toEqual([
+      { model: "grok-4.6", marks: [], diff: ["+1", "-1"] },
+      { model: "gpt-5.6-sol", marks: ["primary"], diff: [] },
+    ]);
+  await expectRating(callRow(page, "gpt-5.6-sol"), 5);
+  await expectRating(callRow(page, "grok-4.6"), 2);
 });
 
 test("shows and remembers the cost of a picture", async ({ page }) => {
@@ -245,6 +281,7 @@ test("shows and remembers the cost of a picture", async ({ page }) => {
         Model: `${model}-medium`,
         Operation: "Image Generation",
         Usage: "1 image(s)",
+        Diff: "",
         "Per $1": "75",
         Seconds: expect.stringMatching(/^\d/),
       })),
@@ -417,6 +454,7 @@ test("lists chat calls, newest first", async ({ page }) => {
         Model: "gemini-3.1-pro-preview",
         Operation: "Classification",
         Usage: "100 / 25 tokens",
+        Diff: "",
         "Per $1": "833",
         Seconds: "0.8",
       },
@@ -425,6 +463,7 @@ test("lists chat calls, newest first", async ({ page }) => {
         Model: "gpt-5.6-sol",
         Operation: "Translation",
         Usage: "150 / 50 tokens",
+        Diff: "",
         "Per $1": "400",
         Seconds: "1.2",
       },
@@ -459,6 +498,7 @@ test("lists an image call", async ({ page }) => {
         Model: "ideogram-4",
         Operation: "Image Generation",
         Usage: "1 image(s)",
+        Diff: "",
         "Per $1": "25",
         Seconds: "5",
       },
@@ -487,6 +527,7 @@ test("lists an audio call", async ({ page }) => {
         Model: "eleven_v3",
         Operation: "Audio Generation",
         Usage: "250 chars",
+        Diff: "",
         "Per $1": "200",
         Seconds: "3",
       },
@@ -715,7 +756,7 @@ test("sorts by time, type, model and operation only", async ({ page }) => {
 
   await expect.poll(() => column(page, "Model")).toEqual(["eleven_v3", "ideogram-4", "gpt-5.6-sol"]);
 
-  for (const header of ["Usage", "Per $1", "Rating"]) {
+  for (const header of ["Usage", "Diff", "Per $1", "Rating"]) {
     await headerCell(page, header).click();
 
     await expect(headerCell(page, header).getByRole("button")).toHaveCount(0);
@@ -1195,6 +1236,143 @@ test("reports that a cleared call cannot be rated", async ({ page, context }) =>
 
   expect((await answer).status()).toBe(404);
   await expect(notification(secondTab)).toHaveText(/^An error occurred\./);
+});
+
+test("marks the newest answer without a primary model", async ({ page }) => {
+  await rememberCalls([
+    { model: "gpt-5.6-sol", task: "TRANSLATION", request: "a", response: "response a", processingTimeMs: 500 },
+    {
+      model: "gemini-3.1-pro-preview",
+      task: "TRANSLATION",
+      request: "a",
+      response: "response b",
+      processingTimeMs: 800,
+    },
+  ]);
+  const primary = { model: "gemini-3.1-pro-preview", marks: ["primary"], diff: [] };
+  const other = { model: "gpt-5.6-sol", marks: [], diff: ["+1", "-1"] };
+
+  await page.goto(address);
+
+  await expect.poll(() => comparisons(page)).toEqual([primary, other]);
+
+  await sortButton(page, "Seconds").click();
+
+  await expect.poll(() => comparisons(page)).toEqual([other, primary]);
+});
+
+test("the mark follows the primary model", async ({ page }) => {
+  await enableModels([
+    { model: "gpt-5.6-sol", task: "TRANSLATION", primary: true },
+    { model: "grok-4.6", task: "TRANSLATION" },
+  ]);
+  await rememberCalls([
+    { model: "gpt-5.6-sol", task: "TRANSLATION", request: "dog", response: "Hund" },
+    { model: "grok-4.6", task: "TRANSLATION", request: "dog", response: "Hund\nHündin" },
+  ]);
+
+  await page.goto(address);
+
+  await expect
+    .poll(() => comparisons(page))
+    .toEqual([
+      { model: "grok-4.6", marks: [], diff: ["+1"] },
+      { model: "gpt-5.6-sol", marks: ["primary"], diff: [] },
+    ]);
+
+  await page.goto("/settings/data-models");
+  const saved = page.waitForResponse("**/api/chat-model-settings/primary");
+  await page.getByRole("radio", { name: "Set grok-4.6 as primary for Translation", exact: true }).click();
+  expect((await saved).ok()).toBe(true);
+  await page.goto(address);
+
+  await expect
+    .poll(() => comparisons(page))
+    .toEqual([
+      { model: "grok-4.6", marks: ["primary"], diff: [] },
+      { model: "gpt-5.6-sol", marks: [], diff: ["-1"] },
+    ]);
+});
+
+test("calls without another answer are not marked", async ({ page }) => {
+  await enableModels([{ model: "gpt-5.6-sol", task: "TRANSLATION", primary: true }]);
+  await rememberCalls([
+    { model: "gpt-5.6-sol", task: "TRANSLATION", request: "dog", response: "Hund" },
+    { model: "gpt-5.6-sol", task: "TRANSLATION", response: "Katze" },
+    { model: "grok-4.6", task: "TRANSLATION", response: "Kater" },
+  ]);
+
+  await page.goto(address);
+
+  await expect
+    .poll(() => comparisons(page))
+    .toEqual([
+      { model: "grok-4.6", marks: [], diff: [] },
+      { model: "gpt-5.6-sol", marks: [], diff: [] },
+      { model: "gpt-5.6-sol", marks: [], diff: [] },
+    ]);
+});
+
+test("counts the lines that differ from the primary answer", async ({ page }) => {
+  await enableModels([{ model: "gpt-5.6-sol", task: "TRANSLATION", primary: true }]);
+  const call = { task: "TRANSLATION", request: "lines", inputTokens: 100, outputTokens: 50 };
+  await rememberCalls([
+    { ...call, model: "gpt-5.6-sol", costUsd: 0.002, processingTimeMs: 500, response: "line1\nline2\nline3" },
+    {
+      ...call,
+      model: "gemini-3.1-pro-preview",
+      costUsd: 0.001,
+      processingTimeMs: 800,
+      response: "line1\nmodified\nextra\nline3",
+    },
+  ]);
+
+  await page.goto(address);
+
+  await expect
+    .poll(() => comparisons(page))
+    .toEqual([
+      { model: "gemini-3.1-pro-preview", marks: [], diff: ["+2", "-1"] },
+      { model: "gpt-5.6-sol", marks: ["primary"], diff: [] },
+    ]);
+});
+
+test("says when an answer is identical", async ({ page }) => {
+  const call = { task: "TRANSLATION", request: "same", response: "same content" };
+  await rememberCalls([
+    { ...call, model: "gpt-5.6-sol", processingTimeMs: 500 },
+    { ...call, model: "gemini-3.1-pro-preview", processingTimeMs: 800 },
+  ]);
+
+  await page.goto(address);
+
+  await expect
+    .poll(() => comparisons(page))
+    .toEqual([
+      { model: "gemini-3.1-pro-preview", marks: ["primary"], diff: [] },
+      { model: "gpt-5.6-sol", marks: [], diff: ["identical"] },
+    ]);
+});
+
+test("compares nothing with an empty answer", async ({ page }) => {
+  await enableModels([{ model: "gpt-5.6-sol", task: "TRANSLATION", primary: true }]);
+  await rememberCalls([
+    { model: "gpt-5.6-sol", task: "TRANSLATION", request: "dog", response: "" },
+    { model: "grok-4.6", task: "TRANSLATION", request: "dog", response: "Hund" },
+  ]);
+
+  await page.goto(address);
+
+  await expect
+    .poll(() => comparisons(page))
+    .toEqual([
+      { model: "grok-4.6", marks: [], diff: [] },
+      { model: "gpt-5.6-sol", marks: ["primary"], diff: [] },
+    ]);
+
+  await callRow(page, "grok-4.6").click();
+
+  await expect.poll(() => textLines(response(page))).toEqual(["Response", "Hund"]);
 });
 
 test("clears today's calls", async ({ page }) => {
