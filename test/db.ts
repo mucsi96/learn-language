@@ -946,6 +946,14 @@ export async function setFrontAudio(isEnabled: boolean): Promise<void> {
   );
 }
 
+/** The stored front audio choice, 1 for off and 0 for on, or `undefined` while there is none. */
+export async function rememberedFrontAudio(): Promise<number | undefined> {
+  const { rows } = await pool.query<{ value: number }>(
+    "SELECT value FROM learn_language.audio_settings WHERE key = 'front-disabled'",
+  );
+  return rows[0]?.value;
+}
+
 /** An audio of a card, as the product remembers it. */
 export type CardAudio = {
   /** What it reads. */

@@ -68,6 +68,7 @@ pub fn app(state: AppState) -> Router {
         .merge(cards::routes())
         .merge(chat_model_settings::routes())
         .merge(ebook_dictionary::routes())
+        .merge(front_audio::routes())
         .merge(image_limits::routes())
         .merge(image_model_settings::routes())
         .merge(images::routes())
