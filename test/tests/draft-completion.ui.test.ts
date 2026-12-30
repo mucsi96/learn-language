@@ -37,6 +37,7 @@ import {
   getCard,
   imageCallTimes,
   rememberedCalls,
+  rememberPictures,
   setImageCounts,
   setImageLimits,
 } from "../db.ts";
@@ -1575,6 +1576,48 @@ test("completes without pictures when Image Description has no primary model", a
   expect((await storedExamples("tag"))[0]).not.toHaveProperty("images");
   expect(await aiRequests()).toEqual([]);
   expect(await rememberedCalls()).toEqual([]);
+});
+
+test("leaves out the pictures beyond the daily limit", async ({ page }) => {
+  await setImageCounts([{ model: `${flare}-medium`, count: 3 }]);
+  await enableModels([{ model: "gpt-5.6-sol", task: "IMAGE_DESCRIPTION", primary: true }]);
+  await setImageLimits({ daily: 5 });
+  await rememberPictures(3);
+  await answerScenes([
+    "A shopkeeper greets a customer",
+    "Two hikers meet on a mountain path",
+    "A teacher waves to her class",
+  ]);
+  await drawPicture(flare, redPicture);
+  await createTag();
+
+  await completeSaetze(page);
+
+  await expect(notification(page, "1 card(s) completed")).toBeVisible();
+  await expect(progressDialog(page).getByText("Some cards could not be created")).toHaveCount(0);
+  await expect(notification(page, "An error occurred.")).toHaveCount(0);
+  expect((await getCard("tag"))?.readiness).toBe("IN_REVIEW");
+  const byFlare = newPicture("GPT Image 2.6 Flare");
+  expect((await storedExamples("tag"))[0].images).toEqual([byFlare, byFlare]);
+  expect(await imageCallTimes()).toHaveLength(5);
+});
+
+test("asks for no scene once the daily limit is reached", async ({ page }) => {
+  await enableOnePictureBy([flare]);
+  await setImageLimits({ daily: 2 });
+  await rememberPictures(2);
+  await answerScenes(["A shopkeeper greets a customer"]);
+  await drawPicture(flare, redPicture);
+  await createTag();
+
+  await completeSaetze(page);
+
+  await expect(notification(page, "1 card(s) completed")).toBeVisible();
+  await expect(progressDialog(page).getByText("Some cards could not be created")).toHaveCount(0);
+  expect((await getCard("tag"))?.readiness).toBe("IN_REVIEW");
+  expect((await storedExamples("tag"))[0]).not.toHaveProperty("images");
+  expect(await aiRequests()).toEqual([]);
+  expect(await rememberedCalls()).toEqual([drawnBy(flare), drawnBy(flare)]);
 });
 
 /** Adds the source "Sätze" with the only card danke, a draft for "Vielen Dank!" with a blue picture. */

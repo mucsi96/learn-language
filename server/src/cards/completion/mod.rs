@@ -21,7 +21,7 @@ use crate::chat_model_settings::{self, ChatTask, TaskModels};
 use crate::db::DbPool;
 use crate::error::AppError;
 use crate::extract;
-use crate::image_limits::ImageTurns;
+use crate::image_limits::{self, ImageTurns};
 use crate::images::{self, ImageCalls, NewPicture};
 use crate::sources::CardType;
 
@@ -296,9 +296,9 @@ async fn translate_sentence(
 /// Makes the pictures of each of the `sentences` of the card known by `text`,
 /// all at the same time as far as `turns` allows, with every enabled image
 /// model. Returns a list for each sentence, in their order, or no list when no
-/// model is enabled or none can describe the scenes, which does not keep the
-/// card from being completed. Tells `events` how many are being drawn and how
-/// many wait, whenever that changes.
+/// model is enabled, today's limit is already reached or none can describe the
+/// scenes, which does not keep the card from being completed. Tells `events` how
+/// many are being drawn and how many wait, whenever that changes.
 async fn make_pictures(
     ai: &AiClient,
     pool: &DbPool,
@@ -313,6 +313,11 @@ async fn make_pictures(
     let mut conn = pool.get().await?;
     let models = images::pictures_to_make(&mut conn).await?;
     if models.is_empty() {
+        return Ok(Vec::new());
+    }
+    let today = image_limits::today(&mut conn).await?;
+    if today.is_reached() {
+        tracing::warn!(reason = today.reason(), "no pictures");
         return Ok(Vec::new());
     }
     let task = ChatTask::ImageDescription;

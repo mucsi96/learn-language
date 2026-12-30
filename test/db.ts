@@ -378,6 +378,12 @@ export async function rememberCalls(calls: CallRow[]): Promise<void> {
   );
 }
 
+/** Makes the product remember `count` pictures made just now. */
+export async function rememberPictures(count: number): Promise<void> {
+  const picture = { model: "gpt-image-2.6-flare-medium", type: "IMAGE", task: "IMAGE_GENERATION", imageCount: 1 };
+  await rememberCalls(Array(count).fill(picture));
+}
+
 /** An AI call the product remembers. */
 export type StoredCall = { model: string; type: string; task: string };
 
