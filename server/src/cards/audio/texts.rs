@@ -17,7 +17,7 @@ pub struct CardText {
     /// The sentence that shows how a word is pronounced; none for a sentence.
     pub context: Option<String>,
     /// The gender of the voice that has to read it: that of the noted speaker of
-    /// a sentence or grammar card. None when any voice may.
+    /// a sentence. None when any voice may, as for a word and its translation.
     pub speaker: Option<Gender>,
 }
 
@@ -81,7 +81,7 @@ fn speaker(example: &Value) -> Option<Gender> {
 }
 
 /// The German word, its Hungarian translation, and the German and the Hungarian
-/// sentence of the chosen example.
+/// sentence of the chosen example. Only the sentences are said by its speaker.
 fn vocabulary_texts(data: &Value) -> Vec<StoredText<'_>> {
     let chosen = data["examples"]
         .as_array()
@@ -91,6 +91,7 @@ fn vocabulary_texts(data: &Value) -> Vec<StoredText<'_>> {
         .unwrap_or(&Value::Null);
     let german_sentence = given(&chosen["de"]);
     let hungarian_sentence = given(&chosen["translation"]["hu"]);
+    let speaker = speaker(chosen);
     vec![
         StoredText {
             text: given(&data["word"]),
@@ -108,13 +109,13 @@ fn vocabulary_texts(data: &Value) -> Vec<StoredText<'_>> {
             text: german_sentence,
             language: Language::German,
             context: None,
-            speaker: None,
+            speaker,
         },
         StoredText {
             text: hungarian_sentence,
             language: Language::Hungarian,
             context: None,
-            speaker: None,
+            speaker,
         },
     ]
 }
@@ -263,6 +264,47 @@ mod tests {
                     hungarian("Szia!", Some("Szervusz!")),
                     hungarian("Szervusz!", None),
                 ],
+            ),
+            (
+                "a female speaker of the chosen example",
+                json!({
+                    "word": "Mutter",
+                    "translation": { "hu": "anya" },
+                    "examples": [{
+                        "de": "Ich bin Mutter.",
+                        "translation": { "hu": "Anya vagyok." },
+                        "speakerGender": "FEMALE",
+                        "isSelected": true,
+                    }],
+                }),
+                vec![
+                    german("Mutter", Some("Ich bin Mutter.")),
+                    hungarian("anya", Some("Anya vagyok.")),
+                    said_by(Gender::Female, german("Ich bin Mutter.", None)),
+                    said_by(Gender::Female, hungarian("Anya vagyok.", None)),
+                ],
+            ),
+            (
+                "a speaker only of another example",
+                json!({
+                    "word": "sein",
+                    "examples": [
+                        { "de": "Ich bin Mutter.", "speakerGender": "FEMALE" },
+                        { "de": "Ich bin müde.", "isSelected": true },
+                    ],
+                }),
+                vec![
+                    german("sein", Some("Ich bin müde.")),
+                    german("Ich bin müde.", None),
+                ],
+            ),
+            (
+                "a word that is also its sentence, with a speaker",
+                json!({
+                    "word": "Hallo!",
+                    "examples": [{ "de": "Hallo!", "speakerGender": "MALE", "isSelected": true }],
+                }),
+                vec![german("Hallo!", Some("Hallo!"))],
             ),
             (
                 "the same text in both languages",
