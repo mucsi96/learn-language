@@ -23,17 +23,15 @@ test("refuses to complete a draft with AI without permission to create decks", a
   });
   const draft = await getCard("haus");
 
-  const response = await fetch(`${pod.baseUrl}/api/cards/complete`, {
+  const response = await fetch(`${pod.baseUrl}/api/cards/complete?id=haus`, {
     method: "POST",
     headers: {
-      "content-type": "application/json",
       authorization: `Bearer ${await getReaderAccessToken()}`,
       "sec-fetch-site": "same-origin",
       "sec-fetch-mode": "cors",
       "sec-fetch-dest": "empty",
       origin: pod.baseUrl,
     },
-    body: JSON.stringify({ id: "haus" }),
   });
 
   expect(response.status).toBe(403);

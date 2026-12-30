@@ -33,7 +33,6 @@ const NO_TRANSLATION_MODEL: &str = "No primary chat model configured for Transla
 
 /// The draft a learner asks to complete.
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct CardToComplete {
     id: String,
 }
@@ -85,12 +84,15 @@ enum Step {
 /// Completes a draft. Whatever keeps it from being completed is told as an
 /// event, too. When the learner leaves, the stream is dropped and the work
 /// with it, so the card stays a draft.
+///
+/// The query names the card, so the request has no body: this answer begins at
+/// once, and a gateway still sending a body then may cut the connection.
 pub async fn complete(
     _: CreateDeck,
     State(pool): State<DbPool>,
     State(ai): State<AiClient>,
     State(turns): State<ImageTurns>,
-    extract::Json(CardToComplete { id }): extract::Json<CardToComplete>,
+    extract::Query(CardToComplete { id }): extract::Query<CardToComplete>,
 ) -> Sse<impl Stream<Item = Result<Event, axum::Error>>> {
     let (sender, events) = mpsc::channel(1);
     let mut work = JoinSet::new();
