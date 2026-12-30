@@ -20,3 +20,14 @@ export function useAskAboutCard(sourceId: string, cardId: string) {
     },
   })
 }
+
+/** Turns what the learner said in a recording into text, which is blank when nothing was said. */
+export function useTranscribe() {
+  return useMutation({
+    mutationFn: (recording: Blob) =>
+      fetchApi<{ text: string }>("/api/transcription", {
+        method: "POST",
+        body: recording,
+      }),
+  })
+}

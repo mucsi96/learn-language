@@ -1,3 +1,5 @@
+import { Mic01Icon, StopIcon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { type FormEvent, Fragment, useEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import {
@@ -11,7 +13,8 @@ import { Spinner } from "@/components/ui/spinner"
 import type { AiLanguage } from "@/sources/api"
 import type { StudyCard } from "@/study/api"
 import { Answer } from "./Answer"
-import { type Exchange, useAskAboutCard } from "./api"
+import { type Exchange, useAskAboutCard, useTranscribe } from "./api"
+import { useSpeechRecording } from "./useSpeechRecording"
 
 /** The chat's own texts in each language the AI talks to the learner in. */
 const texts: Record<AiLanguage, { lang: string; card: string; hint: string }> =
@@ -41,9 +44,9 @@ function germanHeading(card: StudyCard): string | undefined {
 }
 
 /**
- * A chat with the AI about `card`, one question at a time. It is rendered only
- * while it is open: the conversation is kept nowhere else, so closing forgets
- * it, along with an answer still awaited.
+ * A chat with the AI about `card`, one typed or spoken question at a time. It
+ * is rendered only while it is open: the conversation is kept nowhere else, so
+ * closing forgets it, along with an answer still awaited.
  */
 export function CardChat({
   sourceId,
@@ -59,15 +62,21 @@ export function CardChat({
   const [exchanges, setExchanges] = useState<Exchange[]>([])
   const [text, setText] = useState("")
   const askAboutCard = useAskAboutCard(sourceId, card.id)
+  const transcribe = useTranscribe()
+  const recording = useSpeechRecording(askSpoken)
+  const isRecording = recording.state === "recording"
+  const waiting = transcribe.isPending || askAboutCard.isPending
   const field = useRef<HTMLInputElement>(null)
   const question = text.trim()
   const { lang, card: anyCard, hint } = texts[language]
   const heading = germanHeading(card)
 
-  // The field loses the focus while it is disabled.
+  // The field loses the focus while it is disabled. After a spoken question it
+  // stays without it, as it would open the keyboard of a phone.
+  const lastWasTyped = useRef(false)
   const answeredOrFailed = askAboutCard.isSuccess || askAboutCard.isError
   useEffect(() => {
-    if (answeredOrFailed) field.current?.focus()
+    if (answeredOrFailed && lastWasTyped.current) field.current?.focus()
   }, [answeredOrFailed])
 
   // Also once the wait begins, as its indicator then makes room below the question.
@@ -76,10 +85,14 @@ export function CardChat({
     lastQuestion.current?.scrollIntoView({ block: "start" })
   }, [exchanges, askAboutCard.isPending])
 
-  const send = (event: FormEvent) => {
-    event.preventDefault()
+  // A spoken question is not there to scroll to before it is transcribed.
+  const indicator = useRef<SVGSVGElement>(null)
+  useEffect(() => {
+    if (transcribe.isPending) indicator.current?.scrollIntoView()
+  }, [transcribe.isPending])
+
+  function ask(question: string) {
     setExchanges([...exchanges, { question, answer: null }])
-    setText("")
     // A failure is reported as a notification; its question stays unanswered.
     askAboutCard.mutate(
       { question, earlier: exchanges },
@@ -88,6 +101,27 @@ export function CardChat({
           setExchanges([...exchanges, { question, answer }]),
       }
     )
+  }
+
+  function sendTyped(event: FormEvent) {
+    event.preventDefault()
+    lastWasTyped.current = true
+    setText("")
+    ask(question)
+  }
+
+  // The exchanges are still those of when the recording began: until it is
+  // transcribed, nothing else can be asked.
+  function askSpoken(speech: Blob) {
+    transcribe.mutate(speech, {
+      // Not called once the chat is closed.
+      onSuccess: ({ text }) => {
+        const spoken = text.trim()
+        if (spoken === "") return
+        lastWasTyped.current = false
+        ask(spoken)
+      },
+    })
   }
 
   return (
@@ -133,28 +167,47 @@ export function CardChat({
               )}
             </Fragment>
           ))}
-          {askAboutCard.isPending && (
+          {waiting && (
             <Spinner
+              ref={indicator}
               aria-label="Generating answer"
               className="m-2 size-5 shrink-0"
             />
           )}
         </div>
-        {/* Below each other on phones, where the hint needs the whole width. */}
-        <form onSubmit={send} className="flex flex-col gap-2 sm:flex-row">
+        {/* The field has its own row on phones, where the hint needs the whole width. */}
+        <form onSubmit={sendTyped} className="flex flex-wrap gap-2">
           <Input
             ref={field}
             aria-label="Ask a question"
             placeholder={hint}
             autoComplete="off"
-            className="h-10"
+            className="h-10 sm:w-0 sm:grow"
             value={text}
-            disabled={askAboutCard.isPending}
+            disabled={waiting}
             onChange={(event) => setText(event.target.value)}
           />
+          {/* One button, so that the focus stays on it. */}
+          <Button
+            type="button"
+            variant={isRecording ? "destructive" : "outline"}
+            disabled={waiting || recording.state === "opening"}
+            focusableWhenDisabled
+            className="grow aria-disabled:opacity-50 sm:grow-0"
+            onClick={isRecording ? recording.stop : recording.start}
+          >
+            <HugeiconsIcon
+              icon={isRecording ? StopIcon : Mic01Icon}
+              strokeWidth={2}
+              aria-hidden
+              data-icon="inline-start"
+            />
+            {isRecording ? "Stop recording" : "Speak"}
+          </Button>
           <Button
             type="submit"
-            disabled={askAboutCard.isPending || question === ""}
+            disabled={waiting || recording.state !== "idle" || question === ""}
+            className="grow sm:grow-0"
           >
             Send
           </Button>

@@ -371,6 +371,19 @@ export async function rememberedCalls(): Promise<StoredCall[]> {
   return rows;
 }
 
+/** Runs `action` while no AI call of `type`, such as `AUDIO`, can be remembered. */
+export async function whileCallsCannotBeLogged(type: string, action: () => Promise<void>): Promise<void> {
+  await pool.query(
+    `ALTER TABLE learn_language.model_usage_logs
+     ADD CONSTRAINT calls_refused_by_test CHECK (model_type <> ${pg.escapeLiteral(type)})`,
+  );
+  try {
+    await action();
+  } finally {
+    await pool.query("ALTER TABLE learn_language.model_usage_logs DROP CONSTRAINT calls_refused_by_test");
+  }
+}
+
 /** Which remembered AI call has which rating; `null` when it is not rated. */
 export type StoredRating = { id: number; model: string; rating: number | null };
 
