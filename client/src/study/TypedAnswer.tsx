@@ -1,4 +1,11 @@
-import { type KeyboardEvent, type MouseEvent, useId, useState } from "react"
+import {
+  type KeyboardEvent,
+  type MouseEvent,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { isPlainPress } from "./studyKeys"
@@ -26,6 +33,10 @@ export function TypedAnswer({
   return <ShownAnswer text={text} />
 }
 
+/**
+ * The field for the answer. It takes the focus when it appears, so the learner
+ * can type at once.
+ */
 function AnswerField({
   text,
   onChange,
@@ -36,7 +47,20 @@ function AnswerField({
   onEnter: () => void
 }) {
   const id = useId()
+  const field = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    const input = field.current
+    if (!input) return
+    // A card with a long front still starts at its top.
+    input.focus({ preventScroll: true })
+    input.setSelectionRange(input.value.length, input.value.length)
+  }, [])
+  // A key held since before the field appeared, such as the one that graded the
+  // last card, goes on repeating here. It types nothing.
+  const pressed = useRef(false)
   const onKeyDown = (event: KeyboardEvent) => {
+    if (!event.repeat) pressed.current = true
+    if (!pressed.current) event.preventDefault()
     if (event.key !== "Enter" || !isPlainPress(event.nativeEvent)) return
     event.preventDefault()
     onEnter()
@@ -50,6 +74,7 @@ function AnswerField({
         Your answer
       </Label>
       <Input
+        ref={field}
         id={id}
         type="text"
         className={codeTypography}
