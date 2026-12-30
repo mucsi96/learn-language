@@ -4,7 +4,8 @@
 use std::error::Error;
 use std::sync::Arc;
 
-use serde_json::Value;
+use serde::Serializer;
+use serde_json::{Map, Value};
 use uuid::Uuid;
 
 use crate::ai::{self, AiClient};
@@ -23,8 +24,9 @@ pub struct Question {
 /// `ai::billing_refusal`.
 pub type Failure = Box<dyn Error + Send + Sync>;
 
-/// Asks `model` and logs the call. Returns what `read` makes of the answered
-/// text. An answer it makes nothing of is logged with an empty response.
+/// Asks `model` and logs the call. Returns what `read` makes of the answer, which
+/// it gets as it is logged: `laid_out`. An answer it makes nothing of is logged
+/// with an empty response.
 pub async fn logged_answer<T>(
     ai: &AiClient,
     pool: &DbPool,
@@ -50,7 +52,10 @@ async fn answer_to_request<T>(
     let call = ai.ask(model, &question.prompt, &question.schema);
     let (answer, time) = model_usage::timed(call).await;
     let answer = answer?;
-    let text = answer.text.unwrap_or_default();
+    let text = answer
+        .text
+        .and_then(|text| laid_out(&text, &question.schema))
+        .unwrap_or_default();
     let content = read(&text);
     let response = if content.is_some() { &text } else { "" };
     // Only now: a connection is not kept while the model thinks.
@@ -66,6 +71,23 @@ async fn answer_to_request<T>(
     )
     .await?;
     content.ok_or_else(|| "the answer is not what was asked for".into())
+}
+
+/// The answered `text` in the one layout answers are remembered in, so that they
+/// can be compared line by line: only the values the `schema` requires, in its
+/// order, each on its own line. `None` when the text is no JSON object.
+fn laid_out(text: &str, schema: &Value) -> Option<String> {
+    let answer: Map<String, Value> = serde_json::from_str(text).ok()?;
+    let asked_for = schema["required"].as_array()?;
+    let values = asked_for
+        .iter()
+        .filter_map(|name| answer.get_key_value(name.as_str()?));
+    let mut layout = Vec::new();
+    // Written value by value, because a `Map` would sort them by name.
+    serde_json::Serializer::pretty(&mut layout)
+        .collect_map(values)
+        .ok()?;
+    String::from_utf8(layout).ok()
 }
 
 /// The answer that counts, and the model that gave it.
@@ -132,4 +154,51 @@ pub async fn best_answer<T: Send + 'static>(
         primary: primary.name,
         billing,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn lays_out_the_values_asked_for_in_their_order() {
+        let schema = json!({ "required": ["word", "example", "forms"] });
+        let whole = r#"{
+  "word": "das Haus",
+  "example": " Das \"Haus\" ist groß.\n",
+  "forms": [
+    "die Häuser",
+    "des Hauses"
+  ]
+}"#;
+        let cases = [
+            // On one line, in another order and with a value nobody asked for.
+            (
+                r#"{"forms":["die Häuser","des Hauses"],"remark":"neuter","example":" Das \"Haus\" ist groß.\n","word":"das Haus"}"#,
+                Some(whole),
+            ),
+            // Spread over lines, with an escaped letter.
+            (
+                "\n{\t\"word\"\n:\"das Haus\",\r\n\"example\": \" Das \\\"Haus\\\" ist gro\\u00df.\\n\",\n\n\"forms\": [ \"die Häuser\"\n, \"des Hauses\" ] }\n",
+                Some(whole),
+            ),
+            (whole, Some(whole)),
+            (
+                r#"{ "forms": [], "word": null }"#,
+                Some("{\n  \"word\": null,\n  \"forms\": []\n}"),
+            ),
+            (r#"{ "remark": "neuter" }"#, Some("{}")),
+            (r#"["das Haus"]"#, None),
+            (r#""das Haus""#, None),
+            (r#"{ "word": "das Haus" "#, None),
+            (r#"{ "word": "das Haus" } Gern!"#, None),
+            ("Sorry, I cannot help with that.", None),
+            ("", None),
+        ];
+        for (text, expected) in cases {
+            assert_eq!(laid_out(text, &schema).as_deref(), expected, "{text}");
+        }
+    }
 }

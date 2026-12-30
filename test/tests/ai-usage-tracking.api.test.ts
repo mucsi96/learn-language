@@ -175,7 +175,7 @@ function sceneCall(model: string, usage: { inputTokens: number; outputTokens: nu
     imageCount: null,
     inputCharacters: null,
     ...usage,
-    response: JSON.stringify({ scenes }),
+    response: JSON.stringify({ scenes }, null, 2),
   };
 }
 
