@@ -3,7 +3,7 @@
 use std::time::{Duration, Instant};
 
 use axum::http::StatusCode;
-use axum::routing::get;
+use axum::routing::{get, put};
 use axum::{Json, Router};
 use bigdecimal::{BigDecimal, ToPrimitive};
 use chrono::{DateTime, TimeDelta, Utc};
@@ -27,6 +27,10 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/model-usage-logs", get(list).delete(clear))
         .route("/model-usage-logs/summary", get(summary))
+        .route(
+            "/model-usage-logs/{id}/rating",
+            put(rate).delete(clear_rating),
+        )
 }
 
 /// When an AI call was made and how long it took.
@@ -272,6 +276,8 @@ struct Call {
     processing_time_ms: Option<i64>,
     /// Only what can be opened: the answer of a chat model, unless it is empty.
     response: Option<String>,
+    /// The learner's rating from 1 to 5, if there is one.
+    rating: Option<i32>,
 }
 
 impl TryFrom<store::StoredCall> for Call {
@@ -295,6 +301,7 @@ impl TryFrom<store::StoredCall> for Call {
             response: stored
                 .response_content
                 .filter(|text| call_type == CallType::Chat && !text.is_empty()),
+            rating: stored.rating,
         })
     }
 }
@@ -308,6 +315,28 @@ fn calls_per_dollar(cost_usd: Option<&BigDecimal>) -> u64 {
         .and_then(|cost| (cost * BigDecimal::from(MILLIONTHS)).to_u64())
         .and_then(|cost| MILLIONTHS.checked_div(cost))
         .unwrap_or(0)
+}
+
+/// How good the learner finds an answer: 1 to 5 stars.
+#[derive(Deserialize)]
+#[serde(try_from = "i32")]
+struct Rating(i32);
+
+impl TryFrom<i32> for Rating {
+    type Error = &'static str;
+
+    fn try_from(stars: i32) -> Result<Self, Self::Error> {
+        (1..=5)
+            .contains(&stars)
+            .then_some(Self(stars))
+            .ok_or("a rating is a whole number from 1 to 5")
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RatingInput {
+    rating: Rating,
 }
 
 /// How a model did at a task, over all its remembered calls.
@@ -382,6 +411,28 @@ async fn clear(
 ) -> Result<StatusCode, AppError> {
     let day = filter.day.ok_or(AppError::BadRequest)?;
     store::clear(&mut conn, day, filter.call_type, filter.task).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Rates a chat call and the identical answers to its request.
+async fn rate(
+    _: CreateDeck,
+    DbConn(mut conn): DbConn,
+    extract::Path(id): extract::Path<i32>,
+    extract::Json(input): extract::Json<RatingInput>,
+) -> Result<StatusCode, AppError> {
+    let Rating(stars) = input.rating;
+    store::rate(&mut conn, id, Some(stars)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Clears the rating of a chat call and of the identical answers to its request.
+async fn clear_rating(
+    _: CreateDeck,
+    DbConn(mut conn): DbConn,
+    extract::Path(id): extract::Path<i32>,
+) -> Result<StatusCode, AppError> {
+    store::rate(&mut conn, id, None).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
