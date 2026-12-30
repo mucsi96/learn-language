@@ -1,7 +1,7 @@
 // What the learner does on a page decides about the next lookup of an e-reader.
 import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
-import { aiRequests, answerDrafts, refuseWork } from "../ai.ts";
+import { aiRequests, answerDrafts, findNoSpeakers, refuseWork } from "../ai.ts";
 import { tableColumns } from "../app.ts";
 import { createVocabularyCard } from "../cards.ts";
 import {
@@ -352,6 +352,7 @@ test("a word whose card was deleted gets a new one", async ({ page }) => {
 
 test("completes two looked-up words", async ({ page }) => {
   await arrangeReader("Test Token", "gemini-3.1-pro-preview", ["TRANSLATION", "CLASSIFICATION"]);
+  await findNoSpeakers();
   await answerDrafts({
     wordType: { "der Hund": "NOUN", "die Katze": "NOUN" },
     gender: { "der Hund": "MASCULINE", "die Katze": "FEMININE" },

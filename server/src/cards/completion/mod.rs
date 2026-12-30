@@ -196,8 +196,8 @@ async fn tell_progress(
     let _ = events.send(progress).await;
 }
 
-/// Has the models classify the draft's word and then translate what it misses.
-/// Returns the content to store.
+/// Has the models classify the draft's word, then translate what it misses and
+/// then tell who says its examples. Returns the content to store.
 async fn complete_word(
     ai: &AiClient,
     pool: &DbPool,
@@ -216,7 +216,10 @@ async fn complete_word(
         Some(models) => translate_word(ai, pool, &models, draft, events).await?,
         None => Vec::new(),
     };
-    Ok(draft.completed(&classification, &translations))
+    let (word, examples) = (draft.word(), draft.examples());
+    let speakers = speakers(ai, pool, &classifiers, word, examples, events).await?;
+    let completed = draft.completed(&classification, &translations);
+    Ok(draft::note_speakers(completed, &speakers))
 }
 
 /// Has the models tell the word type of the draft's word and then, only for a
@@ -248,7 +251,7 @@ async fn classify(
 
 /// Has the models translate what the draft's word and examples miss, into all
 /// languages at the same time. Returns the answers in the order of what is
-/// missing. When several languages fail, a billing refusal is the one returned.
+/// missing.
 async fn translate_word(
     ai: &AiClient,
     pool: &DbPool,
@@ -264,16 +267,7 @@ async fn translate_word(
         let read = move |text: &str| questions::read_translations(language, count, text);
         ask(ai, pool, models, ChatTask::Translation, question, read)
     });
-    // Waits for every language, also when one has failed.
-    let mut answers = future::join_all(answers).await;
-    // An ordinary failure of one language must not hide the billing refusal of another.
-    if let Some(refused) = answers
-        .iter()
-        .position(|answer| matches!(answer, Err(AppError::ProviderBilling(_))))
-    {
-        answers.swap(0, refused);
-    }
-    answers.into_iter().collect()
+    all_answers(answers).await
 }
 
 /// Has the models translate the draft's sentence into each language it misses,
@@ -303,7 +297,7 @@ async fn translate_sentence(
 
 /// Has the models tell who says each of the `sentences` of the card known by
 /// `text`, about all of them at the same time. Returns the speakers in the order
-/// of the sentences.
+/// of the sentences. Without sentences, there is nothing to ask.
 async fn speakers(
     ai: &AiClient,
     pool: &DbPool,
@@ -312,17 +306,17 @@ async fn speakers(
     sentences: &[&str],
     events: &mpsc::Sender<CompletionEvent>,
 ) -> Result<Vec<Speaker>, AppError> {
+    if sentences.is_empty() {
+        return Ok(Vec::new());
+    }
     begin(events, text, Step::Speakers).await;
     let answers = sentences.iter().map(|sentence| {
         let question = questions::speaker(sentence);
         let task = ChatTask::Classification;
         ask(ai, pool, models, task, question, questions::read_speaker)
     });
-    let answers = future::join_all(answers).await;
-    answers
-        .into_iter()
-        .map(|answer| Ok(answer?.content))
-        .collect()
+    let speakers = all_answers(answers).await?;
+    Ok(speakers.into_iter().map(|answer| answer.content).collect())
 }
 
 /// Makes the pictures of each of the `sentences` of the card known by `text`,
@@ -392,6 +386,22 @@ async fn task_models(
     chat_model_settings::task_models(&mut conn, task)
         .await?
         .ok_or(AppError::Conflict(no_primary.into()))
+}
+
+/// Waits for all `answers` to questions asked at the same time, also when one has
+/// failed, and returns them in their order. When several fail, a billing refusal
+/// is the failure returned: an ordinary one must not hide it.
+async fn all_answers<T>(
+    answers: impl Iterator<Item = impl Future<Output = Result<BestAnswer<T>, AppError>>>,
+) -> Result<Vec<BestAnswer<T>>, AppError> {
+    let mut answers = future::join_all(answers).await;
+    if let Some(refused) = answers
+        .iter()
+        .position(|answer| matches!(answer, Err(AppError::ProviderBilling(_))))
+    {
+        answers.swap(0, refused);
+    }
+    answers.into_iter().collect()
 }
 
 /// Has all `models` answer `question` and returns the answer that counts, as

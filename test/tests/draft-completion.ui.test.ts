@@ -24,6 +24,7 @@ import {
   tableColumns,
 } from "../app.ts";
 import {
+  type CardExample,
   createGrammarCard,
   createPictures,
   createSentenceCard,
@@ -428,9 +429,7 @@ test("keeps the gaps of a grammar sentence", async ({ page }) => {
 
 /** Who says the sentence of the card, as stored with it; undefined when no speaker is noted. */
 async function notedSpeaker(id: string): Promise<string | undefined> {
-  const card = await getCard(id);
-  const { examples } = card?.data as { examples: { speakerGender?: string }[] };
-  return examples[0].speakerGender;
+  return (await storedExamples(id))[0].speakerGender;
 }
 
 test("notes the speakers of grammar sentences", async ({ page }) => {
@@ -1117,6 +1116,7 @@ test("a noun keeps its article", async ({ page }) => {
 
 test("chooses the first example and drops empty ones", async ({ page }) => {
   await enableOnlySol();
+  await findNoSpeakers();
   await createSource(wortschatz);
   await createVocabularyCard({
     id: "abfahren",
@@ -1249,6 +1249,7 @@ test("cards without a usable German text fail without asking a model", async ({ 
 
 test("completes imported vocabulary drafts", async ({ page }) => {
   await enableOnlySol();
+  await findNoSpeakers();
   await createSource(wortschatz);
   await answerDrafts(
     {
@@ -1305,6 +1306,7 @@ test("completes imported vocabulary drafts", async ({ page }) => {
 
 test("asks only for the translations a word and its examples miss", async ({ page }) => {
   await enableOnlySol();
+  await findNoSpeakers();
   await createSource(wortschatz);
   await createVocabularyCard({
     id: "lernen",
@@ -1361,6 +1363,7 @@ test("asks only for the translations a word and its examples miss", async ({ pag
 
 test("tells the models what a translation is for", async ({ page }) => {
   await enableOnlySol();
+  await findNoSpeakers();
   await createSource(wortschatz);
   await createVocabularyCard({
     id: "kommen",
@@ -1454,6 +1457,7 @@ test("passes over unusable answers", async ({ page }) => {
     {
       wordType: { Baum: "plant" },
       gender: { Baum: "none" },
+      speaker: { "Der Baum ist groß.": "neutral" },
       hungarian: { Baum: "élőfa" },
       swissGerman: { Baum: "Bäumli" },
       english: { Baum: "beam" },
@@ -1464,6 +1468,7 @@ test("passes over unusable answers", async ({ page }) => {
     {
       wordType: { Baum: "NOUN" },
       gender: { Baum: "MASCULINE" },
+      speaker: { "Der Baum ist groß.": "UNCLEAR" },
       hungarian: { Baum: "fa", "Der Baum ist groß.": "A fa nagy." },
       swissGerman: { Baum: "Baum", "Der Baum ist groß.": "De Baum isch gross." },
       english: { Baum: "tree", "Der Baum ist groß.": "The tree is big." },
@@ -1638,7 +1643,7 @@ async function completeSaetze(page: Page, count = 1): Promise<void> {
 /** The examples of the card as stored. */
 async function storedExamples(id: string) {
   const card = await getCard(id);
-  return (card?.data as { examples: { de: string; images?: object[] }[] }).examples;
+  return (card?.data as { examples: { de: string; speakerGender?: string; images?: object[] }[] }).examples;
 }
 
 test("illustrates only the sentence that stays", async ({ page }) => {
@@ -2145,9 +2150,10 @@ const wannZugScenes = [
 
 /**
  * Adds the source "Wortschatz" with the only card abfahren, a draft with two examples that misses only its word
- * type, which "gpt-5.6-sol" knows.
+ * type, which "gpt-5.6-sol" knows. No model finds a clear speaker in any sentence.
  */
 async function createAbfahren(): Promise<void> {
+  await findNoSpeakers();
   await createSource(wortschatz);
   await createVocabularyCard({
     id: "abfahren",
@@ -2263,11 +2269,11 @@ test("the primary model describes own scenes for each example", async ({ page })
   await expect(notification(page, "1 card(s) completed")).toBeVisible();
   const requests = await aiRequests();
   const questions = requests.filter(({ path }) => path !== "/openai/v1/images/generations");
-  // The first question is for the word type. The examples are asked about at the same time, so in no fixed order.
+  // First come the word type and both speakers. The examples are asked about at the same time, so in no fixed order.
   expect(questions.map(({ path, body }) => `${path} ${body.model}`)).toEqual(
-    Array.from({ length: 3 }, () => "/openai/v1/responses gpt-5.6-sol"),
+    Array.from({ length: 5 }, () => "/openai/v1/responses gpt-5.6-sol"),
   );
-  const sceneQuestions = questions.slice(1).map(({ body }) => String(body.input));
+  const sceneQuestions = questions.slice(3).map(({ body }) => String(body.input));
   for (const sentence of [zwoelfUhr, wannZug]) {
     const about = sceneQuestions.filter((question) => question.includes(sentence));
     expect(about).toEqual([expect.stringContaining("Number of scenes: 4.")]);
@@ -2293,6 +2299,141 @@ test("an example without usable scenes gets no pictures", async ({ page }) => {
   expect(first).not.toHaveProperty("images");
   const byFlare = newPicture("GPT Image 2.6 Flare");
   expect(second).toMatchObject({ de: wannZug, images: [byFlare, byFlare] });
+});
+
+/**
+ * Adds the source "Wortschatz" with the only card sein, a draft with these examples that misses only its word type,
+ * which "gpt-5.6-sol" knows.
+ */
+async function createSein(examples: CardExample[]): Promise<void> {
+  await createSource(wortschatz);
+  await createVocabularyCard({
+    id: "sein",
+    sourceId: "wortschatz",
+    readiness: "DRAFT",
+    word: "sein",
+    hungarian: "lenni",
+    english: "to be",
+    swissGerman: "sii",
+    examples,
+  });
+  await answerDrafts({ wordType: { sein: "VERB" } }, "gpt-5.6-sol");
+}
+
+const vater = {
+  german: "Ich bin Vater.",
+  hungarian: "Apa vagyok.",
+  english: "I am a father.",
+  swissGerman: "Ich bi Vater.",
+};
+const muede = {
+  german: "Ich bin müde.",
+  hungarian: "Fáradt vagyok.",
+  english: "I am tired.",
+  swissGerman: "Ich bi müed.",
+};
+const mutter = {
+  german: "Ich bin Mutter.",
+  hungarian: "Anya vagyok.",
+  english: "I am a mother.",
+  swissGerman: "Ich bi Mueter.",
+};
+
+test("notes the speaker of every example of a word", async ({ page }) => {
+  await enableSolFor(["CLASSIFICATION"]);
+  await createSein([vater, muede, mutter]);
+  await answerDrafts(
+    { speaker: { "Ich bin Vater.": "MALE", "Ich bin müde.": "UNCLEAR", "Ich bin Mutter.": "FEMALE" } },
+    "gpt-5.6-sol",
+  );
+  await holdAnswers("speaker");
+
+  await completeWortschatz(page);
+
+  await expect(mark(page, "sein")).toHaveAccessibleDescription("In progress. sein: Identifying sentence voices...");
+  // None is answered yet, so all examples are asked about at the same time.
+  await expect.poll(speakerRequests).toHaveLength(3);
+
+  await releaseAnswers("speaker");
+
+  await expect(notification(page, "1 card(s) completed")).toBeVisible();
+  expect((await getCard("sein"))?.readiness).toBe("IN_REVIEW");
+  expect((await storedExamples("sein")).map(({ de, speakerGender }) => [de, speakerGender])).toEqual([
+    ["Ich bin Vater.", "MALE"],
+    ["Ich bin müde.", undefined],
+    ["Ich bin Mutter.", "FEMALE"],
+  ]);
+  expect(await rememberedCalls()).toEqual([classifiedBySol, classifiedBySol, classifiedBySol, classifiedBySol]);
+});
+
+test("a word fails when the speaker of one example cannot be determined", async ({ page }) => {
+  await enableOnePictureBy([flare]);
+  for (const { german } of [vater, mutter]) await answerScenes(["A parent waves from a doorway"], german);
+  await drawPicture(flare, redPicture);
+  await createSein([{ ...vater, speaker: "FEMALE" }, mutter]);
+  // Without an arranged answer, the speaker of "Ich bin Mutter." is refused.
+  await answerDrafts({ speaker: { "Ich bin Vater.": "MALE" } }, "gpt-5.6-sol");
+  const draft = await getCard("sein");
+
+  await completeWortschatz(page);
+
+  await expect(failures(page)).toHaveText([
+    "sein: Error - Primary model gpt-5.6-sol failed and no other models succeeded",
+  ]);
+  expect(await getCard("sein")).toEqual(draft);
+  expect(await notedSpeaker("sein")).toBe("FEMALE");
+  // The word type and both speakers, but no scene and no picture.
+  expect(await aiRequests()).toHaveLength(3);
+  expect(await rememberedCalls()).toEqual([classifiedBySol, classifiedBySol]);
+});
+
+test("names billing when the speaker of another example failed for an ordinary reason", async ({ page }) => {
+  await enableSolFor(["CLASSIFICATION"]);
+  await createSein([vater, mutter]);
+  // Without an arranged answer, the speaker of "Ich bin Vater.", the first one asked for, fails as well.
+  await refuseWork("Ich bin Mutter.", billingRefusals.OpenAI.insufficient_quota);
+
+  await completeWortschatz(page);
+
+  await expect(failures(page)).toHaveText([`sein: Error - ${billingReason("OpenAI")}`]);
+});
+
+test("long sentences fail also when they have their translations", async ({ page }) => {
+  await enableOnlySol();
+  await findNoSpeakers();
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY,GRAMMAR" });
+  const tooLong = "ä".repeat(1_001);
+  await createVocabularyCard({
+    id: "haus",
+    readiness: "DRAFT",
+    word: "Haus",
+    hungarian: "ház",
+    english: "house",
+    swissGerman: "Huus",
+    examples: [{ german: tooLong, hungarian: "Hosszú.", english: "Long.", swissGerman: "Lang." }],
+  });
+  await createGrammarCard({
+    id: "lang",
+    sourceId: "goethe-a1",
+    readiness: "DRAFT",
+    german: tooLong,
+    hungarian: "Hosszú.",
+  });
+  await answerDrafts({ wordType: { Haus: "NOUN" }, gender: { Haus: "NEUTER" } }, "gpt-5.6-sol");
+  const ids = ["haus", "lang"];
+  const drafts = await Promise.all(ids.map(getCard));
+
+  await page.goto("/sources/goethe-a1/cards?readiness=draft");
+  await completeAll(page, 2);
+
+  await expect(failures(page)).toHaveCount(2);
+  for (const id of ids) {
+    const failure = `${id}: Error - The sentence is longer than 1,000 characters`;
+    await expect(progressDialog(page).getByText(failure, { exact: true })).toBeVisible();
+  }
+  expect(await Promise.all(ids.map(getCard))).toEqual(drafts);
+  expect(await aiRequests()).toEqual([]);
+  expect(await rememberedCalls()).toEqual([]);
 });
 
 test("asks for no scene for a word without examples", async ({ page }) => {
@@ -2347,6 +2488,7 @@ test("goes on to review the completed cards", async ({ page }) => {
 
 test("earlier pictures go also when none are made", async ({ page }) => {
   await enableOnePictureBy([], ["CLASSIFICATION"]);
+  await findNoSpeakers();
   await createSource(wortschatz);
   await createPictures();
   await createVocabularyCard({
