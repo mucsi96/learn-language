@@ -233,7 +233,7 @@ Billing alerts, the e-book reader's dictionary, comparing model answers and AI h
 - [x] **F66 `card-tutor` (new)** - Ask AI about a card while studying.
   - Scope: "Ask AI" in the card menu opens a chat about the current card, in the source's AI interaction language, with German words highlighted.
   - Notes: Depends on: F50, F18.
-- [~] **F67 `card-tutor` (extend)** - Ask AI by voice.
+- [x] **F67 `card-tutor` (extend)** - Ask AI by voice.
   - Scope: microphone input that stops after silence or 15 seconds, is transcribed (Hungarian) and sent; transcription billing failures raise the billing alert.
   - Notes: Depends on: F66, F62.
 - [ ] **F68 `typing-practice` (new)** - Typing the answer to simple cards.
