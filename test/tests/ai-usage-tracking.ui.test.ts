@@ -17,6 +17,7 @@ import {
   tableColumns,
   tableData,
   textLines,
+  themeColor,
   timeZoneWhereItIs,
 } from "../app.ts";
 import { listen } from "../audio.ts";
@@ -76,6 +77,9 @@ const expandButton = (scope: Page | Locator) => scope.getByRole("button", { name
 const responseHeading = (page: Page) => page.getByRole("heading", { name: "Response", exact: true });
 /** The place below a call that shows its response under the heading. */
 const response = (page: Page) => usageTable(page).getByRole("cell").filter({ has: responseHeading(page) });
+const comparisonHeading = (page: Page) => page.getByRole("heading", { name: "Diff vs Primary", exact: true });
+/** The place below a call that compares its response with the primary answer. */
+const comparison = (page: Page) => usageTable(page).getByRole("cell").filter({ has: comparisonHeading(page) });
 
 const starButton = (scope: Page | Locator, stars: number) =>
   scope.getByRole("button", { name: `Rate ${stars} stars`, exact: true });
@@ -1373,6 +1377,47 @@ test("compares nothing with an empty answer", async ({ page }) => {
   await callRow(page, "grok-4.6").click();
 
   await expect.poll(() => textLines(response(page))).toEqual(["Response", "Hund"]);
+});
+
+test("shows the differences line by line", async ({ page }) => {
+  await enableModels([{ model: "gpt-5.6-sol", task: "TRANSLATION", primary: true }]);
+  await rememberCalls([
+    { model: "gpt-5.6-sol", task: "TRANSLATION", request: "greeting", response: "hello\nworld" },
+    { model: "gemini-3.1-pro-preview", task: "TRANSLATION", request: "greeting", response: "hello\nearth" },
+  ]);
+  await page.goto(address);
+
+  await callRow(page, "gemini-3.1-pro-preview").click();
+
+  await expect
+    .poll(() => textLines(comparison(page)))
+    .toEqual(["Diff vs Primary", "hello", "- world", "+ earth"]);
+  await expect(responseHeading(page)).toHaveCount(0);
+  const removed = comparison(page).getByRole("deletion");
+  const added = comparison(page).getByRole("insertion");
+  await expect(removed).toHaveText("- world");
+  await expect(added).toHaveText("+ earth");
+  await expect(removed).toHaveCSS("color", await themeColor(page, "--destructive-soft"));
+  await expect(added).toHaveCSS("color", await themeColor(page, "--success-soft"));
+
+  await callRow(page, "gpt-5.6-sol").click();
+
+  await expect.poll(() => textLines(response(page))).toEqual(["Response", "hello", "world"]);
+  await expect(comparisonHeading(page)).toHaveCount(0);
+});
+
+test("opens an identical answer without signs", async ({ page }) => {
+  await enableModels([{ model: "gpt-5.6-sol", task: "TRANSLATION", primary: true }]);
+  const call = { task: "TRANSLATION", request: "dog", response: "Hund\nHündin" };
+  await rememberCalls([
+    { ...call, model: "gpt-5.6-sol" },
+    { ...call, model: "grok-4.6" },
+  ]);
+  await page.goto(address);
+
+  await callRow(page, "grok-4.6").click();
+
+  await expect.poll(() => textLines(comparison(page))).toEqual(["Diff vs Primary", "Hund", "Hündin"]);
 });
 
 test("clears today's calls", async ({ page }) => {
