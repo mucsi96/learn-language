@@ -7,16 +7,18 @@ import { TypedAnswer } from "./TypedAnswer"
 import { VocabularyFaces } from "./VocabularyFaces"
 
 /**
- * The card being studied, its faces by its type: the question side, and once
- * `revealed` the answer side. Clicking it asks to reveal or hide the answer. It
- * fills the place it is given, whatever it shows; longer content scrolls inside
- * and long words wrap. Each face brings its own padding.
+ * The source's card being studied, its faces by its type: the question side, and
+ * once `revealed` the answer side. Clicking it asks to reveal or hide the answer.
+ * It fills the place it is given, whatever it shows; longer content scrolls
+ * inside and long words wrap. Each face brings its own padding.
  */
 export function Flashcard({
+  sourceId,
   card,
   revealed,
   onToggle,
 }: {
+  sourceId: string
   card: StudyCard
   revealed: boolean
   onToggle: () => void
@@ -27,23 +29,37 @@ export function Flashcard({
       onClick={onToggle}
       className="relative col-span-full min-h-0 cursor-pointer overflow-y-auto rounded-xl bg-card break-words text-card-foreground ring-1 ring-border"
     >
-      <Faces card={card} revealed={revealed} onReveal={onToggle} />
+      <Faces
+        sourceId={sourceId}
+        card={card}
+        revealed={revealed}
+        onReveal={onToggle}
+      />
     </section>
   )
 }
 
 function Faces({
+  sourceId,
   card,
   revealed,
   onReveal,
 }: {
+  sourceId: string
   card: StudyCard
   revealed: boolean
   onReveal: () => void
 }) {
   switch (card.type) {
     case "SIMPLE":
-      return <SimpleFaces card={card} revealed={revealed} onReveal={onReveal} />
+      return (
+        <SimpleFaces
+          sourceId={sourceId}
+          card={card}
+          revealed={revealed}
+          onReveal={onReveal}
+        />
+      )
     case "VOCABULARY":
       return <VocabularyFaces card={card} revealed={revealed} />
     case "SPEECH":
@@ -59,10 +75,12 @@ function Faces({
  * own answer comes between them; Enter in its field calls `onReveal`.
  */
 function SimpleFaces({
+  sourceId,
   card,
   revealed,
   onReveal,
 }: {
+  sourceId: string
   card: SimpleStudyCard
   revealed: boolean
   onReveal: () => void
@@ -87,8 +105,9 @@ function SimpleFaces({
       <Markdown>{card.frontText}</Markdown>
       {card.typingPractice && (
         <TypedAnswer
+          sourceId={sourceId}
+          card={card}
           revealed={revealed}
-          checkAvailable={card.answerCheckAvailable}
           onReveal={onReveal}
         />
       )}

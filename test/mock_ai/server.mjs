@@ -14,6 +14,7 @@ const port = 8154;
  *   text?: string,
  *   modelTexts: Record<string, string>,
  *   scenes: Record<string, string>,
+ *   checks: Record<string, string>,
  *   drafts: { model?: string, answers: Record<string, Record<string, string>> }[],
  *   chatTokens: { input: number, answer: number, thinking: number },
  *   pictures: Record<string, string>,
@@ -34,7 +35,7 @@ let translations;
 /**
  * What is held back until it is released: the answers of a model or a voice, by
  * the provider's name for it, what any voice reads, by the text, or the answers about a draft, by what is asked for, such
- * as `hungarian` or `gender`, or by a text asked about.
+ * as `hungarian` or `gender`, or by a text asked about, such as a typed answer.
  * @type {Map<string, PromiseWithResolvers<void>>}
  */
 const held = new Map();
@@ -50,6 +51,7 @@ function reset() {
   answers = {
     modelTexts: {},
     scenes: {},
+    checks: {},
     drafts: [],
     chatTokens: { input: 150, answer: 30, thinking: 20 },
     pictures: {},
@@ -309,15 +311,18 @@ const generateContentQuestion = ({ contents, generationConfig }, { path }) => ({
   schema: generationConfig.responseFormat.text.schema,
 });
 
+/** What a question is about: its last line, if that is JSON. */
+function materialOf(prompt) {
+  const lastLine = prompt.split("\n").at(-1);
+  return lastLine.startsWith("{") ? JSON.parse(lastLine) : undefined;
+}
+
 /**
  * What a question about a draft asks for: the one property of its answer, such
- * as `hungarian` or `wordType`, and the texts it is asked of. Its last line is
- * the card as JSON, with the texts to translate if it asks for a translation.
+ * as `hungarian` or `wordType`, and the texts it is asked of. Its material is
+ * the card, with the texts to translate if it asks for a translation.
  */
-function draftAsked(prompt, schema) {
-  const lastLine = prompt.split("\n").at(-1);
-  if (!lastLine.startsWith("{")) return undefined;
-  const { word, translate } = JSON.parse(lastLine);
+function draftAsked({ word, translate }, schema) {
   const property = Object.keys(schema.properties)[0];
   return { property, texts: translate ?? [word], isTranslation: translate !== undefined };
 }
@@ -348,14 +353,20 @@ function arrangedAnswer(model, { property, texts, isTranslation }) {
  */
 const arranged = (read, chat) => async (body, address) => {
   const { model, prompt, schema } = read(body, address);
-  const asked = draftAsked(prompt, schema);
+  const material = materialOf(prompt);
+  // Only a question to judge a typed answer has one.
+  const typed = material?.learnerAnswer;
+  const asked = material && typed === undefined ? draftAsked(material, schema) : undefined;
   if (asked?.isTranslation) translations.push({ language: asked.property, texts: asked.texts, prompt });
-  const names = [model, ...(asked ? [asked.property, ...asked.texts] : [])];
+  const names = [model, ...(typed === undefined ? [] : [typed]), ...(asked ? [asked.property, ...asked.texts] : [])];
   await Promise.all(names.map((name) => held.get(name)?.promise));
   const refused = arrangedRefusal(...names);
   if (refused) return refused;
   const text =
-    answers.modelTexts[model] ?? (asked ? arrangedAnswer(model, asked) : arrangedScenes(prompt)) ?? answers.text;
+    answers.modelTexts[model] ??
+    answers.checks[typed] ??
+    (asked ? arrangedAnswer(model, asked) : arrangedScenes(prompt)) ??
+    answers.text;
   return text === undefined ? refusal(503, "No chat answer was arranged") : chat(model, text);
 };
 
@@ -431,6 +442,7 @@ function answer(method, url, headers, body) {
         ...body,
         modelTexts: { ...answers.modelTexts, ...body.modelTexts },
         scenes: { ...answers.scenes, ...body.scenes },
+        checks: { ...answers.checks, ...body.checks },
         pictures: { ...answers.pictures, ...body.pictures },
         scenePictures: { ...answers.scenePictures, ...body.scenePictures },
         refusals: { ...answers.refusals, ...body.refusals },

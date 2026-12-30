@@ -24,6 +24,11 @@ export function answerText(text: string, model?: string): Promise<void> {
   return post("control", model === undefined ? { text } : { modelTexts: { [model]: text } });
 }
 
+/** Makes every chat model answer with exactly `verdict` as JSON when asked to judge the typed answer `typed`. */
+export function judgeAnswer(typed: string, verdict: { correct: boolean; explanation?: string }): Promise<void> {
+  return post("control", { checks: { [typed]: JSON.stringify(verdict) } });
+}
+
 /** What models answer about drafts: the word type and gender of each German word, and by language the translation of each German text. */
 export type DraftAnswers = Partial<Record<"wordType" | "gender" | "hungarian" | "swissGerman" | "english", Record<string, string>>>;
 

@@ -275,7 +275,12 @@ function StudyTurn({
 
   return (
     <>
-      <Flashcard card={card} revealed={revealed} onToggle={toggle} />
+      <Flashcard
+        sourceId={sourceId}
+        card={card}
+        revealed={revealed}
+        onToggle={toggle}
+      />
       {revealed && (
         <div className="row-start-2 flex gap-3 md:col-start-2">
           <Button
