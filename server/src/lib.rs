@@ -15,6 +15,7 @@ mod chat_answers;
 mod chat_model_settings;
 pub mod config;
 pub mod db;
+mod ebook_dictionary;
 pub mod error;
 pub mod extract;
 mod health;
@@ -49,14 +50,15 @@ pub fn app(state: AppState) -> Router {
     // Browsers send Fetch Metadata the page cannot forge, so requests another
     // site makes with the user's gateway session are rejected (CSRF). Requests
     // without it are rejected too: a browser that omits it can't be told apart
-    // from a sibling-origin form post. The known cards export is exempt: tools
-    // send no Fetch Metadata, and its API token is sent explicitly, never by a
-    // browser on its own, so there is no request to forge. Feature routers are
-    // merged here, inside the layer.
+    // from a sibling-origin form post. The e-book dictionary and the known cards
+    // export are exempt: e-readers and tools send no Fetch Metadata, and their
+    // API tokens are sent explicitly, never by a browser on its own, so there is
+    // no request to forge. Feature routers are merged here, inside the layer.
     let api = Router::new()
         .merge(api_tokens::routes())
         .merge(cards::routes())
         .merge(chat_model_settings::routes())
+        .merge(ebook_dictionary::routes())
         .merge(image_model_settings::routes())
         .merge(images::routes())
         .merge(known_cards_export::routes())
@@ -74,7 +76,7 @@ pub fn app(state: AppState) -> Router {
             SecFetchLayer::new(|policy| {
                 policy.reject_missing_metadata();
             })
-            .allowing([known_cards_export::PATH]),
+            .allowing([ebook_dictionary::PATH, known_cards_export::PATH]),
         );
     Router::new()
         .merge(health::routes())

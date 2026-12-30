@@ -19,7 +19,7 @@ mod access;
 mod cipher;
 mod store;
 
-pub use access::KnownCardsExportToken;
+pub use access::{DictionaryToken, KnownCardsExportToken};
 pub use cipher::TokenCipher;
 
 pub fn routes() -> Router<AppState> {
