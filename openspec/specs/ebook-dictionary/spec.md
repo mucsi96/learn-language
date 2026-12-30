@@ -552,6 +552,7 @@ is filled in.
 #### Scenario: Two looked-up words are completed
 
 - **GIVEN** a signed-in learner without sources and without image counts, the dictionary token "Test Token", and "gemini-3.1-pro-preview" as the only enabled and primary model of Translation and of Classification
+- **AND** "gemini-3.1-pro-preview" finds no clear speaker in any sentence
 - **WHEN** the e-reader looks up "Hund" from "Der Hund läuft schnell." in the book "Test Buch" by "Test Author", into Hungarian, and the model answers for "der Hund" with "kutya", "Der Hund rennt im Park." and "A kutya a parkban szalad." with the form "die Hunde"
 - **AND** the learner opens the draft view of the Cards page of test-buch
 - **THEN** the header checkbox reads "Select all 1 cards"
