@@ -54,7 +54,8 @@ const callTime = new Intl.DateTimeFormat("en-US", {
 
 /**
  * The calls in the order given, until the learner sorts them by a column. The
- * open call shows its response below its row.
+ * open call shows its response, or how it differs from the primary answer,
+ * below its row.
  */
 export function UsageTable({
   calls,
@@ -143,7 +144,7 @@ function compareWithPrimary(call: Call, calls: Call[]): DiffLine[] | null {
   return diffLines(primary.response, call.response)
 }
 
-/** The row of a call and, while it is open, the row with its response. */
+/** The row of a call and, while it is open, the row with its answer. */
 function CallRows({
   call,
   comparison,
@@ -165,7 +166,7 @@ function CallRows({
         comparison={comparison}
         toggle={{ open, onToggle }}
       />
-      {open && <ResponseRow response={call.response} />}
+      {open && <AnswerRow response={call.response} comparison={comparison} />}
     </>
   )
 }
@@ -258,19 +259,70 @@ function DiffSummary({ lines }: { lines: DiffLine[] }) {
 }
 
 /**
- * Stays in the visible part of the table, and as wide as it, when the table
- * scrolls sideways, so the response can be read without scrolling.
+ * The response of a call or, when it is compared, its differences from the
+ * primary answer. Stays in the visible part of the table, and as wide as it,
+ * when the table scrolls sideways, so it can be read without scrolling.
  */
-function ResponseRow({ response }: { response: string }) {
+function AnswerRow({
+  response,
+  comparison,
+}: {
+  response: string
+  comparison: DiffLine[] | null
+}) {
   return (
     <TableRow className="hover:bg-transparent">
       <TableCell colSpan={9} className="p-0 whitespace-normal">
         <div className="sticky left-0 flex w-[100cqw] flex-col gap-1 p-3">
-          <h2 className="font-medium text-strong-foreground">Response</h2>
-          <p className="wrap-anywhere whitespace-pre-wrap">{response}</p>
+          <h2 className="font-medium text-strong-foreground">
+            {comparison ? "Diff vs Primary" : "Response"}
+          </h2>
+          {comparison ? (
+            <Comparison lines={comparison} />
+          ) : (
+            <p className="wrap-anywhere whitespace-pre-wrap">{response}</p>
+          )}
         </div>
       </TableCell>
     </TableRow>
+  )
+}
+
+/** Every line on its own, with a sign before those that only one of the answers has. */
+function Comparison({ lines }: { lines: DiffLine[] }) {
+  return (
+    // The signs hang in the padding, so the texts of all lines start at the same place.
+    <div className="pl-[2ch] font-mono wrap-anywhere whitespace-pre-wrap">
+      {lines.map(({ text, change }, index) => {
+        switch (change) {
+          case "removed":
+            return (
+              <del
+                key={index}
+                className="block -indent-[2ch] text-destructive-soft no-underline"
+              >
+                {`- ${text}`}
+              </del>
+            )
+          case "added":
+            return (
+              <ins
+                key={index}
+                className="block -indent-[2ch] text-success-soft no-underline"
+              >
+                {`+ ${text}`}
+              </ins>
+            )
+          case "kept":
+            return (
+              // An empty line keeps its height.
+              <div key={index} className="min-h-lh">
+                {text}
+              </div>
+            )
+        }
+      })}
+    </div>
   )
 }
 
