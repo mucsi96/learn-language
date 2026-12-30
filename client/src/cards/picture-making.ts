@@ -37,6 +37,7 @@ const maxFailedReads = 30
 /**
  * Makes new pictures for an example with its German `sentence` as it reads at
  * the click, one click at a time. `start` does nothing for a blank sentence.
+ * With a `context` the pictures show what it says instead of the sentence.
  *
  * `onReady` gets each picture as soon as it is ready, unmarked, to be added to
  * the example's `pictures`, with the identifiers of the click's later pictures,
@@ -63,11 +64,11 @@ export function usePictureMaking({
   const queryClient = useQueryClient()
   const [run, dispatch] = useReducer(runAfter, null)
   const request = useMutation({
-    mutationFn: (sentence: string) =>
+    mutationFn: (subject: { sentence: string; context?: string }) =>
       fetchApi<Job[]>("/api/image-generation-jobs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sentence }),
+        body: JSON.stringify(subject),
       }),
   })
   const jobs = run ?? []
@@ -121,11 +122,12 @@ export function usePictureMaking({
   }, [over])
 
   return {
-    start: () => {
+    start: (context?: string) => {
       if (sentence.trim() === "") return
-      request.mutate(sentence, {
-        onSuccess: (jobs) => dispatch({ type: "start", jobs }),
-      })
+      request.mutate(
+        { sentence, context },
+        { onSuccess: (jobs) => dispatch({ type: "start", jobs }) }
+      )
     },
     busy: request.isPending || run !== null,
     slots,
