@@ -21,6 +21,8 @@ use crate::voices::Language;
 mod store;
 mod texts;
 
+pub use store::{ChosenAudio, chosen_for};
+
 /// A card with texts that nobody has read yet.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

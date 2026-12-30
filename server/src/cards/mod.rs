@@ -20,7 +20,7 @@ use crate::extract;
 use crate::sources::{self, CardType};
 use crate::study::{History, calendar_days, histories};
 
-mod audio;
+pub(crate) mod audio;
 mod completion;
 mod edit;
 mod gaps;
