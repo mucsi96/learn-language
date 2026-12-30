@@ -640,9 +640,9 @@ pub fn apply_edit(
 
 /// The stored vocabulary content `stored` with `edit` applied: the word,
 /// word type, gender, forms and translations replaced, and each example's
-/// sentence, translations and choice replaced and its pictures merged as
-/// [`merge_pictures`] does, while it keeps every other key it has. Any other
-/// key of the card stays too.
+/// sentence set as [`set_german_sentence`] does, its translations and choice
+/// replaced and its pictures merged as [`merge_pictures`] does, while it keeps
+/// every other key it has. Any other key of the card stays too.
 fn apply_vocabulary_edit(
     stored: serde_json::Value,
     edit: &VocabularyEdit,
@@ -670,7 +670,7 @@ fn apply_vocabulary_edit(
             let Value::Object(mut example) = stored else {
                 return Err(EditError::Unreadable);
             };
-            example.insert("de".into(), json!(edited.de));
+            set_german_sentence(&mut example, &edited.de);
             example.insert("translation".into(), json!(edited.translation));
             example.insert("isSelected".into(), json!(edited.is_selected));
             merge_pictures(&mut example, &edited.pictures)?;
@@ -729,11 +729,11 @@ fn apply_grammar_edit(
 }
 
 /// Edits, in a card's stored content `data`, the sentence it shows (the first
-/// chosen example, else the first): its German sentence set to `de` and its
-/// translations replaced by `translation`, so any other goes, and made the
-/// chosen one, its `pictures` merged as [`merge_pictures`] does, keeping every
-/// other key. The speaker gender noted for it goes when the German sentence
-/// changed. The card holds one sentence, so the other examples go.
+/// chosen example, else the first): its German sentence set to `de` as
+/// [`set_german_sentence`] does and its translations replaced by
+/// `translation`, so any other goes, and made the chosen one, its `pictures`
+/// merged as [`merge_pictures`] does, keeping every other key. The card holds
+/// one sentence, so the other examples go.
 fn edit_shown_sentence(
     data: &mut serde_json::Map<String, serde_json::Value>,
     de: &str,
@@ -755,15 +755,22 @@ fn edit_shown_sentence(
     let Value::Object(mut example) = examples.swap_remove(shown) else {
         return Err(EditError::Unreadable);
     };
-    if example.get("de").and_then(Value::as_str) != Some(de) {
-        example.remove("speakerGender");
-    }
-    example.insert("de".into(), json!(de));
+    set_german_sentence(&mut example, de);
     example.insert("translation".into(), json!(translation));
     example.insert("isSelected".into(), json!(true));
     merge_pictures(&mut example, pictures)?;
     data.insert("examples".into(), json!([example]));
     Ok(())
+}
+
+/// Sets the German sentence of a stored `example` to `de`. The speaker gender
+/// noted for it goes when that changes the sentence: it told who says the
+/// earlier one.
+fn set_german_sentence(example: &mut serde_json::Map<String, serde_json::Value>, de: &str) {
+    if example.get("de").and_then(serde_json::Value::as_str) != Some(de) {
+        example.remove("speakerGender");
+    }
+    example.insert("de".into(), de.into());
 }
 
 /// Merges the `edited` pictures into those of a stored `example`: a picture it
@@ -944,6 +951,48 @@ mod tests {
                     "forms": [],
                     "translation": { "hu": "tanulni" },
                     "examples": [{ "de": "Ich lerne.", "translation": {}, "isSelected": false }],
+                })),
+            ),
+            (
+                "keeps the speaker genders of unchanged German sentences",
+                json!({ "word": "Mutter", "examples": [
+                    { "de": "Ich bin Mutter.", "speakerGender": "FEMALE", "isSelected": true },
+                    { "de": "Ich bin Vater.", "speakerGender": "MALE" },
+                ] }),
+                edit_with_examples(json!([
+                    { "de": "Ich bin Mutter.", "translation": { "hu": "Én anya vagyok." }, "isSelected": false, "pictures": [] },
+                    { "de": "Ich bin Vater.", "translation": {}, "isSelected": true, "pictures": [] },
+                ])),
+                Ok(json!({
+                    "word": "abfahren",
+                    "wordType": "VERB",
+                    "forms": ["fährt ab"],
+                    "translation": { "hu": "elindulni" },
+                    "examples": [
+                        { "de": "Ich bin Mutter.", "translation": { "hu": "Én anya vagyok." }, "speakerGender": "FEMALE", "isSelected": false },
+                        { "de": "Ich bin Vater.", "translation": {}, "speakerGender": "MALE", "isSelected": true },
+                    ],
+                })),
+            ),
+            (
+                "drops only the speaker gender of a changed German sentence",
+                json!({ "word": "Mutter", "examples": [
+                    { "de": "Ich bin Mutter.", "speakerGender": "FEMALE", "isSelected": true },
+                    { "de": "Ich bin Vater.", "speakerGender": "MALE" },
+                ] }),
+                edit_with_examples(json!([
+                    { "de": "Ich gehe einkaufen.", "translation": {}, "isSelected": true, "pictures": [] },
+                    { "de": "Ich bin Vater.", "translation": {}, "isSelected": false, "pictures": [] },
+                ])),
+                Ok(json!({
+                    "word": "abfahren",
+                    "wordType": "VERB",
+                    "forms": ["fährt ab"],
+                    "translation": { "hu": "elindulni" },
+                    "examples": [
+                        { "de": "Ich gehe einkaufen.", "translation": {}, "isSelected": true },
+                        { "de": "Ich bin Vater.", "translation": {}, "speakerGender": "MALE", "isSelected": false },
+                    ],
                 })),
             ),
             (

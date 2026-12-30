@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { expectNoSidewaysScrolling, hueOf, pictureColor, saturationOf, tableData, themeColor } from "../app.ts";
+import { createVocabularyCard as createWordCard } from "../cards.ts";
 import { createCard, createExampleImage, createReviewLog, createSource, getCard, getReviewLogs } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { bluePicture, greenPicture, redPicture, yellowPicture } from "../pictures.ts";
@@ -218,6 +219,7 @@ type StoredVocabulary = {
     de: string;
     translation: { hu?: string };
     isSelected?: boolean;
+    speakerGender?: string;
     images?: { id: string; isFavorite?: boolean }[];
   }[];
 };
@@ -312,6 +314,52 @@ test("changes an example sentence and its translation", async ({ page }) => {
   const [example] = (await storedData("abfahren-elindulni")).examples;
   expect(example.de).toBe("Wir fahren um eins ab.");
   expect(example.translation.hu).toBe("Egykor indulunk.");
+});
+
+test("an example keeps its speaker until its German sentence changes", async ({ page }) => {
+  await createSource(goetheA1);
+  await createWordCard({
+    id: "mutter-anya",
+    word: "Mutter",
+    hungarian: "anya",
+    examples: [
+      { german: "Ich bin Mutter.", hungarian: "Anya vagyok.", chosen: true, speaker: "FEMALE" },
+      { german: "Ich bin Vater.", hungarian: "Apa vagyok.", speaker: "MALE" },
+    ],
+  });
+  const storedExamples = async () =>
+    (await storedData("mutter-anya")).examples.map(({ de, translation, isSelected, speakerGender }) => ({
+      german: de,
+      hungarian: translation.hu,
+      chosen: isSelected,
+      speaker: speakerGender,
+    }));
+  await openCard(page, "goethe-a1", "mutter-anya");
+
+  await updateButton(page).click();
+
+  await expect(updated(page)).toBeVisible();
+  expect(await storedExamples()).toEqual([
+    { german: "Ich bin Mutter.", hungarian: "Anya vagyok.", chosen: true, speaker: "FEMALE" },
+    { german: "Ich bin Vater.", hungarian: "Apa vagyok.", chosen: false, speaker: "MALE" },
+  ]);
+
+  await exampleField(page, 1, "Example in Hungarian").fill("Én anya vagyok.");
+  await radio(page, 2).check();
+  await updateButton(page).click();
+
+  await expect.poll(storedExamples).toEqual([
+    { german: "Ich bin Mutter.", hungarian: "Én anya vagyok.", chosen: false, speaker: "FEMALE" },
+    { german: "Ich bin Vater.", hungarian: "Apa vagyok.", chosen: true, speaker: "MALE" },
+  ]);
+
+  await exampleField(page, 1, "Example in German").fill("Ich gehe einkaufen.");
+  await updateButton(page).click();
+
+  await expect.poll(storedExamples).toEqual([
+    { german: "Ich gehe einkaufen.", hungarian: "Én anya vagyok.", chosen: false, speaker: undefined },
+    { german: "Ich bin Vater.", hungarian: "Apa vagyok.", chosen: true, speaker: "MALE" },
+  ]);
 });
 
 test("chooses an example for a card without one", async ({ page }) => {
