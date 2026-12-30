@@ -81,6 +81,9 @@ const comparisonHeading = (page: Page) => page.getByRole("heading", { name: "Dif
 /** The place below a call that compares its response with the primary answer. */
 const comparison = (page: Page) => usageTable(page).getByRole("cell").filter({ has: comparisonHeading(page) });
 
+const copyButton = (page: Page) => page.getByRole("button", { name: "Copy to clipboard", exact: true });
+const clipboardText = (page: Page) => page.evaluate(() => navigator.clipboard.readText());
+
 const starButton = (scope: Page | Locator, stars: number) =>
   scope.getByRole("button", { name: `Rate ${stars} stars`, exact: true });
 /** Every star offered to rate a call. */
@@ -1420,6 +1423,56 @@ test("opens an identical answer without signs", async ({ page }) => {
   await expect.poll(() => textLines(comparison(page))).toEqual(["Diff vs Primary", "Hund", "Hündin"]);
 });
 
+test("copies a response", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await rememberCalls([{ model: "gpt-5.6-sol", task: "TRANSLATION", response: '{"translation": "test"}' }]);
+  const row = callRow(page, "gpt-5.6-sol");
+  await page.goto(address);
+  await expect(row).toBeVisible();
+  await expect(copyButton(page)).toHaveCount(0);
+
+  await row.click();
+  await copyButton(page).hover();
+
+  await expect(page.getByText("Copy to clipboard", { exact: true })).toBeVisible();
+
+  await copyButton(page).click();
+
+  await expect.poll(() => clipboardText(page)).toBe('{"translation": "test"}');
+  await expect(responseHeading(page)).toBeVisible();
+  await expect(page.getByText('{"translation": "test"}', { exact: true })).toBeVisible();
+});
+
+test("copies a compared answer without signs", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await enableModels([{ model: "gpt-5.6-sol", task: "TRANSLATION", primary: true }]);
+  await rememberCalls([
+    { model: "gpt-5.6-sol", task: "TRANSLATION", request: "greeting", response: "hello\nworld" },
+    { model: "gemini-3.1-pro-preview", task: "TRANSLATION", request: "greeting", response: "hello\nearth" },
+  ]);
+  await page.goto(address);
+
+  await callRow(page, "gemini-3.1-pro-preview").click();
+  await expect(comparisonHeading(page)).toBeVisible();
+  await copyButton(page).click();
+
+  await expect.poll(() => clipboardText(page)).toBe("hello\nearth");
+  await expect(comparisonHeading(page)).toBeVisible();
+});
+
+test("reports that copying failed", async ({ page, context }) => {
+  // Granting nothing makes the browser refuse everything that needs a permission.
+  await context.grantPermissions([]);
+  await rememberCalls([{ model: "gpt-5.6-sol", task: "TRANSLATION", response: "Hund" }]);
+  await page.goto(address);
+  await callRow(page, "gpt-5.6-sol").click();
+
+  await copyButton(page).click();
+
+  await expect(notification(page)).toHaveText(/^An error occurred\./);
+  await expect(responseHeading(page)).toBeVisible();
+});
+
 test("clears today's calls", async ({ page }) => {
   await rememberCalls([
     {
@@ -1651,5 +1704,36 @@ test("the Model Usage page fits a phone screen", async ({ page }) => {
   const totalCost = summaryTable(page, "Translation").getByRole("cell", { name: "$0.0000", exact: true });
   await totalCost.scrollIntoViewIfNeeded();
   await expectWithinScreenWidth(page, [totalCost]);
+  await expectNoSidewaysScrolling(page);
+});
+
+test("rates and compares on a phone screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await enableModels([{ model: "gpt-5.6-sol", task: "TRANSLATION", primary: true }]);
+  const longLine = "x".repeat(300);
+  await rememberCalls([
+    { model: "gpt-5.6-sol", task: "TRANSLATION", request: "dog", response: "Hund" },
+    { model: "grok-4.6", task: "TRANSLATION", request: "dog", response: longLine },
+  ]);
+  const row = callRow(page, "grok-4.6");
+  await page.goto(address);
+  await expectRating(row, null);
+  await expectNoSidewaysScrolling(page);
+
+  await starButton(row, 5).click();
+
+  await expectRating(row, 5);
+  await expectWithinScreenWidth(page, [starButton(row, 5)]);
+  await expectNoSidewaysScrolling(page);
+
+  await row.click();
+
+  await expect.poll(() => textLines(comparison(page))).toEqual(["Diff vs Primary", "- Hund", `+ ${longLine}`]);
+  await expectWithinScreenWidth(page, [comparisonHeading(page), copyButton(page)]);
+  const line = comparison(page).getByRole("insertion");
+  await line.scrollIntoViewIfNeeded();
+  await expect(line).toBeInViewport({ ratio: 1 });
+  // The line wraps in the place in view, so its end is in view, too.
+  expect(await line.evaluate((place) => place.scrollWidth - place.clientWidth)).toBeLessThanOrEqual(0);
   await expectNoSidewaysScrolling(page);
 });

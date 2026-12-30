@@ -1,6 +1,7 @@
 import {
   ArrowRight01Icon,
   BubbleChatIcon,
+  Copy01Icon,
   Image01Icon,
   VolumeHighIcon,
 } from "@hugeicons/core-free-icons"
@@ -16,6 +17,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
+import { reportFailure } from "@/lib/query-client"
 import {
   nextSorting,
   sortRows,
@@ -274,9 +281,12 @@ function AnswerRow({
     <TableRow className="hover:bg-transparent">
       <TableCell colSpan={9} className="p-0 whitespace-normal">
         <div className="sticky left-0 flex w-[100cqw] flex-col gap-1 p-3">
-          <h2 className="font-medium text-strong-foreground">
-            {comparison ? "Diff vs Primary" : "Response"}
-          </h2>
+          <div className="flex items-center gap-2">
+            <h2 className="font-medium text-strong-foreground">
+              {comparison ? "Diff vs Primary" : "Response"}
+            </h2>
+            <CopyButton text={response} />
+          </div>
           {comparison ? (
             <Comparison lines={comparison} />
           ) : (
@@ -285,6 +295,30 @@ function AnswerRow({
         </div>
       </TableCell>
     </TableRow>
+  )
+}
+
+/** Puts `text` on the clipboard. */
+function CopyButton({ text }: { text: string }) {
+  const name = "Copy to clipboard"
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={name}
+            onClick={() => {
+              navigator.clipboard.writeText(text).catch(reportFailure)
+            }}
+          >
+            <HugeiconsIcon icon={Copy01Icon} strokeWidth={2} aria-hidden />
+          </Button>
+        }
+      />
+      <TooltipContent>{name}</TooltipContent>
+    </Tooltip>
   )
 }
 
