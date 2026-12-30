@@ -17,8 +17,8 @@ function delayBeforeRetry(attempt: number, error: Error): number {
 
 /**
  * The app's one `QueryClient`: every query and mutation quietly retries
- * rate-limited requests and reports its final failure, except for a mutation
- * with `meta: { silent: true }`, whose failure is no matter for the learner.
+ * rate-limited requests and reports its final failure, except for those with
+ * `meta: { silent: true }`, whose failure is no matter for the learner.
  * A failure for billing reasons also has the billing alerts checked at once.
  */
 export function createQueryClient(): QueryClient {
@@ -27,8 +27,8 @@ export function createQueryClient(): QueryClient {
   }
   const queryClient = new QueryClient({
     queryCache: new QueryCache({
-      onError: (error) => {
-        reportFailure(error)
+      onError: (error, query) => {
+        if (!query.meta?.silent) reportFailure(error)
         checkBillingAfter(error)
       },
     }),

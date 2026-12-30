@@ -3,6 +3,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { ExamplePicture } from "@/components/example-pictures"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
+import { useDailyImageLimit } from "@/image-limits/api"
 import { cn } from "@/lib/utils"
 import type { EditablePicture } from "./api"
 import { ImageContextDialog } from "./ImageContextDialog"
@@ -20,7 +21,8 @@ import { addPicture } from "./pictures"
  * as soon as it is ready, to be added to `pictures` before those of the click
  * that `before` identifies; until then a placeholder is shown in its place.
  * `onPicturesFinished` is called once all of the click are finished, unless none
- * could be made.
+ * could be made. Once the daily limit is reached, the buttons are unavailable
+ * and a text below them says why.
  */
 export function PictureEditor({
   pictures,
@@ -43,6 +45,8 @@ export function PictureEditor({
     onReady: onPictureReady,
     onFinished: onPicturesFinished,
   })
+  const reached = useDailyImageLimit()
+  const unavailable = making.busy || reached !== undefined
   const shown = making.slots.reduce<(EditablePicture | PictureToCome)[]>(
     (shown, slot) => addPicture(shown, slot, slot.before),
     pictures
@@ -59,7 +63,7 @@ export function PictureEditor({
         <Button
           variant="outline"
           onClick={() => making.start()}
-          disabled={making.busy}
+          disabled={unavailable}
         >
           <HugeiconsIcon
             icon={ImageAdd01Icon}
@@ -69,8 +73,13 @@ export function PictureEditor({
           />
           {addLabel}
         </Button>
-        <ImageContextDialog disabled={making.busy} onGenerate={making.start} />
+        <ImageContextDialog disabled={unavailable} onGenerate={making.start} />
       </div>
+      {reached && (
+        <p className="text-sm text-muted-foreground">
+          Daily image limit reached ({reached.imageCalls}/{reached.limit})
+        </p>
+      )}
     </div>
   )
 }
