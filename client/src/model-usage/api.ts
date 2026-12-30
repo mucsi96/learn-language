@@ -30,6 +30,11 @@ export type Call = {
   response: string | null
   /** The learner's rating from 1 to 5; `null` when not rated. */
   rating: number | null
+  /**
+   * The listed call with the primary answer to the same request, which may be
+   * this one; `null` when no other listed call answered it.
+   */
+  primaryCallId: number | null
 }
 
 /** Which calls are meant: those that match everything that is not `null`. */

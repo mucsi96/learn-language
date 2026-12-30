@@ -23,6 +23,7 @@ import {
   type SortValues,
 } from "@/lib/sorting"
 import type { Call, CallType } from "./api"
+import { diffLines, type DiffLine } from "./line-diff"
 import { Rating } from "./Rating"
 import { taskName } from "./tasks"
 
@@ -104,6 +105,7 @@ export function UsageTable({
               onSort={sortBy}
             />
             <TableHead>Usage</TableHead>
+            <TableHead>Diff</TableHead>
             <TableHead>Per $1</TableHead>
             <SortableHead
               name="Seconds"
@@ -119,6 +121,7 @@ export function UsageTable({
             <CallRows
               key={call.id}
               call={call}
+              comparison={compareWithPrimary(call, calls)}
               open={call.id === openCallId}
               onToggle={() => onOpen(call.id === openCallId ? null : call.id)}
             />
@@ -129,20 +132,39 @@ export function UsageTable({
   )
 }
 
+/**
+ * The lines of the primary answer and of the call's own; `null` when the call
+ * is not compared or one of the two is empty.
+ */
+function compareWithPrimary(call: Call, calls: Call[]): DiffLine[] | null {
+  if (call.primaryCallId === null || call.primaryCallId === call.id) return null
+  const primary = calls.find(({ id }) => id === call.primaryCallId)
+  if (!primary?.response || !call.response) return null
+  return diffLines(primary.response, call.response)
+}
+
 /** The row of a call and, while it is open, the row with its response. */
 function CallRows({
   call,
+  comparison,
   open,
   onToggle,
 }: {
   call: Call
+  comparison: DiffLine[] | null
   open: boolean
   onToggle: () => void
 }) {
-  if (call.response === null) return <CallRow call={call} />
+  if (call.response === null) {
+    return <CallRow call={call} comparison={comparison} />
+  }
   return (
     <>
-      <CallRow call={call} toggle={{ open, onToggle }} />
+      <CallRow
+        call={call}
+        comparison={comparison}
+        toggle={{ open, onToggle }}
+      />
       {open && <ResponseRow response={call.response} />}
     </>
   )
@@ -151,9 +173,11 @@ function CallRows({
 /** The row of a call; with `toggle`, a click on it shows or hides the response. */
 function CallRow({
   call,
+  comparison,
   toggle,
 }: {
   call: Call
+  comparison: DiffLine[] | null
   toggle?: { open: boolean; onToggle: () => void }
 }) {
   return (
@@ -196,15 +220,40 @@ function CallRow({
           {call.type}
         </span>
       </TableCell>
-      <TableCell>{call.model}</TableCell>
+      <TableCell>
+        <span className="flex items-center gap-2">
+          {call.model}
+          {call.primaryCallId === call.id && (
+            <span className="inline-flex h-8 items-center rounded-lg border px-2 text-muted-foreground">
+              primary
+            </span>
+          )}
+        </span>
+      </TableCell>
       <TableCell>{taskName(call.task)}</TableCell>
       <TableCell>{usage(call)}</TableCell>
+      <TableCell>{comparison && <DiffSummary lines={comparison} />}</TableCell>
       <TableCell>{call.callsPerDollar}</TableCell>
       <TableCell>
         {call.processingTimeMs === null ? "-" : call.processingTimeMs / 1000}
       </TableCell>
       <TableCell>{call.type === "CHAT" && <Rating call={call} />}</TableCell>
     </TableRow>
+  )
+}
+
+/** How many lines were added and removed, or that none were. */
+function DiffSummary({ lines }: { lines: DiffLine[] }) {
+  const added = lines.filter(({ change }) => change === "added").length
+  const removed = lines.filter(({ change }) => change === "removed").length
+  if (!added && !removed) {
+    return <span className="text-muted-foreground">identical</span>
+  }
+  return (
+    <span className="flex gap-2 tabular-nums">
+      {added > 0 && <span className="text-success-soft">+{added}</span>}
+      {removed > 0 && <span className="text-destructive-soft">-{removed}</span>}
+    </span>
   )
 }
 
@@ -215,7 +264,7 @@ function CallRow({
 function ResponseRow({ response }: { response: string }) {
   return (
     <TableRow className="hover:bg-transparent">
-      <TableCell colSpan={8} className="p-0 whitespace-normal">
+      <TableCell colSpan={9} className="p-0 whitespace-normal">
         <div className="sticky left-0 flex w-[100cqw] flex-col gap-1 p-3">
           <h2 className="font-medium text-strong-foreground">Response</h2>
           <p className="wrap-anywhere whitespace-pre-wrap">{response}</p>

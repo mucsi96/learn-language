@@ -1,5 +1,6 @@
 //! The log of every AI call the product made, with its usage, cost and time.
 
+use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use axum::http::StatusCode;
@@ -13,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::AppState;
 use crate::ai::{ImageTokens, Tokens};
 use crate::auth::CreateDeck;
-use crate::chat_model_settings::{ChatModel, ChatTask};
+use crate::chat_model_settings::{self, ChatModel, ChatTask};
 use crate::db::DbConn;
 use crate::error::AppError;
 use crate::extract;
@@ -278,12 +279,13 @@ struct Call {
     response: Option<String>,
     /// The learner's rating from 1 to 5, if there is one.
     rating: Option<i32>,
+    /// The listed call with the primary answer to the same request, which may be
+    /// this one; none when no other listed call answered it.
+    primary_call_id: Option<i32>,
 }
 
-impl TryFrom<store::StoredCall> for Call {
-    type Error = String;
-
-    fn try_from(stored: store::StoredCall) -> Result<Self, Self::Error> {
+impl Call {
+    fn new(stored: store::StoredCall, primary_call_id: Option<i32>) -> Result<Self, String> {
         let call_type = CallType::parse(&stored.model_type)
             .ok_or_else(|| format!("call {} has an unknown type", stored.id))?;
         Ok(Self {
@@ -302,8 +304,39 @@ impl TryFrom<store::StoredCall> for Call {
                 .response_content
                 .filter(|text| call_type == CallType::Chat && !text.is_empty()),
             rating: stored.rating,
+            primary_call_id,
         })
     }
+}
+
+/// The primary answer to the request of every call that shares its request with
+/// others in `calls`, both as identifiers. `calls` are newest first, and
+/// `primary_models` has the primary model of each task. The newest answer by that
+/// model is the primary one, or the newest of all when the model gave none.
+fn primary_answers(
+    calls: &[store::StoredCall],
+    primary_models: &HashMap<String, &str>,
+) -> HashMap<i32, i32> {
+    let mut requests: HashMap<&str, Vec<&store::StoredCall>> = HashMap::new();
+    for call in calls {
+        if let Some(request) = &call.operation_id {
+            requests.entry(request).or_default().push(call);
+        }
+    }
+    requests
+        .into_values()
+        .filter(|answers| answers.len() > 1)
+        .flat_map(|answers| {
+            let primary = answers
+                .iter()
+                .find(|call| {
+                    primary_models.get(&call.operation_type) == Some(&call.model_name.as_str())
+                })
+                .unwrap_or(&answers[0])
+                .id;
+            answers.into_iter().map(move |call| (call.id, primary))
+        })
+        .collect()
 }
 
 /// How many calls of this cost one US dollar pays for, rounded down; 0 when
@@ -394,10 +427,15 @@ async fn list(
     DbConn(mut conn): DbConn,
     extract::Query(filter): extract::Query<CallFilter>,
 ) -> Result<Json<Vec<Call>>, AppError> {
-    let calls = store::list(&mut conn, &filter)
-        .await?
+    let stored = store::list(&mut conn, &filter).await?;
+    let primary_models = chat_model_settings::primary_models(&mut conn).await?;
+    let primary_answers = primary_answers(&stored, &primary_models);
+    let calls = stored
         .into_iter()
-        .map(Call::try_from)
+        .map(|call| {
+            let primary_call_id = primary_answers.get(&call.id).copied();
+            Call::new(call, primary_call_id)
+        })
         .collect::<Result<_, _>>()
         .map_err(AppError::internal)?;
     Ok(Json(calls))
@@ -446,8 +484,76 @@ async fn summary(
 
 #[cfg(test)]
 mod tests {
-    use super::store::StoredSummary;
-    use super::summarize;
+    use std::collections::HashMap;
+
+    use chrono::NaiveDateTime;
+
+    use super::store::{StoredCall, StoredSummary};
+    use super::{primary_answers, summarize};
+
+    #[test]
+    fn picks_the_primary_answer_of_every_request_with_several() {
+        let call = |id, request: Option<&str>, task: &str, model: &str| StoredCall {
+            id,
+            model_name: model.to_owned(),
+            model_type: "CHAT".to_owned(),
+            operation_type: task.to_owned(),
+            operation_id: request.map(str::to_owned),
+            input_tokens: None,
+            output_tokens: None,
+            input_characters: None,
+            image_count: None,
+            cost_usd: None,
+            processing_time_ms: None,
+            response_content: None,
+            rating: None,
+            created_at: NaiveDateTime::default(),
+        };
+        let primary_models = HashMap::from([
+            ("TRANSLATION".to_owned(), "gpt-5.6-sol"),
+            ("EXTRACTION".to_owned(), "grok-4.6"),
+        ]);
+
+        // Newest first, with the calls of the requests among each other.
+        let answers = primary_answers(
+            &[
+                call(13, Some("no-primary-model"), "CLASSIFICATION", "grok-4.6"),
+                call(12, Some("several-by-primary"), "TRANSLATION", "grok-4.6"),
+                call(11, Some("several-by-primary"), "TRANSLATION", "gpt-5.6-sol"),
+                call(
+                    10,
+                    Some("no-primary-model"),
+                    "CLASSIFICATION",
+                    "gpt-5.6-sol",
+                ),
+                call(9, Some("several-by-primary"), "TRANSLATION", "gpt-5.6-sol"),
+                call(8, Some("primary-of-another-task"), "EXTRACTION", "gpt-5.5"),
+                call(
+                    7,
+                    Some("primary-of-another-task"),
+                    "EXTRACTION",
+                    "gpt-5.6-sol",
+                ),
+                call(6, Some("alone"), "TRANSLATION", "gpt-5.6-sol"),
+                call(5, None, "TRANSLATION", "gpt-5.6-sol"),
+                call(4, None, "TRANSLATION", "grok-4.6"),
+            ],
+            &primary_models,
+        );
+
+        assert_eq!(
+            answers,
+            HashMap::from([
+                (13, 13),
+                (10, 13),
+                (12, 11),
+                (11, 11),
+                (9, 11),
+                (8, 8),
+                (7, 8),
+            ])
+        );
+    }
 
     #[test]
     fn orders_models_by_the_average_rating_as_shown() {
