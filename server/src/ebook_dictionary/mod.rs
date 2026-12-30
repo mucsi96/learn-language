@@ -17,7 +17,9 @@ use crate::chat_model_settings::{self, ChatTask};
 use crate::db::DbPool;
 use crate::error::AppError;
 use crate::extract;
+use crate::sources;
 
+mod identifiers;
 mod question;
 
 use question::Explanation;
@@ -28,6 +30,7 @@ pub const PATH: &str = "/dictionary";
 
 /// Why no word can be explained, as the plugin shows it to the reader.
 const NO_TRANSLATION_MODEL: &str = "No primary chat model configured for Translation";
+const NO_LEVEL: &str = "Select a language level in the source settings before looking up words";
 
 pub fn routes() -> Router<AppState> {
     Router::new().route(PATH, post(explain))
@@ -50,6 +53,9 @@ struct LookupRequest {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Lookup {
+    /// The identifier of the book's source.
+    #[serde(skip_serializing)]
+    source_id: String,
     book_title: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     author: Option<String>,
@@ -65,8 +71,26 @@ impl TryFrom<LookupRequest> for Lookup {
     type Error = AppError;
 
     fn try_from(request: LookupRequest) -> Result<Self, AppError> {
+        let book_title = required(request.book_title, "Book title is required")?;
+        // The title becomes the name of the book's source.
+        if book_title.chars().count() > sources::MAX_NAME_LEN {
+            return Err(AppError::Invalid(
+                format!(
+                    "Book title is longer than {} characters",
+                    sources::MAX_NAME_LEN
+                )
+                .into(),
+            ));
+        }
+        let source_id = identifiers::source_id(&book_title);
+        if source_id.is_empty() {
+            return Err(AppError::Invalid(
+                "Book title must contain a letter from a to z or a digit".into(),
+            ));
+        }
         Ok(Self {
-            book_title: required(request.book_title, "Book title is required")?,
+            source_id,
+            book_title,
             author: request.author.and_then(given),
             sentence: request.sentence.and_then(given),
             highlighted_word: required(request.highlighted_word, "Highlighted word is required")?,
@@ -129,18 +153,25 @@ async fn explain(
     Ok(reader_text(&explanation))
 }
 
-/// Has the primary translation model explain the word. No other model takes
-/// over when it fails. The reader is told of what only the learner can put
-/// right: a missing primary model and trouble with the provider's billing.
+/// Has the primary translation model explain the word, with an example for the
+/// level of the book's source. No other model takes over when it fails. The
+/// reader is told of what only the learner can put right: a source without a
+/// level, a missing primary model and trouble with the provider's billing.
 async fn look_up(ai: &AiClient, pool: &DbPool, lookup: &Lookup) -> Result<Explanation, AppError> {
     let task = ChatTask::Translation;
     // The connection goes back to the pool before the model is asked.
-    let model = {
+    let (level, model) = {
         let mut conn = pool.get().await?;
-        chat_model_settings::primary_model(&mut conn, task).await?
-    }
-    .ok_or(AppError::NotReady(NO_TRANSLATION_MODEL.into()))?;
-    let question = question::question(lookup);
+        // First, so that the book has its source also when the lookup then fails.
+        let level = sources::book_level(&mut conn, &lookup.source_id, &lookup.book_title)
+            .await?
+            .ok_or(AppError::Invalid(NO_LEVEL.into()))?;
+        let model = chat_model_settings::primary_model(&mut conn, task)
+            .await?
+            .ok_or(AppError::NotReady(NO_TRANSLATION_MODEL.into()))?;
+        (level, model)
+    };
+    let question = question::question(lookup, level);
     chat_answers::logged_answer(ai, pool, model, task, &question, question::read_explanation)
         .await
         .map_err(|failure| match ai::billing_refusal(failure.as_ref()) {

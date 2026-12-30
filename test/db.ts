@@ -32,7 +32,8 @@ export async function resetState(): Promise<void> {
 export type SourceRow = {
   id: string;
   name: string;
-  languageLevel: string;
+  /** `null` stores none. */
+  languageLevel: string | null;
   /** `JSON` (the default), or `EBOOK_DICTIONARY` for the source of a book; `null` stores none. */
   sourceType?: string | null;
   /** Its card types as stored, comma-separated in the remembered order; `SIMPLE` by default. */
