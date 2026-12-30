@@ -37,13 +37,10 @@ describe("listing cards", () => {
 
 /** Asks to make a draft ready to study as the app does, from its own site, signed in with `token`. */
 function completeCard(id: string, token: string): Promise<Response> {
-  return fetch(`${pod.baseUrl}/api/cards/complete`, {
+  const query = new URLSearchParams({ id });
+  return fetch(`${pod.baseUrl}/api/cards/complete?${query}`, {
     method: "POST",
-    headers: {
-      "content-type": "application/json",
-      ...appHeaders(token),
-    },
-    body: JSON.stringify({ id }),
+    headers: appHeaders(token),
   });
 }
 

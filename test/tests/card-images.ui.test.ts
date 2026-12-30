@@ -10,6 +10,7 @@ import {
   sceneRequests,
 } from "../ai.ts";
 import {
+  chooseOption,
   edges,
   expectNoSidewaysScrolling,
   expectNoSidewaysScrollingIn,
@@ -25,6 +26,7 @@ import {
   enableModels,
   getCard,
   imageCallTimes,
+  imageLimits,
   rememberedCalls,
   rememberedUsage,
   rememberCalls,
@@ -1440,6 +1442,44 @@ test("the daily limit counts image calls since midnight UTC", async ({ page }) =
   await expect(limitReached(page)).toHaveText("Daily image limit reached (1/1)");
   await expect(addButton(page)).toBeDisabled();
 });
+
+for (const { way, makeRoom } of [
+  { way: "raising the daily limit", makeRoom: (page: Page) => setDailyLimit(page, 3) },
+  { way: "removing the daily limit", makeRoom: (page: Page) => setDailyLimit(page, 0) },
+  { way: "clearing today's logs", makeRoom: clearTodaysLogs },
+]) {
+  test(`${way} makes room for pictures`, async ({ page }) => {
+    await arrangeModels({ [flare]: 1 });
+    await setImageLimits({ daily: 2 });
+    await rememberPictures(2);
+    await createAbfahren([{ german: zugAb, chosen: true }]);
+    await openAbfahren(page);
+    await expect(limitReached(page)).toHaveText("Daily image limit reached (2/2)");
+
+    await makeRoom(page);
+    await openAbfahrenKnowingToday(page);
+
+    await expect(addButton(page)).toBeEnabled();
+    await expect(limitReached(page)).toHaveCount(0);
+  });
+}
+
+/** Sets the daily limit on the Image Models page. */
+async function setDailyLimit(page: Page, limit: number): Promise<void> {
+  await page.goto("/settings/image-models");
+  const dailyLimit = page.getByRole("spinbutton", { name: "Image daily limit", exact: true });
+  await dailyLimit.fill(String(limit));
+  await dailyLimit.blur();
+  await expect.poll(async () => (await imageLimits())["image-daily-limit"]).toBe(limit);
+}
+
+/** Clears the calls of today on the Model Usage page. */
+async function clearTodaysLogs(page: Page): Promise<void> {
+  await page.goto("/model-usage");
+  await chooseOption(page, page.getByRole("combobox", { name: "Filter by date", exact: true }), "Today");
+  await page.getByRole("button", { name: "Clear logs", exact: true }).click();
+  await expect.poll(rememberedCalls).toEqual([]);
+}
 
 test("refuses pictures when the limit was reached in another tab", async ({ page }) => {
   await arrangeModels({ [flare]: 1 });

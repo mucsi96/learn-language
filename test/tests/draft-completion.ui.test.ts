@@ -252,8 +252,8 @@ test("lists cards that cannot be saved or no longer exist", async ({ page }) => 
   // database unreachable.
   let letTagGo = () => {};
   const abendFailed = new Promise<void>((resolve) => (letTagGo = resolve));
-  await page.route("**/api/cards/complete", async (route) => {
-    if (route.request().postDataJSON().id === "tag") await abendFailed;
+  await page.route(/\/api\/cards\/complete\?/, async (route) => {
+    if (new URL(route.request().url()).searchParams.get("id") === "tag") await abendFailed;
     await route.fallback();
   });
 

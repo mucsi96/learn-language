@@ -145,12 +145,10 @@ async function completeDraft(
   signal: AbortSignal,
   onStep: (state: CompletionState) => void
 ): Promise<CompletionOutcome> {
-  const events = fetchEvents<CompletionEvent>("/api/cards/complete", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ id }),
-    signal,
-  })
+  const events = fetchEvents<CompletionEvent>(
+    `/api/cards/complete?${new URLSearchParams({ id })}`,
+    { method: "POST", signal }
+  )
   for await (const event of events) {
     switch (event.type) {
       case "progress":
