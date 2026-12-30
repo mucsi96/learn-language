@@ -1,5 +1,14 @@
 import type { Locator, Page } from "@playwright/test";
-import { aiRequests, answerSpeech, failVoices, holdSpeech, offerVoices, refuseSpeech, releaseSpeech } from "../ai.ts";
+import {
+  aiRequests,
+  answerSpeech,
+  failVoices,
+  holdSpeech,
+  offerVoices,
+  refuseSpeech,
+  refuseWork,
+  releaseSpeech,
+} from "../ai.ts";
 import {
   edges,
   expectNoSidewaysScrolling,
@@ -45,6 +54,7 @@ import {
   rememberedUsage,
 } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
+import { billingAlert, billingAlertHeadings, billingRefusals } from "../provider-billing.ts";
 import { accountVoices, geminiModel, kore, multilingualVoice, puck, testVoiceDe, testVoiceHu } from "../voices.ts";
 
 /** Every card's mark in the dialog. */
@@ -1452,6 +1462,25 @@ test("makes nothing when the voices cannot be loaded", async ({ page }) => {
     ["ház", "hu"],
   ]);
   expect(await readiness("haus-haz")).toBe("READY");
+});
+
+test("makes nothing when the voices are refused for billing reasons", async ({ page }) => {
+  await createVoices([germanVoice]);
+  await createReviewed({ id: "haus", word: "Haus" });
+  await openReviewPage(page);
+  await expect(generateButton(page)).toHaveText("Generate audio for 1 cards");
+  await expect(billingAlertHeadings(page)).toHaveCount(0);
+  await refuseWork("voices", billingRefusals.ElevenLabs.quota_exceeded);
+
+  await generateButton(page).click();
+
+  await expectNothingMade(page, "Failed to fetch voice configurations");
+  expect(await readiness("haus")).toBe("REVIEWED");
+  expect(await cardAudio("haus")).toEqual([]);
+
+  await closeDialog(page);
+
+  await expect(billingAlert(page, "ElevenLabs")).toBeVisible();
 });
 
 test("reloading ends the work and keeps finished cards", async ({ page }) => {

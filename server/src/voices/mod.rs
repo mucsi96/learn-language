@@ -203,7 +203,7 @@ async fn list(
     let stored = store::list(&mut conn).await?;
     // Returned to the pool: a connection is not kept while ElevenLabs answers.
     drop(conn);
-    let catalogue = catalogue(&ai).await.map_err(AppError::unavailable)?;
+    let catalogue = catalogue(&ai).await?;
     let voices = stored
         .into_iter()
         .filter_map(|voice| {
@@ -224,7 +224,7 @@ struct Offer {
 /// The voices that speak at least one of the languages, and the voice models,
 /// each in the order they are offered.
 async fn offered(_: CreateDeck, State(ai): State<AiClient>) -> Result<Json<Offer>, AppError> {
-    let catalogue = catalogue(&ai).await.map_err(AppError::unavailable)?;
+    let catalogue = catalogue(&ai).await?;
     Ok(Json(Offer {
         voices: catalogue
             .into_iter()
@@ -280,7 +280,7 @@ async fn add(
     State(pool): State<DbPool>,
     extract::Json(new): extract::Json<NewVoice>,
 ) -> Result<(StatusCode, Json<Voice>), AppError> {
-    let catalogue = catalogue(&ai).await.map_err(AppError::unavailable)?;
+    let catalogue = catalogue(&ai).await?;
     let ChosenModel(model) = new.model;
     let is_offered = catalogue.iter().any(|voice| {
         voice.voice_id == new.voice_id

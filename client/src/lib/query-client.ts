@@ -1,5 +1,6 @@
 import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
+import { isBillingRefusal, refreshBillingIssues } from "@/provider-billing/api"
 import { ApiError } from "./api"
 import { retryDelay, shouldRetry } from "./rate-limit"
 
@@ -18,13 +19,23 @@ function delayBeforeRetry(attempt: number, error: Error): number {
  * The app's one `QueryClient`: every query and mutation quietly retries
  * rate-limited requests and reports its final failure, except for a mutation
  * with `meta: { silent: true }`, whose failure is no matter for the learner.
+ * A failure for billing reasons also has the billing alerts checked at once.
  */
 export function createQueryClient(): QueryClient {
-  return new QueryClient({
-    queryCache: new QueryCache({ onError: reportFailure }),
+  function checkBillingAfter(error: Error) {
+    if (isBillingRefusal(error)) void refreshBillingIssues(queryClient)
+  }
+  const queryClient = new QueryClient({
+    queryCache: new QueryCache({
+      onError: (error) => {
+        reportFailure(error)
+        checkBillingAfter(error)
+      },
+    }),
     mutationCache: new MutationCache({
       onError: (error, _variables, _onMutateResult, mutation) => {
         if (!mutation.meta?.silent) reportFailure(error)
+        checkBillingAfter(error)
       },
     }),
     defaultOptions: {
@@ -32,4 +43,5 @@ export function createQueryClient(): QueryClient {
       mutations: { retry: shouldRetry, retryDelay: delayBeforeRetry },
     },
   })
+  return queryClient
 }

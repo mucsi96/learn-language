@@ -5,6 +5,7 @@ import {
   holdSpeech,
   offerVoices,
   refuseSpeech,
+  refuseWork,
   releaseSpeech,
   type AiRequest,
 } from "../ai.ts";
@@ -13,6 +14,7 @@ import { listen, type Reading } from "../audio.ts";
 import { createVocabularyCard } from "../cards.ts";
 import { createCard, createSource, createVoices, getCard, rememberedCalls, rememberedVoices } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
+import { billingAlert, billingReason, billingRefusals } from "../provider-billing.ts";
 import { accountVoices, geminiModel, kore, multilingualVoice, puck, testVoiceDe, testVoiceHu } from "../voices.ts";
 
 const address = "/settings/voices";
@@ -849,6 +851,49 @@ for (const { provider, voice } of [
     expect(await aiRequests()).toHaveLength(3);
     expect(await rememberedCalls()).toHaveLength(2);
   });
+}
+
+test("names billing as the reason of a refused preview", async ({ page }) => {
+  await createVoices([{ voiceId: testVoiceDe.id, model: "eleven_v3", displayName: "Test Voice DE" }]);
+  await createVocabularyCard({ id: "haus-haz", word: "Haus" });
+  await answerSpeech();
+  await refuseWork(testVoiceDe.id, billingRefusals.ElevenLabs.quota_exceeded);
+  const { heard } = await listen(page);
+  await page.goto(address);
+
+  await previewButton(voiceRow(page, "Test Voice DE")).click();
+
+  await expectOnlyBillingFailure(page);
+  expect(heard()).toEqual([]);
+});
+
+test("names billing when another text failed for an ordinary reason", async ({ page }) => {
+  await createVoices([{ voiceId: testVoiceDe.id, model: "eleven_v3" }]);
+  await createVocabularyCard(hausWithExample);
+  await answerSpeech();
+  await refuseSpeech(["Haus"]);
+  await refuseWork("Das Haus ist groß.", billingRefusals.ElevenLabs.quota_exceeded);
+  await holdSpeech("Das Haus ist groß.");
+  const { heard } = await listen(page);
+  await page.goto(address);
+
+  const ordinaryFailure = page.waitForResponse("**/api/voices/*/speech");
+  await previewButton(page).click();
+  // The ordinary failure comes first, and is not the one told.
+  expect((await ordinaryFailure).status()).toBe(502);
+  await releaseSpeech("Das Haus ist groß.");
+
+  await expectOnlyBillingFailure(page);
+  expect(heard()).toEqual([]);
+});
+
+/** Checks that ElevenLabs' billing refusal is all that is told about a preview, which is over. */
+async function expectOnlyBillingFailure(page: Page): Promise<void> {
+  await expect(errorNotification(page)).toHaveText([
+    new RegExp(`^An error occurred\\.\\s*${billingReason("ElevenLabs")}$`),
+  ]);
+  await expect(billingAlert(page, "ElevenLabs")).toBeVisible();
+  await expect(previewButton(page)).toBeEnabled();
 }
 
 test("a model that is not offered fails without asking a provider", async ({ page }) => {

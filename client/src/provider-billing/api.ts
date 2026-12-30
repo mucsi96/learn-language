@@ -4,7 +4,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query"
-import { fetchApi } from "@/lib/api"
+import { ApiError, fetchApi } from "@/lib/api"
 
 /** Billing trouble at an AI provider that is not resolved. */
 export type BillingIssue = {
@@ -50,6 +50,11 @@ export function useBillingIssues() {
     checkFailed: isError || (isPending && errorUpdateCount > 0),
     checkAgain: () => void refetch(),
   }
+}
+
+/** Whether a request failed because a provider refused the work for billing reasons. */
+export function isBillingRefusal(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 402
 }
 
 /** Checks now, for when AI work has ended that a provider may have refused for billing reasons. */

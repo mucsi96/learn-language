@@ -9,14 +9,14 @@ use serde::Deserialize;
 
 use super::store::StoredVoice;
 use super::{Language, models, sound, store};
-use crate::ai::AiClient;
+use crate::ai::{self, AiClient};
 use crate::auth::CreateDeck;
 use crate::db::{DbConn, DbPool};
 use crate::error::AppError;
 use crate::extract;
 use crate::model_usage;
 
-/// Why a text could not be read, for the server's log.
+/// Why a text could not be read, for the server's log and `ai::billing_refusal`.
 type Failure = Box<dyn Error + Send + Sync>;
 
 #[derive(Deserialize)]
@@ -66,9 +66,12 @@ pub async fn speech(
         .await
         .map_err(Failure::from)
         .flatten()
-        .map_err(|source| AppError::BadGateway {
-            message: "Audio generation failed",
-            source,
+        .map_err(|source| match ai::billing_refusal(source.as_ref()) {
+            Some(provider) => AppError::ProviderBilling(provider),
+            None => AppError::BadGateway {
+                message: "Audio generation failed",
+                source,
+            },
         })?;
     Ok(([(header::CONTENT_TYPE, "audio/wav")], audio))
 }
