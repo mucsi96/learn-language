@@ -1,5 +1,5 @@
 use bigdecimal::BigDecimal;
-use chrono::NaiveDateTime;
+use chrono::{DateTime, NaiveDateTime, Utc};
 use diesel::dsl::{count, count_star, sum};
 use diesel::pg::Pg;
 use diesel::sql_types::Bool;
@@ -62,6 +62,19 @@ pub async fn add(conn: &mut AsyncPgConnection, call: NewCall<'_>) -> diesel::Que
         .execute(conn)
         .await?;
     Ok(())
+}
+
+/// How many of the remembered calls for a picture were made at `start` or later.
+pub async fn image_calls_since(
+    conn: &mut AsyncPgConnection,
+    start: DateTime<Utc>,
+) -> diesel::QueryResult<i64> {
+    model_usage_logs::table
+        .filter(model_usage_logs::model_type.eq(CallType::Image.as_str()))
+        .filter(model_usage_logs::created_at.ge(start.naive_utc()))
+        .count()
+        .get_result(conn)
+        .await
 }
 
 /// The condition a call meets when it matches everything given, both to be

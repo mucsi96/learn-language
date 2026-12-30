@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use tokio::sync::Mutex;
 
-use super::Limits;
+use super::{Limits, is_reached};
 use crate::db::DbPool;
 use crate::error::AppError;
 
@@ -30,6 +30,8 @@ pub enum Next {
     Granted(Turn),
     /// Try again later: the limits leave no room now.
     Wait,
+    /// Not today: the daily limit is reached. Has the reason shown to the learner.
+    Refused(String),
 }
 
 /// The permission to ask for one picture, which counts as being made until this
@@ -63,18 +65,21 @@ impl ImageTurns {
         let mut conn = pool.get().await?;
         let limits = Limits::load(&mut conn).await?;
         granted.retain(|at| at.elapsed() < MINUTE);
+        // Before today's calls: a picture is logged before its turn ends, so one that
+        // finishes in between is counted twice, which only means waiting, and never missed.
         let being_made = self.being_made.load(Ordering::SeqCst);
+        let today = limits.today(&mut conn).await?;
+        // Not while pictures being made fill the limit: one that fails makes room.
+        if today.is_reached() {
+            return Ok(Next::Refused(today.reason()));
+        }
         if is_reached(limits.per_minute, granted.len())
             || is_reached(limits.max_concurrent, being_made)
+            || today.is_reached_with(being_made)
         {
             return Ok(Next::Wait);
         }
         granted.push(Instant::now());
         Ok(Next::Granted(Turn::begin(&self.being_made)))
     }
-}
-
-/// Whether `count` leaves no room under `limit`, of which 0 is none.
-fn is_reached(limit: usize, count: usize) -> bool {
-    limit > 0 && count >= limit
 }

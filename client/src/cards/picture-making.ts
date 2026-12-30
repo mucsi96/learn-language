@@ -46,9 +46,10 @@ const maxFailedReads = 30
  * `onFinished` is called after that, once all of the click are finished, also
  * when there was nothing to make. It is not called when every picture failed or
  * their state can no longer be read.
- * Failures are reported once per click, a billing refusal before any other, and
- * each billing refusal has the billing alerts checked at once. Leaving the page
- * forgets the pictures still to come.
+ * Failures are reported once per click: the first billing refusal, else the last
+ * failure, because the daily limit cuts off the end of a click. Each billing
+ * refusal has the billing alerts checked at once. Leaving the page forgets the
+ * pictures still to come.
  */
 export function usePictureMaking({
   sentence,
@@ -100,7 +101,11 @@ export function usePictureMaking({
   // After every render: a picture handed over is among `pictures` in the next one.
   useEffect(() => handOverReady())
 
-  const failures = progress.filter((job) => job.status === "FAILED")
+  // In the pictures' order, which `progress` does not have.
+  const failures = jobs.flatMap(({ id }) => {
+    const job = progress.find((job) => job.id === id)
+    return job?.status === "FAILED" ? [job] : []
+  })
   const billingRefusals = failures.filter((job) => job.billing)
   useEffect(() => {
     if (billingRefusals.length > 0) void refreshBillingIssues(queryClient)
@@ -109,7 +114,7 @@ export function usePictureMaking({
   const finish = useEffectEvent(() => {
     // Else the query client has reported why the jobs can no longer be followed.
     if (!lostTrack) {
-      const failure = billingRefusals[0] ?? failures[0]
+      const failure = billingRefusals[0] ?? failures.at(-1)
       if (failure) reportFailure(new Error(failure.error))
       const anyMade = jobs.some(({ id }) => statusOf(id) === "COMPLETED")
       if (anyMade || jobs.length === 0) onFinished?.()

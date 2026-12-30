@@ -25,6 +25,8 @@ use crate::voices::VoiceModel;
 mod cost;
 mod store;
 
+pub use store::image_calls_since;
+
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/model-usage-logs", get(list).delete(clear))
