@@ -17,7 +17,8 @@ level the examples of each book are written for.
 - Every looked-up word becomes a draft vocabulary card with its translation, its forms and the German example. A
   word already on a card with the same meaning gets no second one.
 - The drafts are completed from the Cards page like imported ones.
-- A book's source has no session limits until the learner sets them, so a session takes every card that is due.
+- A book's source has no session limits until the learner sets them, so a session takes every card that is due and the
+  home page counts them all.
 - Some book titles the lookup accepted so far are refused: those without any letter a-z or digit, and those longer
   than a source's name can be.
 
@@ -33,6 +34,7 @@ None.
   more reasons to refuse a request.
 - `source-management`: sources of e-books in the actions menu and the Edit Source dialog; the defaults and the
   identifier rule for new sources now apply to sources the learner adds, because a book's source has its own.
+- `study-dashboard`: before the day's session starts, the home page counts every due card of a source without limits.
 
 ## Impact
 
