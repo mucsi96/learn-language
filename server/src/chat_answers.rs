@@ -5,6 +5,7 @@ use std::error::Error;
 use std::sync::Arc;
 
 use serde_json::Value;
+use uuid::Uuid;
 
 use crate::ai::{self, AiClient};
 use crate::chat_model_settings::{ChatModel, ChatTask, TaskModels};
@@ -32,6 +33,20 @@ pub async fn logged_answer<T>(
     question: &Question,
     read: impl FnOnce(&str) -> Option<T>,
 ) -> Result<T, Failure> {
+    answer_to_request(ai, pool, model, task, Uuid::new_v4(), question, read).await
+}
+
+/// Asks `model` and logs the call as one that answered `request`, which it shares
+/// with the other models asked the same question at the same time.
+async fn answer_to_request<T>(
+    ai: &AiClient,
+    pool: &DbPool,
+    model: &ChatModel,
+    task: ChatTask,
+    request: Uuid,
+    question: &Question,
+    read: impl FnOnce(&str) -> Option<T>,
+) -> Result<T, Failure> {
     let call = ai.ask(model, &question.prompt, &question.schema);
     let (answer, time) = model_usage::timed(call).await;
     let answer = answer?;
@@ -40,7 +55,16 @@ pub async fn logged_answer<T>(
     let response = if content.is_some() { &text } else { "" };
     // Only now: a connection is not kept while the model thinks.
     let mut conn = pool.get().await?;
-    model_usage::log_chat(&mut conn, model, task, answer.tokens, response, time).await?;
+    model_usage::log_chat(
+        &mut conn,
+        model,
+        task,
+        request,
+        answer.tokens,
+        response,
+        time,
+    )
+    .await?;
     content.ok_or_else(|| "the answer is not what was asked for".into())
 }
 
@@ -72,13 +96,14 @@ pub async fn best_answer<T: Send + 'static>(
     read: impl FnOnce(&str) -> Option<T> + Copy + Send + 'static,
 ) -> Result<BestAnswer<T>, AllFailed> {
     let question = Arc::new(question);
+    let request = Uuid::new_v4();
     // Tasks of their own go on when this future is dropped.
     let calls: Vec<_> = models
         .iter()
         .map(|&model| {
             let (ai, pool, question) = (ai.clone(), pool.clone(), question.clone());
             tokio::spawn(async move {
-                logged_answer(&ai, &pool, model, task, &question, read)
+                answer_to_request(&ai, &pool, model, task, request, &question, read)
                     .await
                     .map(|content| BestAnswer { model, content })
                     .inspect_err(|error| {

@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import {
+  answerDrafts,
   answerScenes,
   answerSpeech,
   answerText,
@@ -21,7 +22,7 @@ import {
   timeZoneWhereItIs,
 } from "../app.ts";
 import { listen } from "../audio.ts";
-import { createVocabularyCard } from "../cards.ts";
+import { createGrammarCard, createVocabularyCard } from "../cards.ts";
 import {
   createSource,
   createVoices,
@@ -132,6 +133,14 @@ async function chooseInProfileMenu(page: Page, entry: string) {
 
 /** The moment that many times 24 hours ago. */
 const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+
+/** Completes the only draft of the source on its Cards page. */
+async function completeDraft(page: Page, sourceId: string) {
+  await page.goto(`/sources/${sourceId}/cards?readiness=draft`);
+  await page.getByRole("checkbox", { name: "Select all 1 cards", exact: true }).click();
+  await page.getByRole("button", { name: "Complete draft cards", exact: true }).click();
+  await expect(notification(page)).toContainText("1 card(s) completed");
+}
 
 /** Checks that the log shows its headers, in their order, and no rows. */
 async function expectNoCalls(page: Page) {
@@ -1421,6 +1430,64 @@ test("opens an identical answer without signs", async ({ page }) => {
   await callRow(page, "grok-4.6").click();
 
   await expect.poll(() => textLines(comparison(page))).toEqual(["Diff vs Primary", "Hund", "Hündin"]);
+});
+
+test("compares the answers of two models that translate a sentence", async ({ page }) => {
+  await enableModels([
+    { model: "gpt-5.6-sol", task: "TRANSLATION" },
+    { model: "gemini-3.1-pro-preview", task: "TRANSLATION", primary: true },
+  ]);
+  await createSource({ id: "grammatik", name: "Grammatik", languageLevel: "A1", cardTypes: "GRAMMAR" });
+  const german = "Ich bin nach Hause gegangen.";
+  await createGrammarCard({ id: "gehen-perfekt", sourceId: "grammatik", readiness: "DRAFT", german });
+  await answerDrafts({ hungarian: { [german]: "Hazaértem." } }, "gpt-5.6-sol");
+  await answerDrafts({ hungarian: { [german]: "Hazamentem." } }, "gemini-3.1-pro-preview");
+
+  await completeDraft(page, "grammatik");
+  await page.goto(address);
+
+  // Both models are asked at the same time, so either call may be the newer one.
+  await expect
+    .poll(async () => (await comparisons(page)).sort((one, other) => one.model.localeCompare(other.model)))
+    .toEqual([
+      { model: "gemini-3.1-pro-preview", marks: ["primary"], diff: [] },
+      { model: "gpt-5.6-sol", marks: [], diff: ["+1", "-1"] },
+    ]);
+});
+
+test("compares only answers to the same question", async ({ page }) => {
+  await enableModels([
+    { model: "gpt-5.6-sol", task: "CLASSIFICATION", primary: true },
+    { model: "grok-4.6", task: "CLASSIFICATION" },
+    { model: "gpt-5.6-sol", task: "TRANSLATION", primary: true },
+  ]);
+  await createSource({ id: "wortschatz", name: "Wortschatz", languageLevel: "A1", cardTypes: "VOCABULARY" });
+  await createVocabularyCard({ id: "haus", sourceId: "wortschatz", readiness: "DRAFT", word: "Haus" });
+  await answerDrafts({ wordType: { Haus: "NOUN" }, gender: { Haus: "NEUTER" } });
+  await answerDrafts(
+    { hungarian: { Haus: "ház" }, swissGerman: { Haus: "Huus" }, english: { Haus: "house" } },
+    "gpt-5.6-sol",
+  );
+
+  await completeDraft(page, "wortschatz");
+  await page.goto(address);
+  await chooseOption(page, operationFilter(page), "Classification");
+
+  // Both models are asked at the same time, so either call may be the newer one.
+  await expect
+    .poll(async () => (await comparisons(page)).sort((one, other) => one.model.localeCompare(other.model)))
+    .toEqual([
+      { model: "gpt-5.6-sol", marks: ["primary"], diff: [] },
+      { model: "gpt-5.6-sol", marks: ["primary"], diff: [] },
+      { model: "grok-4.6", marks: [], diff: ["identical"] },
+      { model: "grok-4.6", marks: [], diff: ["identical"] },
+    ]);
+
+  await chooseOption(page, operationFilter(page), "Translation");
+
+  await expect
+    .poll(() => comparisons(page))
+    .toEqual(Array(3).fill({ model: "gpt-5.6-sol", marks: [], diff: [] }));
 });
 
 test("copies a response", async ({ page, context }) => {
