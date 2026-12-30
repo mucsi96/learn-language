@@ -70,6 +70,12 @@ export function CardChat({
     if (answeredOrFailed) field.current?.focus()
   }, [answeredOrFailed])
 
+  // Also once the wait begins, as its indicator then makes room below the question.
+  const lastQuestion = useRef<HTMLElement>(null)
+  useEffect(() => {
+    lastQuestion.current?.scrollIntoView({ block: "start" })
+  }, [exchanges, askAboutCard.isPending])
+
   const send = (event: FormEvent) => {
     event.preventDefault()
     setExchanges([...exchanges, { question, answer: null }])
@@ -91,7 +97,10 @@ export function CardChat({
         if (!open) onClose()
       }}
     >
-      <DialogContent initialFocus={field} className="sm:max-w-lg">
+      <DialogContent
+        initialFocus={field}
+        className="flex max-h-[calc(100svh-2rem)] min-h-[min(22rem,calc(100svh-2rem))] flex-col wrap-anywhere sm:max-w-lg"
+      >
         <DialogHeader className="pr-8">
           <DialogTitle lang={heading ? "de" : lang}>
             {heading ?? anyCard}
@@ -100,11 +109,14 @@ export function CardChat({
         <div
           role="log"
           aria-label="Conversation"
-          className="flex min-h-40 flex-col gap-3"
+          // Lets the keyboard scroll it.
+          tabIndex={0}
+          className="flex min-h-0 grow flex-col gap-3 overflow-y-auto rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         >
           {exchanges.map(({ question, answer }, index) => (
             <Fragment key={index}>
               <article
+                ref={index === exchanges.length - 1 ? lastQuestion : undefined}
                 aria-label="Question"
                 className="max-w-[85%] self-end rounded-xl bg-primary px-3 py-2 text-primary-foreground"
               >
@@ -122,7 +134,10 @@ export function CardChat({
             </Fragment>
           ))}
           {askAboutCard.isPending && (
-            <Spinner aria-label="Generating answer" className="m-2 size-5" />
+            <Spinner
+              aria-label="Generating answer"
+              className="m-2 size-5 shrink-0"
+            />
           )}
         </div>
         {/* Below each other on phones, where the hint needs the whole width. */}

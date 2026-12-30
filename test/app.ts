@@ -144,7 +144,8 @@ export async function expectNoSidewaysScrollingIn(dialog: Locator): Promise<void
       dialog.evaluate((element) =>
         [element, ...element.querySelectorAll("*")]
           .filter((part) => getComputedStyle(part).overflowX !== "visible")
-          .filter((part) => part.clientWidth > 0 && part.scrollWidth > part.clientWidth)
+          // Text only for assistive technology is clipped to a single pixel.
+          .filter((part) => part.clientWidth > 1 && part.scrollWidth > part.clientWidth)
           .map((part) => part.textContent),
       ),
     )

@@ -11,4 +11,4 @@
 ## 2. Keep a conversation going
 
 - [x] 2.1 Follow-up questions. Server: accept `earlier` and put the whole conversation into the prompt in its order. Client: send the exchanges before the question, answered or not. Verify in `ui` with "a follow-up question comes with the conversation" and "asks again after a failure". Scenarios: A follow-up question builds on the conversation; Asking again after a failure.
-- [ ] 2.2 Client: long conversations. Keep the dialog within the screen with only the conversation scrolling, wrap long words, and scroll a new question and its answer into view. Verify in `ui` with "a long conversation scrolls inside the dialog on a phone". Scenarios: A long conversation on a phone.
+- [x] 2.2 Client: long conversations. Keep the dialog within the screen with only the conversation scrolling, wrap long words, and scroll a new question and its answer into view. Verify in `ui` with "a long conversation scrolls inside the dialog on a phone". Scenarios: A long conversation on a phone.
