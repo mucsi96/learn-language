@@ -4,7 +4,7 @@
 
 ## 1. A changed example loses its speaker
 
-- [ ] 1.1 Server: saving a vocabulary card drops the speaker of an example whose German sentence changed and keeps the others, with one function in `cards/edit.rs` that sentence and grammar cards use, too. Give the examples in `test/cards.ts` a `speaker`. Verify with `cargo test`, including new cases of the vocabulary edits, and in `editing` with the new "an example keeps its speaker until its German sentence changes". Scenarios: An example of a vocabulary card keeps its speaker until its German sentence changes; and, still passing with their existing tests, Changing the German sentence; Unchanged German sentence keeps its speaker; A grammar sentence keeps its speaker until its German sentence changes.
+- [x] 1.1 Server: saving a vocabulary card drops the speaker of an example whose German sentence changed and keeps the others, with one function in `cards/edit.rs` that sentence and grammar cards use, too. Give the examples in `test/cards.ts` a `speaker`. Verify with `cargo test`, including new cases of the vocabulary edits, and in `editing` with the new "an example keeps its speaker until its German sentence changes". Scenarios: An example of a vocabulary card keeps its speaker until its German sentence changes; and, still passing with their existing tests, Changing the German sentence; Unchanged German sentence keeps its speaker; A grammar sentence keeps its speaker until its German sentence changes.
 
 ## 2. Sentences are read by a voice of the speaker's gender
 

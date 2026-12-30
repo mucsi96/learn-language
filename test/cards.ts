@@ -8,6 +8,9 @@ import { greenPicture, yellowPicture } from "./pictures.ts";
  */
 export type ExamplePicture = { id: string; favourite: boolean; model?: string };
 
+/** Whether a man or a woman clearly says a sentence, as stored. */
+type Speaker = "MALE" | "FEMALE";
+
 export const greenPictureId = "4f1c8e2a-6b3d-4a5e-9c7f-1d2e3f4a5b6c";
 export const yellowPictureId = "8a9b0c1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d";
 
@@ -27,6 +30,7 @@ export async function createSentenceCard({
   hungarian,
   english,
   chosen = true,
+  speaker,
   pictures,
   furtherSentences = [],
   ...card
@@ -37,6 +41,7 @@ export async function createSentenceCard({
   hungarian?: string;
   english?: string;
   chosen?: boolean;
+  speaker?: Speaker;
   pictures?: ExamplePicture[];
   furtherSentences?: CardExample[];
 } & Partial<Omit<Parameters<typeof createCard>[0], "data" | "type">>): Promise<void> {
@@ -45,27 +50,37 @@ export async function createSentenceCard({
     readiness: "READY",
     type: "SPEECH",
     data: {
-      examples: [{ german, hungarian, english, chosen, pictures }, ...furtherSentences].map(storedExample),
+      examples: [{ german, hungarian, english, chosen, speaker, pictures }, ...furtherSentences].map(storedExample),
     },
     ...card,
   });
 }
 
-/** An example of a card: its German sentence with its translations, and its pictures. */
+/** An example of a card: its German sentence with its translations, its speaker if noted, and its pictures. */
 export type CardExample = {
   german: string;
   hungarian?: string;
   english?: string;
   swissGerman?: string;
   chosen?: boolean;
+  speaker?: Speaker;
   pictures?: ExamplePicture[];
 };
 
 /** The example in the stored shape. */
-const storedExample = ({ german, hungarian, english, swissGerman, chosen, pictures }: Partial<CardExample>) => ({
+const storedExample = ({
+  german,
+  hungarian,
+  english,
+  swissGerman,
+  chosen,
+  speaker,
+  pictures,
+}: Partial<CardExample>) => ({
   de: german,
   translation: { hu: hungarian, en: english, ch: swissGerman },
   isSelected: chosen,
+  speakerGender: speaker,
   images: pictures?.map(({ id, favourite, model }) => ({ id, isFavorite: favourite, model })),
 });
 
@@ -128,6 +143,7 @@ export async function createGrammarCard({
   hungarian,
   english,
   chosen = true,
+  speaker,
   pictures,
   grammarTopic,
   hint,
@@ -138,6 +154,7 @@ export async function createGrammarCard({
   hungarian?: string;
   english?: string;
   chosen?: boolean;
+  speaker?: Speaker;
   pictures?: ExamplePicture[];
   grammarTopic?: string;
   hint?: string;
@@ -147,7 +164,7 @@ export async function createGrammarCard({
     readiness: "READY",
     type: "GRAMMAR",
     data: {
-      examples: [storedExample({ german, hungarian, english, chosen, pictures })],
+      examples: [storedExample({ german, hungarian, english, chosen, speaker, pictures })],
       grammarTopic,
       hint,
     },
