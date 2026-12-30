@@ -230,7 +230,7 @@ Billing alerts, the e-book reader's dictionary, comparing model answers and AI h
 - [x] **F65 `ai-usage-tracking` (extend)** - Rate and compare model answers.
   - Scope: 1–5 star rating for chat calls (clicking the same star clears it), copied to identical answers of the same request; calls of one request grouped with the primary marked; differences against the primary, or "identical"; copy to clipboard.
   - Notes: Depends on: F51.
-- [ ] **F66 `card-tutor` (new)** - Ask AI about a card while studying.
+- [~] **F66 `card-tutor` (new)** - Ask AI about a card while studying.
   - Scope: "Ask AI" in the card menu opens a chat about the current card, in the source's AI interaction language, with German words highlighted.
   - Notes: Depends on: F50, F18.
 - [ ] **F67 `card-tutor` (extend)** - Ask AI by voice.
