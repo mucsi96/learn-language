@@ -82,6 +82,15 @@ pub(crate) enum Gender {
     Neuter,
 }
 
+/// Who clearly says a sentence, as stored with it. A sentence that leaves it
+/// open has none.
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
+enum SpeakerGender {
+    Male,
+    Female,
+}
+
 /// One card of a source.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]

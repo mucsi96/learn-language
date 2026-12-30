@@ -88,7 +88,7 @@ test("refuses to generate audio without permission to create decks", async () =>
       sourceId: "goethe-a1",
       name: "Haus",
       languages: ["de"],
-      missing: [{ text: "Haus", language: "de", context: null }],
+      missing: [{ text: "Haus", language: "de", context: null, speaker: null }],
     },
   ]);
   const speech = await readHaus(token);

@@ -57,7 +57,9 @@ const readingFailed = "Audio generation failed"
  * all its texts are read, so a card that fails stays as it was without stopping
  * the others. Once a text cannot be read, no further ones of its card are. The
  * voices of a language take turns from card to card, starting with the first
- * one each time, and none steps in for another that cannot read.
+ * one each time, and none steps in for another that cannot read. A text with a
+ * known speaker is read only by a voice of that gender; a card with a text that
+ * no such voice can read fails before anything of it is read.
  * `progress` tells how far each card and its texts are, from `start` until
  * `close`. When all are finished, `onDone` is called and, if any card got its
  * audio, the ready ones join today's session of their source. Then the learner is
@@ -138,19 +140,28 @@ export function useAudioMaking(onDone: () => void) {
         `No enabled voice configurations for languages: ${unspoken.join(", ")}`
       )
 
+    // Every card takes its turn, also one that fails before it is read.
+    const turns = cards.map((card, turn) => ({
+      card,
+      turn,
+      lack: lackOfVoice(card, voices),
+    }))
+    for (const { card, lack } of turns)
+      if (lack) show(card.id, { state: "failed", reason: lack })
+
     /** The cards with a text that could not be read, and why they fail. */
     const unreadable = new Map<CardMissingAudio, string>()
 
     const record = async (
       card: CardMissingAudio,
       turn: number,
-      { text, language, context }: MissingText
+      { text, language, context, speaker }: MissingText
     ): Promise<Recording> => {
       advance(card.id, ({ unstarted }) => ({ unstarted: unstarted - 1 }))
       // Reading is paid for, and this card fails anyway.
       if (unreadable.has(card)) throw new Error(readingFailed)
-      // Every language of the cards has a voice, as checked above.
-      const usable = voicesFor(voices, language)
+      // There is at least one, as checked above.
+      const usable = voicesFor(voices, language, speaker)
       const { id: voiceId } = usable[turn % usable.length]
       advance(card.id, ({ reading }) => ({ reading: reading + 1 }))
       const sound = await readAloud({ voiceId, text, context, signal }).catch(
@@ -192,8 +203,9 @@ export function useAudioMaking(onDone: () => void) {
     }
 
     // One list for all, so a card's turn comes once the texts before it are started.
-    const waiting = cards
-      .map((card, turn) => ({
+    const waiting = turns
+      .filter(({ lack }) => !lack)
+      .map(({ card, turn }) => ({
         card,
         turn,
         recordings: [] as Promise<Recording>[],
@@ -224,7 +236,7 @@ export function useAudioMaking(onDone: () => void) {
     await Promise.all(Array.from({ length: textsAtOnce }, readWaiting))
     const outcomes = await Promise.all(finishing)
     const completed = outcomes.filter(Boolean).length
-    const failed = outcomes.length - completed
+    const failed = cards.length - completed
     const sourceIds = [...new Set(cards.map(({ sourceId }) => sourceId))]
 
     if (!signal.aborted) {
@@ -285,6 +297,20 @@ function languagesWithoutVoice(
         cards.some((card) => card.languages.includes(language)) &&
         voicesFor(voices, language).length === 0
     )
+}
+
+/** Why the `card` cannot be read when no voice fits the speaker of one of its texts; `undefined` when all can be. */
+function lackOfVoice(
+  card: CardMissingAudio,
+  voices: Voice[]
+): string | undefined {
+  const text = card.missing.find(
+    ({ language, speaker }) => voicesFor(voices, language, speaker).length === 0
+  )
+  return (
+    text &&
+    `No enabled ${text.speaker} voice configured for language: ${text.language}`
+  )
 }
 
 /** The answer of `request`, or `undefined` when it was given up with `signal`, which is no failure to report. */

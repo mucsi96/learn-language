@@ -1,12 +1,12 @@
 //! Which texts of a card need audio, and what a card is called.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::cards::gaps::without_gaps;
-use crate::cards::given;
+use crate::cards::{SpeakerGender, given};
 use crate::sources::CardType;
-use crate::voices::Language;
+use crate::voices::{Gender, Language};
 
 /// A text of a card to be read aloud, as it is stored except for the brackets of
 /// a grammar sentence's gaps.
@@ -16,6 +16,9 @@ pub struct CardText {
     pub language: Language,
     /// The sentence that shows how a word is pronounced; none for a sentence.
     pub context: Option<String>,
+    /// The gender of the voice that has to read it: that of the noted speaker of
+    /// a sentence or grammar card. None when any voice may.
+    pub speaker: Option<Gender>,
 }
 
 /// The texts of a card with the stored content `data` that need audio. A blank
@@ -29,13 +32,19 @@ pub fn needed(card_type: CardType, data: &Value, front_audio: bool) -> Vec<CardT
         CardType::Speech => sentence_texts(data),
         CardType::Grammar => {
             spoken_sentence = spoken_grammar_sentence(data);
-            vec![(spoken_sentence.as_deref(), Language::German, None)]
+            vec![StoredText {
+                text: spoken_sentence.as_deref(),
+                language: Language::German,
+                context: None,
+                speaker: speaker(&data["examples"][0]),
+            }]
         }
         CardType::Simple => Vec::new(),
     };
     let mut needed: Vec<CardText> = Vec::new();
-    for (text, language, context) in texts {
-        let Some(text) = text else { continue };
+    for stored in texts {
+        let Some(text) = stored.text else { continue };
+        let language = stored.language;
         if language == Language::Hungarian && !front_audio {
             continue;
         }
@@ -46,15 +55,30 @@ pub fn needed(card_type: CardType, data: &Value, front_audio: bool) -> Vec<CardT
             needed.push(CardText {
                 text: text.to_owned(),
                 language,
-                context: context.map(str::to_owned),
+                context: stored.context.map(str::to_owned),
+                speaker: stored.speaker,
             });
         }
     }
     needed
 }
 
-/// A text a card may have, its language, and the sentence that is its context.
-type StoredText<'a> = (Option<&'a str>, Language, Option<&'a str>);
+/// A text a card may have, with what a `CardText` tells about it.
+struct StoredText<'a> {
+    text: Option<&'a str>,
+    language: Language,
+    context: Option<&'a str>,
+    speaker: Option<Gender>,
+}
+
+/// The gender of the voice that fits the noted speaker of a stored `example`,
+/// if there is one.
+fn speaker(example: &Value) -> Option<Gender> {
+    match SpeakerGender::deserialize(&example["speakerGender"]).ok()? {
+        SpeakerGender::Male => Some(Gender::Male),
+        SpeakerGender::Female => Some(Gender::Female),
+    }
+}
 
 /// The German word, its Hungarian translation, and the German and the Hungarian
 /// sentence of the chosen example.
@@ -68,14 +92,30 @@ fn vocabulary_texts(data: &Value) -> Vec<StoredText<'_>> {
     let german_sentence = given(&chosen["de"]);
     let hungarian_sentence = given(&chosen["translation"]["hu"]);
     vec![
-        (given(&data["word"]), Language::German, german_sentence),
-        (
-            given(&data["translation"]["hu"]),
-            Language::Hungarian,
-            hungarian_sentence,
-        ),
-        (german_sentence, Language::German, None),
-        (hungarian_sentence, Language::Hungarian, None),
+        StoredText {
+            text: given(&data["word"]),
+            language: Language::German,
+            context: german_sentence,
+            speaker: None,
+        },
+        StoredText {
+            text: given(&data["translation"]["hu"]),
+            language: Language::Hungarian,
+            context: hungarian_sentence,
+            speaker: None,
+        },
+        StoredText {
+            text: german_sentence,
+            language: Language::German,
+            context: None,
+            speaker: None,
+        },
+        StoredText {
+            text: hungarian_sentence,
+            language: Language::Hungarian,
+            context: None,
+            speaker: None,
+        },
     ]
 }
 
@@ -83,13 +123,20 @@ fn vocabulary_texts(data: &Value) -> Vec<StoredText<'_>> {
 /// first one counts, whichever is chosen.
 fn sentence_texts(data: &Value) -> Vec<StoredText<'_>> {
     let sentence = &data["examples"][0];
+    let speaker = speaker(sentence);
     vec![
-        (given(&sentence["de"]), Language::German, None),
-        (
-            given(&sentence["translation"]["hu"]),
-            Language::Hungarian,
-            None,
-        ),
+        StoredText {
+            text: given(&sentence["de"]),
+            language: Language::German,
+            context: None,
+            speaker,
+        },
+        StoredText {
+            text: given(&sentence["translation"]["hu"]),
+            language: Language::Hungarian,
+            context: None,
+            speaker,
+        },
     ]
 }
 
@@ -133,6 +180,7 @@ mod tests {
             text: text.to_owned(),
             language: Language::German,
             context: context.map(str::to_owned),
+            speaker: None,
         }
     }
 
@@ -140,6 +188,13 @@ mod tests {
         CardText {
             language: Language::Hungarian,
             ..german(text, context)
+        }
+    }
+
+    fn said_by(speaker: Gender, text: CardText) -> CardText {
+        CardText {
+            speaker: Some(speaker),
+            ..text
         }
     }
 
@@ -277,6 +332,35 @@ mod tests {
                 json!({ "examples": [{ "de": "Taxi!", "translation": { "hu": "Taxi!" } }] }),
                 vec![german("Taxi!", None), hungarian("Taxi!", None)],
             ),
+            (
+                "a female speaker",
+                json!({
+                    "examples": [{
+                        "de": "Ich bin Mutter.",
+                        "translation": { "hu": "Anya vagyok." },
+                        "speakerGender": "FEMALE",
+                    }],
+                }),
+                vec![
+                    said_by(Gender::Female, german("Ich bin Mutter.", None)),
+                    said_by(Gender::Female, hungarian("Anya vagyok.", None)),
+                ],
+            ),
+            (
+                "a speaker only of another sentence",
+                json!({
+                    "examples": [
+                        { "de": "Guten Morgen!" },
+                        { "de": "Ich bin Vater.", "speakerGender": "MALE", "isSelected": true },
+                    ],
+                }),
+                vec![german("Guten Morgen!", None)],
+            ),
+            (
+                "a speaker that is neither male nor female",
+                json!({ "examples": [{ "de": "Guten Morgen!", "speakerGender": "UNCLEAR" }] }),
+                vec![german("Guten Morgen!", None)],
+            ),
             ("no sentences", json!({ "examples": [] }), vec![]),
             ("no content", json!({}), vec![]),
         ];
@@ -315,6 +399,11 @@ mod tests {
                 "a blank sentence before another",
                 json!({ "examples": [{ "de": " " }, { "de": "Ich [bin] müde." }] }),
                 vec![],
+            ),
+            (
+                "a male speaker",
+                json!({ "examples": [{ "de": "Ich [bin] Vater.", "speakerGender": "MALE" }] }),
+                vec![said_by(Gender::Male, german("Ich bin Vater.", None))],
             ),
             (
                 "only a gap holding a space",

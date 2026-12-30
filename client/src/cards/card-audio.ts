@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import { fetchApi } from "@/lib/api"
-import type { Language } from "@/voices/api"
+import type { Gender, Language } from "@/voices/api"
 
 /** A text of a card that nobody has read yet. */
 export type MissingText = {
@@ -8,6 +8,8 @@ export type MissingText = {
   language: Language
   /** The sentence that shows how a word is pronounced; `null` for a sentence and without one. */
   context: string | null
+  /** Only a voice of this gender may read it; `null` when any voice may. */
+  speaker: Gender | null
 }
 
 /** A reviewed or ready card that misses audio. */
