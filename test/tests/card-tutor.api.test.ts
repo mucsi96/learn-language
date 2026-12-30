@@ -22,7 +22,7 @@ async function arrangeCard(): Promise<void> {
   });
 }
 
-/** Sends `body` about the card `id` of Goethe A1 as the app does, from its own site, signed in with `token`. */
+/** Sends `body` as the first question about the card `id` of Goethe A1 as the app does, from its own site, signed in with `token`. */
 function ask(token: string, id: string, body: { question?: string }): Promise<Response> {
   return fetch(`${pod.baseUrl}/api/card/explanation?${new URLSearchParams({ sourceId: "goethe-a1", id })}`, {
     method: "POST",
@@ -34,7 +34,7 @@ function ask(token: string, id: string, body: { question?: string }): Promise<Re
       "sec-fetch-dest": "empty",
       origin: pod.baseUrl,
     },
-    body: JSON.stringify(body),
+    body: JSON.stringify({ ...body, earlier: [] }),
   });
 }
 
