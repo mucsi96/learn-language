@@ -153,12 +153,10 @@ leads to several.
 
 ### Requirement: Layout of a remembered answer
 
-A chat answer the product can use SHALL be remembered in one uniform, readable layout, whatever spacing,
-line breaks or order the model used: only the values that were asked for, in the order they were asked for,
-each on its own line with its name; the entries of a list each on a line of their own, in the model's order;
-every level indented by two more spaces. The values themselves SHALL stay as the model gave them. The
-response SHALL be shown, compared, rated and copied in this layout. An answer that cannot be read stays
-empty (see "Calls that are logged").
+A chat answer the product can use SHALL be remembered, and so shown, compared, rated and copied, in one
+readable layout, whatever spacing and line breaks the model used: each value on its own line with its
+name, each entry of a list on a line of its own, every level indented by two more spaces. An answer that
+cannot be read stays empty (see "Calls that are logged").
 
 #### Scenario: The same answer written differently is identical
 
@@ -180,6 +178,12 @@ empty (see "Calls that are logged").
 - **AND** no other line has a sign
 - **WHEN** the learner clicks "Copy to clipboard"
 - **THEN** the clipboard holds "tanulni", "Németet tanulok." and "Együtt tanulunk." on three consecutive lines, indented alike and without signs, and does not hold "Németül tanulok."
+
+### Requirement: Values of a remembered answer
+
+A remembered answer SHALL hold only the values that were asked for, in the order they were asked for,
+whatever else the model added and whatever order it used. The entries of a list SHALL stay in the model's
+order, and the values themselves SHALL stay as the model gave them.
 
 #### Scenario: Values are remembered in the order they were asked for
 
@@ -305,8 +309,7 @@ For each AI call the product SHALL remember the model, whether it was a chat, im
 the task it was made for, when it was made, how long it took, its cost in US dollars and what it
 used: input and output tokens for a chat call, the number of images and the input and output tokens
 for an image call, the number of characters for an audio call. For a chat call it SHALL also remember
-the model's response (see "Layout of a remembered answer"), the request it answered and the learner's
-rating from 1 to 5, if there is one.
+the model's response, the request it answered and the learner's rating from 1 to 5, if there is one.
 
 #### Scenario: Remembered calls survive a restart
 
