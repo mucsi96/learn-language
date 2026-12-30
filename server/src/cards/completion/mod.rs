@@ -153,21 +153,17 @@ async fn complete_draft(
         CardType::Speech | CardType::Grammar => {
             let draft = SentenceDraft::read(card_type, &data).map_err(unusable)?;
             let translations = translate_sentence(ai, pool, &draft, events).await?;
-            let mut completed = draft.completed(&translations);
-            if card_type == CardType::Grammar {
-                let (sentence, asked) = (draft.sentence(), [draft.question_text()]);
-                // Only now: without a primary model, the translations are still asked for.
-                let classifiers =
-                    task_models(pool, ChatTask::Classification, NO_CLASSIFICATION_MODEL).await?;
-                let speakers = speakers(ai, pool, &classifiers, sentence, &asked, events).await?;
-                completed = draft::note_speakers(completed, &speakers);
-            }
+            let (sentence, asked) = (draft.sentence(), [draft.question_text()]);
+            // Only now: without a primary model, the translations are still asked for.
+            let classifiers =
+                task_models(pool, ChatTask::Classification, NO_CLASSIFICATION_MODEL).await?;
+            let speakers = speakers(ai, pool, &classifiers, sentence, &asked, events).await?;
+            let mut completed = draft::note_speakers(draft.completed(&translations), &speakers);
             if card_type == CardType::Speech {
-                let sentence = draft.sentence();
                 pictures = make_pictures(ai, pool, turns, sentence, &[sentence], events).await?;
                 completed = draft::replace_pictures(completed, &pictures);
             }
-            (draft.sentence(), completed, Readiness::InReview)
+            (sentence, completed, Readiness::InReview)
         }
     };
     let pictures: Vec<_> = pictures.into_iter().flatten().collect();

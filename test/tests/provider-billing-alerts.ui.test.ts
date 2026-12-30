@@ -221,7 +221,11 @@ test("raises the alert when another model takes over", async ({ page }) => {
 
 test("raises the alert when a card is completed without its picture", async ({ page }) => {
   await setImageCounts([{ model: "gpt-image-2.6-flare-medium", count: 1 }]);
-  await enableModels([{ model: "claude-sonnet-5", task: "IMAGE_DESCRIPTION", primary: true }]);
+  await enableModels([
+    { model: "claude-sonnet-5", task: "CLASSIFICATION", primary: true },
+    { model: "claude-sonnet-5", task: "IMAGE_DESCRIPTION", primary: true },
+  ]);
+  await findNoSpeakers();
   await createSource({ id: "saetze", name: "Sätze", languageLevel: "A1", cardTypes: "SPEECH" });
   await createSentenceCard({
     id: "tag",

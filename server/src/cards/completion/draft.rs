@@ -172,9 +172,8 @@ impl<'a> SentenceDraft<'a> {
             .copied()
             .filter(|&language| misses(first, language))
             .collect();
-        // The speaker of a grammar sentence is asked for whatever it misses.
-        let is_asked_about = card_type == CardType::Grammar || !missing.is_empty();
-        if is_asked_about && sentence.chars().count() > LONGEST_SENTENCE {
+        // Whatever it misses, because its speaker is always asked for.
+        if sentence.chars().count() > LONGEST_SENTENCE {
             return Err("The sentence is longer than 1,000 characters");
         }
         let question_text = match card_type {
@@ -537,8 +536,7 @@ mod tests {
         use CardType::{Grammar, Speech};
         use Language::{English, Hungarian};
         let longest = "ä".repeat(1_000);
-        let too_long = "ä".repeat(1_001);
-        let cases: [(_, _, _, _, &[Language]); 10] = [
+        let cases: [(_, _, _, _, &[Language]); 9] = [
             ("absent", Speech, "A", json!({}), &[Hungarian, English]),
             (
                 "null and blank",
@@ -585,15 +583,8 @@ mod tests {
             ),
             (
                 "1,000 characters, translated",
-                Grammar,
-                &longest,
-                json!({ "hu": "a" }),
-                &[],
-            ),
-            (
-                "1,001 characters, translated",
                 Speech,
-                &too_long,
+                &longest,
                 json!({ "hu": "a", "en": "a" }),
                 &[],
             ),
@@ -790,6 +781,12 @@ mod tests {
                 "1,001 characters of a translated grammar sentence",
                 CardType::Grammar,
                 sentence(json!("ä".repeat(1_001)), json!({ "hu": "a" })),
+                TOO_LONG,
+            ),
+            (
+                "1,001 characters of a translated sentence",
+                CardType::Speech,
+                sentence(json!("ä".repeat(1_001)), translated),
                 TOO_LONG,
             ),
             (
