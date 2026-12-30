@@ -236,7 +236,7 @@ Billing alerts, the e-book reader's dictionary, comparing model answers and AI h
 - [x] **F67 `card-tutor` (extend)** - Ask AI by voice.
   - Scope: microphone input that stops after silence or 15 seconds, is transcribed (Hungarian) and sent; transcription billing failures raise the billing alert.
   - Notes: Depends on: F66, F62.
-- [ ] **F68 `typing-practice` (new)** - Typing the answer to simple cards.
+- [~] **F68 `typing-practice` (new)** - Typing the answer to simple cards.
   - Scope: with typing practice on, a "Your answer" field is focused for each card, Enter reveals, typed text keeps code typography; a notice when the answer cannot be checked.
   - Notes: Depends on: F19, F06.
 - [ ] **F69 `typing-practice` (extend)** - AI checks the typed answer.
