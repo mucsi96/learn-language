@@ -247,7 +247,7 @@ Billing alerts, the e-book reader's dictionary, comparing model answers and AI h
 
 More control over images and audio, and hearing cards while studying.
 
-- [~] **F70 `card-images` (extend)** - Images with extra context.
+- [x] **F70 `card-images` (extend)** - Images with extra context.
   - Scope: "Add image with context" dialog; several images of one request show distinct scenes, each described once.
   - Notes: Depends on: F53.
 - [ ] **F71 `card-images` (extend)** - Image generation limits.
