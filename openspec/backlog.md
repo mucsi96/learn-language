@@ -221,7 +221,7 @@ Billing alerts, the e-book reader's dictionary, comparing model answers and AI h
 - [x] **F62 `provider-billing-alerts` (new)** - Billing alerts: when an AI provider refuses work for billing reasons, a persistent alert tells the learner and links to that provider's billing page.
   - Scope: one alert per provider with its message and last occurrence, "Open <provider> billing" and "I've resolved billing"; temporary rate limiting is not an alert; a later success does not hide it; resolving an older occurrence keeps a newer one; providers are independent; image billing failures raise the alert too; when no model could complete a draft and one failed for billing reasons, the progress dialog gives the billing message as the reason.
   - Notes: Depends on: F56, F53.
-- [~] **F63 `ebook-dictionary` (new)** - E-book dictionary lookup: the learner's e-reader plugin looks up a highlighted word in its sentence and shows the translation, an example and the forms.
+- [x] **F63 `ebook-dictionary` (new)** - E-book dictionary lookup: the learner's e-reader plugin looks up a highlighted word in its sentence and shows the translation, an example and the forms.
   - Scope: External interface - KOReader dictionary plugin: request with book title, author, sentence, highlighted word and target language (English or Hungarian), authorised by a dictionary token; plain-text answer in the reader's bold markup with translation, a new example at the book's level with its translation, and forms (noun plural, verb present/past/perfect, adjective comparative and superlative); missing, invalid or deleted tokens are refused, export tokens forbidden.
   - Notes: Depends on: F47, F50.
 - [ ] **F64 `ebook-dictionary` (extend)** - Looked-up words become draft cards in a source per book.
