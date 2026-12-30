@@ -5,7 +5,8 @@
 // what pictures show); until they say it, a call is refused with 503, and the
 // account at ElevenLabs has no voices.
 // They can also have a call refused in the provider's own words, or not answered.
-// POST /hold and POST /release decide when a model or a voice answers.
+// POST /hold and POST /release decide when a model or a voice answers, or when a
+// scene is drawn.
 import { createServer } from "node:http";
 
 const port = 8154;
@@ -37,11 +38,15 @@ let translations;
 let sceneRequests;
 /**
  * What is held back until it is released: the answers of a model or a voice, by
- * the provider's name for it, what any voice reads, by the text, or the answers about a draft, by what is asked for, such
- * as `hungarian` or `gender`, or by a text asked about, such as a typed answer.
+ * the provider's name for it, what any voice reads, by the text, what any image
+ * model draws, by the scene, or the answers about a draft, by what is asked for,
+ * such as `hungarian` or `gender`, or by a text asked about, such as a typed answer.
  * @type {Map<string, PromiseWithResolvers<void>>}
  */
 const held = new Map();
+
+/** Waits until nothing is held back under any of `names`. */
+const released = (...names) => Promise.all(names.map((name) => held.get(name)?.promise));
 
 /** Lets the answers held back under `name` go. */
 function release(name) {
@@ -170,10 +175,10 @@ function geminiChat(_model, text) {
  * alike by every model.
  */
 async function openAiPicture({ model, prompt }) {
-  await held.get(model)?.promise;
+  const scene = prompt.split("\n").at(-1).match(/^Scene: (.*)$/)?.[1];
+  await released(model, scene);
   const refused = arrangedRefusal(model);
   if (refused) return refused;
-  const scene = prompt.split("\n").at(-1).match(/^Scene: (.*)$/)?.[1];
   const picture = answers.scenePictures[scene] ?? answers.pictures[model];
   if (picture === undefined) return refusal(503, `No picture was arranged for ${model}`);
   const { textInput, imageInput, output } = answers.pictureTokens;
@@ -243,9 +248,6 @@ function speech(voice, text) {
   return Buffer.from(audio.buffer);
 }
 
-/** Waits until neither the voice nor the text is held back. */
-const speechReleased = (voice, text) => Promise.all([voice, text].map((name) => held.get(name)?.promise));
-
 /** Why `voice` does not read `text`, if it does not. */
 function speechRefusal(voice, text) {
   const refused = arrangedRefusal(voice, text);
@@ -258,7 +260,7 @@ function speechRefusal(voice, text) {
 /** ElevenLabs' speech: nothing but the samples. The voice is in the path. */
 async function elevenLabsSpeech({ text }, { path, query }) {
   const voice = decodeURIComponent(path.split("/").at(-1));
-  await speechReleased(voice, text);
+  await released(voice, text);
   const refused = speechRefusal(voice, text);
   if (refused) return refused;
   if (query.get("output_format") !== "pcm_24000") return refusal(400, "Only pcm_24000 is stood in for");
@@ -271,7 +273,7 @@ async function geminiSpeech({ contents, generationConfig }) {
   const prompt = contents[0].parts[0].text;
   // The text to read is the last line, after the directions.
   const text = prompt.split("\n").at(-1);
-  await speechReleased(voiceName, text);
+  await released(voiceName, text);
   const refused = speechRefusal(voiceName, text);
   if (refused) return refused;
   const data = speech(voiceName, prompt).toString("base64");
@@ -288,7 +290,7 @@ async function geminiSpeech({ contents, generationConfig }) {
 
 /** OpenAI's Transcriptions API. It answers the arranged text, whatever is said in the recording. */
 async function openAiTranscription({ model }) {
-  await held.get(model)?.promise;
+  await released(model);
   const refused = arrangedRefusal(model);
   if (refused) return refused;
   if (answers.transcription === undefined) return refusal(503, "No transcription was arranged");
@@ -360,7 +362,7 @@ const arranged = (read, chat) => async (body, address) => {
   const asked = material && typed === undefined && !asksForScenes ? draftAsked(material, schema) : undefined;
   if (asked?.isTranslation) translations.push({ language: asked.property, texts: asked.texts, prompt });
   const names = [model, ...(typed === undefined ? [] : [typed]), ...(asked ? [asked.property, ...asked.texts] : [])];
-  await Promise.all(names.map((name) => held.get(name)?.promise));
+  await released(...names);
   const refused = arrangedRefusal(...names);
   if (refused) return refused;
   const text =

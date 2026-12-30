@@ -22,7 +22,7 @@ use crate::db::DbPool;
 use crate::error::AppError;
 use crate::extract;
 use crate::image_limits::ImageTurns;
-use crate::images::{self, NewPicture};
+use crate::images::{self, ImageCalls, NewPicture};
 use crate::sources::CardType;
 
 mod draft;
@@ -49,12 +49,14 @@ pub struct CardToComplete {
 )]
 enum CompletionEvent {
     /// The models are being asked for `step`. Told again whenever the number of
-    /// pictures being drawn changes.
+    /// pictures being drawn or waiting changes.
     Progress {
         text: String,
         step: Step,
         /// How many pictures of the card are being drawn.
         active_images: usize,
+        /// How many have their scene but wait for their image model to be asked.
+        waiting_images: usize,
     },
     Completed {
         text: String,
@@ -166,7 +168,7 @@ async fn complete_draft(
 /// Tells the learner that the models are about to be asked for `step` of the
 /// card known by `text`.
 async fn begin(events: &mpsc::Sender<CompletionEvent>, text: &str, step: Step) {
-    tell_progress(events, text, step, 0).await;
+    tell_progress(events, text, step, ImageCalls::default()).await;
 }
 
 /// Tells the learner how far `step` of the card known by `text` is.
@@ -174,12 +176,13 @@ async fn tell_progress(
     events: &mpsc::Sender<CompletionEvent>,
     text: &str,
     step: Step,
-    active_images: usize,
+    images: ImageCalls,
 ) {
     let progress = CompletionEvent::Progress {
         text: text.to_owned(),
         step,
-        active_images,
+        active_images: images.active,
+        waiting_images: images.waiting,
     };
     // Fails only when nobody listens any more.
     let _ = events.send(progress).await;
@@ -294,8 +297,8 @@ async fn translate_sentence(
 /// all at the same time as far as `turns` allows, with every enabled image
 /// model. Returns a list for each sentence, in their order, or no list when no
 /// model is enabled or none can describe the scenes, which does not keep the
-/// card from being completed. Tells `events` how many are being drawn, whenever
-/// that changes.
+/// card from being completed. Tells `events` how many are being drawn and how
+/// many wait, whenever that changes.
 async fn make_pictures(
     ai: &AiClient,
     pool: &DbPool,
@@ -319,19 +322,19 @@ async fn make_pictures(
     };
     // Not kept while the models work.
     drop(conn);
-    let (active, mut changes) = watch::channel(0);
-    // Owns `active`, so the changes end with the last drawing.
+    let (calls, mut changes) = watch::channel(ImageCalls::default());
+    // Owns `calls`, so the changes end with the last drawing.
     let illustrate = async {
-        let active = active;
+        let calls = calls;
         let illustrations = sentences.iter().map(|sentence| {
-            images::illustrate(ai, pool, turns, chat_model, &models, sentence, &active)
+            images::illustrate(ai, pool, turns, chat_model, &models, sentence, &calls)
         });
         future::join_all(illustrations).await
     };
     let tell_changes = async {
         loop {
-            let count = *changes.borrow_and_update();
-            tell_progress(events, text, Step::Images, count).await;
+            let images = *changes.borrow_and_update();
+            tell_progress(events, text, Step::Images, images).await;
             if changes.changed().await.is_err() {
                 break;
             }

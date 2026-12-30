@@ -39,10 +39,7 @@ export function CompletionDialog({
   onClose: () => void
 }) {
   const failed = progress.filter((draft) => draft.state === "failed")
-  const activeImages = progress.reduce(
-    (sum, draft) => sum + (draft.state === "working" ? draft.activeImages : 0),
-    0
-  )
+  const working = progress.filter((draft) => draft.state === "working")
 
   return (
     <ProgressDialog
@@ -66,8 +63,11 @@ export function CompletionDialog({
           hint: hint(draft),
         }))}
       />
-      {/* None ever waits: a picture is asked for as soon as its scene is known. */}
-      <ProviderCalls heading="Image API" active={activeImages} waiting={0} />
+      <ProviderCalls
+        heading="Image API"
+        active={working.reduce((sum, draft) => sum + draft.activeImages, 0)}
+        waiting={working.reduce((sum, draft) => sum + draft.waitingImages, 0)}
+      />
       {/* Always there: only what is added to a known log is announced. */}
       <div role="log">
         {failed.length > 0 && (

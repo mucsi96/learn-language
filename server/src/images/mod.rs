@@ -18,7 +18,7 @@ mod scenes;
 mod store;
 
 pub use generation::RunningJobs;
-pub use illustration::{NewPicture, illustrate, pictures_to_make};
+pub use illustration::{ImageCalls, NewPicture, illustrate, pictures_to_make};
 pub use store::add;
 
 pub fn routes() -> Router<AppState> {

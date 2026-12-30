@@ -35,12 +35,14 @@ import {
   deleteCard,
   enableModels,
   getCard,
+  imageCallTimes,
   rememberedCalls,
   setImageCounts,
+  setImageLimits,
 } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { bluePicture, redPicture, yellowPicture } from "../pictures.ts";
-import { whilePaused } from "../pod.ts";
+import { restart, whilePaused } from "../pod.ts";
 import { billingAlert, billingReason, billingRefusals } from "../provider-billing.ts";
 
 const cardsTable = (page: Page) => page.getByRole("table", { name: "Cards", exact: true });
@@ -1415,10 +1417,23 @@ async function createTag(card: Pick<Parameters<typeof createSentenceCard>[0], "p
   });
 }
 
-/** Opens the draft view of "Sätze" and completes its only card. */
-async function completeSaetze(page: Page): Promise<void> {
+/** Adds the source "Sätze" with the cards tag and abend, drafts for "Guten Tag!" and "Guten Abend!" that miss no translation. */
+async function createTagAndAbend(): Promise<void> {
+  await createTag();
+  await createSentenceCard({
+    id: "abend",
+    sourceId: "saetze",
+    readiness: "DRAFT",
+    german: "Guten Abend!",
+    hungarian: "Jó estét!",
+    english: "Good evening!",
+  });
+}
+
+/** Opens the draft view of "Sätze" and completes all its `count` cards. */
+async function completeSaetze(page: Page, count = 1): Promise<void> {
   await page.goto("/sources/saetze/cards?readiness=draft");
-  await completeAll(page, 1);
+  await completeAll(page, count);
 }
 
 /** The examples of the card as stored. */
@@ -1679,6 +1694,14 @@ test("logs the calls that illustrate a sentence", async ({ page }) => {
     ]);
 });
 
+/** The scenes that image models were asked to draw so far, in the order they were asked. */
+async function drawnScenes(): Promise<string[]> {
+  const requests = await aiRequests();
+  return requests
+    .filter(({ path }) => path === "/openai/v1/images/generations")
+    .map(({ body }) => String(body.prompt).split("Scene: ")[1]);
+}
+
 /** The part of the progress dialog about the calls to image models. */
 const imageCalls = (page: Page) => progressDialog(page).getByRole("region", { name: "Image API", exact: true });
 
@@ -1697,18 +1720,9 @@ test("counts the running image calls of all cards", async ({ page }) => {
   await drawPicture(flare, redPicture);
   await holdPictures(sunburst);
   await holdPictures(flare);
-  await createTag();
-  await createSentenceCard({
-    id: "abend",
-    sourceId: "saetze",
-    readiness: "DRAFT",
-    german: "Guten Abend!",
-    hungarian: "Jó estét!",
-    english: "Good evening!",
-  });
+  await createTagAndAbend();
 
-  await page.goto("/sources/saetze/cards?readiness=draft");
-  await completeAll(page, 2);
+  await completeSaetze(page, 2);
 
   const dialog = progressDialog(page);
   const calls = imageCalls(page);
@@ -1738,6 +1752,100 @@ test("counts the running image calls of all cards", async ({ page }) => {
   await expect(dialog.getByText("2 / 2", { exact: true })).toBeVisible();
   await expect(calls.getByText("0 active", { exact: true })).toBeVisible();
   await expect(calls.getByText("0 waiting", { exact: true })).toBeVisible();
+});
+
+test("counts the pictures that wait for others", async ({ page }) => {
+  await setImageCounts([{ model: `${flare}-medium`, count: 3 }]);
+  await enableModels([{ model: "gpt-5.6-sol", task: "IMAGE_DESCRIPTION", primary: true }]);
+  await setImageLimits({ perMinute: 0, maxConcurrent: 2 });
+  const tagScenes = ["A shopkeeper greets a customer", "Two hikers meet on a path", "A teacher waves to her class"];
+  const abendScenes = ["A waiter lights a candle", "Neighbours chat at dusk", "A porter opens a hotel door"];
+  await answerScenes(tagScenes, "Guten Tag!");
+  await answerScenes(abendScenes, "Guten Abend!");
+  await drawPicture(flare, redPicture);
+  // Each on its own, so that one of those being made can be ready before the other.
+  const scenes = [...tagScenes, ...abendScenes];
+  for (const scene of scenes) await holdPictures(scene);
+  await createTagAndAbend();
+
+  await completeSaetze(page, 2);
+
+  const calls = imageCalls(page);
+  await expect(calls.getByText("2 active", { exact: true })).toBeVisible();
+  await expect(calls.getByText("4 waiting", { exact: true })).toBeVisible();
+  await expect.poll(drawnScenes).toHaveLength(2);
+
+  const [first] = await drawnScenes();
+  await releasePictures(first);
+
+  await expect(calls.getByText("3 waiting", { exact: true })).toBeVisible();
+  await expect(calls.getByText("2 active", { exact: true })).toBeVisible();
+  await expect.poll(drawnScenes).toHaveLength(3);
+
+  for (const scene of scenes) await releasePictures(scene);
+
+  await expect(progressDialog(page).getByText("2 / 2", { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(calls.getByText("0 active", { exact: true })).toBeVisible();
+  await expect(calls.getByText("0 waiting", { exact: true })).toBeVisible();
+  const byFlare = newPicture("GPT Image 2.6 Flare");
+  for (const id of ["tag", "abend"]) {
+    expect((await storedExamples(id))[0].images).toEqual([byFlare, byFlare, byFlare]);
+  }
+});
+
+test("a picture waits for the next minute", async ({ page }) => {
+  test.setTimeout(150_000);
+  // Pictures of the tests before count for a minute.
+  await restart("server");
+  await enableOnePictureBy([flare]);
+  await setImageLimits({ perMinute: 1 });
+  await answerScenes(["A shopkeeper greets a customer"]);
+  await drawPicture(flare, redPicture);
+  await createTagAndAbend();
+
+  await completeSaetze(page, 2);
+
+  const dialog = progressDialog(page);
+  const calls = imageCalls(page);
+  await expect(dialog.getByText("1 / 2", { exact: true })).toBeVisible();
+  await expect(calls.getByText("0 active", { exact: true })).toBeVisible();
+  await expect(calls.getByText("1 waiting", { exact: true })).toBeVisible();
+  expect(await drawnScenes()).toHaveLength(1);
+
+  await expect(dialog.getByText("2 / 2", { exact: true })).toBeVisible({ timeout: 75_000 });
+
+  await expect(calls.getByText("0 active", { exact: true })).toBeVisible();
+  await expect(calls.getByText("0 waiting", { exact: true })).toBeVisible();
+  await expect(failures(page)).toHaveCount(0);
+  for (const id of ["tag", "abend"]) {
+    expect((await storedExamples(id))[0].images).toEqual([newPicture("GPT Image 2.6 Flare")]);
+  }
+  const [first, second] = await imageCallTimes();
+  expect(second.getTime() - first.getTime()).toBeGreaterThanOrEqual(60_000);
+});
+
+test("leaving gives up the pictures of drafts that wait", async ({ page }) => {
+  test.setTimeout(180_000);
+  // Pictures of the tests before count for a minute.
+  await restart("server");
+  await setImageCounts([{ model: `${flare}-medium`, count: 2 }]);
+  await enableModels([{ model: "gpt-5.6-sol", task: "IMAGE_DESCRIPTION", primary: true }]);
+  await setImageLimits({ perMinute: 1 });
+  await answerScenes(["A shopkeeper greets a customer", "Two hikers meet on a mountain path"]);
+  await drawPicture(flare, redPicture);
+  await createTag();
+  const draft = await getCard("tag");
+
+  await completeSaetze(page);
+  await expect(imageCalls(page).getByText("1 waiting", { exact: true })).toBeVisible();
+  await expect(imageCalls(page).getByText("0 active", { exact: true })).toBeVisible();
+  await page.reload();
+  // A fixed time, because nothing may happen in it: the limit allows the second picture after one minute.
+  await page.waitForTimeout(120_000);
+
+  expect(await getCard("tag")).toEqual(draft);
+  expect(await drawnScenes()).toHaveLength(1);
+  expect((await rememberedCalls()).filter(({ task }) => task === "IMAGE_GENERATION")).toEqual([drawnBy(flare)]);
 });
 
 test("shows no image calls when no pictures are made", async ({ page }) => {
@@ -1909,10 +2017,7 @@ test("the primary model describes own scenes for each example", async ({ page })
     const about = sceneQuestions.filter((question) => question.includes(sentence));
     expect(about).toEqual([expect.stringContaining("Number of scenes: 4.")]);
   }
-  const drawn = requests
-    .filter(({ path }) => path === "/openai/v1/images/generations")
-    .map(({ body }) => String(body.prompt).split("Scene: ")[1]);
-  expect(drawn.toSorted()).toEqual([...zwoelfUhrScenes, ...wannZugScenes].toSorted());
+  expect((await drawnScenes()).toSorted()).toEqual([...zwoelfUhrScenes, ...wannZugScenes].toSorted());
 });
 
 test("an example without usable scenes gets no pictures", async ({ page }) => {
