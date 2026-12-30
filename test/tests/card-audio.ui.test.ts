@@ -14,6 +14,7 @@ import {
   expectNoSidewaysScrolling,
   expectNoSidewaysScrollingIn,
   expectReadableTogether,
+  goWithinApp,
   selectWords,
   tableColumns,
 } from "../app.ts";
@@ -51,6 +52,7 @@ import {
   deleteCard,
   getCard,
   rememberedCalls,
+  rememberedFrontAudio,
   rememberedUsage,
   setFrontAudio,
 } from "../db.ts";
@@ -75,10 +77,13 @@ const counter = (page: Page) => page.getByRole("status", { name: /^Remaining car
 /** The moment `days` days ago, or to come when negative. */
 const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
 
-/** Opens the Cards In Review page and waits until the cards that miss audio are counted. */
-async function openReviewPage(page: Page): Promise<void> {
+/** Opens an address of the app by loading it afresh. */
+const load = (page: Page, path: string): Promise<unknown> => page.goto(path);
+
+/** Opens the Cards In Review page, with `open`, and waits until the cards that miss audio are counted. */
+async function openReviewPage(page: Page, open = load): Promise<void> {
   const counting = page.waitForResponse("**/api/cards/missing-audio");
-  await page.goto(reviewAddress);
+  await open(page, reviewAddress);
   await (await counting).finished();
   await expect(page.getByRole("heading", { level: 1, name: "Cards In Review", exact: true })).toBeVisible();
 }
@@ -644,6 +649,32 @@ test("deletes front-side audio when other audio is made", async ({ page }) => {
 
   await expectSuccess(page, 1);
   expect(await readTexts("haus-haz")).toEqual([["Haus", "de"]]);
+  expect(await readiness("haus-haz")).toBe("READY");
+});
+
+test("turning front audio off and on changes which cards are counted", async ({ page }) => {
+  await createVocabularyCard(haus);
+  await createCardAudio({ cardId: "haus-haz", text: "Haus", language: "de" });
+  const frontAudio = page.getByRole("switch", { name: "Front audio", exact: true });
+
+  await openReviewPage(page);
+
+  await expect(generateButton(page)).toHaveText("Generate audio for 1 cards");
+
+  await goWithinApp(page, "/settings/voices");
+  await frontAudio.click();
+  await expect.poll(rememberedFrontAudio).toBe(1);
+  await openReviewPage(page, goWithinApp);
+
+  await expect(generateButton(page)).toHaveCount(0);
+
+  await goWithinApp(page, "/settings/voices");
+  await expect(frontAudio).not.toBeChecked();
+  await frontAudio.click();
+  await expect.poll(rememberedFrontAudio).toBe(0);
+  await openReviewPage(page, goWithinApp);
+
+  await expect(generateButton(page)).toHaveText("Generate audio for 1 cards");
   expect(await readiness("haus-haz")).toBe("READY");
 });
 

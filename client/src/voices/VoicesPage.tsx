@@ -25,6 +25,7 @@ import {
   type PreviewCard,
   type Voice,
 } from "./api"
+import { FrontAudioSwitch } from "./FrontAudioSwitch"
 import { useVoicePreview, type VoicePreviewer } from "./useVoicePreview"
 import { VoicePreview } from "./VoicePreview"
 import { VoiceTable } from "./VoiceTable"
@@ -59,6 +60,7 @@ export function VoicesPage() {
       </header>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-8 xl:grid-cols-[minmax(0,1fr)_18rem]">
         <div className="flex min-w-0 flex-col gap-6">
+          <FrontAudioSwitch />
           <VoiceGroups
             voices={voices}
             isPending={isPending}
