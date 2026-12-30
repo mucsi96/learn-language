@@ -100,7 +100,7 @@ struct NewWord {
 fn read_words(text: &str) -> Result<Vec<NewWord>, AppError> {
     if text.trim().is_empty() {
         return Err(AppError::Invalid(
-            "An import needs at least one line of text",
+            "An import needs at least one line of text".into(),
         ));
     }
     let words = text
@@ -125,7 +125,7 @@ fn read_line(line: &str) -> Option<Result<NewWord, AppError>> {
     }
     if word.chars().count() > MAX_LEN || translation.chars().count() > MAX_LEN {
         return Some(Err(AppError::Invalid(
-            "A known word and its translation can each have at most 255 characters",
+            "A known word and its translation can each have at most 255 characters".into(),
         )));
     }
     Some(Ok(NewWord {

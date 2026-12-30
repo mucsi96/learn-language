@@ -183,7 +183,7 @@ fn reference_error(error: DieselError) -> AppError {
             AppError::NotFound
         }
         DieselError::DatabaseError(DatabaseErrorKind::ForeignKeyViolation, _) => {
-            AppError::Invalid("no such learning partner")
+            AppError::Invalid("no such learning partner".into())
         }
         error => error.into(),
     }
