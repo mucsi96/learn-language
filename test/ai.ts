@@ -29,8 +29,13 @@ export function judgeAnswer(typed: string, verdict: { correct: boolean; explanat
   return post("control", { checks: { [typed]: JSON.stringify(verdict) } });
 }
 
-/** What models answer about drafts: the word type and gender of each German word, and by language the translation of each German text. */
-export type DraftAnswers = Partial<Record<"wordType" | "gender" | "hungarian" | "swissGerman" | "english", Record<string, string>>>;
+/**
+ * What models answer about drafts: the word type and gender of each German word, the speaker of each German sentence,
+ * and by language the translation of each German text.
+ */
+export type DraftAnswers = Partial<
+  Record<"wordType" | "gender" | "speaker" | "hungarian" | "swissGerman" | "english", Record<string, string>>
+>;
 
 /**
  * Makes every chat model answer questions about drafts with `answers`, or only `model`. A text arranged before
@@ -38,6 +43,11 @@ export type DraftAnswers = Partial<Record<"wordType" | "gender" | "hungarian" | 
  */
 export function answerDrafts(answers: DraftAnswers, model?: string): Promise<void> {
   return post("control", { drafts: [{ model, answers }] });
+}
+
+/** Makes every chat model answer that no speaker is clear for each sentence of a draft without an arranged speaker. */
+export function findNoSpeakers(): Promise<void> {
+  return post("control", { otherSpeakers: "UNCLEAR" });
 }
 
 /** Holds back chat answers from now on until they are released: of a model, to what is asked for, such as `hungarian` or `gender`, or about a text. */
@@ -216,6 +226,14 @@ export type TranslationRequest = { language: string; texts: string[]; prompt: st
 /** Every translation the chat models were asked for, one per model, in the order the requests came. */
 export async function translationRequests(): Promise<TranslationRequest[]> {
   return recorded<TranslationRequest>("translations");
+}
+
+/** A question for the speaker of a draft's sentence: the sentence, and the whole prompt. */
+export type SpeakerRequest = { sentence: string; prompt: string };
+
+/** Every question for a speaker the chat models were asked, one per model, in the order the requests came. */
+export async function speakerRequests(): Promise<SpeakerRequest[]> {
+  return recorded<SpeakerRequest>("speakers");
 }
 
 /** A question for scenes that pictures show: what it hands over to illustrate, and the whole prompt. */

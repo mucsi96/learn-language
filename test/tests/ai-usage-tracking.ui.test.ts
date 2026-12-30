@@ -5,6 +5,7 @@ import {
   answerSpeech,
   answerText,
   drawPicture,
+  findNoSpeakers,
   makePictures,
   refuseSpeech,
   useTokens,
@@ -1442,7 +1443,9 @@ test("compares the answers of two models that translate a sentence", async ({ pa
   await enableModels([
     { model: "gpt-5.6-sol", task: "TRANSLATION" },
     { model: "gemini-3.1-pro-preview", task: "TRANSLATION", primary: true },
+    { model: "claude-sonnet-5", task: "CLASSIFICATION", primary: true },
   ]);
+  await findNoSpeakers();
   await createSource({ id: "grammatik", name: "Grammatik", languageLevel: "A1", cardTypes: "GRAMMAR" });
   const german = "Ich bin nach Hause gegangen.";
   await createGrammarCard({ id: "gehen-perfekt", sourceId: "grammatik", readiness: "DRAFT", german });
@@ -1455,9 +1458,12 @@ test("compares the answers of two models that translate a sentence", async ({ pa
   await expect
     .poll(() => comparisonsByModel(page))
     .toEqual([
+      { model: "claude-sonnet-5", marks: [], diff: [] },
       { model: "gemini-3.1-pro-preview", marks: ["primary"], diff: [] },
       { model: "gpt-5.6-sol", marks: [], diff: ["+1", "-1"] },
     ]);
+  expect((await column(page, "Operation")).sort()).toEqual(["Classification", "Translation", "Translation"]);
+  await expect(callRow(page, "claude-sonnet-5").getByRole("cell", { name: "Classification", exact: true })).toBeVisible();
 });
 
 test("compares only answers to the same question", async ({ page }) => {
@@ -1498,7 +1504,9 @@ test("the same answer written differently is identical", async ({ page }) => {
   await enableModels([
     { model: "gpt-5.6-sol", task: "TRANSLATION", primary: true },
     { model: "grok-4.6", task: "TRANSLATION" },
+    { model: "claude-sonnet-5", task: "CLASSIFICATION", primary: true },
   ]);
+  await findNoSpeakers();
   await createSource({ id: "grammatik", name: "Grammatik", languageLevel: "A1", cardTypes: "GRAMMAR" });
   const german = "Ich bin nach Hause gegangen.";
   await createGrammarCard({ id: "gehen-perfekt", sourceId: "grammatik", readiness: "DRAFT", german });
@@ -1514,6 +1522,7 @@ test("the same answer written differently is identical", async ({ page }) => {
   await expect
     .poll(() => comparisonsByModel(page))
     .toEqual([
+      { model: "claude-sonnet-5", marks: [], diff: [] },
       { model: "gpt-5.6-sol", marks: ["primary"], diff: [] },
       { model: "grok-4.6", marks: [], diff: ["identical"] },
     ]);

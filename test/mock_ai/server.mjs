@@ -1,9 +1,9 @@
 // Stands in for the AI providers in the test pod, in the shape of their real
 // answers. Each provider is served under its own name, such as /openai. The
 // tests say what is answered (POST /control) and read what was asked
-// (GET /requests, GET /translations for the drafts' texts, and GET /scenes for
-// what pictures show); until they say it, a call is refused with 503, and the
-// account at ElevenLabs has no voices.
+// (GET /requests, GET /translations for the drafts' texts, GET /speakers for who
+// says their sentences, and GET /scenes for what pictures show); until they say
+// it, a call is refused with 503, and the account at ElevenLabs has no voices.
 // They can also have a call refused in the provider's own words, or not answered.
 // POST /hold and POST /release decide when a model or a voice answers, or when a
 // scene is drawn.
@@ -18,6 +18,7 @@ const port = 8154;
  *   scenes: Record<string, string>,
  *   checks: Record<string, string>,
  *   drafts: { model?: string, answers: Record<string, Record<string, string>> }[],
+ *   otherSpeakers?: string,
  *   chatTokens: { input: number, answer: number, thinking: number },
  *   pictures: Record<string, string>,
  *   scenePictures: Record<string, string>,
@@ -34,6 +35,8 @@ let answers;
 let requests;
 /** @type {{ language: string, texts: string[], prompt: string }[]} */
 let translations;
+/** @type {{ sentence: string, prompt: string }[]} */
+let speakerRequests;
 /** @type {{ material: { sentence: string } | { context: string }, prompt: string }[]} */
 let sceneRequests;
 /**
@@ -71,6 +74,7 @@ function reset() {
   };
   requests = [];
   translations = [];
+  speakerRequests = [];
   sceneRequests = [];
   [...held.keys()].forEach(release);
 }
@@ -326,24 +330,27 @@ function materialOf(prompt) {
 
 /**
  * What a question about a draft asks for: the one property of its answer, such
- * as `hungarian` or `wordType`, and the texts it is asked of. Its material is
- * the card, with the texts to translate if it asks for a translation.
+ * as `hungarian`, `wordType` or `speaker`, and the texts it is asked of. Its
+ * material is the card, with the texts to translate if it asks for a translation,
+ * or only the sentence whose speaker it asks for.
  */
-function draftAsked({ word, translate }, schema) {
+function draftAsked({ word, sentence, translate }, schema) {
   const property = Object.keys(schema.properties)[0];
-  return { property, texts: translate ?? [word], isTranslation: translate !== undefined };
+  return { property, texts: translate ?? [word ?? sentence], isTranslation: translate !== undefined };
 }
 
 /**
  * The model's answer: a list of translations, without the texts none was
- * arranged for, or one value about the word. The one arranged last counts.
+ * arranged for, or one value about the word or the sentence. The one arranged
+ * last counts, and for a speaker nobody arranged the one of all other sentences.
  */
 function arrangedAnswer(model, { property, texts, isTranslation }) {
   const values = texts.flatMap((text) => {
     const arranged = answers.drafts.findLast(
       (draft) => (draft.model ?? model) === model && draft.answers[property]?.[text] !== undefined,
     );
-    return arranged ? [arranged.answers[property][text]] : [];
+    const value = arranged?.answers[property][text] ?? (property === "speaker" ? answers.otherSpeakers : undefined);
+    return value === undefined ? [] : [value];
   });
   return values.length > 0 ? JSON.stringify({ [property]: isTranslation ? values : values[0] }) : undefined;
 }
@@ -362,6 +369,7 @@ const arranged = (read, chat) => async (body, address) => {
   if (asksForScenes) sceneRequests.push({ material, prompt });
   const asked = material && typed === undefined && !asksForScenes ? draftAsked(material, schema) : undefined;
   if (asked?.isTranslation) translations.push({ language: asked.property, texts: asked.texts, prompt });
+  if (asked?.property === "speaker") speakerRequests.push({ sentence: asked.texts[0], prompt });
   const names = [model, ...(typed === undefined ? [] : [typed]), ...(asked ? [asked.property, ...asked.texts] : [])];
   await released(...names);
   const refused = arrangedRefusal(...names);
@@ -437,6 +445,8 @@ function answer(method, url, headers, body) {
       return ok(requests);
     case "GET /translations":
       return ok(translations);
+    case "GET /speakers":
+      return ok(speakerRequests);
     case "GET /scenes":
       return ok(sceneRequests);
     case "POST /reset":

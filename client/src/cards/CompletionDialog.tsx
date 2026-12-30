@@ -10,6 +10,7 @@ const stepTexts: Record<CompletionStep, string> = {
   TRANSLATIONS: "Translating to multiple languages...",
   HUNGARIAN: "Translating to Hungarian...",
   ENGLISH: "Translating to English...",
+  SPEAKERS: "Identifying sentence voices...",
   IMAGES: "Generating images...",
 }
 

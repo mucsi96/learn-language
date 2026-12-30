@@ -5,13 +5,13 @@ use std::iter;
 
 use serde_json::{Value, json};
 
-use super::questions::Language;
+use super::questions::{Language, Speaker};
 use crate::cards::{Gender, WordType, given};
 use crate::chat_answers::BestAnswer;
 use crate::images::NewPicture;
 use crate::sources::CardType;
 
-/// The longest sentence the models are asked to translate, in characters.
+/// The longest sentence the models are asked about, in characters.
 const LONGEST_SENTENCE: usize = 1_000;
 
 /// A vocabulary draft.
@@ -172,7 +172,9 @@ impl<'a> SentenceDraft<'a> {
             .copied()
             .filter(|&language| misses(first, language))
             .collect();
-        if !missing.is_empty() && sentence.chars().count() > LONGEST_SENTENCE {
+        // The speaker of a grammar sentence is asked for whatever it misses.
+        let is_asked_about = card_type == CardType::Grammar || !missing.is_empty();
+        if is_asked_about && sentence.chars().count() > LONGEST_SENTENCE {
             return Err("The sentence is longer than 1,000 characters");
         }
         let question_text = match card_type {
@@ -193,8 +195,8 @@ impl<'a> SentenceDraft<'a> {
         self.sentence
     }
 
-    /// The German text to ask the missing translations of: the sentence without
-    /// the marks of a grammar card's gaps.
+    /// The German text the models are asked about: the sentence without the marks
+    /// of a grammar card's gaps.
     pub fn question_text(&self) -> &str {
         &self.question_text
     }
@@ -247,6 +249,21 @@ pub fn replace_pictures(mut completed: Value, pictures: &[Vec<NewPicture>]) -> V
     completed
 }
 
+/// The `completed` content with the `speakers` in place of all that was noted for
+/// its examples: the n-th example gets the n-th speaker. An example whose speaker
+/// is unclear has none.
+pub fn note_speakers(mut completed: Value, speakers: &[Speaker]) -> Value {
+    let examples = completed.get_mut("examples").and_then(Value::as_array_mut);
+    for (index, example) in examples.into_iter().flatten().enumerate() {
+        if let Some(Speaker::Clear(gender)) = speakers.get(index) {
+            example["speakerGender"] = json!(gender);
+        } else if let Some(example) = example.as_object_mut() {
+            example.remove("speakerGender");
+        }
+    }
+    completed
+}
+
 /// What a translation into `language` is stored under.
 fn stored_key(language: Language) -> &'static str {
     match language {
@@ -267,6 +284,7 @@ mod tests {
 
     use super::*;
     use crate::ai::Picture;
+    use crate::cards::SpeakerGender;
     use crate::chat_model_settings::{ChatModel, Provider, TokenPrice};
     use crate::image_model_settings::ImageModel;
 
@@ -520,7 +538,7 @@ mod tests {
         use Language::{English, Hungarian};
         let longest = "ä".repeat(1_000);
         let too_long = "ä".repeat(1_001);
-        let cases: [(_, _, _, _, &[Language]); 9] = [
+        let cases: [(_, _, _, _, &[Language]); 10] = [
             ("absent", Speech, "A", json!({}), &[Hungarian, English]),
             (
                 "null and blank",
@@ -566,10 +584,17 @@ mod tests {
                 &[Hungarian, English],
             ),
             (
-                "1,001 characters, translated",
+                "1,000 characters, translated",
                 Grammar,
-                &too_long,
+                &longest,
                 json!({ "hu": "a" }),
+                &[],
+            ),
+            (
+                "1,001 characters, translated",
+                Speech,
+                &too_long,
+                json!({ "hu": "a", "en": "a" }),
                 &[],
             ),
         ];
@@ -691,6 +716,39 @@ mod tests {
     }
 
     #[test]
+    fn replaces_the_speaker_of_each_example() {
+        let completed = json!({
+            "word": "sein",
+            "examples": [
+                { "de": "Ich bin Vater.", "note": 1, "speakerGender": "FEMALE" },
+                { "de": "Ich bin müde.", "speakerGender": "MALE" },
+                { "de": "Ich bin Mutter." },
+            ],
+        });
+        let speakers = [
+            Speaker::Clear(SpeakerGender::Male),
+            Speaker::Unclear,
+            Speaker::Clear(SpeakerGender::Female),
+        ];
+        assert_eq!(
+            note_speakers(completed, &speakers),
+            json!({
+                "word": "sein",
+                "examples": [
+                    { "de": "Ich bin Vater.", "note": 1, "speakerGender": "MALE" },
+                    { "de": "Ich bin müde." },
+                    { "de": "Ich bin Mutter.", "speakerGender": "FEMALE" },
+                ],
+            })
+        );
+        let without_examples = json!({ "word": "sein" });
+        assert_eq!(
+            note_speakers(without_examples.clone(), &[]),
+            without_examples
+        );
+    }
+
+    #[test]
     fn tells_why_a_draft_cannot_be_completed() {
         const NO_SENTENCE: &str = "The card has no German sentence";
         const TOO_LONG: &str = "The sentence is longer than 1,000 characters";
@@ -726,6 +784,12 @@ mod tests {
                 "1,001 characters without a translation",
                 CardType::Grammar,
                 sentence(json!("ä".repeat(1_001)), json!({})),
+                TOO_LONG,
+            ),
+            (
+                "1,001 characters of a translated grammar sentence",
+                CardType::Grammar,
+                sentence(json!("ä".repeat(1_001)), json!({ "hu": "a" })),
                 TOO_LONG,
             ),
             (
