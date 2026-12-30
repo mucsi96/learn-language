@@ -2,7 +2,16 @@
 import { expect, test } from "vitest";
 import { acceptWork, aiRequests, answerText, holdAnswers, refuseWork, releaseAnswers, useTokens } from "../ai.ts";
 import { getAccessToken } from "../auth.ts";
-import { createApiToken, enableModels, rememberedCalls, rememberedUsage } from "../db.ts";
+import {
+  cardIds,
+  createApiToken,
+  createSource,
+  enableModels,
+  getSource,
+  rememberedCalls,
+  rememberedUsage,
+  sourceIds,
+} from "../db.ts";
 import { answerLookup, dictionaryUrl, lookUp, type LookupFields, type ModelExplanation } from "../ebook-dictionary.ts";
 import { billingReason, billingRefusals, openAiRefusal } from "../provider-billing.ts";
 
@@ -209,6 +218,97 @@ test("asks for a new example at level A2", async () => {
   expect(prompt).toMatch(/not copy the "sentence"/);
   expect(prompt).toMatch(/same meaning and the same way/);
   expect(prompt).toMatch(/Translate the example into Hungarian/);
+});
+
+test("a failed lookup leaves the book's source without cards", async () => {
+  await createKindleToken();
+  await enableGpt();
+  await refuseWork("gpt-5.5", openAiRefusal(500, "server_error", null, "The server had an error."));
+
+  const response = await lookUp({ ...haus, token: dictionaryToken });
+
+  await expectRefusal(response, 500, "Internal server error");
+  expect(await getSource("level-book")).toMatchObject({
+    name: "Level Book",
+    sourceType: "EBOOK_DICTIONARY",
+    cardTypes: "VOCABULARY",
+    languageLevel: "A2",
+  });
+  expect(await cardIds("level-book")).toEqual([]);
+});
+
+test("a refused request adds no source", async () => {
+  await createKindleToken();
+  await enableGpt();
+
+  await expectRefusal(await lookUp({ ...haus, token: "unknown-token" }), 401, "Unauthorized");
+  await expectRefusal(
+    await lookUp({ ...haus, token: dictionaryToken, targetLanguage: "de" }),
+    400,
+    "Unsupported target language: de",
+  );
+
+  expect(await sourceIds()).toEqual([]);
+});
+
+test("makes the source's identifier from the title", async () => {
+  await createKindleToken();
+  await enableGpt();
+  await answerHaus();
+
+  for (const bookTitle of [
+    "Mein erstes Buch",
+    "Größe zählt!",
+    "Deutsch lernen mit viel Freude im Alltag und im Beruf Teil 1",
+  ]) {
+    expect((await lookUp({ ...haus, token: dictionaryToken, bookTitle })).status).toBe(200);
+  }
+
+  expect(await sourceIds()).toEqual([
+    "deutsch-lernen-mit-viel-freude-im-alltag-und-im-beruf-teil-1",
+    "gr-e-z-hlt",
+    "mein-erstes-buch",
+  ]);
+});
+
+test("a new book's source has no limits", async () => {
+  await createKindleToken();
+  await enableGpt();
+  await answerHaus({ translation: "a house", exampleTranslation: "The house is small." });
+
+  const response = await lookUp({ ...haus, token: dictionaryToken, bookTitle: " Level Book ", targetLanguage: "en" });
+
+  expect(response.status).toBe(200);
+  expect(await getSource("level-book")).toEqual({
+    id: "level-book",
+    name: "Level Book",
+    sourceType: "EBOOK_DICTIONARY",
+    cardTypes: "VOCABULARY",
+    languageLevel: "A2",
+    typingPractice: false,
+    cardLimit: null,
+    newCardLimit: null,
+    newCardIntroduction: "DIRECT",
+    aiLanguage: "HUNGARIAN",
+    learningPartnerId: null,
+    groupId: null,
+  });
+});
+
+test("uses a source the learner added and keeps its settings", async () => {
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "B1", cardLimit: 30 });
+  const added = await getSource("goethe-a1");
+  await createKindleToken();
+  await enableGpt();
+  await answerHaus();
+
+  const response = await lookUp({ ...haus, token: dictionaryToken, bookTitle: "Goethe A1" });
+
+  expect(response.status).toBe(200);
+  expect(await onlyPrompt()).toContain("CEFR level B1");
+  expect(await sourceIds()).toEqual(["goethe-a1"]);
+  expect(added).toMatchObject({ sourceType: "JSON", languageLevel: "B1", cardTypes: "SIMPLE", cardLimit: 30 });
+  expect(await getSource("goethe-a1")).toEqual(added);
 });
 
 test("gives the forms of a noun, a verb and an adjective", async () => {
@@ -448,6 +548,35 @@ test("refuses missing fields and unreadable bodies", async () => {
 
     await expectRefusal(response, 400, reason);
   }
+});
+
+test("refuses titles that cannot name a source", async () => {
+  await createKindleToken();
+  await enableGpt();
+  const refusals = [
+    ["???", "Book title must contain a letter from a to z or a digit"],
+    ["a".repeat(256), "Book title is longer than 255 characters"],
+  ];
+
+  for (const [bookTitle, reason] of refusals) {
+    await expectRefusal(await lookUp({ ...haus, token: dictionaryToken, bookTitle }), 400, reason);
+  }
+
+  expect(await aiRequests()).toEqual([]);
+  expect(await sourceIds()).toEqual([]);
+});
+
+test("refuses a lookup while the book's source has no level", async () => {
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: null });
+  await createApiToken({ name: "Missing level", scope: "DICTIONARY", token: dictionaryToken });
+  await enableGpt();
+
+  const response = await lookUp({ ...fahren, token: dictionaryToken });
+
+  await expectRefusal(response, 400, "Select a language level in the source settings before looking up words");
+  expect(await aiRequests()).toEqual([]);
+  expect(await getSource("goethe-a1")).toMatchObject({ languageLevel: null });
+  expect(await cardIds("goethe-a1")).toEqual([]);
 });
 
 test("tells that no primary model is chosen", async () => {

@@ -6,6 +6,7 @@ use serde_json::json;
 
 use super::{Lookup, TargetLanguage, given};
 use crate::chat_answers::Question;
+use crate::sources::LanguageLevel;
 
 impl TargetLanguage {
     /// What the language is called in a prompt.
@@ -18,10 +19,11 @@ impl TargetLanguage {
 }
 
 /// Asks for everything about the word at once, so that all parts of the
-/// explanation agree on one sense. The lookup's texts are the last line, as
-/// JSON, so nothing in them can blur where they end.
-pub fn question(lookup: &Lookup) -> Question {
+/// explanation agree on one sense. The example is for `level`. The lookup's
+/// texts are the last line, as JSON, so nothing in them can blur where they end.
+pub fn question(lookup: &Lookup, level: LanguageLevel) -> Question {
     let language = lookup.target_language.name();
+    let level = level.as_str();
     let context = json!(lookup);
     let prompt = format!(
         "Explain the German \"highlightedWord\" to a learner of German who reads an e-book, in \
@@ -32,7 +34,7 @@ pub fn question(lookup: &Lookup) -> Question {
          highlighted: \"abfahren\" for \"fahren\" in \"Wir fahren um acht ab.\". For a noun the \
          singular with its article. For an adjective the uninflected form.\n\
          \"translation\": Translate the base form into {language}, only in this sense.\n\
-         \"example\": Write one new, short German example for the CEFR level A2. It can be \
+         \"example\": Write one new, short German example for the CEFR level {level}. It can be \
          understood without knowing the book and does not copy the \"sentence\". It uses the word \
          in the same meaning and the same way: with its separable or reflexive construction, its \
          preposition, and its figurative or idiomatic sense.\n\

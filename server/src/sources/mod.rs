@@ -208,18 +208,51 @@ pub(crate) async fn holds_card_type(
     }))
 }
 
+/// The level of the source of the book titled `title`, or none while it has
+/// none. A book without a source, found by the identifier `id`, gets one first.
+pub(crate) async fn book_level(
+    conn: &mut AsyncPgConnection,
+    id: &str,
+    title: &str,
+) -> diesel::QueryResult<Option<LanguageLevel>> {
+    let new_book = NewSource {
+        id: id.to_owned(),
+        name: title.to_owned(),
+        source_type: SourceType::EbookDictionary,
+        card_types: vec![CardType::Vocabulary],
+        language_level: LanguageLevel::A2,
+        typing_practice: false,
+        card_limit: None,
+        new_card_limit: None,
+        new_card_introduction: NewCardIntroduction::Direct,
+        ai_language: AiLanguage::Hungarian,
+        learning_partner_id: None,
+        group_id: None,
+    };
+    let source = store::add_or_keep(conn, &new_book).await?;
+    Ok(source
+        .language_level
+        .as_deref()
+        .and_then(LanguageLevel::parse))
+}
+
 /// Where a source's cards come from.
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "UPPERCASE")]
 enum SourceType {
     /// Cards imported from a JSON array.
     Json,
+    /// Words looked up in an e-book. Only a lookup adds such a source, so no
+    /// request can name the type.
+    #[serde(skip_deserializing)]
+    EbookDictionary,
 }
 
 impl SourceType {
     fn as_str(self) -> &'static str {
         match self {
             Self::Json => "JSON",
+            Self::EbookDictionary => "EBOOK_DICTIONARY",
         }
     }
 }
@@ -262,7 +295,7 @@ impl CardType {
 
 /// The CEFR level of a source's language.
 #[derive(Clone, Copy, Deserialize)]
-enum LanguageLevel {
+pub(crate) enum LanguageLevel {
     A1,
     A2,
     B1,
@@ -272,7 +305,9 @@ enum LanguageLevel {
 }
 
 impl LanguageLevel {
-    fn as_str(self) -> &'static str {
+    const ALL: [Self; 6] = [Self::A1, Self::A2, Self::B1, Self::B2, Self::C1, Self::C2];
+
+    pub(crate) fn as_str(self) -> &'static str {
         match self {
             Self::A1 => "A1",
             Self::A2 => "A2",
@@ -281,6 +316,11 @@ impl LanguageLevel {
             Self::C1 => "C1",
             Self::C2 => "C2",
         }
+    }
+
+    /// The level a stored value names, if any.
+    fn parse(stored: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|level| level.as_str() == stored)
     }
 }
 
@@ -321,9 +361,9 @@ impl AiLanguage {
 }
 
 /// Longest source name, in characters, as the database stores it.
-const MAX_NAME_LEN: usize = 255;
+pub(crate) const MAX_NAME_LEN: usize = 255;
 
-/// A source to add, with the study settings every new source starts with.
+/// A source to add, with the study settings it starts with.
 #[derive(Deserialize)]
 #[serde(try_from = "NewSourceInput")]
 struct NewSource {

@@ -67,25 +67,30 @@ struct SourceRow<'a> {
     group_id: Option<&'a str>,
 }
 
+impl<'a> From<&'a NewSource> for SourceRow<'a> {
+    fn from(source: &'a NewSource) -> Self {
+        Self {
+            id: &source.id,
+            name: &source.name,
+            source_type: source.source_type.as_str(),
+            card_types: stored_card_types(&source.card_types),
+            language_level: source.language_level.as_str(),
+            typing_practice: source.typing_practice,
+            card_limit: source.card_limit,
+            new_card_limit: source.new_card_limit,
+            new_card_introduction: source.new_card_introduction.as_str(),
+            ai_language: source.ai_language.as_str(),
+            learning_partner_id: source.learning_partner_id,
+            group_id: source.group_id.as_deref(),
+        }
+    }
+}
+
 /// Saves `source` under its identifier. A source that already has the
 /// identifier gets the new values; its other columns and its cards are kept.
 pub async fn save(conn: &mut AsyncPgConnection, source: &NewSource) -> diesel::QueryResult<Source> {
-    let row = SourceRow {
-        id: &source.id,
-        name: &source.name,
-        source_type: source.source_type.as_str(),
-        card_types: stored_card_types(&source.card_types),
-        language_level: source.language_level.as_str(),
-        typing_practice: source.typing_practice,
-        card_limit: source.card_limit,
-        new_card_limit: source.new_card_limit,
-        new_card_introduction: source.new_card_introduction.as_str(),
-        ai_language: source.ai_language.as_str(),
-        learning_partner_id: source.learning_partner_id,
-        group_id: source.group_id.as_deref(),
-    };
     diesel::insert_into(sources::table)
-        .values(&row)
+        .values(SourceRow::from(source))
         .on_conflict(sources::id)
         .do_update()
         .set((
@@ -101,6 +106,24 @@ pub async fn save(conn: &mut AsyncPgConnection, source: &NewSource) -> diesel::Q
             sources::learning_partner_id.eq(excluded(sources::learning_partner_id)),
             sources::group_id.eq(excluded(sources::group_id)),
         ))
+        .returning(Source::as_returning())
+        .get_result(conn)
+        .await
+}
+
+/// Adds `source`, unless a source already has its identifier. The source that
+/// has it now; one that was there keeps all its values.
+pub async fn add_or_keep(
+    conn: &mut AsyncPgConnection,
+    source: &NewSource,
+) -> diesel::QueryResult<Source> {
+    diesel::insert_into(sources::table)
+        .values(SourceRow::from(source))
+        .on_conflict(sources::id)
+        // Changes nothing, but unlike doing nothing it returns the kept row,
+        // also when another request has just added it.
+        .do_update()
+        .set(sources::name.eq(sources::name))
         .returning(Source::as_returning())
         .get_result(conn)
         .await

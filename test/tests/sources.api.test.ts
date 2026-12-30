@@ -160,6 +160,17 @@ describe("adding a source", () => {
     }
   });
 
+  test("a book's source cannot be added by hand", async () => {
+    const response = await createSourceFromApp(
+      { ...newSource("Level Book"), sourceType: "EBOOK_DICTIONARY" },
+      await getAccessToken(),
+    );
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "Bad request" });
+    expect(await sourceIds()).toEqual([]);
+  });
+
   test("refuses a source in an unknown group", async () => {
     const lostSource = { ...newSource("Lost Source"), groupId: "no-such-group" };
 
