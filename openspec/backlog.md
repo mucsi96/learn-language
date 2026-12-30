@@ -239,7 +239,7 @@ Billing alerts, the e-book reader's dictionary, comparing model answers and AI h
 - [x] **F68 `typing-practice` (new)** - Typing the answer to simple cards.
   - Scope: with typing practice on, a "Your answer" field is focused for each card, Enter reveals, typed text keeps code typography; a notice when the answer cannot be checked.
   - Notes: Depends on: F19, F06.
-- [~] **F69 `typing-practice` (extend)** - AI checks the typed answer.
+- [x] **F69 `typing-practice` (extend)** - AI checks the typed answer.
   - Scope: after reveal a green tick for a matching answer, otherwise the AI's explanation in red or a fallback message.
   - Notes: Depends on: F68, F50.
 
