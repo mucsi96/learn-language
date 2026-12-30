@@ -25,9 +25,9 @@ import {
   enableModels,
   getCard,
   imageCallTimes,
-  rememberCalls,
   rememberedCalls,
   rememberedUsage,
+  rememberPictures,
   setImageCounts,
   setImageLimits,
 } from "../db.ts";
@@ -1304,11 +1304,6 @@ test("leaving gives up the pictures that wait", async ({ page }) => {
 
   await expect(figures(page)).toHaveCount(0);
 });
-
-/** Makes the product remember `count` pictures made just now. */
-async function rememberPictures(count: number): Promise<void> {
-  await rememberCalls(Array(count).fill({ model: flare, type: "IMAGE", task: "IMAGE_GENERATION", imageCount: 1 }));
-}
 
 test("makes only the pictures within the daily limit", async ({ page }) => {
   await arrangeModels({ [sunburst]: 1, [flare]: 3 });
