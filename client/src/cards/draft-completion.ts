@@ -11,8 +11,8 @@ export type CompletionStep =
 
 /**
  * What the server tells about a draft's completion: the steps as they begin,
- * also how many pictures are being drawn whenever that changes, then how it
- * ended. A failed one says why.
+ * also how many pictures are being drawn or wait for their image model to be
+ * asked, whenever that changes, then how it ended. A failed one says why.
  */
 type CompletionEvent =
   | {
@@ -20,6 +20,7 @@ type CompletionEvent =
       text: string
       step: CompletionStep
       activeImages: number
+      waitingImages: number
     }
   | { type: "completed"; text: string }
   | { type: "failed"; reason: string }
@@ -30,7 +31,8 @@ type CompletionOutcome =
 
 /**
  * How far a draft's completion is. Its `text` is what the learner knows the
- * card by, and `activeImages` how many of its pictures are being drawn.
+ * card by, `activeImages` how many of its pictures are being drawn, and
+ * `waitingImages` how many wait for their image model to be asked.
  */
 type CompletionState =
   | { state: "waiting" }
@@ -39,6 +41,7 @@ type CompletionState =
       text: string
       step: CompletionStep
       activeImages: number
+      waitingImages: number
     }
   | CompletionOutcome
 
@@ -156,6 +159,7 @@ async function completeDraft(
           text: event.text,
           step: event.step,
           activeImages: event.activeImages,
+          waitingImages: event.waitingImages,
         })
         break
       case "completed":

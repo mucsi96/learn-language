@@ -39,20 +39,33 @@ pub async fn pictures_to_make(
         .collect())
 }
 
-/// A picture being drawn, counted from its creation until it is dropped, so it
-/// counts no longer however the drawing ends.
-struct ActiveDrawing(watch::Sender<usize>);
+/// How many pictures with a known scene are not finished yet.
+#[derive(Clone, Copy, Default)]
+pub struct ImageCalls {
+    /// Those being drawn.
+    pub active: usize,
+    /// Those whose image model is not asked yet, because the limits leave no room.
+    pub waiting: usize,
+}
+
+/// A picture being drawn, counted as active from its creation until it is
+/// dropped, so it counts no longer however the drawing ends.
+struct ActiveDrawing(watch::Sender<ImageCalls>);
 
 impl ActiveDrawing {
-    fn begin(active: &watch::Sender<usize>) -> Self {
-        active.send_modify(|count| *count += 1);
-        Self(active.clone())
+    /// Begins to draw one of the waiting pictures.
+    fn begin(calls: &watch::Sender<ImageCalls>) -> Self {
+        calls.send_modify(|calls| {
+            calls.waiting -= 1;
+            calls.active += 1;
+        });
+        Self(calls.clone())
     }
 }
 
 impl Drop for ActiveDrawing {
     fn drop(&mut self) {
-        self.0.send_modify(|count| *count -= 1);
+        self.0.send_modify(|calls| calls.active -= 1);
     }
 }
 
@@ -62,7 +75,7 @@ impl Drop for ActiveDrawing {
 /// that fails is left out, and without usable scenes there is none; the reasons
 /// are in the server's log. When the caller gives up waiting, calls already made
 /// are still logged, because they are paid for, but no further one is made.
-/// `active` holds how many pictures are being drawn.
+/// `calls` counts the pictures of all sentences that share it.
 pub async fn illustrate(
     ai: &AiClient,
     pool: &DbPool,
@@ -70,7 +83,7 @@ pub async fn illustrate(
     chat_model: &'static ChatModel,
     models: &[&'static ImageModel],
     sentence: &str,
-    active: &watch::Sender<usize>,
+    calls: &watch::Sender<ImageCalls>,
 ) -> Vec<NewPicture> {
     // Tasks of their own go on when this future is dropped.
     let description = tokio::spawn({
@@ -88,11 +101,13 @@ pub async fn illustrate(
     });
     // A task that panicked has failed, too.
     let scenes = description.await.ok().flatten().unwrap_or_default();
+    // One for each of `models`, or none at all.
+    calls.send_modify(|calls| calls.waiting += scenes.len());
     let mut drawings = Vec::new();
     for (&model, scene) in models.iter().zip(scenes) {
         let turn = wait_for_turn(turns, pool).await;
         let (ai, pool) = (ai.clone(), pool.clone());
-        let drawing = ActiveDrawing::begin(active);
+        let drawing = ActiveDrawing::begin(calls);
         drawings.push(tokio::spawn(async move {
             let _drawing = drawing;
             draw(&ai, &pool, model, &scene, turn)

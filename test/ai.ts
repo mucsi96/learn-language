@@ -60,14 +60,14 @@ export function drawScene(scene: string, picture: Picture): Promise<void> {
   return post("control", { scenePictures: { [scene]: picture.png.toString("base64") } });
 }
 
-/** Holds back the image model's answers from now on, by the provider's name for it, until they are released. */
-export function holdPictures(model: string): Promise<void> {
-  return post("hold", { name: model });
+/** Holds back pictures from now on until they are released: by an image model, by the provider's name for it, or of a scene. */
+export function holdPictures(modelOrScene: string): Promise<void> {
+  return post("hold", { name: modelOrScene });
 }
 
-/** Lets the image model answer again, first what was held back. */
-export function releasePictures(model: string): Promise<void> {
-  return post("release", { name: model });
+/** Lets the image model draw again, or the scene be drawn, first what was held back. */
+export function releasePictures(modelOrScene: string): Promise<void> {
+  return post("release", { name: modelOrScene });
 }
 
 /** Makes these the voices of the learner's ElevenLabs account, in this order. It has none until then. */
