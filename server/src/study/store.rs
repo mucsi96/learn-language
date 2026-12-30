@@ -198,12 +198,18 @@ async fn lock_source(
         .await
         .optional()?;
     Ok(stored.map(|(card_limit, new_card_limit, partner)| {
-        let limits = Limits {
-            cards: card_limit.map(session_limit),
-            new_cards: new_card_limit.map(session_limit),
-        };
-        (limits, partner)
+        (session_limits(card_limit, new_card_limit), partner)
     }))
+}
+
+/// The limits of a source's sessions from its stored ones: a missing one sets
+/// no limit, and a negative one allows nothing.
+fn session_limits(card_limit: Option<i32>, new_card_limit: Option<i32>) -> Limits {
+    let limit = |stored| usize::try_from(stored).unwrap_or(0);
+    Limits {
+        cards: card_limit.map(limit),
+        new_cards: new_card_limit.map(limit),
+    }
 }
 
 /// A card's identifier with its stored state parsed.
@@ -1205,10 +1211,6 @@ pub struct SourceDueCounts {
     pub due: DueCounts,
 }
 
-/// The cards and new cards a day's session of a source holds when the source
-/// sets no limit, as for a new source.
-const DEFAULT_LIMIT: i32 = 50;
-
 /// Every source, in ascending order of identifier, with its cards ready to
 /// study and due strictly before `day_end` (UTC) counted under their state.
 /// A source with a study session started at or after `day_start` counts that
@@ -1262,12 +1264,7 @@ pub async fn due_counts(
             } else {
                 DueCounts::before_session(
                     states.remove(&source.id).unwrap_or_default(),
-                    Limits {
-                        cards: Some(session_limit(source.card_limit.unwrap_or(DEFAULT_LIMIT))),
-                        new_cards: Some(session_limit(
-                            source.new_card_limit.unwrap_or(DEFAULT_LIMIT),
-                        )),
-                    },
+                    session_limits(source.card_limit, source.new_card_limit),
                 )
             };
             SourceDueCounts {
@@ -1300,12 +1297,6 @@ struct SourceLimits {
     name: Option<String>,
     card_limit: Option<i32>,
     new_card_limit: Option<i32>,
-}
-
-/// A source's stored limit as a number of cards; a negative one allows
-/// nothing.
-fn session_limit(stored: i32) -> usize {
-    usize::try_from(stored).unwrap_or(0)
 }
 
 /// Counting failed, or a card's stored state is none the scheduler knows.

@@ -10,6 +10,7 @@ import {
   yellowPictureId,
 } from "../cards.ts";
 import {
+  createBookSource,
   createCard,
   createSource,
   createStudySession,
@@ -972,6 +973,63 @@ test("a source without limits studies every due card in due order", async ({ pag
 
   await expect(flashcard(page)).toHaveText("karte-01");
   expect(await todaySessionCards("goethe-a1")).toEqual(ids);
+});
+
+const levelBook = { id: "level-book", name: "Level Book" };
+
+test("a book's session takes every due card", async ({ page }) => {
+  await createBookSource(levelBook);
+  for (let index = 0; index < 60; index++) {
+    await createVocabularyCard({
+      id: `wort${index}`,
+      sourceId: "level-book",
+      word: `wort${index}`,
+      hungarian: `szó${index}`,
+      due: new Date(Date.now() - day),
+    });
+  }
+
+  await startStudying(page, "level-book");
+  await expect(flashcard(page)).toContainText("szó0");
+  expect(await todaySessionCards("level-book")).toHaveLength(60);
+  await page.goto("/");
+
+  await expect(count(page, "Level Book", "New")).toHaveText("60");
+});
+
+test("a book's session mixes new cards with the others", async ({ page }) => {
+  await createBookSource(levelBook);
+  await createVocabularyCard({
+    id: "haus-haz",
+    sourceId: "level-book",
+    word: "Haus",
+    hungarian: "ház",
+    due: new Date(Date.now() - 3 * day),
+  });
+  await createVocabularyCard({
+    id: "bank-pad",
+    sourceId: "level-book",
+    word: "Bank",
+    hungarian: "pad",
+    state: "REVIEW",
+    reps: 3,
+    stability: 10,
+    difficulty: 5,
+    due: new Date(Date.now() - 2 * day),
+  });
+  await createVocabularyCard({
+    id: "hund-kutya",
+    sourceId: "level-book",
+    word: "Hund",
+    hungarian: "kutya",
+    due: new Date(Date.now() - day),
+  });
+
+  await startStudying(page, "level-book");
+
+  await grade(page, "ház", correctButton);
+  await grade(page, "pad", correctButton);
+  await expect(flashcard(page)).toContainText("kutya");
 });
 
 test("changing the limits does not change today's started session", async ({ page }) => {
