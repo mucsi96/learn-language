@@ -64,6 +64,9 @@ All routes are behind `CreateDeck`. Reason: the spec, and only who may make pict
   - **A picture is refused only once logged calls alone reach the limit.** Reason: one still being made may fail, which makes
     room for the next. The outcome then doesn't depend on which model answers first.
   - **Limits are read from the database on every call.** Reason: a changed limit then applies at once, to waiting pictures, too.
+  - **"The last 60 seconds" are 61 in the code**, counted from when a `Turn` is granted. Reason: a request reaches its provider
+    a little later than that, and not always equally late, so exactly 60 seconds could let two arrive less than 60 apart.
+    A comment at the constant says so.
   - An async mutex is held for the whole of `try_next`, so two callers cannot take the same room. It reads the number being
     made before it counts the logged calls, and `draw` logs a call before it drops its `Turn`. Reason: a picture finishing
     in between is then counted twice, which only means `Wait`, and never missed. The database connection is taken after the
@@ -120,15 +123,25 @@ All routes are behind `CreateDeck`. Reason: the spec, and only who may make pict
 
 ### External services and how the test pod mocks them
 
-- **`mock_ai` stays as it is.** `holdPictures`, `refuseWork` and `aiRequests` cover the scenarios.
+- **`mock_ai` can hold back and refuse a picture by its scene, too.** `openAiPicture` reads the scene from the prompt before it
+  waits, waits until neither the model nor the scene is held back, as `speechReleased` does for a voice and a text, and looks
+  for a refusal of either. `holdPictures`, `releasePictures` and `refuseWork` in `ai.ts` then take a model or a scene. Reason:
+  by model alone, all its pictures are released or refused at once. Two tests need one of several:
+  - "counts the pictures that wait for others" gives each of the six pictures a scene of its own (`answerScenes` per sentence)
+    and holds all six back. `aiRequests` tells which two are being made. It releases one of them, sees "2 active" and
+    "3 waiting", and then releases the rest.
+  - "names the daily limit when another picture failed, too" refuses the scene of the first picture only.
 - **`resetState` ends by storing the limit 0 per minute.** Reason: without limits in a scenario, they are high enough not to
   matter, and pictures of earlier tests would otherwise use up the 6 per minute.
-- **`db.ts`** gets `setImageLimits`, `imageLimits`, `forgetImageLimits` (removes all rows) and `forgetImageLimitSetup` (has
-  the next start of the server run the migration again).
+- **`db.ts`** gets `setImageLimits`, `imageLimits`, `imageCallTimes` (`created_at` of the image calls in the usage log, in
+  order), `forgetImageLimits` (removes all rows) and `forgetImageLimitSetup` (has the next start of the server run the
+  migration again).
 - **Tests with a limit per minute call `restart("server")` first.** Reason: pictures of the tests before count for 60 seconds.
 - **The 60 seconds and 2 minutes really pass.** These five tests set their own timeout and take about 7 minutes together,
   spread over CI's 8 shards. Reason: a shorter period only for tests would not test the rule. They compare the time between
-  the calls with 60 seconds; only the two about leaving wait for a fixed time, because they prove that nothing happens.
+  the calls with 60 seconds, by `created_at` in the usage log. That is taken as the request is sent, shortly after its `Turn`
+  was granted, and the margin of a second keeps the difference from being less. Only the two about leaving wait for a fixed
+  time, because they prove that nothing happens.
 
 ## Scenario coverage
 
@@ -199,7 +212,8 @@ All routes are behind `CreateDeck`. Reason: the spec, and only who may make pict
 
 - [A restart forgets the pictures of the last 60 seconds, and two processes during a rolling deployment count on their own]
   → for up to a minute more pictures may be asked for than allowed; the daily limit is in the database and survives.
-- [A waiting picture starts up to a second after the limits allow it] → small beside the time a picture takes.
+- [A waiting picture starts up to a second after the limits allow it, and one more for the margin of the limit per minute]
+  → small beside the time a picture takes.
 - [Browsers slow the timers of a tab hidden for long to one a minute] → its waiting pictures start later, but none is lost.
 - [A picture whose call cannot be logged does not count towards the day] → the spec counts the log only; it fails as before.
 - [Real minutes make the suite slower] → only in five tests, and CI has 8 shards.
