@@ -35,8 +35,11 @@ function AddSourceForm({ onCreated }: { onCreated: () => void }) {
       initial={emptySourceForm}
       submitLabel="Create"
       submitting={createSource.isPending}
-      onSubmit={(source) =>
-        createSource.mutate(source, { onSuccess: onCreated })
+      onSubmit={(settings) =>
+        createSource.mutate(
+          { ...settings, sourceType: "JSON" },
+          { onSuccess: onCreated }
+        )
       }
     />
   )

@@ -148,7 +148,7 @@ export type SourceDetails = {
   name: string
   cardTypes: string[]
   languageLevel: LanguageLevel
-  sourceType: NewSource["sourceType"]
+  sourceType: SourceType
   aiLanguage: AiLanguage
   typingPractice: boolean
   /** `null` when the source has no such limit. */

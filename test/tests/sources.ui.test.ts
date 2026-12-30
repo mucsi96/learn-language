@@ -47,6 +47,8 @@ const editNameInput = (page: Page) => editDialog(page).getByRole("textbox", { na
 const editCardTypeCheckbox = (page: Page, name: string) =>
   editDialog(page).getByRole("group", { name: "Card Types", exact: true }).getByRole("checkbox", { name, exact: true });
 const editJsonRadio = (page: Page) => editDialog(page).getByRole("radio", { name: "JSON" });
+const editSourceTypeRadios = (page: Page) =>
+  editDialog(page).getByRole("radiogroup", { name: "Source Type", exact: true }).getByRole("radio");
 const editLevelSelect = (page: Page) => editDialog(page).getByRole("combobox", { name: "Language Level" });
 const editAiLanguageSelect = (page: Page) =>
   editDialog(page).getByRole("combobox", { name: "AI Interaction Language" });
@@ -739,6 +741,44 @@ test("the Edit Source dialog shows the current settings with a fixed source type
   await expect(editJsonRadio(page)).toBeDisabled();
 });
 
+test("the Edit Source dialog shows a book's settings", async ({ page }) => {
+  await createBookSource({ id: "level-book", name: "Level Book" });
+  await openSourcesPage(page);
+
+  await openEdit(page, "Level Book");
+
+  await expect(editNameInput(page)).toHaveValue("Level Book");
+  await expect(editCardTypeCheckbox(page, "Vocabulary")).toBeChecked();
+  for (const name of ["Speech", "Grammar", "Simple"]) {
+    await expect(editCardTypeCheckbox(page, name)).not.toBeChecked();
+  }
+  await expect(editLevelSelect(page)).toHaveText("A2 - Elementary");
+  await expect(editSourceTypeRadios(page)).toHaveCount(1);
+  await expect(editSourceTypeRadios(page)).toHaveAccessibleName("Ebook Dictionary");
+  await expect(editSourceTypeRadios(page)).toBeChecked();
+  await expect(editSourceTypeRadios(page)).toBeDisabled();
+  await expect(
+    editDialog(page)
+      .getByRole("group", { name: "Content", exact: true })
+      .getByText("Cards are added when you look up words in this book on your e-reader.", { exact: true }),
+  ).toBeVisible();
+  await expect(editDialog(page).getByText(contentText, { exact: true })).toHaveCount(0);
+  await expect(editTypingCheckbox(page)).toHaveCount(0);
+});
+
+test("the Edit Source dialog shows a source without a stored type as JSON", async ({ page }) => {
+  await createSource({ id: "untyped-notes", name: "Untyped Notes", languageLevel: "B1", sourceType: null });
+  await openSourcesPage(page);
+
+  await openEdit(page, "Untyped Notes");
+
+  await expect(editNameInput(page)).toHaveValue("Untyped Notes");
+  await expect(editSourceTypeRadios(page)).toHaveCount(1);
+  await expect(editSourceTypeRadios(page)).toHaveAccessibleName("JSON");
+  await expect(editSourceTypeRadios(page)).toBeChecked();
+  await expect(editSourceTypeRadios(page)).toBeDisabled();
+});
+
 test("renaming keeps the identifier and the cards", async ({ page }) => {
   await createSource({ id: "ckad-prep", name: "CKAD Prep", languageLevel: "A1" });
   await createCard({ id: "ckad-pod", sourceId: "ckad-prep", readiness: "READY", frontText: "Pod", backText: "Smallest unit" });
@@ -873,6 +913,29 @@ test("edits the card limit and the new-card limit", async ({ page }) => {
 
   await expect(editCardLimitInput(page)).toHaveValue("30");
   await expect(editNewCardLimitInput(page)).toHaveValue("10");
+});
+
+test("a book's source gets limits only when they are saved", async ({ page }) => {
+  await createBookSource({ id: "level-book", name: "Level Book" });
+  await openSourcesPage(page);
+
+  await openEdit(page, "Level Book");
+
+  await expect(editCardLimitInput(page)).toHaveValue("50");
+  await expect(editNewCardLimitInput(page)).toHaveValue("50");
+
+  await editCancelButton(page).click();
+
+  await expect(editDialog(page)).toHaveCount(0);
+  expect(await getSource("level-book")).toMatchObject({ cardLimit: null, newCardLimit: null });
+
+  await openEdit(page, "Level Book");
+  await updateButton(page).click();
+
+  await expect(editDialog(page)).toHaveCount(0);
+  await expect
+    .poll(() => getSource("level-book"))
+    .toMatchObject({ sourceType: "EBOOK_DICTIONARY", cardLimit: 50, newCardLimit: 50 });
 });
 
 test("creates a source with its own limits", async ({ page }) => {
@@ -1550,6 +1613,32 @@ test("the preview setting persists", async ({ page }) => {
   await openEdit(page, "Goethe A1");
 
   await expect(editIntroductionSelect(page)).toHaveText(previewInTable);
+});
+
+test("a book can preview its new cards", async ({ page }) => {
+  await createBookSource({ id: "level-book", name: "Level Book" });
+  await openSourcesPage(page);
+
+  await openEdit(page, "Level Book");
+
+  const studySettingsGroup = editDialog(page).getByRole("group", { name: "Study Settings", exact: true });
+  const studyFields = studySettingsGroup.getByRole("combobox").or(studySettingsGroup.getByRole("spinbutton"));
+  await expect(studyFields.first()).toHaveAccessibleName("New card introduction");
+  await expect(editIntroductionSelect(page)).toHaveText(startImmediately);
+
+  await chooseOption(page, editIntroductionSelect(page), previewInTable);
+  await updateButton(page).click();
+
+  await expect(editDialog(page)).toHaveCount(0);
+  // The dialog closes before the change is saved; reloading earlier could cancel it.
+  await expect.poll(() => getSource("level-book")).toMatchObject({ newCardIntroduction: "TABLE" });
+
+  await page.reload();
+  await openEdit(page, "Level Book");
+
+  await expect(editIntroductionSelect(page)).toHaveText(previewInTable);
+  await expect(editSourceTypeRadios(page)).toHaveAccessibleName("Ebook Dictionary");
+  await expect(editSourceTypeRadios(page)).toBeChecked();
 });
 
 test("creates a source that previews its new cards", async ({ page }) => {
