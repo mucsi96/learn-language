@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { acceptWork, aiRequests, answerText, holdAnswers, refuseWork, releaseAnswers } from "../ai.ts";
+import { acceptWork, aiRequests, answerText, holdAnswers, refuseWork, releaseAnswers, transcribe } from "../ai.ts";
 import {
   chooseOption,
   expectNoSidewaysScrolling,
@@ -12,7 +12,7 @@ import {
 import { createGrammarCard, createSentenceCard, createVocabularyCard } from "../cards.ts";
 import { createCard, createSource, enableModels, getCard, getReviewLogs, rememberedCalls } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
-import { billingAlert, billingReason, billingRefusals, openAiRefusal } from "../provider-billing.ts";
+import { billingAlert, billingAlertHeadings, billingReason, billingRefusals, openAiRefusal } from "../provider-billing.ts";
 
 // Calls made moments ago are then always of the learner's today, and so are the cards due.
 test.use({ timezoneId: timeZoneWhereItIs(12).timezoneId });
@@ -600,6 +600,22 @@ test("tells of billing trouble and raises the alert", async ({ page }) => {
   await page.keyboard.press("Escape");
 
   await expect(chat(page)).toHaveCount(0);
+  await expect(billingAlert(page, "OpenAI")).toBeVisible();
+});
+
+test("the billing alert of a transcription stays after a reload", async ({ page }) => {
+  await refuseWork("gpt-transcribe", billingRefusals.OpenAI.insufficient_quota);
+  const checked = page.waitForResponse("**/api/provider-billing-issues");
+  await page.goto("/sources");
+  await (await checked).finished();
+  await expect(page.getByRole("heading", { level: 1, name: "Sources", exact: true })).toBeVisible();
+  await expect(billingAlertHeadings(page)).toHaveCount(0);
+
+  const response = await transcribe(new Blob([Uint8Array.of(0x1a, 0x45, 0xdf, 0xa3)], { type: "audio/webm" }));
+  await page.reload();
+
+  expect(response.status).toBe(402);
+  expect(await response.json()).toEqual({ error: billingReason("OpenAI") });
   await expect(billingAlert(page, "OpenAI")).toBeVisible();
 });
 

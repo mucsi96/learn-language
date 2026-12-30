@@ -115,6 +115,11 @@ export function releaseSpeech(voiceIdOrText: string): Promise<void> {
   return post("release", { name: voiceIdOrText });
 }
 
+/** Makes OpenAI transcribe every recording as `text`. Until then transcribing fails. */
+export function answerTranscription(text: string): Promise<void> {
+  return post("control", { transcription: text });
+}
+
 /** What an image model reports to have used for one picture. */
 export type PictureTokens = { textInput: number; imageInput: number; output: number };
 
@@ -131,7 +136,7 @@ export function useTokens({ chat, picture }: { chat?: ChatTokens; picture?: Pict
  * The calls follow in the background, so what they lead to has to be polled for.
  */
 export async function makePictures(sentence: string): Promise<void> {
-  const response = await postToApp("image-generation-jobs", { sentence });
+  const response = await postJsonToApp("image-generation-jobs", { sentence });
   if (!response.ok) throw new Error(`Making pictures failed: ${response.status}`);
 }
 
@@ -140,32 +145,64 @@ export async function makePictures(sentence: string): Promise<void> {
  * not the page. The call is logged by the time this returns.
  */
 export async function readAloud(voiceId: number, text: string): Promise<void> {
-  const response = await postToApp(`voices/${voiceId}/speech`, { text });
+  const response = await postJsonToApp(`voices/${voiceId}/speech`, { text });
   if (!response.ok) throw new Error(`Reading aloud failed: ${response.status}`);
 }
 
-/** Posts `body` to `/api/<path>` as the app does, signed in. */
-async function postToApp(path: string, body: object): Promise<Response> {
+/**
+ * Asks to transcribe `recording`, or nothing at all, as the app does, for tests about the server and not the
+ * page: signed in with `token`, or as the usual learner.
+ */
+export async function transcribe(recording: Blob | undefined, token?: string): Promise<Response> {
+  return postToApp("transcription", recording, token ?? (await getAccessToken()));
+}
+
+/** Posts `body` as JSON to `/api/<path>` as the app does, signed in as the usual learner. */
+async function postJsonToApp(path: string, body: object): Promise<Response> {
+  const json = new Blob([JSON.stringify(body)], { type: "application/json" });
+  return postToApp(path, json, await getAccessToken());
+}
+
+/** Posts `body` with its content type to `/api/<path>` as the app does, signed in with `token`. */
+function postToApp(path: string, body: Blob | undefined, token: string): Promise<Response> {
   return fetch(`${pod.baseUrl}/api/${path}`, {
     method: "POST",
     headers: {
-      "content-type": "application/json",
-      authorization: `Bearer ${await getAccessToken()}`,
+      authorization: `Bearer ${token}`,
       "sec-fetch-site": "same-origin",
       "sec-fetch-mode": "cors",
       "sec-fetch-dest": "empty",
       origin: pod.baseUrl,
     },
-    body: JSON.stringify(body),
+    body,
   });
 }
 
-/** A request to a provider: the path under the mock, which starts with the provider's name, and the JSON sent. */
+/**
+ * A request to a provider: the path under the mock, which starts with the provider's name, and the JSON sent, or
+ * what was sent with a recording.
+ */
 export type AiRequest = { path: string; body: Record<string, unknown> };
 
 /** Every request the providers got with a valid key, in the order they came. */
 export async function aiRequests(): Promise<AiRequest[]> {
   return recorded<AiRequest>("requests");
+}
+
+/** A recording OpenAI was asked to transcribe: by which model, as which languages, and what file it was given. */
+export type TranscriptionRequest = {
+  model: string;
+  languages: string[];
+  /** The file's name and content type, and the format that its first bytes tell, such as `WebM`. */
+  file: { name: string; contentType: string; format: string };
+};
+
+/** Every recording OpenAI was asked to transcribe, in the order the requests came. */
+export async function transcriptionRequests(): Promise<TranscriptionRequest[]> {
+  const requests = await aiRequests();
+  return requests
+    .filter(({ path }) => path === "/openai/v1/audio/transcriptions")
+    .map(({ body }) => body as TranscriptionRequest);
 }
 
 /** A translation a chat model was asked for: into which language, such as `swissGerman`, of which texts, and the whole prompt. */

@@ -1,10 +1,10 @@
-// The own checks of the route that answers questions about a card: learners by
-// their permissions, and questions the page never sends.
+// The own checks of the routes that answer questions about a card and transcribe
+// spoken ones: learners by their permissions, and requests the page never sends.
 import { expect, test } from "vitest";
-import { aiRequests, answerText } from "../ai.ts";
+import { aiRequests, answerText, answerTranscription, transcribe, transcriptionRequests } from "../ai.ts";
 import { getAccessToken, getCreatorAccessToken, getReaderAccessToken } from "../auth.ts";
 import { createVocabularyCard } from "../cards.ts";
-import { createSource, enableModels, rememberedCalls } from "../db.ts";
+import { createSource, enableModels, rememberedCalls, rememberedUsage } from "../db.ts";
 import { pod } from "../pod.ts";
 
 const answer = "Ez azért helyes, mert a der Zug szó hímnemű főnév.";
@@ -38,7 +38,14 @@ function ask(token: string, id: string, body: { question?: string }): Promise<Re
   });
 }
 
-/** Checks that `response` refuses the question with `status` and gives out nothing but `error`. */
+/** A recording that begins with `start`, which tells its format, and is `size` bytes long. */
+function recording(type: string, start: Uint8Array<ArrayBuffer>, size = 1000): Blob {
+  return new Blob([start, new Uint8Array(size - start.length)], { type });
+}
+
+const webmStart = Uint8Array.of(0x1a, 0x45, 0xdf, 0xa3);
+
+/** Checks that `response` refuses the request with `status` and gives out nothing but `error`. */
 async function expectRefusal(response: Response, status: number, error: string): Promise<void> {
   expect(response.status).toBe(status);
   expect(await response.json()).toEqual({ error });
@@ -71,6 +78,57 @@ test("refuses unknown cards and empty questions", async () => {
   await expectRefusal(await ask(token, "fehlt", { question: "Miért der Zug?" }), 404, "Not found");
   await expectRefusal(await ask(token, "abfahren-elindulni", {}), 400, "Bad request");
   await expectRefusal(await ask(token, "abfahren-elindulni", { question: "   " }), 400, "Bad request");
+  expect(await aiRequests()).toEqual([]);
+  expect(await rememberedCalls()).toEqual([]);
+});
+
+test("refuses recordings of learners who may not read decks", async () => {
+  await answerTranscription("Miért der Zug?");
+
+  const response = await transcribe(recording("audio/webm", webmStart), await getCreatorAccessToken());
+
+  await expectRefusal(response, 403, "Forbidden");
+  expect(await aiRequests()).toEqual([]);
+  expect(await rememberedCalls()).toEqual([]);
+});
+
+test("transcribes for a learner who may only read decks", async () => {
+  await answerTranscription("Miért der Zug?");
+
+  const response = await transcribe(recording("audio/webm", webmStart), await getReaderAccessToken());
+
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ text: "Miért der Zug?" });
+  expect(await transcriptionRequests()).toEqual([
+    {
+      model: "gpt-transcribe",
+      languages: ["hu"],
+      file: { name: "recording.webm", contentType: "audio/webm", format: "WebM" },
+    },
+  ]);
+  expect(await rememberedUsage()).toEqual([
+    {
+      model: "gpt-transcribe",
+      type: "AUDIO",
+      task: "TRANSCRIPTION",
+      imageCount: null,
+      inputTokens: null,
+      outputTokens: null,
+      inputCharacters: 14,
+      costUsd: 0,
+      response: null,
+    },
+  ]);
+});
+
+test("refuses unusable recordings", async () => {
+  await answerTranscription("Miért der Zug?");
+  const wavStart = new TextEncoder().encode("RIFF    WAVEfmt ");
+
+  await expectRefusal(await transcribe(undefined), 400, "Bad request");
+  await expectRefusal(await transcribe(recording("audio/wav", wavStart)), 400, "Bad request");
+  const tooLarge = recording("audio/webm", webmStart, 11 * 1024 * 1024);
+  await expectRefusal(await transcribe(tooLarge), 413, "Request body too large");
   expect(await aiRequests()).toEqual([]);
   expect(await rememberedCalls()).toEqual([]);
 });
