@@ -10,6 +10,7 @@ use crate::db::DbPool;
 pub mod ai;
 pub mod api_tokens;
 pub mod auth;
+mod card_tutor;
 mod cards;
 mod chat_answers;
 mod chat_model_settings;
@@ -56,6 +57,7 @@ pub fn app(state: AppState) -> Router {
     // no request to forge. Feature routers are merged here, inside the layer.
     let api = Router::new()
         .merge(api_tokens::routes())
+        .merge(card_tutor::routes())
         .merge(cards::routes())
         .merge(chat_model_settings::routes())
         .merge(ebook_dictionary::routes())
