@@ -250,7 +250,7 @@ More control over images and audio, and hearing cards while studying.
 - [x] **F70 `card-images` (extend)** - Images with extra context.
   - Scope: "Add image with context" dialog; several images of one request show distinct scenes, each described once.
   - Notes: Depends on: F53.
-- [ ] **F71 `card-images` (extend)** - Image generation limits.
+- [~] **F71 `card-images` (extend)** - Image generation limits.
   - Scope: requests per minute, maximum concurrent requests and daily limit (0 means none) on the image settings page; reaching the daily limit disables generating with "Daily image limit reached (x/y)".
   - Notes: Depends on: F53.
 - [ ] **F72 `card-audio` (extend)** - Turn off front-side audio.
