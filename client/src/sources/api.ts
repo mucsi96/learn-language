@@ -28,11 +28,18 @@ export type CardCounts = {
   states: StateCounts
 }
 
+/**
+ * Where a source's cards come from: imported as JSON, or looked up in a book
+ * on an e-reader.
+ */
+export type SourceType = "JSON" | "EBOOK_DICTIONARY"
+
 /** A learning source as the Sources page lists it. */
 export type Source = {
   id: string
   name: string
   languageLevel: string
+  sourceType: SourceType
   /** `null` when the source belongs to no group. */
   group: SourceGroup | null
   cards: CardCounts
@@ -91,7 +98,7 @@ export function useCreateSource() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (source: NewSource) =>
-      fetchApi<Omit<Source, "group" | "cards">>("/api/sources", {
+      fetchApi<Omit<Source, "sourceType" | "group" | "cards">>("/api/sources", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(source),

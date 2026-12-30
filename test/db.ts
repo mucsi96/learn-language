@@ -28,11 +28,13 @@ export async function resetState(): Promise<void> {
   }
 }
 
-/** A source as the tests arrange it: a JSON source, by default with simple cards and limited to 50 cards and 50 new cards a day. */
+/** A source as the tests arrange it: by default a JSON source with simple cards and limited to 50 cards and 50 new cards a day. */
 export type SourceRow = {
   id: string;
   name: string;
   languageLevel: string;
+  /** `JSON` (the default), or `EBOOK_DICTIONARY` for the source of a book. */
+  sourceType?: string;
   /** Its card types as stored, comma-separated in the remembered order; `SIMPLE` by default. */
   cardTypes?: string;
   cardLimit?: number | null;
@@ -49,11 +51,12 @@ export type SourceRow = {
   groupId?: string | null;
 };
 
-/** Adds a JSON source, by default with simple cards and the study settings of a new source. */
+/** Adds a source, by default a JSON source with simple cards and the study settings of a new source. */
 export async function createSource({
   id,
   name,
   languageLevel,
+  sourceType = "JSON",
   cardTypes = "SIMPLE",
   cardLimit = 50,
   newCardLimit = 50,
@@ -68,7 +71,7 @@ export async function createSource({
        (id, name, source_type, card_types, language_level, typing_practice,
         card_limit, new_card_limit, new_card_introduction, ai_language, learning_partner_id,
         group_id)
-     VALUES ($1, $2, 'JSON', $3, $4, $7, $5, $6, $10, $8, $9, $11)`,
+     VALUES ($1, $2, $12, $3, $4, $7, $5, $6, $10, $8, $9, $11)`,
     [
       id,
       name,
@@ -81,8 +84,22 @@ export async function createSource({
       learningPartnerId,
       newCardIntroduction,
       groupId,
+      sourceType,
     ],
   );
+}
+
+/** Adds the source of a book as its first lookup on an e-reader does: vocabulary at level A2, without limits. */
+export async function createBookSource({ id, name }: Pick<SourceRow, "id" | "name">): Promise<void> {
+  await createSource({
+    id,
+    name,
+    languageLevel: "A2",
+    sourceType: "EBOOK_DICTIONARY",
+    cardTypes: "VOCABULARY",
+    cardLimit: null,
+    newCardLimit: null,
+  });
 }
 
 /** Adds a learning partner named `name`. Its identifier. */

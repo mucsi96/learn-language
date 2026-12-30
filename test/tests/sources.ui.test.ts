@@ -4,6 +4,7 @@ import { signInAsReader, signInWithoutRoles } from "../auth.ts";
 import { createVocabularyCard } from "../cards.ts";
 import {
   cardIds,
+  createBookSource,
   createCard,
   createLearningPartner,
   createReviewLog,
@@ -1019,6 +1020,21 @@ test("the actions menu offers Cards, Pages, Edit and Delete in order", async ({ 
     await expect(page.getByRole("menu").getByRole("menuitem", { name, exact: true })).toBeVisible();
   }
   await expect(items).toHaveText(["Cards", "Pages", "Edit", "Delete"]);
+});
+
+test("the actions menu of a book offers no Pages", async ({ page }) => {
+  await createBookSource({ id: "level-book", name: "Level Book" });
+  await openSourcesPage(page);
+
+  await sourcesTable(page).getByRole("button", { name: "Actions for Level Book", exact: true }).click();
+
+  const menu = page.getByRole("menu");
+  await expect(menu.getByRole("menuitem")).toHaveText(["Cards", "Edit", "Delete"]);
+
+  await menu.getByRole("menuitem", { name: "Cards", exact: true }).click();
+
+  await expect(page).toHaveURL("/sources/level-book/cards");
+  await expect(page.getByRole("table", { name: "Cards", exact: true })).toBeVisible();
 });
 
 test("deletes a source with its cards after confirmation", async ({ page }) => {
