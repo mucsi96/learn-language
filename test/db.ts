@@ -3,8 +3,8 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from "node:crypto";
 import pg from "pg";
 import { resetAi } from "./ai.ts";
-import { wav } from "./audio.ts";
 import { pod } from "./pod.ts";
+import { wav } from "./wav.ts";
 
 const pool = new pg.Pool({
   host: "localhost",
@@ -1002,6 +1002,17 @@ export async function createCardAudio({
     [cardId, text, language, voiceId, model, isSelected, sound],
   );
   return rows[0].id;
+}
+
+/** What the audio with the identifier `id` reads and who reads it, or `undefined` when there is none. */
+export async function findCardAudio(
+  id: string,
+): Promise<Pick<CardAudio, "text" | "language" | "voiceId"> | undefined> {
+  const { rows } = await pool.query<Pick<CardAudio, "text" | "language" | "voiceId">>(
+    `SELECT text, language, voice_id AS "voiceId" FROM learn_language.card_audio WHERE id = $1`,
+    [id],
+  );
+  return rows[0];
 }
 
 /** Every audio of the card `cardId`, in ascending order of text, then language. */

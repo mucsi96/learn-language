@@ -11,6 +11,7 @@ import {
 import { CardChat } from "@/card-tutor/CardChat"
 import { cardPagePath } from "@/cards/api"
 import { navigate } from "@/lib/location"
+import { useAudioOutput } from "@/lib/sound"
 import { pageTitle } from "@/lib/title"
 import { type AiLanguage, useSource } from "@/sources/api"
 import { AllCaughtUp } from "./AllCaughtUp"
@@ -26,6 +27,7 @@ import {
   useSkipCard,
   useTodaySession,
 } from "./api"
+import { useCardReading } from "./card-reading"
 import { ExportStruggledCards } from "./ExportStruggledCards"
 import { Flashcard } from "./Flashcard"
 import { NewCardsPreview } from "./NewCardsPreview"
@@ -51,6 +53,8 @@ export function StudyPage({
   const [opened, setOpened] = useState<OpenedSession | null>(null)
   const todaySession = useTodaySession(sourceId)
   const openSession = useOpenSession(sourceId)
+  // Called in each click that leads to a card, so that phones let it be heard.
+  const audioOutput = useAudioOutput()
   const show = (session: OpenedSession) => {
     setOpened(session)
     if (session.newCards.length === 0) onSessionOpen()
@@ -61,12 +65,19 @@ export function StudyPage({
       return opened.newCards.length > 0 ? (
         <NewCardsPreview
           cards={opened.newCards}
-          onContinue={() => show({ ...opened, newCards: [] })}
+          onContinue={() => {
+            audioOutput()
+            show({ ...opened, newCards: [] })
+          }}
         />
       ) : (
         <>
           <h1 className="sr-only">Study</h1>
-          <StudySession sourceId={sourceId} sessionId={opened.sessionId} />
+          <StudySession
+            sourceId={sourceId}
+            sessionId={opened.sessionId}
+            audioOutput={audioOutput}
+          />
         </>
       )
     }
@@ -83,7 +94,10 @@ export function StudyPage({
     // A failure is reported as a notification; there is nothing to offer.
     if (todaySession.data === undefined) return null
     const session = todaySession.data
-    const open = () => openSession.mutate(session, { onSuccess: show })
+    const open = () => {
+      audioOutput()
+      openSession.mutate(session, { onSuccess: show })
+    }
     if (session === null) {
       return (
         <Invitation
@@ -177,9 +191,11 @@ function Invitation({
 function StudySession({
   sourceId,
   sessionId,
+  audioOutput,
 }: {
   sourceId: string
   sessionId: string
+  audioOutput: () => AudioContext
 }) {
   const { data: card, isPending } = useNextCard(sourceId, sessionId)
   const { data: source } = useSource(sourceId)
@@ -207,6 +223,7 @@ function StudySession({
           sessionId={sessionId}
           card={card}
           aiLanguage={source?.aiLanguage}
+          audioOutput={audioOutput}
         />
       )}
       {queue && (
@@ -223,21 +240,25 @@ function StudySession({
  * One showing of a card, laid out by `StudyLayout`: it starts hidden, and
  * once revealed it can be graded, skipped, flagged, unflagged, asked about or
  * opened for editing. Flagging and asking keep the turn; a failed grading, skip
- * or flagging leaves it as it was, to try again. It cannot be asked about before
- * `aiLanguage`, the AI interaction language of its source, is known.
+ * or flagging leaves it as it was, to try again. The card is read aloud until
+ * the turn is over. It cannot be asked about before `aiLanguage`, the AI
+ * interaction language of its source, is known.
  */
 function StudyTurn({
   sourceId,
   sessionId,
   card,
   aiLanguage,
+  audioOutput,
 }: {
   sourceId: string
   sessionId: string
   card: NextCard
   aiLanguage?: AiLanguage
+  audioOutput: () => AudioContext
 }) {
   const [revealed, setRevealed] = useState(false)
+  useCardReading({ audio: card.audio, revealed, output: audioOutput })
   const [asking, setAsking] = useState(false)
   // The time to reveal runs from the card being shown to its last reveal.
   const [shownAt] = useState(() => Date.now())

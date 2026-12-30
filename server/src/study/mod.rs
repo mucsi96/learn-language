@@ -21,6 +21,7 @@ mod history;
 mod pdf;
 mod schedule;
 mod session_cards;
+mod spoken;
 mod statistics;
 mod store;
 mod struggled_cards;
@@ -415,6 +416,8 @@ fn chosen_example(examples: Vec<store::StoredExample>) -> Option<StudyExample> {
 struct NextCard {
     #[serde(flatten)]
     card: StudyCard,
+    /// What is read aloud of its sides.
+    audio: spoken::SpokenSides,
     /// `null` in a session studied alone.
     turn: Option<WireTurn>,
     /// Every card left in the session in its order, this one first.
@@ -459,6 +462,7 @@ impl NextCard {
             flagged,
             typing_practice,
             content,
+            audio,
             turn,
             queue,
         }: store::DueCard,
@@ -472,6 +476,7 @@ impl NextCard {
                 answer_check_available,
                 content,
             ),
+            audio,
             turn: turn.map(WireTurn::from),
             queue: queue.into_iter().map(QueuedCard::from).collect(),
         }

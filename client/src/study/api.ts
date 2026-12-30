@@ -105,8 +105,15 @@ export type Turn =
 /** A card left in the session, with its learning state. */
 export type QueuedCard = { id: string; state: LearningState }
 
+/** A text of a card with the identifier of the audio that reads it. */
+export type SpokenText = { id: string; text: string }
+
+/** What is read aloud of a card's sides, in this order; nothing of a silent side. */
+export type CardAudio = { front: SpokenText[]; back: SpokenText[] }
+
 /** The card to study next, with whose turn it is and the cards left. */
 export type NextCard = StudyCard & {
+  audio: CardAudio
   /** `null` when studying alone. */
   turn: Turn | null
   /** Every card left in the session in its order, this one first. */

@@ -1,5 +1,6 @@
 import { useMutation } from "@tanstack/react-query"
 import { useEffect, useRef, useState } from "react"
+import { playSound, useAudioOutput } from "@/lib/sound"
 import { isBillingRefusal } from "@/provider-billing/api"
 import { makeSpeech } from "./api"
 
@@ -26,28 +27,20 @@ export function useVoicePreview() {
   const [preview, setPreview] = useState<Preview | null>(null)
   // One request for all texts, so that a failure is reported once.
   const { mutateAsync: makeSounds } = useMutation({ mutationFn: soundsOf })
-  const contextRef = useRef<AudioContext | null>(null)
+  const output = useAudioOutput()
   const madeRef = useRef<MadeSounds>(new Map())
   /** Aborted when the latest preview is over before its time. */
   const latestRef = useRef<AbortController | null>(null)
 
-  useEffect(
-    () => () => {
-      latestRef.current?.abort()
-      void contextRef.current?.close()
-      contextRef.current = null
-    },
-    []
-  )
+  useEffect(() => () => latestRef.current?.abort(), [])
 
   async function start(voiceId: number, texts: string[]) {
     latestRef.current?.abort()
     const latest = new AbortController()
     latestRef.current = latest
     const { signal } = latest
-    const context = (contextRef.current ??= new AudioContext())
-    // Within the click: phones let a page play sounds later only after that.
-    void context.resume()
+    // Within the click, so that phones let the sounds be heard later.
+    const context = output()
 
     setPreview({ voiceId, phase: "making" })
     try {
@@ -60,7 +53,7 @@ export function useVoicePreview() {
       if (signal.aborted) return
       setPreview({ voiceId, phase: "playing" })
       for (const sound of sounds) {
-        await play(context, sound, signal)
+        await playSound(context, sound, signal)
         if (signal.aborted) return
       }
     } catch {
@@ -110,20 +103,4 @@ async function soundsOf({
   )
   if (billingRefusal?.status === "rejected") throw billingRefusal.reason
   return Promise.all(sounds)
-}
-
-/** Plays `sound` until it ends or `signal` is aborted, which silences it at once. */
-function play(
-  context: AudioContext,
-  sound: AudioBuffer,
-  signal: AbortSignal
-): Promise<void> {
-  return new Promise((resolve) => {
-    const source = context.createBufferSource()
-    source.buffer = sound
-    source.connect(context.destination)
-    source.addEventListener("ended", () => resolve())
-    signal.addEventListener("abort", () => source.stop())
-    source.start()
-  })
 }

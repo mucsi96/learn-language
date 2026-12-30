@@ -10,7 +10,7 @@ import {
   type AiRequest,
 } from "../ai.ts";
 import { chooseOption, edges, textLines, themeColor } from "../app.ts";
-import { listen, type Reading } from "../audio.ts";
+import { expectHeard, listen, type Reading } from "../audio.ts";
 import { createVocabularyCard } from "../cards.ts";
 import {
   createCard,
@@ -62,11 +62,6 @@ const hausWithExample = {
   english: "house",
   examples: [{ german: "Das Haus ist groß.", hungarian: "A ház nagy.", chosen: true }],
 };
-
-/** Checks that exactly `readings` are heard, in this order, looking often enough not to miss a short one. */
-async function expectHeard(heard: () => Reading[], readings: Partial<Reading>[]) {
-  await expect.poll(heard, { intervals: [50] }).toMatchObject(readings);
-}
 
 /** What ElevenLabs was asked to read, by text: texts of one preview are asked for at the same time. */
 async function elevenLabsReadings() {

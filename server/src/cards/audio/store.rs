@@ -2,7 +2,10 @@ use std::collections::HashMap;
 
 use chrono::NaiveDateTime;
 use diesel::collation::C;
-use diesel::{ExpressionMethods, OptionalExtension, QueryDsl, TextExpressionMethods};
+use diesel::{
+    ExpressionMethods, OptionalExtension, QueryDsl, Queryable, Selectable, SelectableHelper,
+    TextExpressionMethods,
+};
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 use serde_json::Value;
 use uuid::Uuid;
@@ -68,6 +71,33 @@ pub async fn candidates(conn: &mut AsyncPgConnection) -> Result<Vec<Candidate>, 
             })
         })
         .collect()
+}
+
+/// An audio of a card that is the one chosen for its text.
+#[derive(Queryable, Selectable)]
+#[diesel(table_name = card_audio)]
+pub struct ChosenAudio {
+    pub id: Uuid,
+    /// What it reads.
+    pub text: String,
+    /// The code of the language it is read in.
+    pub language: String,
+}
+
+/// The audio chosen for the texts of the card `card_id`, newest first, whether
+/// or not its voices are still used. The sound itself is not read, since it is
+/// large.
+pub async fn chosen_for(
+    conn: &mut AsyncPgConnection,
+    card_id: &str,
+) -> diesel::QueryResult<Vec<ChosenAudio>> {
+    card_audio::table
+        .filter(card_audio::card_id.eq(card_id))
+        .filter(card_audio::is_selected.eq(true))
+        .order((card_audio::created_at.desc(), card_audio::id))
+        .select(ChosenAudio::as_select())
+        .load(conn)
+        .await
 }
 
 /// The WAV file of the audio with the identifier `id`, if there is one.

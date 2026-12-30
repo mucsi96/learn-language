@@ -1,28 +1,26 @@
-// Sounds to store, and what the browser plays: recorded where the app hands its
-// sounds to the browser's Web Audio, so nothing of the app is stood in for.
-import type { Page } from "@playwright/test";
+// Audio of cards to be heard, and what the browser plays: recorded where the app
+// hands its sounds to the browser's Web Audio, so nothing of the app is stood in for.
+import { expect, type Page, type Response } from "@playwright/test";
+import { createCardAudio, findCardAudio, type CardAudio } from "./db.ts";
+import { wav } from "./wav.ts";
 
-const sampleRate = 24_000;
+/** How many texts `createSpokenAudio` has given a sound. */
+let spokenTexts = 0;
 
-/** A tone of this many seconds as the app stores audio: a WAV file with one channel of 16-bit samples. */
-export function wav(seconds: number): Buffer {
-  const samples = Int16Array.from({ length: Math.round(seconds * sampleRate) }, (_, index) =>
-    Math.round(8_000 * Math.sin((2 * Math.PI * 440 * index) / sampleRate)),
-  );
-  const header = Buffer.alloc(44);
-  header.write("RIFF", 0);
-  header.writeUInt32LE(36 + samples.byteLength, 4);
-  header.write("WAVEfmt ", 8);
-  header.writeUInt32LE(16, 16); // The length of the format, up to "data".
-  header.writeUInt16LE(1, 20); // Uncompressed.
-  header.writeUInt16LE(1, 22); // One channel.
-  header.writeUInt32LE(sampleRate, 24);
-  header.writeUInt32LE(sampleRate * 2, 28); // Bytes per second.
-  header.writeUInt16LE(2, 32); // Bytes per sample.
-  header.writeUInt16LE(16, 34); // Bits per sample.
-  header.write("data", 36);
-  header.writeUInt32LE(samples.byteLength, 40);
-  return Buffer.concat([header, Buffer.from(samples.buffer)]);
+/**
+ * Adds an audio for each of `texts` to the card `cardId`, by default a short German one that is chosen for its
+ * text, and returns their ids. Each is a tone of its own pitch, so that `listen` can tell them apart.
+ */
+export async function createSpokenAudio(
+  cardId: string,
+  texts: (Pick<CardAudio, "text"> & Partial<Omit<CardAudio, "sound">> & { seconds?: number })[],
+): Promise<string[]> {
+  const ids: string[] = [];
+  for (const { language = "de", seconds = 0.2, ...audio } of texts) {
+    const sound = wav(seconds, 200 + 10 * spokenTexts++);
+    ids.push(await createCardAudio({ cardId, language, sound, ...audio }));
+  }
+  return ids;
 }
 
 /** How many seconds of sound the browser finds in a stored `sound`. It fails when the browser cannot play it. */
@@ -34,10 +32,14 @@ export function playableSeconds(page: Page, sound: Buffer): Promise<number> {
   }, sound.toString("base64"));
 }
 
-/** A text the browser has begun to play, read by the learner's voice with the id `voiceId`. */
+/** A text the browser has begun to play: a voice's preview, or an audio of a card. */
 export type Reading = {
-  voiceId: number;
   text: string;
+  /** Of a preview: the id of the learner's voice that reads it. */
+  voiceId?: number;
+  /** Of a card's audio: its language, and its voice's identifier at its provider. */
+  language?: string;
+  voice?: string;
   /** How long it is, to a tenth of a second. */
   seconds: number;
   /** `ended` when it was played to its end, `stopped` when it was silenced before. */
@@ -56,16 +58,16 @@ type SoundEvent =
  */
 export async function listen(page: Page): Promise<{ heard: () => Reading[] }> {
   /** What the app was given to play, by its bytes. */
-  const speeches = new Map<string, Pick<Reading, "voiceId" | "text">>();
+  const speeches = new Map<string, Omit<Reading, "seconds" | "state">>();
   const sounds = new Map<string, { bytes: string; seconds: number; state: Reading["state"] }>();
 
   page.on("response", async (response) => {
-    const voiceId = /\/api\/voices\/(\d+)\/speech$/.exec(response.url())?.[1];
-    if (!voiceId || !response.ok()) return;
-    const { text } = response.request().postDataJSON() as { text: string };
+    if (!response.ok()) return;
+    const speech = await speechIn(response);
+    if (!speech) return;
     // The answer is gone when the page was left meanwhile; then it is not played either.
     const audio = await response.body().catch(() => undefined);
-    if (audio) speeches.set(audio.toString("latin1"), { voiceId: Number(voiceId), text });
+    if (audio) speeches.set(audio.toString("latin1"), speech);
   });
   await page.exposeFunction("reportSound", (event: SoundEvent) => {
     if (event.state === "playing") {
@@ -81,11 +83,28 @@ export async function listen(page: Page): Promise<{ heard: () => Reading[] }> {
   return {
     heard: () =>
       [...sounds.values()].map(({ bytes, seconds, state }) => ({
-        ...(speeches.get(bytes) ?? { voiceId: 0, text: "not an answer of the app" }),
+        ...(speeches.get(bytes) ?? { text: "not an answer of the app" }),
         seconds: Math.round(seconds * 10) / 10,
         state,
       })),
   };
+}
+
+/** What the app is given to play with `response`, if it is a voice's preview or an audio of a card. */
+async function speechIn(response: Response): Promise<Omit<Reading, "seconds" | "state"> | undefined> {
+  const voiceId = /\/api\/voices\/(\d+)\/speech$/.exec(response.url())?.[1];
+  if (voiceId) {
+    const { text } = response.request().postDataJSON() as { text: string };
+    return { text, voiceId: Number(voiceId) };
+  }
+  const audioId = /\/api\/card-audio\/([^/]+)$/.exec(response.url())?.[1];
+  const audio = audioId && (await findCardAudio(audioId));
+  return audio ? { text: audio.text, language: audio.language, voice: audio.voiceId } : undefined;
+}
+
+/** Checks that exactly `readings` are heard, in this order, looking often enough not to miss a short one. */
+export async function expectHeard(heard: () => Reading[], readings: Partial<Reading>[]): Promise<void> {
+  await expect.poll(heard, { intervals: [50] }).toMatchObject(readings);
 }
 
 /** Runs in the page: reports each sound that begins, ends and is stopped to `reportSound`. */

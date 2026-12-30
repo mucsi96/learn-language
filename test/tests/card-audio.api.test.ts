@@ -2,7 +2,6 @@
 // without the needed permission, and requests no page sends or only after a race.
 import { expect, test } from "vitest";
 import { aiRequests, answerSpeech } from "../ai.ts";
-import { wav } from "../audio.ts";
 import { getAccessToken, getCreatorAccessToken, getReaderAccessToken } from "../auth.ts";
 import { createVocabularyCard } from "../cards.ts";
 import {
@@ -17,6 +16,7 @@ import {
 } from "../db.ts";
 import { pod } from "../pod.ts";
 import { testVoiceDe, testVoiceHu } from "../voices.ts";
+import { wav } from "../wav.ts";
 
 /** An audio as the app sends it: read by the learner's voice with the id `voiceId`, which is 1 for the first one added. */
 type SentAudio = { voiceId: number; text: string; data: string };

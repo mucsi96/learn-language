@@ -13,9 +13,10 @@ use super::due_counts::DueCounts;
 use super::history::History;
 use super::schedule::{self, CardState, Rating, Schedule};
 use super::session_cards::{self, Grading, Hardness, Limits, StudyMode};
+use super::spoken::{SpokenSides, spoken};
 use super::statistics::{self, Figures};
 use crate::cards::store::ready_to_study;
-use crate::cards::{Gender, WordType};
+use crate::cards::{Gender, WordType, audio};
 use crate::schema::learn_language::{
     cards, learning_partners, review_logs, source_groups, sources, study_session_cards,
     study_sessions,
@@ -499,14 +500,15 @@ pub struct QueuedCard {
 }
 
 /// A card to study: its identifier, whether it is flagged, whether its source
-/// has typing practice turned on, its content, whose turn it is, no one's
-/// (`None`) in a session studied alone, and every card left in the session in
-/// its order, this one first.
+/// has typing practice turned on, its content, what is read aloud of it, whose
+/// turn it is, no one's (`None`) in a session studied alone, and every card left
+/// in the session in its order, this one first.
 pub struct DueCard {
     pub id: String,
     pub flagged: bool,
     pub typing_practice: bool,
     pub content: CardContent,
+    pub audio: SpokenSides,
     pub turn: Option<Turn>,
     pub queue: Vec<QueuedCard>,
 }
@@ -514,8 +516,8 @@ pub struct DueCard {
 /// The first card in the session's order that is still ready to study and due
 /// strictly before `due_before` (UTC); the others are passed over. `None` when
 /// no such card is left, also for an unknown session. A card whose partner
-/// was deleted is the learner's. The card and its queue are read from one
-/// snapshot, so they match even when a card changes meanwhile.
+/// was deleted is the learner's. The card, its audio and its queue are read from
+/// one snapshot, so they match even when a card changes meanwhile.
 pub async fn next_card(
     conn: &mut AsyncPgConnection,
     session_id: &str,
@@ -596,11 +598,14 @@ async fn due_card(
         StudyMode::Solo => None,
         StudyMode::WithPartner => Some(Turn::of(partner)),
     };
+    let content = CardContent::parse(card_type, data)?;
+    let audio = spoken(&content, &audio::chosen_for(conn, &card_id).await?);
     Ok(DueCard {
         id: card_id,
         flagged,
         typing_practice,
-        content: CardContent::parse(card_type, data)?,
+        content,
+        audio,
         turn,
         queue,
     })
