@@ -1,8 +1,9 @@
 // Stands in for the AI providers in the test pod, in the shape of their real
 // answers. Each provider is served under its own name, such as /openai. The
 // tests say what is answered (POST /control) and read what was asked
-// (GET /requests, and GET /translations for the drafts' texts); until they say it,
-// a call is refused with 503, and the account at ElevenLabs has no voices.
+// (GET /requests, GET /translations for the drafts' texts, and GET /scenes for
+// what pictures show); until they say it, a call is refused with 503, and the
+// account at ElevenLabs has no voices.
 // They can also have a call refused in the provider's own words, or not answered.
 // POST /hold and POST /release decide when a model or a voice answers.
 import { createServer } from "node:http";
@@ -32,6 +33,8 @@ let answers;
 let requests;
 /** @type {{ language: string, texts: string[], prompt: string }[]} */
 let translations;
+/** @type {{ material: { sentence: string }, prompt: string }[]} */
+let sceneRequests;
 /**
  * What is held back until it is released: the answers of a model or a voice, by
  * the provider's name for it, what any voice reads, by the text, or the answers about a draft, by what is asked for, such
@@ -63,6 +66,7 @@ function reset() {
   };
   requests = [];
   translations = [];
+  sceneRequests = [];
   [...held.keys()].forEach(release);
 }
 reset();
@@ -327,12 +331,6 @@ function draftAsked({ word, translate }, schema) {
   return { property, texts: translate ?? [word], isTranslation: translate !== undefined };
 }
 
-/** The scenes arranged for the sentence that a question for scenes quotes in its last line. */
-function arrangedScenes(prompt) {
-  const sentence = prompt.split("\n").at(-1).match(/^German sentence: "(.*)"$/)?.[1];
-  return answers.scenes[sentence];
-}
-
 /**
  * The model's answer: a list of translations, without the texts none was
  * arranged for, or one value about the word. The one arranged last counts.
@@ -356,7 +354,10 @@ const arranged = (read, chat) => async (body, address) => {
   const material = materialOf(prompt);
   // Only a question to judge a typed answer has one.
   const typed = material?.learnerAnswer;
-  const asked = material && typed === undefined ? draftAsked(material, schema) : undefined;
+  // Other questions can be about a sentence, too, so the answer asked for tells them apart.
+  const asksForScenes = "scenes" in schema.properties;
+  if (asksForScenes) sceneRequests.push({ material, prompt });
+  const asked = material && typed === undefined && !asksForScenes ? draftAsked(material, schema) : undefined;
   if (asked?.isTranslation) translations.push({ language: asked.property, texts: asked.texts, prompt });
   const names = [model, ...(typed === undefined ? [] : [typed]), ...(asked ? [asked.property, ...asked.texts] : [])];
   await Promise.all(names.map((name) => held.get(name)?.promise));
@@ -365,7 +366,7 @@ const arranged = (read, chat) => async (body, address) => {
   const text =
     answers.modelTexts[model] ??
     answers.checks[typed] ??
-    (asked ? arrangedAnswer(model, asked) : arrangedScenes(prompt)) ??
+    (asked ? arrangedAnswer(model, asked) : answers.scenes[material?.sentence]) ??
     answers.text;
   return text === undefined ? refusal(503, "No chat answer was arranged") : chat(model, text);
 };
@@ -433,6 +434,8 @@ function answer(method, url, headers, body) {
       return ok(requests);
     case "GET /translations":
       return ok(translations);
+    case "GET /scenes":
+      return ok(sceneRequests);
     case "POST /reset":
       reset();
       return ok({});

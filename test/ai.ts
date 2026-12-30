@@ -218,6 +218,14 @@ export async function translationRequests(): Promise<TranslationRequest[]> {
   return recorded<TranslationRequest>("translations");
 }
 
+/** A question for scenes that pictures show: what it hands over to illustrate, and the whole prompt. */
+export type SceneRequest = { material: { sentence: string }; prompt: string };
+
+/** Every question for scenes the chat models were asked, in the order the requests came. */
+export async function sceneRequests(): Promise<SceneRequest[]> {
+  return recorded<SceneRequest>("scenes");
+}
+
 /** What the mock recorded under `/<endpoint>`. */
 async function recorded<T>(endpoint: string): Promise<T[]> {
   const response = await fetch(`${pod.aiUrl}/${endpoint}`);
