@@ -259,7 +259,7 @@ More control over images and audio, and hearing cards while studying.
 - [x] **F73 `card-audio` (extend)** - Speaker gender for example sentences.
   - Scope: completion records a speaker gender hint only when the sentence clearly identifies its speaker; audio for hinted sentences uses a voice of that gender, and fails visibly for that card when none is enabled; changing the German sentence clears the hint.
   - Notes: Depends on: F60, F56.
-- [ ] **F74 `card-audio` (extend)** - Hear cards while studying.
+- [~] **F74 `card-audio` (extend)** - Hear cards while studying.
   - Scope: audio plays automatically with the card's selected voices, word then example, in sequence; the front is silent when front audio is off; resetting the Pomodoro does not interrupt it.
   - Notes: Depends on: F59, F31.
 - [ ] **F75 `card-audio` (extend)** - Choose a card's voice.
