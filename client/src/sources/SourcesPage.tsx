@@ -324,8 +324,8 @@ function Attention({ source: { id, name, cards } }: { source: Source }) {
 }
 
 /**
- * The actions on one source. Every source has cards, and every source is a JSON source,
- * so each has its JSON page.
+ * The actions on one source. The cards of a book come from lookups, so it has
+ * no page to import them on.
  */
 function SourceActions({
   source,
@@ -353,9 +353,11 @@ function SourceActions({
         <DropdownMenuItem render={<AppLink href={cardsPagePath(source.id)} />}>
           Cards
         </DropdownMenuItem>
-        <DropdownMenuItem render={<AppLink href={jsonPagePath(source.id)} />}>
-          Pages
-        </DropdownMenuItem>
+        {source.sourceType !== "EBOOK_DICTIONARY" && (
+          <DropdownMenuItem render={<AppLink href={jsonPagePath(source.id)} />}>
+            Pages
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onClick={onEdit}>Edit</DropdownMenuItem>
         <DropdownMenuItem variant="destructive" onClick={onDelete}>
           Delete

@@ -48,9 +48,11 @@ impl From<store::Source> for SourceSummary {
 
 /// A source as the Sources page lists it.
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct ListedSource {
     #[serde(flatten)]
     source: SourceSummary,
+    source_type: String,
     /// The source group it belongs to, if any.
     group: Option<SourceGroup>,
     cards: cards::CardCounts,
@@ -151,9 +153,10 @@ async fn list(_: ReadDecks, DbConn(mut conn): DbConn) -> Result<Json<Vec<ListedS
     let mut counts = cards::count_by_source(&mut conn).await?;
     let listed = sources
         .into_iter()
-        .map(|(source, group)| ListedSource {
+        .map(|(mut source, group)| ListedSource {
             // A source without cards is not among the counts.
             cards: counts.remove(&source.id).unwrap_or_default(),
+            source_type: source.source_type.take().unwrap_or_default(),
             source: source.into(),
             group,
         })
