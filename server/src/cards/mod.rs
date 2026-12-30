@@ -595,10 +595,12 @@ enum CardContent {
         topic: Option<String>,
         category: Option<String>,
     },
-    /// A German word, its translations and at most one German example sentence.
+    /// A German word, its translations, its other forms and at most one German
+    /// example sentence.
     Vocabulary {
         word: String,
         translation: Translation,
+        forms: Vec<String>,
         example: Option<String>,
     },
     /// A German sentence with its translations.
@@ -616,6 +618,31 @@ enum CardContent {
     },
 }
 
+impl NewCard {
+    /// The vocabulary card `id` of a `word` looked up in a book, with the
+    /// `example` the reader got. It belongs to the source whatever card types
+    /// that one holds.
+    pub(crate) fn looked_up(
+        source_id: &str,
+        id: String,
+        word: &str,
+        translation: Translation,
+        forms: &[String],
+        example: &str,
+    ) -> Self {
+        Self {
+            source_id: source_id.to_owned(),
+            id,
+            content: CardContent::Vocabulary {
+                word: word.to_owned(),
+                translation,
+                forms: forms.to_vec(),
+                example: Some(example.to_owned()),
+            },
+        }
+    }
+}
+
 impl CardContent {
     fn card_type(&self) -> CardType {
         match self {
@@ -628,13 +655,14 @@ impl CardContent {
 }
 
 /// The translations given of a German text.
-struct Translation {
+#[derive(Default)]
+pub(crate) struct Translation {
     /// Hungarian.
-    hu: Option<String>,
+    pub hu: Option<String>,
     /// English.
-    en: Option<String>,
+    pub en: Option<String>,
     /// Swiss German.
-    ch: Option<String>,
+    pub ch: Option<String>,
 }
 
 /// What the import dialog sends for each card: its source, its card type, its
@@ -738,6 +766,7 @@ impl TryFrom<NewCardInput> for NewCard {
                         en: optional(en),
                         ch: optional(ch),
                     },
+                    forms: Vec::new(),
                     example: optional(example),
                 },
             ),

@@ -318,6 +318,23 @@ pub async fn save(
     Ok(written == 1)
 }
 
+/// Adds `card` as a draft that has never been studied, due at `now` (UTC). A
+/// card that already has the id, in any source, stays as it is. Fails with a
+/// foreign-key violation when its source does not exist.
+pub async fn add(
+    conn: &mut AsyncPgConnection,
+    card: &NewCard,
+    now: NaiveDateTime,
+) -> diesel::QueryResult<()> {
+    diesel::insert_into(cards::table)
+        .values(new_draft(card, now))
+        .on_conflict(cards::id)
+        .do_nothing()
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
 /// Whether the source's card `id` is flagged, with its stored readiness, type
 /// and content, or `None` when the source holds no such card.
 pub async fn find(
@@ -640,12 +657,15 @@ struct SimpleCardData<'a> {
     category: Option<&'a str>,
 }
 
-/// A vocabulary card as stored in `data`: the German word, its translations
-/// and its example sentences, none when no example was given.
+/// A vocabulary card as stored in `data`: the German word, its translations,
+/// its other forms when given and its example sentences, none when no example
+/// was given.
 #[derive(Serialize)]
 struct VocabularyCardData<'a> {
     word: &'a str,
     translation: TranslationData<'a>,
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    forms: &'a [String],
     examples: Vec<Example<'a>>,
 }
 
@@ -715,10 +735,12 @@ fn card_data(content: &CardContent) -> serde_json::Value {
         CardContent::Vocabulary {
             word,
             translation,
+            forms,
             example,
         } => serde_json::to_value(VocabularyCardData {
             word,
             translation: translation.into(),
+            forms,
             examples: example
                 .iter()
                 .map(|de| Example {
@@ -757,7 +779,7 @@ fn card_data(content: &CardContent) -> serde_json::Value {
 }
 
 /// The row of a new draft card: never studied, due at `now`, and with no page,
-/// since a JSON source has none.
+/// since neither an import nor a lookup tells one.
 fn new_draft(card: &NewCard, now: NaiveDateTime) -> CardRow<'_> {
     CardRow {
         id: &card.id,

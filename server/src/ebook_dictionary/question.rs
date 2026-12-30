@@ -54,7 +54,7 @@ pub fn question(lookup: &Lookup, level: LanguageLevel) -> Question {
          \n\
          {context}"
     );
-    // The base form comes first and is not shown: a model that has settled on
+    // The base form comes first, although the reader is not shown it: a model that has settled on
     // "abfahren" does not go on to explain "fahren".
     let schema = json!({
         "type": "object",
@@ -71,10 +71,13 @@ pub fn question(lookup: &Lookup, level: LanguageLevel) -> Question {
     Question { prompt, schema }
 }
 
-/// What the reader is told about a word.
+/// What a model tells about a word.
 #[derive(Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Explanation {
+    /// The word as a dictionary lists it, a noun with its article. The reader
+    /// is not shown it, so an answer without it still explains the word.
+    pub base_form: Option<String>,
     pub translation: String,
     /// A German sentence that uses the word.
     pub example: String,
@@ -85,10 +88,12 @@ pub struct Explanation {
 }
 
 /// The explanation in the answered `text`, without surrounding whitespace.
-/// `None` when it is no JSON or a text is missing or blank. Blank forms are left out.
+/// `None` when it is no JSON or a text the reader is shown is missing or blank.
+/// Blank forms are left out, and a blank base form is none.
 pub fn read_explanation(text: &str) -> Option<Explanation> {
     let answer: Explanation = serde_json::from_str(text).ok()?;
     Some(Explanation {
+        base_form: answer.base_form.and_then(given),
         translation: given(answer.translation)?,
         example: given(answer.example)?,
         example_translation: given(answer.example_translation)?,
@@ -104,7 +109,7 @@ mod tests {
     fn reads_only_whole_explanations() {
         let cases = [
             (
-                r#"{ "baseForm": "das Haus", "translation": "a ház", "example": "Das Haus ist klein.", "exampleTranslation": "A ház kicsi." }"#,
+                r#"{ "translation": "a ház", "example": "Das Haus ist klein.", "exampleTranslation": "A ház kicsi." }"#,
                 true,
             ),
             (
@@ -144,12 +149,31 @@ mod tests {
         ];
         for (text, is_whole) in cases {
             let expected = is_whole.then(|| Explanation {
+                base_form: None,
                 translation: "a ház".to_owned(),
                 example: "Das Haus ist klein.".to_owned(),
                 example_translation: "A ház kicsi.".to_owned(),
                 forms: Vec::new(),
             });
             assert_eq!(read_explanation(text), expected, "{text}");
+        }
+    }
+
+    #[test]
+    fn reads_the_base_form_that_is_not_blank() {
+        let cases = [
+            (r#""baseForm": "das Haus","#, Some("das Haus")),
+            (r#""baseForm": " das Haus\n","#, Some("das Haus")),
+            (r#""baseForm": " ","#, None),
+            (r#""baseForm": null,"#, None),
+            ("", None),
+        ];
+        for (base_form, expected) in cases {
+            let text = format!(
+                r#"{{ {base_form} "translation": "a ház", "example": "Das Haus ist klein.", "exampleTranslation": "A ház kicsi." }}"#
+            );
+            let explanation = read_explanation(&text).expect(base_form);
+            assert_eq!(explanation.base_form.as_deref(), expected, "{base_form}");
         }
     }
 
