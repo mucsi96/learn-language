@@ -152,6 +152,7 @@ async function ask(page: Page, question: string): Promise<void> {
 
 /** Speech without a pause for this many seconds, at a level of 10 percent. */
 const speech = (seconds: number) => [{ seconds, level: 0.1 }];
+const silence = (seconds: number) => [{ seconds, level: 0 }];
 
 /** Asks by voice, ending the recording with "Stop recording". The page needs a microphone. */
 async function askByVoice(page: Page): Promise<void> {
@@ -732,6 +733,92 @@ test("asking leaves the card as it is", async ({ page }) => {
   await expect(correctButton(page)).toBeEnabled();
   expect(await getCard("abfahren-elindulni")).toMatchObject({ state: "NEW", reps: 0 });
   expect(await getReviewLogs("abfahren-elindulni")).toEqual([]);
+});
+
+for (const { format, contentType, name } of [
+  { format: "WebM", contentType: "audio/webm", name: "recording.webm" },
+  { format: "MP4", contentType: "audio/mp4", name: "recording.mp4" },
+  { format: "Ogg", contentType: "audio/ogg", name: "recording.ogg" },
+]) {
+  test(`answers a question spoken in ${format}`, async ({ page }) => {
+    await arrangeMicrophone(page, speech(1), { onlyFormat: contentType });
+    await arrangeModel();
+    await answerText(JSON.stringify({ explanation: "Ez azért helyes, mert a **der Zug** szó hímnemű főnév." }));
+    await answerTranscription("Miért ez a helyes nyelvtani megoldás?");
+    await openAbfahrenChat(page);
+
+    await speakButton(page).click();
+
+    await expect(messages(page)).toHaveText(["Miért ez a helyes nyelvtani megoldás?", explanation], {
+      timeout: 10_000,
+    });
+    await expect(questions(page)).toHaveText(["Miért ez a helyes nyelvtani megoldás?"]);
+    await expect(answers(page)).toHaveText([explanation]);
+    await expect(highlights(page)).toHaveText(["der Zug"]);
+    expect(await transcriptionRequests()).toEqual([
+      { model: transcriptionModel, languages: ["hu"], file: { name, contentType, format } },
+    ]);
+  });
+}
+
+test("shows that it records and leaves typed text alone", async ({ page }) => {
+  await arrangeMicrophone(page, [...silence(3), ...speech(1)]);
+  await arrangeModel();
+  await answerTranscription("Miért der Zug?");
+  await openAbfahrenChat(page);
+  await questionField(page).fill("És a fuhr ab?");
+
+  await speakButton(page).click();
+
+  await expect(stopButton(page)).toBeVisible();
+  await expect(speakButton(page)).toHaveCount(0);
+  await expect(sendButton(page)).toBeDisabled();
+  await expect(questionField(page)).toBeEnabled();
+  await expect(questionField(page)).toHaveValue("És a fuhr ab?");
+
+  await questionField(page).press("Enter");
+
+  await expect(conversation(page)).toBeEmpty();
+
+  await expect(messages(page)).toHaveText(["Miért der Zug?", explanation], { timeout: 15_000 });
+  await expect(speakButton(page)).toBeEnabled();
+  await expect(stopButton(page)).toHaveCount(0);
+  await expect(questionField(page)).toHaveValue("És a fuhr ab?");
+  // Had Enter sent the typed text, it would have been asked too.
+  await expectConversations([[{ learner: "Miért der Zug?" }]]);
+});
+
+test("silence after speech ends the recording", async ({ page }) => {
+  await arrangeMicrophone(page, [...silence(3), ...speech(2), ...silence(0.8), ...speech(1)]);
+  await arrangeModel();
+  await answerTranscription("Miért der Zug?");
+  await openAbfahrenChat(page);
+
+  await speakButton(page).click();
+
+  await expect(messages(page)).toHaveText(["Miért der Zug?", explanation], { timeout: 15_000 });
+  expect(await transcriptionRequests()).toHaveLength(1);
+  const [use, ...others] = await microphoneUses(page);
+  expect(others).toEqual([]);
+  // The learner speaks again after 5.8 seconds and falls silent after 6.8.
+  expect(use.recordedUntil).toBeGreaterThan(7.8);
+  expect(use.recordedUntil).toBeLessThan(8.8);
+  expect(use.releasedAt).toBeLessThan(8.8);
+  expect(use.inUse).toBe(false);
+});
+
+test("faint noise does not keep a recording going", async ({ page }) => {
+  await arrangeMicrophone(page, [...speech(2), { seconds: 20, level: 0.01 }]);
+  await arrangeModel();
+  await answerTranscription("Miért der Zug?");
+  await openAbfahrenChat(page);
+
+  await speakButton(page).click();
+
+  await expect(messages(page)).toHaveText(["Miért der Zug?", explanation], { timeout: 10_000 });
+  const [use] = await microphoneUses(page);
+  expect(use.recordedUntil).toBeGreaterThan(3);
+  expect(use.recordedUntil).toBeLessThan(4);
 });
 
 test("a recording lasts at most 15 seconds", async ({ page }) => {

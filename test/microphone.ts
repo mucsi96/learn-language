@@ -9,7 +9,7 @@ export type Sound = { seconds: number; level: number };
 type Limits = {
   /** The error the browser gives instead of a microphone: it is not allowed, or there is none. */
   refusal?: "NotAllowedError" | "NotFoundError";
-  /** The only format that can be recorded, such as `audio/wav`. */
+  /** The only format that can be recorded, such as `audio/wav`. Of `audio/ogg` only its first bytes are given. */
   onlyFormat?: string;
 };
 
@@ -81,6 +81,30 @@ function standInForMicrophone({ sounds, limits }: { sounds: Sound[]; limits: Lim
     return microphone.stream;
   };
 
+  const { onlyFormat } = limits;
+  if (onlyFormat === "audio/ogg") {
+    // The tests' browser cannot record Ogg.
+    window.MediaRecorder = class extends EventTarget {
+      state: RecordingState = "inactive";
+      readonly mimeType = "audio/ogg";
+      constructor(readonly stream: MediaStream) {
+        super();
+      }
+      start() {
+        this.state = "recording";
+      }
+      stop() {
+        if (this.state === "inactive") return;
+        this.state = "inactive";
+        // As in a browser, the events come only after the call.
+        setTimeout(() => {
+          this.dispatchEvent(new BlobEvent("dataavailable", { data: new Blob(["OggS"]) }));
+          this.dispatchEvent(new Event("stop"));
+        });
+      }
+    } as unknown as typeof MediaRecorder;
+  }
+
   const { start } = MediaRecorder.prototype;
   MediaRecorder.prototype.start = function (...slice) {
     const recorded = useOf.get(this.stream);
@@ -90,6 +114,5 @@ function standInForMicrophone({ sounds, limits }: { sounds: Sound[]; limits: Lim
     start.apply(this, slice);
   };
 
-  const { onlyFormat } = limits;
   if (onlyFormat) MediaRecorder.isTypeSupported = (type) => type.split(";")[0] === onlyFormat;
 }
