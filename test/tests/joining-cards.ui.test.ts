@@ -21,6 +21,7 @@ import {
 import { createVocabularyCard } from "../cards.ts";
 import {
   cardAudio,
+  createBookSource,
   createSource,
   createStudySession,
   createVoices,
@@ -318,6 +319,23 @@ test("only one card joins when one place is left", async ({ page }) => {
   await expect(notifications(page).getByRole("listitem")).toHaveCount(1);
   expect(await todaySessionCards("goethe-a1")).toEqual([...words, "new-card-1"]);
   expect(await readiness("new-card-2")).toBe("READY");
+});
+
+test("every card joins the session of a source without limits", async ({ page }) => {
+  await createBothVoices();
+  await createBookSource({ id: "level-book", name: "Level Book" });
+  const words = Array.from({ length: 50 }, (_, index) => `wort${index}`);
+  for (const word of words) {
+    await createWithAudio({ id: word, sourceId: "level-book", word, hungarian: `${word} magyarul`, due: daysAgo(3) });
+  }
+  await createReviewed({ ...hausHaz, sourceId: "level-book" });
+  await createReviewed({ ...hundKutya, sourceId: "level-book" });
+  await createTodaySession("level-book", words);
+
+  await generateAudio(page, 2);
+
+  await expectSuccess(page, 2);
+  expect(await todaySessionCards("level-book")).toEqual([...words, "haus-haz", "hund-kutya"]);
 });
 
 test("cards already done today keep their places", async ({ page }) => {

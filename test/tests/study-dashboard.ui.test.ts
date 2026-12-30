@@ -9,7 +9,9 @@ import {
   expectSuccess,
   generateAudio,
 } from "../audio-making.ts";
+import { createVocabularyCard } from "../cards.ts";
 import {
+  createBookSource,
   createCard,
   createSource,
   createSourceGroup,
@@ -371,6 +373,24 @@ test("the card limit takes the earliest due cards first", async ({ page }) => {
 
   await expect(count(page, "Goethe A1", "Review")).toHaveText("45");
   await expect(count(page, "Goethe A1", "New")).toHaveText("5");
+});
+
+test("counts every due card of a source without limits", async ({ page }) => {
+  await createBookSource({ id: "level-book", name: "Level Book" });
+  for (let index = 0; index < 60; index++) {
+    await createVocabularyCard({
+      id: `wort${index}`,
+      sourceId: "level-book",
+      word: `wort${index}`,
+      hungarian: `szó${index}`,
+      due: yesterday(),
+    });
+  }
+
+  await page.goto("/");
+
+  await expect(count(page, "Level Book", "New")).toHaveText("60");
+  await expect(tile(page, "Level Book").getByRole("listitem")).toHaveCount(1);
 });
 
 const readyToStudy = (page: Page) => page.getByRole("heading", { name: "Ready to study?", exact: true });
