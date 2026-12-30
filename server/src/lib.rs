@@ -6,6 +6,8 @@ use crate::ai::AiClient;
 use crate::api_tokens::TokenCipher;
 use crate::auth::Auth;
 use crate::db::DbPool;
+use crate::image_limits::ImageTurns;
+use crate::images::RunningJobs;
 
 pub mod ai;
 pub mod api_tokens;
@@ -21,6 +23,7 @@ pub mod error;
 pub mod extract;
 mod health;
 mod identifier;
+mod image_limits;
 mod image_model_settings;
 mod images;
 mod known_cards_export;
@@ -45,6 +48,8 @@ pub struct AppState {
     pub auth: Auth,
     pub token_cipher: TokenCipher,
     pub ai: AiClient,
+    pub image_turns: ImageTurns,
+    pub running_jobs: RunningJobs,
 }
 
 /// Every route. Used by `main` and shared with anything that builds the app.

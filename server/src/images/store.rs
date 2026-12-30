@@ -59,8 +59,6 @@ pub struct StoredJob {
     pub id: Uuid,
     pub status: String,
     pub error: Option<String>,
-    /// UTC.
-    pub created_at: NaiveDateTime,
 }
 
 /// Adds a pending job for each identifier and full name of an image model.
