@@ -51,6 +51,9 @@ impl<'a> WordDraft<'a> {
             .flatten()
             .filter_map(|example| Some((given(&example["de"])?, example)))
             .collect();
+        examples
+            .iter()
+            .try_for_each(|&(german, _)| check_length(german))?;
         let missing = [
             Language::Hungarian,
             Language::SwissGerman,
@@ -172,10 +175,7 @@ impl<'a> SentenceDraft<'a> {
             .copied()
             .filter(|&language| misses(first, language))
             .collect();
-        // Whatever it misses, because its speaker is always asked for.
-        if sentence.chars().count() > LONGEST_SENTENCE {
-            return Err("The sentence is longer than 1,000 characters");
-        }
+        check_length(sentence)?;
         let question_text = match card_type {
             // The brackets around the gaps are the product's marks, not German.
             CardType::Grammar => sentence.replace(['[', ']'], ""),
@@ -261,6 +261,15 @@ pub fn note_speakers(mut completed: Value, speakers: &[Speaker]) -> Value {
         }
     }
     completed
+}
+
+/// Tells the learner when a German `sentence` is too long to ask about. This holds
+/// whatever the sentence misses, because its speaker is always asked for.
+fn check_length(sentence: &str) -> Result<(), &'static str> {
+    if sentence.chars().count() > LONGEST_SENTENCE {
+        return Err("The sentence is longer than 1,000 characters");
+    }
+    Ok(())
 }
 
 /// What a translation into `language` is stored under.
@@ -460,9 +469,40 @@ mod tests {
 
     #[test]
     fn tells_why_a_word_cannot_be_completed() {
-        for data in [json!({}), json!({ "word": null }), json!({ "word": " " })] {
+        const NO_WORD: &str = "The card has no German word";
+        const TOO_LONG: &str = "The sentence is longer than 1,000 characters";
+        let translated = |length| {
+            let translation = json!({ "hu": "a", "ch": "a", "en": "a" });
+            json!({ "de": "ä".repeat(length), "translation": translation })
+        };
+        let cases = [
+            ("no word", json!({}), Err(NO_WORD)),
+            ("a word that is null", json!({ "word": null }), Err(NO_WORD)),
+            ("a blank word", json!({ "word": " " }), Err(NO_WORD)),
+            (
+                "no word and a long example",
+                json!({ "examples": [translated(1_001)] }),
+                Err(NO_WORD),
+            ),
+            (
+                "1,000 characters",
+                json!({ "word": "Haus", "examples": [translated(1_000)] }),
+                Ok("Haus"),
+            ),
+            (
+                "1,001 characters of a translated example after another",
+                json!({ "word": "Haus", "examples": [translated(1), translated(1_001)] }),
+                Err(TOO_LONG),
+            ),
+            (
+                "1,001 blank characters, which do not stay",
+                json!({ "word": "Haus", "examples": [{ "de": " ".repeat(1_001) }] }),
+                Ok("Haus"),
+            ),
+        ];
+        for (name, data, expected) in cases {
             let read = WordDraft::read(&data).map(|draft| draft.word());
-            assert_eq!(read, Err("The card has no German word"), "{data}");
+            assert_eq!(read, expected, "{name}");
         }
     }
 

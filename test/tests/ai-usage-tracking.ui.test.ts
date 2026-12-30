@@ -1547,6 +1547,7 @@ test("answers that differ in one value differ in one line", async ({ page, conte
     { model: "gpt-5.6-sol", task: "TRANSLATION", primary: true },
     { model: "grok-4.6", task: "TRANSLATION" },
   ]);
+  await findNoSpeakers();
   await createSource({ id: "wortschatz", name: "Wortschatz", languageLevel: "A1", cardTypes: "VOCABULARY" });
   await createVocabularyCard({
     id: "lernen",
