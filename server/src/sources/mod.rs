@@ -208,6 +208,24 @@ pub(crate) async fn holds_card_type(
     }))
 }
 
+/// The language the AI talks to the learner in about the cards of the source
+/// `source_id`, or none when there is no such source.
+pub(crate) async fn ai_language(
+    conn: &mut AsyncPgConnection,
+    source_id: &str,
+) -> Result<Option<AiLanguage>, AppError> {
+    let Some(source) = store::find(conn, source_id).await? else {
+        return Ok(None);
+    };
+    let language = AiLanguage::parse(&source.ai_language).ok_or_else(|| {
+        AppError::internal(format!(
+            "unknown stored AI language {:?}",
+            source.ai_language
+        ))
+    })?;
+    Ok(Some(language))
+}
+
 /// The level of the source of the book titled `title`, or none while it has
 /// none. A book without a source, found by the identifier `id`, gets one first.
 pub(crate) async fn book_level(
@@ -346,17 +364,26 @@ impl NewCardIntroduction {
 /// The language the AI talks to the learner in about a source's cards.
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "UPPERCASE")]
-enum AiLanguage {
+pub(crate) enum AiLanguage {
     Hungarian,
     English,
 }
 
 impl AiLanguage {
+    const ALL: [Self; 2] = [Self::Hungarian, Self::English];
+
     fn as_str(self) -> &'static str {
         match self {
             Self::Hungarian => "HUNGARIAN",
             Self::English => "ENGLISH",
         }
+    }
+
+    /// The language a stored value names, if any.
+    fn parse(stored: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|language| language.as_str() == stored)
     }
 }
 
