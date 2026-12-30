@@ -54,7 +54,7 @@ import {
   rememberedUsage,
 } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
-import { billingAlert, billingAlertHeadings, billingRefusals } from "../provider-billing.ts";
+import { billingAlert, billingAlertHeadings, billingReason, billingRefusals } from "../provider-billing.ts";
 import { accountVoices, geminiModel, kore, multilingualVoice, puck, testVoiceDe, testVoiceHu } from "../voices.ts";
 
 /** Every card's mark in the dialog. */
@@ -1367,6 +1367,53 @@ test("tells any failure of reading alike", async ({ page }) => {
   await generateAudio(page, 1);
 
   await expect(mark(page, "Haus")).toHaveAccessibleDescription("Failed. Haus: Error - Audio generation failed");
+});
+
+test("names billing as the reason of a card's failure", async ({ page }) => {
+  await createVoices([germanVoice]);
+  await createReviewed({ id: "haus", word: "Haus" });
+  await refuseWork(testVoiceDe.id, billingRefusals.ElevenLabs.quota_exceeded);
+
+  await generateAudio(page, 1);
+
+  await expect(notification(page, "Failed to generate audio for 1 card.")).toHaveAttribute("data-type", "error");
+  const hint = `Haus: Error - ${billingReason("ElevenLabs")}`;
+  await expect(mark(page, "Haus")).toHaveAccessibleDescription(`Failed. ${hint}`);
+  await mark(page, "Haus").hover();
+  await expect(page.getByText(hint, { exact: true })).toBeVisible();
+  expect(await readiness("haus")).toBe("REVIEWED");
+  expect(await cardAudio("haus")).toEqual([]);
+
+  await closeDialog(page);
+
+  await expect(billingAlert(page, "ElevenLabs")).toBeVisible();
+});
+
+test("names billing when another text of the card failed for an ordinary reason", async ({ page }) => {
+  const sentence = "Das Haus ist groß.";
+  await createBothVoices();
+  await createReviewed({ ...haus, examples: [{ german: sentence, chosen: true }] });
+  await refuseSpeech(["Haus", sentence]);
+  await refuseWork("ház", billingRefusals.ElevenLabs.quota_exceeded);
+  await holdSpeech("ház");
+  await holdSpeech(sentence);
+  const failedReading = (status: number) =>
+    page.waitForResponse((response) => response.url().endsWith("/speech") && response.status() === status);
+
+  // An ordinary failure comes before the billing refusal, and another one after it.
+  const ordinaryFailure = failedReading(502);
+  await generateAudio(page, 1);
+  await ordinaryFailure;
+  const billingFailure = failedReading(402);
+  await releaseSpeech("ház");
+  await billingFailure;
+  await releaseSpeech(sentence);
+
+  await expect(mark(page, "Haus")).toHaveAccessibleDescription(
+    `Failed. Haus: Error - ${billingReason("ElevenLabs")}`,
+  );
+  expect(await readiness("haus-haz")).toBe("REVIEWED");
+  expect(await cardAudio("haus-haz")).toEqual([]);
 });
 
 test("reads no further texts of a card that failed", async ({ page }) => {
