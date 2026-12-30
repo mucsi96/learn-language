@@ -265,6 +265,14 @@ export async function setImageLimits({ perMinute, maxConcurrent, daily }: Partia
   );
 }
 
+/** Every limit the product remembers, by the name it is stored under, such as `image-per-minute`. */
+export async function imageLimits(): Promise<Record<string, number>> {
+  const { rows } = await pool.query<{ key: string; value: number }>(
+    `SELECT key, value FROM learn_language.rate_limit_settings`,
+  );
+  return Object.fromEntries(rows.map(({ key, value }) => [key, value]));
+}
+
 /** A voice chosen to read cards aloud, as stored. */
 export type VoiceRow = {
   /** Its identifier at ElevenLabs. */
