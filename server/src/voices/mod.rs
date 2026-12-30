@@ -81,9 +81,9 @@ impl Language {
 }
 
 /// Whether a voice sounds male or female.
-#[derive(Clone, Copy, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-enum Gender {
+pub enum Gender {
     Male,
     Female,
 }
