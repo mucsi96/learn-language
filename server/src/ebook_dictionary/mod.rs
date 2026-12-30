@@ -98,16 +98,22 @@ const BOLD_START: char = '\u{FFF2}';
 const BOLD_END: char = '\u{FFF3}';
 
 /// The explanation as the e-reader shows it: the translation in bold, then the
-/// example above its translation.
+/// example above its translation, then the word's forms, if it has any.
 fn reader_text(explanation: &Explanation) -> String {
     let Explanation {
         translation,
         example,
         example_translation,
+        forms,
     } = explanation;
-    format!(
+    let text = format!(
         "{MARKUP}{BOLD_START}{translation}{BOLD_END}\n\n\
          {example}\n\
          {example_translation}"
-    )
+    );
+    if forms.is_empty() {
+        text
+    } else {
+        format!("{text}\n\n{}", forms.join(", "))
+    }
 }

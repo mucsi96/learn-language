@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { aiRequests, holdAnswers, refuseWork, releaseAnswers, useTokens } from "../ai.ts";
 import { getAccessToken } from "../auth.ts";
 import { createApiToken, enableModels, rememberedCalls, rememberedUsage } from "../db.ts";
-import { answerLookup, dictionaryUrl, lookUp } from "../ebook-dictionary.ts";
+import { answerLookup, dictionaryUrl, lookUp, type LookupFields } from "../ebook-dictionary.ts";
 import { openAiRefusal } from "../provider-billing.ts";
 
 const dictionaryToken = "dictionary-token-of-the-kindle";
@@ -42,6 +42,46 @@ const answerHaus = () =>
     forms: ["die Häuser"],
   });
 
+/** The lookup of "fahren" in "Goethe A1", the book on the e-reader "Test Token". */
+const fahren = {
+  bookTitle: "Goethe A1",
+  author: "Goethe Institut",
+  targetLanguage: "hu",
+  sentence: "Wir fahren um zwölf Uhr ab.",
+  highlightedWord: "fahren",
+};
+
+/** Adds the dictionary token "Test Token" and makes "gemini-3.1-pro-preview" the only model of Translation. */
+async function arrangeTestToken(): Promise<void> {
+  await createApiToken({ name: "Test Token", scope: "DICTIONARY", token: dictionaryToken });
+  await enableModels([{ model: "gemini-3.1-pro-preview", task: "TRANSLATION", primary: true }]);
+}
+
+/** Makes the model explain "abfahren" with this translation, in the language of `exampleTranslation`. */
+const answerAbfahren = (texts: { translation: string; exampleTranslation: string }) =>
+  answerLookup({
+    ...texts,
+    baseForm: "abfahren",
+    example: "Wir fahren ab.",
+    forms: ["fährt ab", "fuhr ab", "ist abgefahren"],
+  });
+
+const gut = {
+  bookTitle: "Adjective Book",
+  targetLanguage: "hu",
+  sentence: "Das Essen ist gut.",
+  highlightedWord: "gut",
+};
+
+const answerGut = () =>
+  answerLookup({
+    baseForm: "gut",
+    translation: "jó",
+    example: "Das Essen schmeckt gut.",
+    exampleTranslation: "Az étel finom.",
+    forms: ["besser", "am besten"],
+  });
+
 /** What "gpt-5.5" was asked, in the only request any model got. */
 async function onlyPrompt(): Promise<string> {
   const requests = await aiRequests();
@@ -56,6 +96,31 @@ async function expectRefusal(response: Response, status: number, error: string):
   expect(response.status).toBe(status);
   expect(await response.json()).toEqual({ error });
 }
+
+test("explains a separable verb in Hungarian", async () => {
+  await arrangeTestToken();
+  await answerAbfahren({ translation: "elindulni, elhagyni", exampleTranslation: "Elindulunk." });
+
+  const response = await lookUp({ ...fahren, token: dictionaryToken });
+
+  expect(response.status).toBe(200);
+  expect(await response.text()).toBe(
+    "\uFFF1\uFFF2elindulni, elhagyni\uFFF3\n\nWir fahren ab.\nElindulunk.\n\nfährt ab, fuhr ab, ist abgefahren",
+  );
+});
+
+test("explains a separable verb in English", async () => {
+  await arrangeTestToken();
+  await answerAbfahren({ translation: "to depart, to leave", exampleTranslation: "We depart." });
+
+  const response = await lookUp({ ...fahren, token: dictionaryToken, targetLanguage: "en" });
+
+  expect(response.status).toBe(200);
+  expect(response.headers.get("content-type")).toBe("text/plain; charset=utf-8");
+  expect(await response.text()).toBe(
+    "\uFFF1\uFFF2to depart, to leave\uFFF3\n\nWir fahren ab.\nWe depart.\n\nfährt ab, fuhr ab, ist abgefahren",
+  );
+});
 
 test("asks one model for the word in the sense of its sentence", async () => {
   await createKindleToken();
@@ -87,6 +152,32 @@ test("asks one model for the word in the sense of its sentence", async () => {
   expect(prompt).toMatch(/in the sense it has in the "sentence"/);
 });
 
+test("explains a word of a book without an author", async () => {
+  await createKindleToken();
+  await enableGpt();
+  await answerGut();
+
+  const response = await lookUp({ ...gut, token: dictionaryToken });
+
+  expect(response.status).toBe(200);
+  expect(await response.text()).toBe(
+    "\uFFF1\uFFF2jó\uFFF3\n\nDas Essen schmeckt gut.\nAz étel finom.\n\nbesser, am besten",
+  );
+});
+
+test("explains a word without a sentence", async () => {
+  await createKindleToken();
+  await enableGpt();
+  await answerHaus();
+
+  const response = await lookUp({ ...haus, token: dictionaryToken, sentence: undefined });
+
+  expect(response.status).toBe(200);
+  expect(await response.text()).toBe(
+    "\uFFF1\uFFF2a ház\uFFF3\n\nDas Haus ist klein.\nA ház kicsi.\n\ndie Häuser",
+  );
+});
+
 test("gives the model a whole page as context, not as instructions", async () => {
   await createKindleToken();
   await enableGpt();
@@ -116,6 +207,42 @@ test("asks for a new example at level A2", async () => {
   expect(prompt).toMatch(/not copy the "sentence"/);
   expect(prompt).toMatch(/same meaning and the same way/);
   expect(prompt).toMatch(/Translate the example into Hungarian/);
+});
+
+test("gives the forms of a noun, a verb and an adjective", async () => {
+  await createKindleToken();
+  await enableGpt();
+  const shownForms = async (fields: LookupFields) => {
+    const response = await lookUp({ ...fields, token: dictionaryToken });
+    expect(response.status).toBe(200);
+    return (await response.text()).split("\n\n")[2];
+  };
+
+  await answerHaus();
+  expect(await shownForms({ ...haus, sentence: "Die Häuser sind alt.", highlightedWord: "Häuser" })).toBe(
+    "die Häuser",
+  );
+
+  await answerAbfahren({ translation: "elindulni, elhagyni", exampleTranslation: "Elindulunk." });
+  expect(await shownForms(fahren)).toBe("fährt ab, fuhr ab, ist abgefahren");
+
+  await answerGut();
+  expect(await shownForms(gut)).toBe("besser, am besten");
+});
+
+test("asks for the forms by kind of word", async () => {
+  await createKindleToken();
+  await enableGpt();
+  await answerGut();
+
+  const response = await lookUp({ ...gut, token: dictionaryToken });
+
+  expect(response.status).toBe(200);
+  const prompt = await onlyPrompt();
+  expect(prompt).toMatch(/noun: the plural with its article/);
+  expect(prompt).toMatch(/verb: .*third person singular .*Präsens, Präteritum and Perfekt.* without a pronoun/);
+  expect(prompt).toMatch(/adjective: the Komparativ and the Superlativ .*"am"/);
+  expect(prompt).toMatch(/non-gradable adjective.*"schwanger".*any other kind of word: an empty list/);
 });
 
 test("ends after the example when a word has no forms", async () => {
