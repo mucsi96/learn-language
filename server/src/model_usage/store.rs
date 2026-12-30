@@ -4,12 +4,13 @@ use diesel::dsl::{count, count_star, sum};
 use diesel::pg::Pg;
 use diesel::sql_types::Bool;
 use diesel::{
-    BoolExpressionMethods, BoxableExpression, ExpressionMethods, Insertable, IntoSql, QueryDsl,
-    Queryable, Selectable, SelectableHelper,
+    BoolExpressionMethods, BoxableExpression, ExpressionMethods, Insertable, IntoSql,
+    OptionalExtension, PgExpressionMethods, QueryDsl, Queryable, Selectable, SelectableHelper,
 };
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 
 use super::{CallFilter, CallType, Day, Task};
+use crate::error::AppError;
 use crate::schema::learn_language::model_usage_logs;
 
 #[derive(Queryable, Selectable)]
@@ -27,6 +28,7 @@ pub struct StoredCall {
     pub cost_usd: Option<BigDecimal>,
     pub processing_time_ms: Option<i64>,
     pub response_content: Option<String>,
+    pub rating: Option<i32>,
     /// UTC.
     pub created_at: NaiveDateTime,
 }
@@ -112,6 +114,45 @@ pub(super) async fn clear(
         .filter(matches(Some(day), call_type, task))
         .execute(conn)
         .await?;
+    Ok(())
+}
+
+/// Rates the chat call `id`, or clears its rating, together with every chat call
+/// that gave exactly the same response to the same request.
+pub(super) async fn rate(
+    conn: &mut AsyncPgConnection,
+    id: i32,
+    rating: Option<i32>,
+) -> Result<(), AppError> {
+    let (call_type, request, response) = model_usage_logs::table
+        .find(id)
+        .select((
+            model_usage_logs::model_type,
+            model_usage_logs::operation_id,
+            model_usage_logs::response_content,
+        ))
+        .first::<(String, Option<String>, Option<String>)>(conn)
+        .await
+        .optional()?
+        .ok_or(AppError::NotFound)?;
+    if CallType::parse(&call_type) != Some(CallType::Chat) {
+        return Err(AppError::BadRequest);
+    }
+
+    // A request that is not known (NULL) equals no other, which leaves the call alone.
+    let same_answer = model_usage_logs::model_type
+        .eq(CallType::Chat.as_str())
+        .and(model_usage_logs::operation_id.eq(request))
+        .and(model_usage_logs::response_content.is_not_distinct_from(response));
+    let rated = diesel::update(model_usage_logs::table)
+        .filter(model_usage_logs::id.eq(id).or(same_answer))
+        .set(model_usage_logs::rating.eq(rating))
+        .execute(conn)
+        .await?;
+    // The call may have been cleared since it was read.
+    if rated == 0 {
+        return Err(AppError::NotFound);
+    }
     Ok(())
 }
 

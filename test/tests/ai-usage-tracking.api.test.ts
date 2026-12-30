@@ -1,5 +1,5 @@
 // The usage log routes' own checks: learners without the needed permission, and wishes to clear
-// that the page never sends. Also the exact cost of a call, which no page shows.
+// and ratings that the page never sends. Also the exact cost of a call, which no page shows.
 import { expect, test } from "vitest";
 import { answerScenes, answerSpeech, type ChatTokens, drawPicture, makePictures, readAloud, useTokens } from "../ai.ts";
 import { getAccessToken, getReaderAccessToken } from "../auth.ts";
@@ -8,6 +8,7 @@ import {
   enableModels,
   rememberCalls,
   rememberedCalls,
+  rememberedRatings,
   rememberedUsage,
   setImageCounts,
   type StoredUsage,
@@ -77,6 +78,51 @@ test("refuses to clear without a valid day, type and task", async () => {
     expect(await response.json()).toEqual({ error: "Bad request" });
   }
   expect(await rememberedCalls()).toEqual([{ model: "gpt-5.6-sol", type: "CHAT", task: "TRANSLATION" }]);
+});
+
+/** The address of the rating of the call `id`. */
+function ratingOf(id: number): string {
+  return `${callsUrl}/${id}/rating`;
+}
+
+test("refuses invalid ratings", async () => {
+  await rememberCalls([
+    { model: "gpt-5.6-sol", rating: 4 },
+    { model: "ideogram-4", type: "IMAGE", task: "IMAGE_GENERATION" },
+  ]);
+  const [chatCall, imageCall] = await rememberedRatings();
+
+  const headers = { ...fromApp(await getAccessToken()), "content-type": "application/json" };
+  for (const { call, rating } of [
+    { call: chatCall, rating: 0 },
+    { call: chatCall, rating: 6 },
+    { call: chatCall, rating: 2.5 },
+    { call: chatCall, rating: "good" },
+    { call: imageCall, rating: 5 },
+  ]) {
+    const response = await fetch(ratingOf(call.id), { method: "PUT", headers, body: JSON.stringify({ rating }) });
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "Bad request" });
+  }
+  expect(await rememberedRatings()).toEqual([
+    { id: chatCall.id, model: "gpt-5.6-sol", rating: 4 },
+    { id: imageCall.id, model: "ideogram-4", rating: null },
+  ]);
+});
+
+test("refuses ratings by learners without permission to create decks", async () => {
+  await rememberCalls([{ model: "gpt-5.6-sol", rating: 4 }]);
+  const [call] = await rememberedRatings();
+
+  const headers = { ...fromApp(await getReaderAccessToken()), "content-type": "application/json" };
+  for (const wish of [{ method: "PUT", body: JSON.stringify({ rating: 5 }) }, { method: "DELETE" }]) {
+    const response = await fetch(ratingOf(call.id), { ...wish, headers });
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "Forbidden" });
+  }
+  expect(await rememberedRatings()).toEqual([{ id: call.id, model: "gpt-5.6-sol", rating: 4 }]);
 });
 
 test("prices image input tokens on their own", async () => {
