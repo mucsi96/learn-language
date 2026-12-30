@@ -224,7 +224,7 @@ Billing alerts, the e-book reader's dictionary, comparing model answers and AI h
 - [x] **F63 `ebook-dictionary` (new)** - E-book dictionary lookup: the learner's e-reader plugin looks up a highlighted word in its sentence and shows the translation, an example and the forms.
   - Scope: External interface - KOReader dictionary plugin: request with book title, author, sentence, highlighted word and target language (English or Hungarian), authorised by a dictionary token; plain-text answer in the reader's bold markup with translation, a new example at the book's level with its translation, and forms (noun plural, verb present/past/perfect, adjective comparative and superlative); missing, invalid or deleted tokens are refused, export tokens forbidden.
   - Notes: Depends on: F47, F50.
-- [ ] **F64 `ebook-dictionary` (extend)** - Looked-up words become draft cards in a source per book.
+- [~] **F64 `ebook-dictionary` (extend)** - Looked-up words become draft cards in a source per book.
   - Scope: each book gets its own source (level A2 at first, then whatever the learner sets; a source without a level refuses lookups; no card limit or new-card limit until the learner sets them, so its sessions take every due card in plain due order, new cards mixed with the others; its edit dialog shows 50 and 50 for the limits and saving it sets them); each looked-up word becomes one draft vocabulary card with its forms and the German example, never twice; drafts can be completed from the cards page.
   - Notes: Depends on: F63, F56.
 - [ ] **F65 `ai-usage-tracking` (extend)** - Rate and compare model answers.
