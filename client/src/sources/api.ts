@@ -147,7 +147,8 @@ export type SourceDetails = {
   id: string
   name: string
   cardTypes: string[]
-  languageLevel: LanguageLevel
+  /** As stored: blank when the source has no level. */
+  languageLevel: string
   sourceType: SourceType
   aiLanguage: AiLanguage
   typingPractice: boolean
