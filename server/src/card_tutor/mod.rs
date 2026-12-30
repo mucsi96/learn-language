@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::AppState;
 use crate::ai::AiClient;
 use crate::auth::ReadDecks;
-use crate::cards;
+use crate::cards::{self, CardQuery};
 use crate::chat_answers::{self, Failure};
 use crate::chat_model_settings::{self, ChatTask};
 use crate::db::{DbConn, DbPool};
@@ -27,15 +27,6 @@ pub fn routes() -> Router<AppState> {
             "/transcription",
             post(speech::transcribe).layer(DefaultBodyLimit::max(speech::MAX_RECORDING_LEN)),
         )
-}
-
-/// The card a question is about.
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct CardQuery {
-    /// The source's identifier, which may be empty.
-    source_id: String,
-    id: String,
 }
 
 #[derive(Deserialize)]

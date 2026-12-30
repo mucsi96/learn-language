@@ -85,10 +85,10 @@ pub(crate) enum Gender {
 /// One card of a source.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct CardQuery {
+pub(crate) struct CardQuery {
     /// The source's identifier, which may be empty.
-    source_id: String,
-    id: String,
+    pub(crate) source_id: String,
+    pub(crate) id: String,
 }
 
 /// The card with everything the Edit Card page shows of it. A card the source
