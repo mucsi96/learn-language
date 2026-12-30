@@ -754,8 +754,8 @@ SHALL NOT change any card or add audio to it.
 ### Requirement: Previews that fail
 
 When any text of a preview cannot be made, the app SHALL show its error notification (see `app-shell`)
-with the reason "Audio generation failed", nothing SHALL be heard, and "Preview voice" SHALL be
-available again. A voice whose model is not offered fails in this way without asking any provider.
+with the reason "Audio generation failed" or, if a text was refused for billing reasons, the billing message
+(see `provider-billing-alerts`), nothing SHALL be heard, and "Preview voice" SHALL be available again. A voice whose model is not offered fails in this way without asking any provider.
 
 #### Scenario: The provider refuses
 
@@ -772,6 +772,13 @@ available again. A voice whose model is not offered fails in this way without as
 - **WHEN** the learner opens the Voices page and clicks "Preview voice"
 - **THEN** a notification shows "An error occurred." followed by "Audio generation failed"
 - **AND** the product remembers no AI call
+
+#### Scenario: A preview is refused for billing reasons
+
+- **GIVEN** a signed-in learner with the German voice Test Voice DE of the model Eleven v3 on the Voices page, and only the vocabulary card haus-haz for "Haus"
+- **WHEN** the learner clicks "Preview voice", and ElevenLabs refuses with "This request exceeds your quota of characters."
+- **THEN** exactly one notification shows "An error occurred." followed by "ElevenLabs reported an API credit or billing problem. Review credits, payment settings and spending limits, then retry the failed operation."
+- **AND** the alert "ElevenLabs billing needs attention" is shown, and "Preview voice" is available
 
 ### Requirement: Who may preview voices
 
@@ -1492,8 +1499,9 @@ card SHALL NOT be shown. The button SHALL then follow the cards that still miss 
 
 When a text of a card cannot be read or the card cannot be saved, the card SHALL fail as a whole: it keeps
 exactly the audio and the readiness it had. The other cards are still finished. The hint of its mark SHALL
-read "<name>: Error - <reason>", the reason being "Audio generation failed" for a text that cannot
-be read, "The card no longer exists" for a card deleted meanwhile, and otherwise that of the failure.
+read "<name>: Error - <reason>": "Audio generation failed" for a text that cannot be read, or the billing
+message (see `provider-billing-alerts`) if refused for billing reasons, "The card no longer exists" for a
+card deleted meanwhile, and otherwise that of the failure.
 
 #### Scenario: One card fails and is tried again
 
@@ -1521,6 +1529,16 @@ be read, "The card no longer exists" for a card deleted meanwhile, and otherwise
 - **THEN** the message "Failed to generate audio for 2 cards." is shown
 - **AND** the hints read "Haus: Error - Service unavailable" and "Hund: Error - The card no longer exists"
 - **AND** haus is still reviewed and has no audio
+
+#### Scenario: Audio is refused for billing reasons
+
+- **GIVEN** a signed-in learner with the enabled male German voice Test Voice DE of the model Eleven v3, and only the reviewed vocabulary card haus for "Haus" without translations, examples and audio
+- **WHEN** the learner opens the Cards In Review page and clicks "Generate audio for 1 cards", and ElevenLabs refuses with "This request exceeds your quota of characters."
+- **THEN** the message "Failed to generate audio for 1 card." is shown
+- **AND** the hint of its mark reads "Haus: Error - ElevenLabs reported an API credit or billing problem. Review credits, payment settings and spending limits, then retry the failed operation."
+- **AND** haus is still reviewed and has no audio
+- **WHEN** the learner clicks "Close"
+- **THEN** the alert "ElevenLabs billing needs attention" is shown
 
 ### Requirement: A language without a voice
 
