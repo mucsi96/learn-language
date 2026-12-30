@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { aiRequests, answerText, holdAnswers, refuseWork, releaseAnswers } from "../ai.ts";
-import { chooseOption, goWithinApp, tableColumns, timeZoneWhereItIs } from "../app.ts";
+import { chooseOption, goWithinApp, tableColumns, themeColor, timeZoneWhereItIs } from "../app.ts";
 import { createGrammarCard, createSentenceCard, createVocabularyCard } from "../cards.ts";
 import { createCard, createSource, enableModels, getCard, getReviewLogs, rememberedCalls } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
@@ -21,6 +21,8 @@ const conversation = (page: Page) => chat(page).getByRole("log", { name: "Conver
 const messages = (page: Page) => conversation(page).getByRole("article");
 const questions = (page: Page) => conversation(page).getByRole("article", { name: "Question", exact: true });
 const answers = (page: Page) => conversation(page).getByRole("article", { name: "Answer", exact: true });
+/** The parts of the conversation that stand out from the rest of their text. */
+const highlights = (page: Page) => conversation(page).getByRole("strong");
 const questionField = (page: Page) => chat(page).getByRole("textbox", { name: "Ask a question", exact: true });
 const sendButton = (page: Page) => chat(page).getByRole("button", { name: "Send", exact: true });
 const progress = (page: Page) => conversation(page).getByRole("status", { name: "Generating answer", exact: true });
@@ -37,8 +39,13 @@ async function arrangeModel(): Promise<void> {
 /** Adds Goethe A1, whose AI interaction language is Hungarian, with only the card abfahren-elindulni. */
 async function createAbfahren(): Promise<void> {
   await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" });
+  await createAbfahrenCard({ id: "abfahren-elindulni", sourceId: "goethe-a1" });
+}
+
+/** Adds the card for "abfahren" from page 9 to its source. */
+async function createAbfahrenCard(card: { id: string; sourceId: string }): Promise<void> {
   await createVocabularyCard({
-    id: "abfahren-elindulni",
+    ...card,
     sourcePageNumber: 9,
     word: "abfahren",
     wordType: "VERB",
@@ -201,6 +208,27 @@ test("heads the chat by the kind of card", async ({ page }) => {
   await expect(chatHeading(page)).toHaveText("Card");
 });
 
+test("explains a card and highlights German words", async ({ page }) => {
+  await arrangeModel();
+  await answerText(JSON.stringify({ explanation: "Ez azért helyes, mert a **der Zug** szó hímnemű főnév." }));
+  await createAbfahren();
+  await revealFirstCard(page, "goethe-a1", "elindulni");
+  await openChat(page);
+  await expect(chatHeading(page)).toHaveText("abfahren");
+
+  await ask(page, "Miért der Zug?");
+
+  await expect(messages(page)).toHaveText(["Miért der Zug?", explanation]);
+  await expect(answers(page)).toHaveText([explanation]);
+  await expect(highlights(page)).toHaveText(["der Zug"]);
+  await expect(highlights(page)).toHaveCSS("color", await themeColor(page, "--warn-soft"));
+  await expect(answers(page)).not.toHaveCSS("color", await themeColor(page, "--warn-soft"));
+  await expect(questionField(page)).toHaveValue("");
+  expect((await onlyPrompt()).instructions).toContain(
+    "Put every German word or phrase in your answer, with its article, between ** and **, and nothing else.",
+  );
+});
+
 test("Enter sends the question", async ({ page }) => {
   await arrangeModel();
   await openAbfahrenChat(page);
@@ -256,6 +284,55 @@ test("takes one question at a time", async ({ page }) => {
   await expect(progress(page)).toHaveCount(0);
   await expect(questionField(page)).toBeEnabled();
   await expect(questionField(page)).toBeFocused();
+});
+
+test("answers in English for an English source", async ({ page }) => {
+  await arrangeModel();
+  await answerText(JSON.stringify({ explanation: "This is correct because **der Zug** is a masculine noun." }));
+  await createSource({
+    id: "english-ai",
+    name: "English AI",
+    languageLevel: "A1",
+    cardTypes: "VOCABULARY",
+    aiLanguage: "ENGLISH",
+  });
+  await createAbfahrenCard({ id: "abfahren-to-leave", sourceId: "english-ai" });
+  await revealFirstCard(page, "english-ai", "elindulni");
+  await openChat(page);
+  await expect(questionField(page)).toHaveAttribute("placeholder", "Ask something about the card...");
+
+  await ask(page, "Why der Zug?");
+
+  await expect(messages(page)).toHaveText([
+    "Why der Zug?",
+    "This is correct because der Zug is a masculine noun.",
+  ]);
+  await expect(answers(page)).toHaveCount(1);
+  await expect(highlights(page)).toHaveText(["der Zug"]);
+  const { instructions } = await onlyPrompt();
+  expect(instructions).toContain("a patient teacher of German for an English-speaking learner");
+  expect(instructions).toContain("Answer in English, whatever language the question is in.");
+});
+
+test("highlights only the German words and keeps the lines", async ({ page }) => {
+  await arrangeModel();
+  await answerText(
+    JSON.stringify({
+      explanation: "Az **abfahren** ige elváló igekötős.\nÍgy az **ab** a mondat végére kerül.",
+    }),
+  );
+  await openAbfahrenChat(page);
+
+  await ask(page, "Miért **ab** a végén?");
+
+  await expect(answers(page)).toHaveCount(1);
+  // The text as it is seen: a line break that is not shown would be a space.
+  expect(await answers(page).innerText()).toBe(
+    "Az abfahren ige elváló igekötős.\nÍgy az ab a mondat végére kerül.",
+  );
+  await expect(questions(page)).toHaveText(["Miért **ab** a végén?"]);
+  // Of the whole conversation, so nothing in the question is highlighted.
+  await expect(highlights(page)).toHaveText(["abfahren", "ab"]);
 });
 
 test("asks for Hungarian whatever the language of the question", async ({ page }) => {

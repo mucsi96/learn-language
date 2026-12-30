@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import type { AiLanguage } from "@/sources/api"
 import type { StudyCard } from "@/study/api"
+import { Answer } from "./Answer"
 import { type Exchange, useAskAboutCard } from "./api"
 
 /** The chat's own texts in each language the AI talks to the learner in. */
@@ -110,9 +111,9 @@ export function CardChat({
                 <article
                   aria-label="Answer"
                   lang={lang}
-                  className="max-w-[85%] self-start rounded-xl bg-secondary px-3 py-2 whitespace-pre-wrap text-secondary-foreground"
+                  className="max-w-[85%] self-start rounded-xl bg-secondary px-3 py-2 text-secondary-foreground"
                 >
-                  {answer}
+                  <Answer text={answer} />
                 </article>
               )}
             </Fragment>
