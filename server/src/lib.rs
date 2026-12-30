@@ -35,6 +35,7 @@ mod source_groups;
 mod sources;
 mod study;
 mod telemetry;
+mod typing_practice;
 mod voices;
 
 /// What handlers share. Each field is extracted on its own with `State<T>`.
@@ -73,6 +74,7 @@ pub fn app(state: AppState) -> Router {
         .merge(sources::routes())
         .merge(study::routes())
         .merge(telemetry::routes())
+        .merge(typing_practice::routes())
         .merge(voices::routes())
         .layer(
             SecFetchLayer::new(|policy| {

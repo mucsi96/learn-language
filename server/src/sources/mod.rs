@@ -226,6 +226,16 @@ pub(crate) async fn ai_language(
     Ok(Some(language))
 }
 
+/// Whether learners type their answers to the cards of the source `source_id`, or
+/// none when there is no such source.
+pub(crate) async fn typing_practice(
+    conn: &mut AsyncPgConnection,
+    source_id: &str,
+) -> diesel::QueryResult<Option<bool>> {
+    let source = store::find(conn, source_id).await?;
+    Ok(source.map(|source| source.typing_practice))
+}
+
 /// The level of the source of the book titled `title`, or none while it has
 /// none. A book without a source, found by the identifier `id`, gets one first.
 pub(crate) async fn book_level(
