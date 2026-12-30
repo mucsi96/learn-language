@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { notice } from "@/lib/notice"
+import { isBillingRefusal } from "@/provider-billing/api"
 import { useJoinTodaySession } from "@/study/api"
 import {
   languages,
@@ -48,7 +49,7 @@ export type AudioProgress = {
 /** How many texts are read at the same time, whatever card they belong to. */
 const textsAtOnce = 3
 
-/** Why a card failed when one of its texts could not be read, whatever the cause. */
+/** Why a card failed when one of its texts could not be read, unless it was refused for billing reasons. */
 const readingFailed = "Audio generation failed"
 
 /**
@@ -137,7 +138,8 @@ export function useAudioMaking(onDone: () => void) {
         `No enabled voice configurations for languages: ${unspoken.join(", ")}`
       )
 
-    const unreadable = new Set<CardMissingAudio>()
+    /** The cards with a text that could not be read, and why they fail. */
+    const unreadable = new Map<CardMissingAudio, string>()
 
     const record = async (
       card: CardMissingAudio,
@@ -152,10 +154,12 @@ export function useAudioMaking(onDone: () => void) {
       const { id: voiceId } = usable[turn % usable.length]
       advance(card.id, ({ reading }) => ({ reading: reading + 1 }))
       const sound = await readAloud({ voiceId, text, context, signal }).catch(
-        () => {
-          unreadable.add(card)
+        (error: Error) => {
+          // Billing trouble is told, whatever else happened to the card's other texts.
+          if (isBillingRefusal(error)) unreadable.set(card, error.message)
+          else if (!unreadable.has(card)) unreadable.set(card, readingFailed)
           advance(card.id, ({ reading }) => ({ reading: reading - 1 }))
-          throw new Error(readingFailed)
+          throw error
         }
       )
       if (!sound) throw signal.reason
@@ -181,7 +185,8 @@ export function useAudioMaking(onDone: () => void) {
         show(card.id, { state: "completed" })
         return true
       } catch (error) {
-        show(card.id, { state: "failed", reason: (error as Error).message })
+        const reason = unreadable.get(card) ?? (error as Error).message
+        show(card.id, { state: "failed", reason })
         return false
       }
     }
