@@ -33,7 +33,7 @@ let answers;
 let requests;
 /** @type {{ language: string, texts: string[], prompt: string }[]} */
 let translations;
-/** @type {{ material: { sentence: string }, prompt: string }[]} */
+/** @type {{ material: { sentence: string } | { context: string }, prompt: string }[]} */
 let sceneRequests;
 /**
  * What is held back until it is released: the answers of a model or a voice, by
@@ -366,7 +366,7 @@ const arranged = (read, chat) => async (body, address) => {
   const text =
     answers.modelTexts[model] ??
     answers.checks[typed] ??
-    (asked ? arrangedAnswer(model, asked) : answers.scenes[material?.sentence]) ??
+    (asked ? arrangedAnswer(model, asked) : answers.scenes[material?.sentence ?? material?.context]) ??
     answers.text;
   return text === undefined ? refusal(503, "No chat answer was arranged") : chat(model, text);
 };

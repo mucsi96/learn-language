@@ -1,8 +1,8 @@
 // Who may have pictures made: the browser tests stand in for the gateway with a
 // token that may create decks, so a refusal can only be seen here. Also what each
-// provider is asked, which no page shows.
+// provider is asked, which no page shows, and contexts that no page sends.
 import { expect, test } from "vitest";
-import { aiRequests, answerScenes, drawPicture, makePictures } from "../ai.ts";
+import { aiRequests, answerScenes, drawPicture, makePictures, sceneRequests } from "../ai.ts";
 import { getAccessToken, getReaderAccessToken } from "../auth.ts";
 import { createVocabularyCard } from "../cards.ts";
 import { createSource, enableModels, rememberedCalls, setImageCounts } from "../db.ts";
@@ -87,6 +87,32 @@ test("refuses learners without permission to create decks", async () => {
       }),
     },
   ]);
+});
+
+test("refuses a context that is too long and ignores a blank one", async () => {
+  await setImageCounts([{ model: "gpt-image-2.6-flare-medium", count: 1 }]);
+  await enableModels([{ model: "gemini-3.1-pro-preview", task: "IMAGE_DESCRIPTION", primary: true }]);
+  await answerScenes(["A woman asks a conductor beside a waiting train"]);
+  await drawPicture("gpt-image-2.6-flare", redPicture);
+  const learner = await getAccessToken();
+  const requestPictures = (context: string) =>
+    fromApp("image-generation-jobs", learner, "POST", { sentence: "Wann fährt der Zug ab?", context });
+
+  const refusal = await requestPictures("a".repeat(501));
+
+  expect(refusal.status).toBe(400);
+  expect(await refusal.json()).toEqual({ error: "Bad request" });
+  expect(await rememberedCalls()).toEqual([]);
+  expect(await aiRequests()).toEqual([]);
+
+  const accepted = await requestPictures(" ");
+
+  expect(accepted.status).toBe(201);
+  // Until the picture is logged, too, so that nothing of it reaches the next test.
+  await expect.poll(async () => (await rememberedCalls()).length, { timeout: 3000 }).toBe(2);
+  const questions = await sceneRequests();
+  expect(questions.map(({ material }) => material)).toEqual([{ sentence: "Wann fährt der Zug ab?" }]);
+  expect(questions[0].prompt).toContain("Number of scenes: 1.");
 });
 
 /** The form every provider is asked to answer in. */
