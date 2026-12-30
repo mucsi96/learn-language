@@ -12,6 +12,7 @@ const port = 8154;
 /**
  * @type {{
  *   text?: string,
+ *   modelTexts: Record<string, string>,
  *   scenes: Record<string, string>,
  *   drafts: { model?: string, answers: Record<string, Record<string, string>> }[],
  *   chatTokens: { input: number, answer: number, thinking: number },
@@ -46,6 +47,7 @@ function release(name) {
 /** Forgets every answer and request. Answers still held back become refusals. */
 function reset() {
   answers = {
+    modelTexts: {},
     scenes: {},
     drafts: [],
     chatTokens: { input: 150, answer: 30, thinking: 20 },
@@ -342,7 +344,8 @@ const arranged = (read, chat) => async (body, address) => {
   await Promise.all(names.map((name) => held.get(name)?.promise));
   const refused = arrangedRefusal(...names);
   if (refused) return refused;
-  const text = (asked ? arrangedAnswer(model, asked) : arrangedScenes(prompt)) ?? answers.text;
+  const text =
+    answers.modelTexts[model] ?? (asked ? arrangedAnswer(model, asked) : arrangedScenes(prompt)) ?? answers.text;
   return text === undefined ? refusal(503, "No chat answer was arranged") : chat(model, text);
 };
 
@@ -411,6 +414,7 @@ function answer(method, url, headers, body) {
       answers = {
         ...answers,
         ...body,
+        modelTexts: { ...answers.modelTexts, ...body.modelTexts },
         scenes: { ...answers.scenes, ...body.scenes },
         pictures: { ...answers.pictures, ...body.pictures },
         scenePictures: { ...answers.scenePictures, ...body.scenePictures },

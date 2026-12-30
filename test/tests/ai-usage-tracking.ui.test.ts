@@ -24,6 +24,7 @@ import {
 import { listen } from "../audio.ts";
 import { createGrammarCard, createVocabularyCard } from "../cards.ts";
 import {
+  createApiToken,
   createSource,
   createVoices,
   enableModels,
@@ -32,6 +33,7 @@ import {
   rememberedUsage,
   setImageCounts,
 } from "../db.ts";
+import { lookUp } from "../ebook-dictionary.ts";
 import { expect, test } from "../fixtures.ts";
 import { redPicture } from "../pictures.ts";
 import { restart } from "../pod.ts";
@@ -99,6 +101,10 @@ const comparisons = async (page: Page) =>
     const [model, ...marks] = Model.split(/\s+/);
     return { model, marks, diff: Diff.split(/\s+/).filter(Boolean) };
   });
+
+/** `comparisons` in the order of the models' names: models asked at the same time may answer in any order. */
+const comparisonsByModel = async (page: Page) =>
+  (await comparisons(page)).sort((one, other) => one.model.localeCompare(other.model));
 
 /**
  * Checks that the row of a call shows it rated with `rating` stars, or not rated
@@ -270,7 +276,7 @@ test("shows and remembers the cost of a picture", async ({ page }) => {
       outputTokens: 50,
       inputCharacters: null,
       costUsd: 0.00225,
-      response: JSON.stringify({ scenes }),
+      response: JSON.stringify({ scenes }, null, 2),
     },
     ...imageModels.map((model) => ({
       model: `${model}-medium`,
@@ -1446,9 +1452,8 @@ test("compares the answers of two models that translate a sentence", async ({ pa
   await completeDraft(page, "grammatik");
   await page.goto(address);
 
-  // Both models are asked at the same time, so either call may be the newer one.
   await expect
-    .poll(async () => (await comparisons(page)).sort((one, other) => one.model.localeCompare(other.model)))
+    .poll(() => comparisonsByModel(page))
     .toEqual([
       { model: "gemini-3.1-pro-preview", marks: ["primary"], diff: [] },
       { model: "gpt-5.6-sol", marks: [], diff: ["+1", "-1"] },
@@ -1473,9 +1478,8 @@ test("compares only answers to the same question", async ({ page }) => {
   await page.goto(address);
   await chooseOption(page, operationFilter(page), "Classification");
 
-  // Both models are asked at the same time, so either call may be the newer one.
   await expect
-    .poll(async () => (await comparisons(page)).sort((one, other) => one.model.localeCompare(other.model)))
+    .poll(() => comparisonsByModel(page))
     .toEqual([
       { model: "gpt-5.6-sol", marks: ["primary"], diff: [] },
       { model: "gpt-5.6-sol", marks: ["primary"], diff: [] },
@@ -1488,6 +1492,151 @@ test("compares only answers to the same question", async ({ page }) => {
   await expect
     .poll(() => comparisons(page))
     .toEqual(Array(3).fill({ model: "gpt-5.6-sol", marks: [], diff: [] }));
+});
+
+test("the same answer written differently is identical", async ({ page }) => {
+  await enableModels([
+    { model: "gpt-5.6-sol", task: "TRANSLATION", primary: true },
+    { model: "grok-4.6", task: "TRANSLATION" },
+  ]);
+  await createSource({ id: "grammatik", name: "Grammatik", languageLevel: "A1", cardTypes: "GRAMMAR" });
+  const german = "Ich bin nach Hause gegangen.";
+  await createGrammarCard({ id: "gehen-perfekt", sourceId: "grammatik", readiness: "DRAFT", german });
+  await answerText('{"hungarian":["Hazamentem."]}', "gpt-5.6-sol");
+  await answerText(
+    '{\n\t"remark": "Perfekt mit sein",\n\t"hungarian":\n\t[\n\t\t"Hazamentem."\n\t]\n}\n',
+    "grok-4.6",
+  );
+
+  await completeDraft(page, "grammatik");
+  await page.goto(address);
+
+  await expect
+    .poll(() => comparisonsByModel(page))
+    .toEqual([
+      { model: "gpt-5.6-sol", marks: ["primary"], diff: [] },
+      { model: "grok-4.6", marks: [], diff: ["identical"] },
+    ]);
+
+  await starButton(callRow(page, "grok-4.6"), 4).click();
+
+  await expectRating(callRow(page, "grok-4.6"), 4);
+  await expectRating(callRow(page, "gpt-5.6-sol"), 4);
+
+  await callRow(page, "grok-4.6").click();
+
+  await expect
+    .poll(() => textLines(comparison(page)))
+    .toEqual(["Diff vs Primary", "{", '"hungarian": [', '"Hazamentem."', "]", "}"]);
+  await expect(page.getByText("Perfekt mit sein")).toHaveCount(0);
+});
+
+test("answers that differ in one value differ in one line", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await enableModels([
+    { model: "gpt-5.6-sol", task: "CLASSIFICATION", primary: true },
+    { model: "gpt-5.6-sol", task: "TRANSLATION", primary: true },
+    { model: "grok-4.6", task: "TRANSLATION" },
+  ]);
+  await createSource({ id: "wortschatz", name: "Wortschatz", languageLevel: "A1", cardTypes: "VOCABULARY" });
+  await createVocabularyCard({
+    id: "lernen",
+    sourceId: "wortschatz",
+    readiness: "DRAFT",
+    word: "lernen",
+    english: "to learn",
+    swissGerman: "lerne",
+    examples: [
+      { german: "Ich lerne Deutsch.", english: "I am learning German.", swissGerman: "Ich lerne Dütsch." },
+      { german: "Wir lernen zusammen.", english: "We learn together.", swissGerman: "Mir lerned zäme." },
+    ],
+  });
+  const hungarian = { lernen: "tanulni", "Wir lernen zusammen.": "Együtt tanulunk." };
+  await answerDrafts(
+    { wordType: { lernen: "VERB" }, hungarian: { ...hungarian, "Ich lerne Deutsch.": "Németül tanulok." } },
+    "gpt-5.6-sol",
+  );
+  await answerDrafts({ hungarian: { ...hungarian, "Ich lerne Deutsch.": "Németet tanulok." } }, "grok-4.6");
+
+  await completeDraft(page, "wortschatz");
+  await page.goto(address);
+  const row = callRow(page, "grok-4.6");
+
+  await expect(row.getByRole("cell", { name: "+1 -1", exact: true })).toBeVisible();
+
+  await row.click();
+
+  await expect
+    .poll(() => textLines(comparison(page)))
+    .toEqual([
+      "Diff vs Primary",
+      "{",
+      '"hungarian": [',
+      '"tanulni",',
+      '-     "Németül tanulok.",',
+      '+     "Németet tanulok.",',
+      '"Együtt tanulunk."',
+      "]",
+      "}",
+    ]);
+
+  await copyButton(page).click();
+
+  await expect
+    .poll(() => clipboardText(page))
+    .toBe(
+      [
+        "{",
+        '  "hungarian": [',
+        '    "tanulni",',
+        '    "Németet tanulok.",',
+        '    "Együtt tanulunk."',
+        "  ]",
+        "}",
+      ].join("\n"),
+    );
+});
+
+test("remembers values in the order they were asked for", async ({ page }) => {
+  await enableModels([{ model: "gpt-5.5", task: "TRANSLATION", primary: true }]);
+  const token = "dictionary-token-of-the-kindle";
+  await createApiToken({ name: "Kindle", scope: "DICTIONARY", token });
+  await answerText(
+    JSON.stringify({
+      forms: ["die Häuser"],
+      exampleTranslation: "A ház kicsi.",
+      example: "Das Haus ist klein.",
+      translation: "a ház",
+      baseForm: "das Haus",
+    }),
+  );
+
+  const explained = await lookUp({
+    token,
+    bookTitle: "Level Book",
+    targetLanguage: "hu",
+    sentence: "Wir sehen ein Haus.",
+    highlightedWord: "Haus",
+  });
+  expect(explained.status).toBe(200);
+  await page.goto(address);
+  await callRow(page, "gpt-5.5").click();
+
+  await expect
+    .poll(() => response(page).getByRole("paragraph").innerText())
+    .toBe(
+      [
+        "{",
+        '  "baseForm": "das Haus",',
+        '  "translation": "a ház",',
+        '  "example": "Das Haus ist klein.",',
+        '  "exampleTranslation": "A ház kicsi.",',
+        '  "forms": [',
+        '    "die Häuser"',
+        "  ]",
+        "}",
+      ].join("\n"),
+    );
 });
 
 test("copies a response", async ({ page, context }) => {

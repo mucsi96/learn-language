@@ -16,9 +16,12 @@ export function answerScenes(scenes: string[], sentence?: string): Promise<void>
   return sentence === undefined ? answerText(text) : post("control", { scenes: { [sentence]: text } });
 }
 
-/** Makes every chat model answer with this text. */
-export function answerText(text: string): Promise<void> {
-  return post("control", { text });
+/**
+ * Makes every chat model answer with this text when nothing else is arranged for what it is asked, or only `model`,
+ * by the provider's name for it, whatever it is asked.
+ */
+export function answerText(text: string, model?: string): Promise<void> {
+  return post("control", model === undefined ? { text } : { modelTexts: { [model]: text } });
 }
 
 /** What models answer about drafts: the word type and gender of each German word, and by language the translation of each German text. */
