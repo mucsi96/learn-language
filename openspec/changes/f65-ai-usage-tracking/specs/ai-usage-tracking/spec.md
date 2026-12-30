@@ -151,6 +151,44 @@ leads to several.
 - **THEN** of the four rows with the Operation "Classification", the two by "gpt-5.6-sol" are marked "primary" and the two by "grok-4.6" show "identical"
 - **AND** none of the three rows with the Operation "Translation" is marked "primary" or shows anything under "Diff"
 
+### Requirement: Layout of a remembered answer
+
+A chat answer the product can use SHALL be remembered in one uniform, readable layout, whatever spacing,
+line breaks or order the model used: only the values that were asked for, in the order they were asked for,
+each on its own line with its name; the entries of a list each on a line of their own, in the model's order;
+every level indented by two more spaces. The values themselves SHALL stay as the model gave them. The
+response SHALL be shown, compared, rated and copied in this layout. An answer that cannot be read stays
+empty (see "Calls that are logged").
+
+#### Scenario: The same answer written differently is identical
+
+- **GIVEN** a signed-in learner without remembered AI calls, with "gpt-5.6-sol" (primary) and "grok-4.6" enabled for Translation, and the JSON source "Grammatik" (identifier grammatik, card type Grammar) holding the draft grammar card gehen-perfekt for "Ich bin nach Hause gegangen." without a translation
+- **WHEN** the learner completes gehen-perfekt, "gpt-5.6-sol" answers "Hazamentem." with its whole answer on one line, "grok-4.6" answers "Hazamentem." with its answer spread over several lines and, before the translation, the remark "Perfekt mit sein" that was not asked for, and the learner opens the Model Usage page
+- **THEN** the row "gpt-5.6-sol" is marked "primary" and the row "grok-4.6" shows "identical"
+- **WHEN** the learner clicks "Rate 4 stars" in the row "grok-4.6"
+- **THEN** both rows show a rating of 4 stars
+- **WHEN** the learner clicks the row "grok-4.6"
+- **THEN** "Hazamentem." is shown on a line of its own, no line has a sign, and "Perfekt mit sein" is not shown
+
+#### Scenario: Answers that differ in one value
+
+- **GIVEN** a signed-in learner without remembered AI calls, with "gpt-5.6-sol" as the only enabled and primary model of Classification, "gpt-5.6-sol" (primary) and "grok-4.6" enabled for Translation, and the JSON source "Wortschatz" (identifier wortschatz, card type Vocabulary) holding the draft vocabulary card lernen for "lernen" with the examples "Ich lerne Deutsch." and "Wir lernen zusammen.", the word and both examples with their English and Swiss German translations but without Hungarian ones
+- **WHEN** the learner completes lernen, "gpt-5.6-sol" answers that it is a verb and translates "tanulni", "Németül tanulok." and "Együtt tanulunk.", "grok-4.6" translates "tanulni", "Németet tanulok." and "Együtt tanulunk.", both with their whole answer on one line, and the learner opens the Model Usage page
+- **THEN** the row "grok-4.6" shows "+1" and "-1" under "Diff"
+- **WHEN** the learner clicks the row "grok-4.6"
+- **THEN** under "Diff vs Primary" the line with "tanulni" has no sign, the next line begins with "- " and holds "Németül tanulok.", the next begins with "+ " and holds "Németet tanulok.", and the next, with "Együtt tanulunk.", has no sign
+- **AND** no other line has a sign
+- **WHEN** the learner clicks "Copy to clipboard"
+- **THEN** the clipboard holds "tanulni", "Németet tanulok." and "Együtt tanulunk." on three consecutive lines, indented alike and without signs, and does not hold "Németül tanulok."
+
+#### Scenario: Values are remembered in the order they were asked for
+
+- **GIVEN** a signed-in learner without remembered AI calls, the dictionary token "Kindle" (see `ebook-dictionary`), and "gpt-5.5" as the only enabled and primary model of Translation
+- **WHEN** the e-reader looks up "Haus" from "Wir sehen ein Haus." in the book "Level Book", into Hungarian, and "gpt-5.5" answers on one line, in this order, with the form "die Häuser", the example's translation "A ház kicsi.", the example "Das Haus ist klein.", the translation "a ház" and the base form "das Haus"
+- **AND** the learner opens the Model Usage page and clicks the row "gpt-5.5"
+- **THEN** the response shows, from top to bottom and each on a line of its own, "das Haus", "a ház", "Das Haus ist klein.", "A ház kicsi." and "die Häuser"
+- **AND** the first four lines are indented by two spaces and the line with "die Häuser" by four
+
 ### Requirement: Primary answer of a request
 
 When the table holds two or more calls of one request, exactly one of them SHALL be marked "primary"
@@ -241,8 +279,8 @@ SHALL also differ in color. The primary answer itself SHALL open under "Response
 ### Requirement: Copying an answer
 
 An opened answer SHALL offer a button named "Copy to clipboard", with the same text as its hint. Clicking
-it SHALL put the call's full response on the clipboard exactly as the model gave it, also when the
-comparison is shown, and SHALL leave the answer open.
+it SHALL put the call's full response on the clipboard, exactly as it is remembered and without the signs
+of a comparison, also when the comparison is shown, and SHALL leave the answer open.
 
 #### Scenario: Shows copy to clipboard button in expanded state
 
@@ -267,7 +305,8 @@ For each AI call the product SHALL remember the model, whether it was a chat, im
 the task it was made for, when it was made, how long it took, its cost in US dollars and what it
 used: input and output tokens for a chat call, the number of images and the input and output tokens
 for an image call, the number of characters for an audio call. For a chat call it SHALL also remember
-the model's response, the request it answered and the learner's rating from 1 to 5, if there is one.
+the model's response (see "Layout of a remembered answer"), the request it answered and the learner's
+rating from 1 to 5, if there is one.
 
 #### Scenario: Remembered calls survive a restart
 
