@@ -21,6 +21,7 @@ use crate::chat_model_settings::{self, ChatTask, TaskModels};
 use crate::db::DbPool;
 use crate::error::AppError;
 use crate::extract;
+use crate::image_limits::ImageTurns;
 use crate::images::{self, NewPicture};
 use crate::sources::CardType;
 
@@ -86,12 +87,13 @@ pub async fn complete(
     _: CreateDeck,
     State(pool): State<DbPool>,
     State(ai): State<AiClient>,
+    State(turns): State<ImageTurns>,
     extract::Json(CardToComplete { id }): extract::Json<CardToComplete>,
 ) -> Sse<impl Stream<Item = Result<Event, axum::Error>>> {
     let (sender, events) = mpsc::channel(1);
     let mut work = JoinSet::new();
     work.spawn(async move {
-        let outcome = match complete_draft(&ai, &pool, &id, &sender).await {
+        let outcome = match complete_draft(&ai, &pool, &turns, &id, &sender).await {
             Ok(text) => CompletionEvent::Completed { text },
             Err(error) => CompletionEvent::Failed {
                 reason: error.report().1.into_owned(),
@@ -115,6 +117,7 @@ pub async fn complete(
 async fn complete_draft(
     ai: &AiClient,
     pool: &DbPool,
+    turns: &ImageTurns,
     id: &str,
     events: &mpsc::Sender<CompletionEvent>,
 ) -> Result<String, AppError> {
@@ -136,7 +139,8 @@ async fn complete_draft(
         CardType::Vocabulary => {
             let draft = WordDraft::read(&data).map_err(unusable)?;
             let completed = complete_word(ai, pool, &draft, events).await?;
-            pictures = make_pictures(ai, pool, draft.word(), draft.examples(), events).await?;
+            let (word, examples) = (draft.word(), draft.examples());
+            pictures = make_pictures(ai, pool, turns, word, examples, events).await?;
             let completed = draft::replace_pictures(completed, &pictures);
             (draft.word(), completed, Readiness::InReview)
         }
@@ -146,7 +150,7 @@ async fn complete_draft(
             let mut completed = draft.completed(&translations);
             if card_type == CardType::Speech {
                 let sentence = draft.sentence();
-                pictures = make_pictures(ai, pool, sentence, &[sentence], events).await?;
+                pictures = make_pictures(ai, pool, turns, sentence, &[sentence], events).await?;
                 completed = draft::replace_pictures(completed, &pictures);
             }
             (draft.sentence(), completed, Readiness::InReview)
@@ -287,13 +291,15 @@ async fn translate_sentence(
 }
 
 /// Makes the pictures of each of the `sentences` of the card known by `text`,
-/// all at the same time, with every enabled image model. Returns a list for each
-/// sentence, in their order, or no list when no model is enabled or none can
-/// describe the scenes, which does not keep the card from being completed. Tells
-/// `events` how many are being drawn, whenever that changes.
+/// all at the same time as far as `turns` allows, with every enabled image
+/// model. Returns a list for each sentence, in their order, or no list when no
+/// model is enabled or none can describe the scenes, which does not keep the
+/// card from being completed. Tells `events` how many are being drawn, whenever
+/// that changes.
 async fn make_pictures(
     ai: &AiClient,
     pool: &DbPool,
+    turns: &ImageTurns,
     text: &str,
     sentences: &[&str],
     events: &mpsc::Sender<CompletionEvent>,
@@ -317,9 +323,9 @@ async fn make_pictures(
     // Owns `active`, so the changes end with the last drawing.
     let illustrate = async {
         let active = active;
-        let illustrations = sentences
-            .iter()
-            .map(|sentence| images::illustrate(ai, pool, chat_model, &models, sentence, &active));
+        let illustrations = sentences.iter().map(|sentence| {
+            images::illustrate(ai, pool, turns, chat_model, &models, sentence, &active)
+        });
         future::join_all(illustrations).await
     };
     let tell_changes = async {

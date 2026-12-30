@@ -24,12 +24,15 @@ import {
   createSource,
   enableModels,
   getCard,
+  imageCallTimes,
   rememberedCalls,
   rememberedUsage,
   setImageCounts,
+  setImageLimits,
 } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { bluePicture, greenPicture, redPicture, yellowPicture } from "../pictures.ts";
+import { restart } from "../pod.ts";
 import { billingReason, billingRefusals, openAiRefusal } from "../provider-billing.ts";
 
 const goetheA1 = { id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" };
@@ -197,6 +200,10 @@ const scenes = [
   "A man checks his watch on an empty platform",
   "Two friends run along a platform with their suitcases",
   "A child waves from the window of a train",
+  "A cyclist lifts a bicycle into a carriage",
+  "A grandmother hugs her grandson beside a train door",
+  "A musician carries a cello through a station hall",
+  "A dog sleeps under a bench beside the tracks",
 ];
 
 /**
@@ -1124,6 +1131,178 @@ async function expectOnlyBillingFailure(page: Page): Promise<void> {
   await expect(addButton(page)).toBeEnabled();
   await expect(figures(page)).toHaveCount(0);
 }
+
+/** The image models asked for a picture so far, by their provider's names, in the order they were asked. */
+async function modelsAsked(): Promise<unknown[]> {
+  const requests = await aiRequests();
+  return requests.filter(({ path }) => path === "/openai/v1/images/generations").map(({ body }) => body.model);
+}
+
+/** Waits until the page has asked twice more how far its pictures are, which is when a waiting one tries again. */
+async function askedAgain(page: Page): Promise<void> {
+  for (let i = 0; i < 2; i++) {
+    await page.waitForResponse(
+      (response) => response.request().method() === "GET" && response.url().includes("/api/image-generation-jobs?"),
+    );
+  }
+}
+
+/** Checks that the last remembered picture was asked for at least 60 seconds after the first. */
+async function expectAMinuteApart(): Promise<void> {
+  const times = await imageCallTimes();
+  expect(times[times.length - 1].getTime() - times[0].getTime()).toBeGreaterThanOrEqual(60_000);
+}
+
+test("the third picture waits for the next minute", async ({ page }) => {
+  test.setTimeout(150_000);
+  // Pictures of the tests before count for a minute.
+  await restart("server");
+  await arrangeModels({ [flare]: 3 });
+  await setImageLimits({ perMinute: 2 });
+  await drawPicture(flare, redPicture);
+  await createAbfahren([{ german: zugAb, chosen: true }]);
+  await openAbfahren(page);
+
+  await addButton(page).click();
+
+  await expect(pictures(page, zugAb)).toHaveCount(2);
+  await askedAgain(page);
+  await expect(pictures(page, zugAb)).toHaveCount(2);
+  await expect(placeholders(page)).toHaveText(["GPT Image 2.6 Flare"]);
+  await expect(figures(page)).toHaveText(Array<string>(3).fill("GPT Image 2.6 Flare"));
+  await expect(addButton(page)).toBeDisabled();
+  expect(await modelsAsked()).toEqual([flare, flare]);
+
+  await expect(pictures(page, zugAb)).toHaveCount(3, { timeout: 75_000 });
+
+  await expect(updated(page)).toBeVisible();
+  await expect(placeholders(page)).toHaveCount(0);
+  expect(await modelsAsked()).toEqual([flare, flare, flare]);
+  await expectAMinuteApart();
+});
+
+test("two examples share the limit per minute", async ({ page }) => {
+  test.setTimeout(150_000);
+  // Pictures of the tests before count for a minute.
+  await restart("server");
+  await arrangeModels({ [flare]: 1 });
+  await setImageLimits({ perMinute: 1 });
+  await drawPicture(flare, redPicture);
+  await createAbfahren([{ german: zwoelfUhr, chosen: true }, { german: zugAb }]);
+  await openAbfahren(page);
+
+  await addButton(example(page, 1)).click();
+  await expect(pictures(example(page, 1), zwoelfUhr)).toHaveCount(1);
+  await addButton(example(page, 2)).click();
+
+  await expect(placeholders(example(page, 2))).toHaveText(["GPT Image 2.6 Flare"]);
+  await askedAgain(page);
+  await expect(placeholders(example(page, 2))).toHaveCount(1);
+  expect(await modelsAsked()).toEqual([flare]);
+
+  await expect(pictures(example(page, 2), zugAb)).toHaveCount(1, { timeout: 75_000 });
+
+  await expect(placeholders(page)).toHaveCount(0);
+  await expectAMinuteApart();
+});
+
+test("asks for all pictures at once without a limit per minute", async ({ page }) => {
+  await arrangeModels({ [flare]: 8 });
+  await setImageLimits({ perMinute: 0 });
+  await drawPicture(flare, redPicture);
+  await holdPictures(flare);
+  await createAbfahren([{ german: zugAb, chosen: true }]);
+  await openAbfahren(page);
+
+  await addButton(page).click();
+
+  // None is ready yet, so none has waited for another.
+  await expect.poll(modelsAsked).toEqual(Array<string>(8).fill(flare));
+  await expect(placeholders(page)).toHaveCount(8);
+
+  await releasePictures(flare);
+
+  await expect(pictures(page, zugAb)).toHaveCount(8);
+});
+
+test("makes one picture after the other", async ({ page }) => {
+  await arrangeModels({ [sunburst]: 1, [flare]: 1 });
+  await setImageLimits({ maxConcurrent: 1 });
+  await drawPicture(sunburst, redPicture);
+  await drawPicture(flare, yellowPicture);
+  await holdPictures(sunburst);
+  await holdPictures(flare);
+  await createAbfahren([{ german: zugAb, chosen: true }]);
+  await openAbfahren(page);
+
+  await addButton(page).click();
+
+  await expect.poll(modelsAsked).toEqual([sunburst]);
+  await askedAgain(page);
+  await expect(placeholders(page)).toHaveText(["GPT Image 2.6 Sunburst", "GPT Image 2.6 Flare"]);
+  expect(await modelsAsked()).toEqual([sunburst]);
+
+  await releasePictures(sunburst);
+
+  await expectColors(page, zugAb, [redPicture.color]);
+  await expect.poll(modelsAsked).toEqual([sunburst, flare]);
+  await expect(placeholders(page)).toHaveText(["GPT Image 2.6 Flare"]);
+
+  await releasePictures(flare);
+
+  await expectColors(page, zugAb, [redPicture.color, yellowPicture.color]);
+});
+
+test("a failed picture makes room for the next", async ({ page }) => {
+  await arrangeModels({ [sunburst]: 1, [flare]: 1 });
+  await setImageLimits({ maxConcurrent: 1 });
+  // No picture is arranged for Sunburst, so it fails once it is released.
+  await drawPicture(flare, redPicture);
+  await holdPictures(sunburst);
+  await createAbfahren([{ german: zugAb, chosen: true }]);
+  await openAbfahren(page);
+
+  await addButton(page).click();
+  await expect.poll(modelsAsked).toEqual([sunburst]);
+  await askedAgain(page);
+  expect(await modelsAsked()).toEqual([sunburst]);
+  await releasePictures(sunburst);
+
+  await expect(updated(page)).toBeVisible();
+  expect(await modelsAsked()).toEqual([sunburst, flare]);
+  await expect(figures(page)).toHaveText(["GPT Image 2.6 Flare"]);
+  await expectColors(page, zugAb, [redPicture.color]);
+  expect((await storedAbfahren()).examples[0].images).toEqual([
+    { id: expect.any(String), isFavorite: false, model: "GPT Image 2.6 Flare" },
+  ]);
+});
+
+test("leaving gives up the pictures that wait", async ({ page }) => {
+  test.setTimeout(180_000);
+  // Pictures of the tests before count for a minute.
+  await restart("server");
+  await arrangeModels({ [flare]: 2 });
+  await setImageLimits({ perMinute: 1 });
+  await drawPicture(flare, redPicture);
+  await createAbfahren([{ german: zugAb, chosen: true }]);
+  await openAbfahren(page);
+
+  await addButton(page).click();
+  await expect(pictures(page, zugAb)).toHaveCount(1);
+  await expect(placeholders(page)).toHaveCount(1);
+  await page.getByRole("banner").getByRole("link", { name: "Learn language", exact: true }).click();
+  await expect(page).toHaveURL("/");
+  // A fixed time, because nothing may happen in it: the limit allows the second picture after one minute.
+  await page.waitForTimeout(120_000);
+
+  expect(await modelsAsked()).toEqual([flare]);
+  expect((await rememberedCalls()).filter(({ task }) => task === "IMAGE_GENERATION")).toHaveLength(1);
+  expect((await storedAbfahren()).examples[0].images ?? []).toEqual([]);
+
+  await openAbfahren(page);
+
+  await expect(figures(page)).toHaveCount(0);
+});
 
 test("marks a new picture as favourite", async ({ page }) => {
   await arrangeModels({ [sunburst]: 1, [flare]: 3 });

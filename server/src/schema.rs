@@ -165,6 +165,14 @@ pub mod learn_language {
     }
 
     diesel::table! {
+        learn_language.rate_limit_settings (key) {
+            #[max_length = 255]
+            key -> Varchar,
+            value -> Int4,
+        }
+    }
+
+    diesel::table! {
         learn_language.review_logs (id) {
             id -> Int4,
             rating -> Int4,
@@ -292,6 +300,7 @@ pub mod learn_language {
         model_usage_logs,
         pomodoro_timers,
         provider_billing_issues,
+        rate_limit_settings,
         review_logs,
         source_groups,
         sources,

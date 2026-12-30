@@ -14,7 +14,10 @@ const pool = new pg.Pool({
   password: "postgres",
 });
 
-/** Empties every app table, keeping Diesel's migration table, and resets the AI providers' stand-in. */
+/**
+ * Empties every app table, keeping Diesel's migration table, and resets the AI providers' stand-in. Pictures are
+ * not limited per minute then: those of earlier tests would count towards the limit of a product just set up.
+ */
 export async function resetState(): Promise<void> {
   await resetAi();
   const { rows } = await pool.query<{ table_name: string }>(
@@ -26,6 +29,7 @@ export async function resetState(): Promise<void> {
     const tables = rows.map(({ table_name }) => `learn_language."${table_name}"`).join(", ");
     await pool.query(`TRUNCATE ${tables} RESTART IDENTITY CASCADE`);
   }
+  await setImageLimits({ perMinute: 0 });
 }
 
 /** A source as the tests arrange it: by default a JSON source with simple cards and limited to 50 cards and 50 new cards a day. */
@@ -246,6 +250,20 @@ export async function forgetImageCountSetup(): Promise<void> {
   await forgetMigration(imageCountSetupVersion);
 }
 
+/** How many pictures the product may ask image models for in a minute, and have made at the same time; 0 for no limit. */
+export type ImageLimits = { perMinute: number; maxConcurrent: number };
+
+/** Makes the product remember the given limits; the others stay as they are. */
+export async function setImageLimits({ perMinute, maxConcurrent }: Partial<ImageLimits>): Promise<void> {
+  await pool.query(
+    `INSERT INTO learn_language.rate_limit_settings (key, value)
+     SELECT * FROM (VALUES ('image-per-minute', $1::int), ('image-max-concurrent', $2::int)) AS t (key, value)
+     WHERE value IS NOT NULL
+     ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
+    [perMinute, maxConcurrent],
+  );
+}
+
 /** A voice chosen to read cards aloud, as stored. */
 export type VoiceRow = {
   /** Its identifier at ElevenLabs. */
@@ -369,6 +387,16 @@ export async function rememberedCalls(): Promise<StoredCall[]> {
      FROM learn_language.model_usage_logs ORDER BY id`,
   );
   return rows;
+}
+
+/** When each remembered picture was asked for, in that order. */
+export async function imageCallTimes(): Promise<Date[]> {
+  // The column holds UTC without a time zone.
+  const { rows } = await pool.query<{ madeAt: Date }>(
+    `SELECT created_at AT TIME ZONE 'UTC' AS "madeAt" FROM learn_language.model_usage_logs
+     WHERE model_type = 'IMAGE' ORDER BY created_at`,
+  );
+  return rows.map(({ madeAt }) => madeAt);
 }
 
 /** Runs `action` while no AI call of `type`, such as `AUDIO`, can be remembered. */
