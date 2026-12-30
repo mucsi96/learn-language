@@ -1,7 +1,18 @@
 import type { Page } from "@playwright/test";
-import { acceptWork, aiRequests, answerText, holdAnswers, refuseWork, releaseAnswers, transcribe } from "../ai.ts";
+import {
+  acceptWork,
+  aiRequests,
+  answerText,
+  answerTranscription,
+  holdAnswers,
+  refuseWork,
+  releaseAnswers,
+  transcribe,
+  transcriptionRequests,
+} from "../ai.ts";
 import {
   chooseOption,
+  edges,
   expectNoSidewaysScrolling,
   expectNoSidewaysScrollingIn,
   goWithinApp,
@@ -10,8 +21,19 @@ import {
   timeZoneWhereItIs,
 } from "../app.ts";
 import { createGrammarCard, createSentenceCard, createVocabularyCard } from "../cards.ts";
-import { createCard, createSource, enableModels, getCard, getReviewLogs, rememberedCalls } from "../db.ts";
+import {
+  billingIssues,
+  createCard,
+  createSource,
+  enableModels,
+  getCard,
+  getReviewLogs,
+  rememberedCalls,
+  rememberedUsage,
+  whileCallsCannotBeLogged,
+} from "../db.ts";
 import { expect, test } from "../fixtures.ts";
+import { arrangeMicrophone, hearFor, microphoneUses, secondsHeard } from "../microphone.ts";
 import { billingAlert, billingAlertHeadings, billingReason, billingRefusals, openAiRefusal } from "../provider-billing.ts";
 
 // Calls made moments ago are then always of the learner's today, and so are the cards due.
@@ -33,9 +55,12 @@ const answers = (page: Page) => conversation(page).getByRole("article", { name: 
 const highlights = (page: Page) => conversation(page).getByRole("strong");
 const questionField = (page: Page) => chat(page).getByRole("textbox", { name: "Ask a question", exact: true });
 const sendButton = (page: Page) => chat(page).getByRole("button", { name: "Send", exact: true });
+const speakButton = (page: Page) => chat(page).getByRole("button", { name: "Speak", exact: true });
+const stopButton = (page: Page) => chat(page).getByRole("button", { name: "Stop recording", exact: true });
 const progress = (page: Page) => conversation(page).getByRole("status", { name: "Generating answer", exact: true });
 
 const model = "gpt-5.6-sol";
+const transcriptionModel = "gpt-transcribe";
 const explanation = "Ez azért helyes, mert a der Zug szó hímnemű főnév.";
 
 /** Makes "gpt-5.6-sol" the only enabled and primary model of Explanation, which answers every question with `explanation`. */
@@ -105,18 +130,50 @@ async function openAbfahrenChat(page: Page): Promise<void> {
   await openChat(page);
 }
 
+/** Studies English AI, whose AI interaction language is English, and opens the chat of its only card abfahren-to-leave. */
+async function openEnglishAiChat(page: Page): Promise<void> {
+  await createSource({
+    id: "english-ai",
+    name: "English AI",
+    languageLevel: "A1",
+    cardTypes: "VOCABULARY",
+    aiLanguage: "ENGLISH",
+  });
+  await createAbfahrenCard({ id: "abfahren-to-leave", sourceId: "english-ai" });
+  await revealFirstCard(page, "english-ai", "elindulni");
+  await openChat(page);
+}
+
 /** Sends `question` with "Send". */
 async function ask(page: Page, question: string): Promise<void> {
   await questionField(page).fill(question);
   await sendButton(page).click();
 }
 
+/** Speech without a pause for this many seconds, at a level of 10 percent. */
+const speech = (seconds: number) => [{ seconds, level: 0.1 }];
+
+/** Asks by voice, ending the recording with "Stop recording". The page needs a microphone. */
+async function askByVoice(page: Page): Promise<void> {
+  await speakButton(page).click();
+  await expect(stopButton(page)).toBeVisible();
+  await hearFor(page, 0.5);
+  await stopButton(page).click();
+}
+
+/** Runs `action` and waits until the page has the outcome of the transcription it leads to. */
+async function untilTranscribed(page: Page, action: () => Promise<void>): Promise<void> {
+  const transcribed = page.waitForResponse("**/api/transcription");
+  await action();
+  await (await transcribed).finished();
+}
+
 /** What the model was asked in one request: the instructions, and the card and the conversation as JSON. */
 type Prompt = { instructions: string; material: unknown };
 
-/** What the model was asked in each request it got. */
+/** What the model was asked in each request it got. Requests to transcribe speech are left out. */
 async function prompts(): Promise<Prompt[]> {
-  const requests = await aiRequests();
+  const requests = (await aiRequests()).filter(({ path }) => path !== "/openai/v1/audio/transcriptions");
   return requests.map((request) => {
     expect(request).toEqual({
       path: "/openai/v1/responses",
@@ -304,6 +361,7 @@ test("takes one question at a time", async ({ page }) => {
   await expect(messages(page)).toHaveText(["Miért der Zug?"]);
   await expect(progress(page)).toBeVisible();
   await expect(questionField(page)).toBeDisabled();
+  await expect(speakButton(page)).toBeDisabled();
   await expect(sendButton(page)).toBeDisabled();
 
   await releaseAnswers(model);
@@ -311,22 +369,14 @@ test("takes one question at a time", async ({ page }) => {
   await expect(messages(page)).toHaveText(["Miért der Zug?", explanation]);
   await expect(progress(page)).toHaveCount(0);
   await expect(questionField(page)).toBeEnabled();
+  await expect(speakButton(page)).toBeEnabled();
   await expect(questionField(page)).toBeFocused();
 });
 
 test("answers in English for an English source", async ({ page }) => {
   await arrangeModel();
   await answerText(JSON.stringify({ explanation: "This is correct because **der Zug** is a masculine noun." }));
-  await createSource({
-    id: "english-ai",
-    name: "English AI",
-    languageLevel: "A1",
-    cardTypes: "VOCABULARY",
-    aiLanguage: "ENGLISH",
-  });
-  await createAbfahrenCard({ id: "abfahren-to-leave", sourceId: "english-ai" });
-  await revealFirstCard(page, "english-ai", "elindulni");
-  await openChat(page);
+  await openEnglishAiChat(page);
   await expect(questionField(page)).toHaveAttribute("placeholder", "Ask something about the card...");
 
   await ask(page, "Why der Zug?");
@@ -517,7 +567,7 @@ test("a long conversation scrolls inside the dialog on a phone", async ({ page }
   await expect(answers(page).nth(1)).not.toBeInViewport();
 
   const expectRestInView = async () => {
-    for (const part of [chat(page), chatHeading(page), questionField(page), sendButton(page)]) {
+    for (const part of [chat(page), chatHeading(page), questionField(page), speakButton(page), sendButton(page)]) {
       await expect(part).toBeInViewport({ ratio: 1 });
     }
   };
@@ -667,6 +717,8 @@ test("asking leaves the card as it is", async ({ page }) => {
   await expect(questionField(page)).toBeFocused();
 
   await page.keyboard.press("Tab");
+  await expect(speakButton(page)).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(chat(page).getByRole("button", { name: "Close", exact: true })).toBeFocused();
   await page.keyboard.press("k");
 
@@ -680,4 +732,356 @@ test("asking leaves the card as it is", async ({ page }) => {
   await expect(correctButton(page)).toBeEnabled();
   expect(await getCard("abfahren-elindulni")).toMatchObject({ state: "NEW", reps: 0 });
   expect(await getReviewLogs("abfahren-elindulni")).toEqual([]);
+});
+
+test("a recording lasts at most 15 seconds", async ({ page }) => {
+  test.slow();
+  await arrangeMicrophone(page, speech(20));
+  await arrangeModel();
+  await answerTranscription("Miért der Zug?");
+  await openAbfahrenChat(page);
+
+  await speakButton(page).click();
+
+  await expect(stopButton(page)).toBeVisible();
+  await expect(messages(page)).toHaveText(["Miért der Zug?", explanation], { timeout: 20_000 });
+  await expect(speakButton(page)).toBeEnabled();
+  expect(await transcriptionRequests()).toHaveLength(1);
+  const [use, ...others] = await microphoneUses(page);
+  expect(others).toEqual([]);
+  expect(use.recordedUntil).toBeGreaterThan(14);
+  expect(use.recordedUntil).toBeLessThan(16);
+  expect(use.releasedAt).toBeLessThan(16);
+  expect(use.inUse).toBe(false);
+});
+
+test("the learner stops the recording", async ({ page }) => {
+  await arrangeMicrophone(page, speech(20));
+  await arrangeModel();
+  await answerTranscription("Miért der Zug?");
+  await openAbfahrenChat(page);
+
+  await speakButton(page).click();
+  await hearFor(page, 2);
+  const stoppedAfter = await secondsHeard(page);
+  await stopButton(page).click();
+
+  await expect(messages(page)).toHaveText(["Miért der Zug?", explanation]);
+  await expect(speakButton(page)).toBeEnabled();
+  expect(await transcriptionRequests()).toHaveLength(1);
+  const [use, ...others] = await microphoneUses(page);
+  expect(others).toEqual([]);
+  // Or equal: the clock of the sound moves in steps.
+  expect(use.recordedUntil).toBeGreaterThanOrEqual(stoppedAfter);
+  expect(use.recordedUntil).toBeLessThan(stoppedAfter + 2);
+  expect(use.releasedAt).toBeLessThan(stoppedAfter + 2);
+  expect(use.inUse).toBe(false);
+});
+
+test("a spoken follow-up question comes with the conversation", async ({ page }) => {
+  await arrangeMicrophone(page, speech(20));
+  await arrangeModel();
+  await answerTranscription("  És többes számban?  ");
+  await openAbfahrenChat(page);
+  await ask(page, "Miért der Zug?");
+  await expect(messages(page)).toHaveText(["Miért der Zug?", explanation]);
+
+  await askByVoice(page);
+
+  await expect(messages(page)).toHaveText(["Miért der Zug?", explanation, "És többes számban?", explanation]);
+  await expect(questions(page)).toHaveText(["Miért der Zug?", "És többes számban?"]);
+  // `toHaveText` overlooks surrounding spaces.
+  expect(await questions(page).last().textContent()).toBe("És többes számban?");
+  await expectConversations([
+    [{ learner: "Miért der Zug?" }],
+    [{ learner: "Miért der Zug?" }, { teacher: explanation }, { learner: "És többes számban?" }],
+  ]);
+  // The field would open the keyboard of a phone.
+  await expect(speakButton(page)).toBeFocused();
+});
+
+test("transcribes Hungarian for an English source", async ({ page }) => {
+  await arrangeMicrophone(page, speech(20));
+  await arrangeModel();
+  await answerTranscription("Miért der Zug?");
+  await openEnglishAiChat(page);
+
+  await askByVoice(page);
+
+  await expect(messages(page)).toHaveText(["Miért der Zug?", explanation]);
+  await expect(questions(page)).toHaveText(["Miért der Zug?"]);
+  expect(await transcriptionRequests()).toEqual([
+    {
+      model: transcriptionModel,
+      languages: ["hu"],
+      file: { name: "recording.webm", contentType: "audio/webm", format: "WebM" },
+    },
+  ]);
+  expect((await onlyPrompt()).instructions).toContain("Answer in English, whatever language the question is in.");
+});
+
+test("saying nothing asks nothing", async ({ page }) => {
+  test.slow();
+  await arrangeMicrophone(page, []);
+  await arrangeModel();
+  await answerTranscription(" ");
+  await openAbfahrenChat(page);
+
+  await untilTranscribed(page, () => speakButton(page).click());
+
+  await expect(speakButton(page)).toBeEnabled();
+  await expect(progress(page)).toHaveCount(0);
+  await expect(conversation(page)).toBeEmpty();
+  await expect(notifications(page)).toHaveCount(0);
+  expect((await microphoneUses(page))[0].recordedUntil).toBeGreaterThan(14);
+  expect(await transcriptionRequests()).toHaveLength(1);
+  expect(await prompts()).toEqual([]);
+});
+
+for (const { trouble, limits } of [
+  { trouble: "is refused", limits: { refusal: "NotAllowedError" } },
+  { trouble: "is missing", limits: { refusal: "NotFoundError" } },
+  { trouble: "cannot be recorded", limits: { onlyFormat: "audio/wav" } },
+] as const) {
+  test(`tells that the microphone ${trouble}`, async ({ page }) => {
+    await arrangeMicrophone(page, speech(20), limits);
+    await arrangeModel();
+    await openAbfahrenChat(page);
+
+    await speakButton(page).click();
+
+    await expect(notifications(page)).toHaveText(failure("The microphone cannot be used"));
+    await expect(speakButton(page)).toBeEnabled();
+    await expect(conversation(page)).toBeEmpty();
+    expect(await microphoneUses(page)).toEqual([]);
+    expect(await aiRequests()).toEqual([]);
+    expect(await rememberedCalls()).toEqual([]);
+
+    await ask(page, "Miért der Zug?");
+
+    await expect(messages(page)).toHaveText(["Miért der Zug?", explanation]);
+  });
+}
+
+test("speaks again after a failed transcription", async ({ page }) => {
+  await arrangeMicrophone(page, speech(20));
+  await arrangeModel();
+  await openAbfahrenChat(page);
+  await refuseWork(
+    transcriptionModel,
+    openAiRefusal(500, "server_error", null, "The server had an error while processing your request."),
+  );
+
+  await askByVoice(page);
+
+  await expect(notifications(page)).toHaveText(failure("The speech could not be transcribed"));
+  await expect(conversation(page)).toBeEmpty();
+  await expect(progress(page)).toHaveCount(0);
+  await expect(speakButton(page)).toBeEnabled();
+  await expect(questionField(page)).toBeEnabled();
+
+  await acceptWork(transcriptionModel);
+  await answerTranscription("Miért der Zug?");
+  await askByVoice(page);
+
+  await expect(messages(page)).toHaveText(["Miért der Zug?", explanation]);
+
+  await page.keyboard.press("Escape");
+
+  await expect(chat(page)).toHaveCount(0);
+  await expect(billingAlertHeadings(page)).toHaveCount(0);
+  expect(await billingIssues()).toEqual([]);
+});
+
+test("tells of billing trouble with a transcription and raises the alert", async ({ page }) => {
+  await arrangeMicrophone(page, speech(20));
+  await openAbfahrenChat(page);
+  await refuseWork(transcriptionModel, billingRefusals.OpenAI.insufficient_quota);
+
+  await askByVoice(page);
+
+  await expect(notifications(page)).toHaveText(failure(billingReason("OpenAI")));
+  await expect(conversation(page)).toBeEmpty();
+
+  await page.keyboard.press("Escape");
+
+  await expect(chat(page)).toHaveCount(0);
+  await expect(billingAlert(page, "OpenAI")).toBeVisible();
+});
+
+test("logs a spoken question as two calls", async ({ page }) => {
+  await arrangeMicrophone(page, speech(20));
+  await arrangeModel();
+  await answerTranscription("Miért ez a helyes nyelvtani megoldás?");
+  await openAbfahrenChat(page);
+
+  await askByVoice(page);
+  await expect(messages(page)).toHaveText(["Miért ez a helyes nyelvtani megoldás?", explanation]);
+  await page.goto("/model-usage");
+
+  await expect
+    .poll(() =>
+      tableColumns(page.getByRole("table", { name: "Usage Logs", exact: true }), [
+        "Type",
+        "Model",
+        "Operation",
+        "Usage",
+        "Per $1",
+      ]),
+    )
+    .toEqual([
+      expect.objectContaining({ Type: "CHAT", Model: model, Operation: "Explanation" }),
+      { Type: "AUDIO", Model: transcriptionModel, Operation: "Transcription", Usage: "37 chars", "Per $1": "0" },
+    ]);
+});
+
+test("logs an empty transcription but no refused one", async ({ page }) => {
+  await arrangeMicrophone(page, speech(20));
+  await openAbfahrenChat(page);
+
+  await refuseWork(
+    transcriptionModel,
+    openAiRefusal(401, "invalid_request_error", "invalid_api_key", "Invalid API key"),
+  );
+  await untilTranscribed(page, () => askByVoice(page));
+  await acceptWork(transcriptionModel);
+  await answerTranscription("");
+  await untilTranscribed(page, () => askByVoice(page));
+
+  expect(await transcriptionRequests()).toHaveLength(2);
+  expect(await rememberedUsage()).toEqual([
+    expect.objectContaining({ model: transcriptionModel, type: "AUDIO", task: "TRANSCRIPTION", inputCharacters: 0 }),
+  ]);
+});
+
+test("uses a transcription that cannot be logged", async ({ page }) => {
+  await arrangeMicrophone(page, speech(20));
+  await arrangeModel();
+  await answerTranscription("Miért der Zug?");
+  await openAbfahrenChat(page);
+
+  await whileCallsCannotBeLogged("AUDIO", async () => {
+    await askByVoice(page);
+
+    await expect(messages(page)).toHaveText(["Miért der Zug?", explanation]);
+  });
+
+  await expect(notifications(page)).toHaveCount(0);
+  expect(await rememberedCalls()).toEqual([{ model, type: "CHAT", task: "EXPLANATION" }]);
+});
+
+test("closing discards a recording", async ({ page }) => {
+  await arrangeMicrophone(page, speech(20));
+  await openAbfahrenChat(page);
+
+  await speakButton(page).click();
+  await expect(stopButton(page)).toBeVisible();
+  await hearFor(page, 2);
+  await page.keyboard.press("Escape");
+
+  await expect(chat(page)).toHaveCount(0);
+  await expect(flashcard(page)).toBeVisible();
+  await expect.poll(() => microphoneUses(page)).toEqual([expect.objectContaining({ inUse: false })]);
+
+  await hearFor(page, (await secondsHeard(page)) + 5);
+
+  expect(await aiRequests()).toEqual([]);
+  expect(await rememberedCalls()).toEqual([]);
+});
+
+test("speech transcribed after closing asks nothing", async ({ page }) => {
+  await arrangeMicrophone(page, speech(20));
+  await arrangeModel();
+  await answerTranscription("Miért der Zug?");
+  await holdAnswers(transcriptionModel);
+  await openAbfahrenChat(page);
+
+  await untilTranscribed(page, async () => {
+    await askByVoice(page);
+    await expect(progress(page)).toBeVisible();
+    await page.mouse.click(5, 5);
+    await expect(chat(page)).toHaveCount(0);
+    await openChat(page);
+    await expect(conversation(page)).toBeEmpty();
+    await releaseAnswers(transcriptionModel);
+  });
+
+  expect(await rememberedCalls()).toEqual([{ model: transcriptionModel, type: "AUDIO", task: "TRANSCRIPTION" }]);
+  await expect(conversation(page)).toBeEmpty();
+  expect(await prompts()).toEqual([]);
+});
+
+test("keeps neither the recording nor its text", async ({ page }) => {
+  await arrangeMicrophone(page, speech(20));
+  await arrangeModel();
+  await answerTranscription("Miért der Zug?");
+  await openAbfahrenChat(page);
+  await askByVoice(page);
+  await expect(messages(page)).toHaveText(["Miért der Zug?", explanation]);
+
+  await page.keyboard.press("Escape");
+  await expect(chat(page)).toHaveCount(0);
+  await openChat(page);
+
+  await expect(conversation(page)).toBeEmpty();
+
+  await page.goto("/model-usage");
+
+  const call = page.getByRole("row").filter({ hasText: "Transcription" });
+  await expect(call).toBeVisible();
+  // Nothing to open, to play or to follow.
+  await expect(call.getByRole("button")).toHaveCount(0);
+  await expect(call.getByRole("link")).toHaveCount(0);
+  await call.click();
+  await expect(page.getByRole("heading", { name: "Response", exact: true })).toHaveCount(0);
+  await expect(page.getByText("Miért der Zug?")).toHaveCount(0);
+});
+
+test("waits for a spoken question and its answer", async ({ page }) => {
+  await arrangeMicrophone(page, speech(20));
+  await arrangeModel();
+  await answerTranscription("Miért der Zug?");
+  await holdAnswers(transcriptionModel);
+  await holdAnswers(model);
+  await openAbfahrenChat(page);
+  const expectWaiting = async () => {
+    await expect(progress(page)).toHaveCount(1);
+    await expect(progress(page)).toBeVisible();
+    await expect(questionField(page)).toBeDisabled();
+    await expect(speakButton(page)).toBeDisabled();
+    await expect(sendButton(page)).toBeDisabled();
+  };
+
+  await askByVoice(page);
+
+  await expectWaiting();
+  await expect(messages(page)).toHaveCount(0);
+
+  await releaseAnswers(transcriptionModel);
+
+  await expect(messages(page)).toHaveText(["Miért der Zug?"]);
+  await expectWaiting();
+  expect((await edges(progress(page))).top).toBeGreaterThanOrEqual((await edges(questions(page))).bottom);
+
+  await releaseAnswers(model);
+
+  await expect(messages(page)).toHaveText(["Miért der Zug?", explanation]);
+  await expect(progress(page)).toHaveCount(0);
+  await expect(questionField(page)).toBeEnabled();
+  await expect(speakButton(page)).toBeEnabled();
+});
+
+test("shows below a long conversation that speech is transcribed", async ({ page }) => {
+  await arrangeMicrophone(page, speech(20));
+  await arrangeModel();
+  await answerText(JSON.stringify({ explanation: "Az igekötő a mondat végére kerül. ".repeat(45) }));
+  await holdAnswers(transcriptionModel);
+  await openAbfahrenChat(page);
+  await ask(page, "Miért der Zug?");
+  await expect(answers(page)).toHaveCount(1);
+  await expect(questions(page)).toBeInViewport({ ratio: 1 });
+
+  await askByVoice(page);
+
+  await expect(progress(page)).toBeInViewport({ ratio: 1 });
 });
