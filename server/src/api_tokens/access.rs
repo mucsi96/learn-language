@@ -36,6 +36,23 @@ where
     }
 }
 
+/// An e-reader holding an API token for the e-book dictionary.
+pub struct DictionaryToken;
+
+impl<S> FromRequestParts<S> for DictionaryToken
+where
+    DbPool: FromRef<S>,
+    TokenCipher: FromRef<S>,
+    S: Send + Sync,
+{
+    type Rejection = AppError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        require_scope(parts, state, Scope::Dictionary).await?;
+        Ok(Self)
+    }
+}
+
 /// A tool holding an API token for the known cards export.
 pub struct KnownCardsExportToken;
 
