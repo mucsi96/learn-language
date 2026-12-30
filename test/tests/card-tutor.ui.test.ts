@@ -1,10 +1,10 @@
 import type { Page } from "@playwright/test";
-import { aiRequests, answerText, holdAnswers, refuseWork, releaseAnswers } from "../ai.ts";
+import { acceptWork, aiRequests, answerText, holdAnswers, refuseWork, releaseAnswers } from "../ai.ts";
 import { chooseOption, goWithinApp, tableColumns, themeColor, timeZoneWhereItIs } from "../app.ts";
 import { createGrammarCard, createSentenceCard, createVocabularyCard } from "../cards.ts";
 import { createCard, createSource, enableModels, getCard, getReviewLogs, rememberedCalls } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
-import { billingAlert, billingReason, billingRefusals } from "../provider-billing.ts";
+import { billingAlert, billingReason, billingRefusals, openAiRefusal } from "../provider-billing.ts";
 
 // Calls made moments ago are then always of the learner's today, and so are the cards due.
 test.use({ timezoneId: timeZoneWhereItIs(12).timezoneId });
@@ -103,14 +103,34 @@ async function ask(page: Page, question: string): Promise<void> {
   await sendButton(page).click();
 }
 
-/** What the model was asked in the only request it got: the instructions, and the card and the conversation as JSON. */
-async function onlyPrompt(): Promise<{ instructions: string; material: unknown }> {
+/** What the model was asked in one request: the instructions, and the card and the conversation as JSON. */
+type Prompt = { instructions: string; material: unknown };
+
+/** What the model was asked in each request it got. */
+async function prompts(): Promise<Prompt[]> {
   const requests = await aiRequests();
-  expect(requests).toEqual([
-    { path: "/openai/v1/responses", body: expect.objectContaining({ model, input: expect.any(String) }) },
-  ]);
-  const lines = (requests[0].body.input as string).split("\n");
-  return { instructions: lines.slice(0, -1).join("\n"), material: JSON.parse(lines.at(-1)!) };
+  return requests.map((request) => {
+    expect(request).toEqual({
+      path: "/openai/v1/responses",
+      body: expect.objectContaining({ model, input: expect.any(String) }),
+    });
+    const lines = (request.body.input as string).split("\n");
+    return { instructions: lines.slice(0, -1).join("\n"), material: JSON.parse(lines.at(-1)!) };
+  });
+}
+
+/** What the model was asked in the only request it got. */
+async function onlyPrompt(): Promise<Prompt> {
+  const asked = await prompts();
+  expect(asked).toHaveLength(1);
+  return asked[0];
+}
+
+/** Checks that the model was asked once for each of these conversations, in this order. */
+async function expectConversations(conversations: object[][]): Promise<void> {
+  expect((await prompts()).map(({ material }) => material)).toEqual(
+    conversations.map((conversation) => ({ card: expect.objectContaining({ word: "abfahren" }), conversation })),
+  );
 }
 
 /** The text of the notification of a failure for `reason`. */
@@ -420,6 +440,54 @@ test("asks only the primary model and logs each question", async ({ page }) => {
       tableColumns(page.getByRole("table", { name: "Usage Logs", exact: true }), ["Type", "Model", "Operation"]),
     )
     .toEqual([call, call]);
+});
+
+test("a follow-up question comes with the conversation", async ({ page }) => {
+  await arrangeModel();
+  const marked = "Ez azért helyes, mert a **der Zug** szó hímnemű főnév.";
+  await answerText(JSON.stringify({ explanation: marked }));
+  await openAbfahrenChat(page);
+  await ask(page, "Miért der Zug?");
+  await expect(messages(page)).toHaveText(["Miért der Zug?", explanation]);
+  await answerText(JSON.stringify({ explanation: "Többes számban **die Züge**." }));
+
+  await ask(page, "És többes számban?");
+
+  await expect(messages(page)).toHaveText([
+    "Miért der Zug?",
+    explanation,
+    "És többes számban?",
+    "Többes számban die Züge.",
+  ]);
+  await expect(questions(page)).toHaveText(["Miért der Zug?", "És többes számban?"]);
+  await expect(answers(page)).toHaveText([explanation, "Többes számban die Züge."]);
+  await expectConversations([
+    [{ learner: "Miért der Zug?" }],
+    // The answer as the model gave it, German words still marked.
+    [{ learner: "Miért der Zug?" }, { teacher: marked }, { learner: "És többes számban?" }],
+  ]);
+});
+
+test("asks again after a failure", async ({ page }) => {
+  await arrangeModel();
+  await openAbfahrenChat(page);
+  await refuseWork(model, openAiRefusal(401, "invalid_request_error", "invalid_api_key", "Invalid API key"));
+
+  await ask(page, "Miért der Zug?");
+
+  await expect(notifications(page)).toHaveText(failure("The question could not be answered"));
+  await expectUnanswered(page);
+
+  await acceptWork(model);
+  await ask(page, "Miért hímnemű?");
+
+  await expect(messages(page)).toHaveText(["Miért der Zug?", "Miért hímnemű?", explanation]);
+  await expect(questions(page)).toHaveText(["Miért der Zug?", "Miért hímnemű?"]);
+  await expect(answers(page)).toHaveText([explanation]);
+  await expectConversations([
+    [{ learner: "Miért der Zug?" }],
+    [{ learner: "Miért der Zug?" }, { learner: "Miért hímnemű?" }],
+  ]);
 });
 
 test("tells that Explanation has no primary model", async ({ page }) => {

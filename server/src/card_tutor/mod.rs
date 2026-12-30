@@ -35,6 +35,16 @@ struct CardQuery {
 #[serde(deny_unknown_fields)]
 struct ExplanationRequest {
     question: AskedText,
+    /// The conversation before the question, in its order.
+    earlier: Vec<Exchange>,
+}
+
+/// An earlier question with its answer, if it got one.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Exchange {
+    question: AskedText,
+    answer: Option<String>,
 }
 
 /// What the learner asks: not blank, and without surrounding whitespace.
@@ -61,15 +71,15 @@ struct Explanation {
 }
 
 /// Has the primary explanation model answer a question about the card as it is
-/// stored now. No other model takes over when it fails. A card the source does
-/// not hold is not found.
+/// stored now, given the conversation before it. No other model takes over when
+/// it fails. A card the source does not hold is not found.
 async fn explain(
     _: ReadDecks,
     DbConn(mut conn): DbConn,
     State(pool): State<DbPool>,
     State(ai): State<AiClient>,
     extract::Query(CardQuery { source_id, id }): extract::Query<CardQuery>,
-    extract::Json(ExplanationRequest { question }): extract::Json<ExplanationRequest>,
+    extract::Json(ExplanationRequest { question, earlier }): extract::Json<ExplanationRequest>,
 ) -> Result<Json<Explanation>, AppError> {
     let task = ChatTask::Explanation;
     let (_, _, _, content) = cards::store::find(&mut conn, &source_id, &id)
@@ -86,7 +96,7 @@ async fn explain(
     // Returned to the pool: a connection is not kept while the model thinks.
     drop(conn);
     let material = question::learning_material(&content);
-    let question = question::question(&material, language, &question.0);
+    let question = question::question(&material, language, &earlier, &question);
     // In a task of its own: when the learner leaves, this handler is dropped, but
     // the call is paid for all the same and has to be logged.
     let answer = tokio::spawn(async move {

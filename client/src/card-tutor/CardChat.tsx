@@ -75,10 +75,13 @@ export function CardChat({
     setExchanges([...exchanges, { question, answer: null }])
     setText("")
     // A failure is reported as a notification; its question stays unanswered.
-    askAboutCard.mutate(question, {
-      onSuccess: ({ answer }) =>
-        setExchanges([...exchanges, { question, answer }]),
-    })
+    askAboutCard.mutate(
+      { question, earlier: exchanges },
+      {
+        onSuccess: ({ answer }) =>
+          setExchanges([...exchanges, { question, answer }]),
+      }
+    )
   }
 
   return (
