@@ -72,10 +72,10 @@ impl Drop for ActiveDrawing {
 /// Makes the pictures of `sentence`, one by each of `models`, in their order.
 /// Each is drawn from the scene in its place among those `chat_model` describes,
 /// all at the same time as far as `turns` allows; the others wait. A picture
-/// that fails is left out, and without usable scenes there is none; the reasons
-/// are in the server's log. When the caller gives up waiting, calls already made
-/// are still logged, because they are paid for, but no further one is made.
-/// `calls` counts the pictures of all sentences that share it.
+/// that fails or is beyond the daily limit is left out, and without usable scenes
+/// there is none; the reasons are in the server's log. When the caller gives up
+/// waiting, calls already made are still logged, because they are paid for, but no
+/// further one is made. `calls` counts the pictures of all sentences that share it.
 pub async fn illustrate(
     ai: &AiClient,
     pool: &DbPool,
@@ -104,8 +104,16 @@ pub async fn illustrate(
     // One for each of `models`, or none at all.
     calls.send_modify(|calls| calls.waiting += scenes.len());
     let mut drawings = Vec::new();
-    for (&model, scene) in models.iter().zip(scenes) {
-        let turn = wait_for_turn(turns, pool).await;
+    for (index, (&model, scene)) in models.iter().zip(scenes).enumerate() {
+        let turn = match wait_for_turn(turns, pool).await {
+            Ok(turn) => turn,
+            Err(reason) => {
+                let left_out = models.len() - index;
+                tracing::warn!(reason, left_out, "pictures are left out");
+                calls.send_modify(|calls| calls.waiting -= left_out);
+                break;
+            }
+        };
         let (ai, pool) = (ai.clone(), pool.clone());
         let drawing = ActiveDrawing::begin(calls);
         drawings.push(tokio::spawn(async move {
@@ -130,11 +138,13 @@ pub async fn illustrate(
     pictures
 }
 
-/// Waits until the limits have room for one more picture.
-async fn wait_for_turn(turns: &ImageTurns, pool: &DbPool) -> Turn {
+/// Waits until the limits have room for one more picture. Fails with the reason
+/// when the daily limit is reached.
+async fn wait_for_turn(turns: &ImageTurns, pool: &DbPool) -> Result<Turn, String> {
     loop {
         match next_turn(turns, pool).await {
-            Next::Granted(turn) => return turn,
+            Next::Granted(turn) => return Ok(turn),
+            Next::Refused(reason) => return Err(reason),
             Next::Wait => sleep(RETRY_INTERVAL).await,
         }
     }

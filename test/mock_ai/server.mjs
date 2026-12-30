@@ -78,8 +78,9 @@ reset();
 
 /**
  * How the provider refuses the call, if that was arranged for one of `names`: a
- * model, a voice, a text to read, what is asked for about a draft, such as
- * `hungarian`, or a text asked about, or `voices` for ElevenLabs' list of voices.
+ * model, a voice, a text to read, a scene to draw, what is asked for about a
+ * draft, such as `hungarian`, or a text asked about, or `voices` for ElevenLabs'
+ * list of voices.
  */
 function arrangedRefusal(...names) {
   const refused = names.map((name) => answers.refusals[name]).find((candidate) => candidate);
@@ -177,7 +178,7 @@ function geminiChat(_model, text) {
 async function openAiPicture({ model, prompt }) {
   const scene = prompt.split("\n").at(-1).match(/^Scene: (.*)$/)?.[1];
   await released(model, scene);
-  const refused = arrangedRefusal(model);
+  const refused = arrangedRefusal(model, scene);
   if (refused) return refused;
   const picture = answers.scenePictures[scene] ?? answers.pictures[model];
   if (picture === undefined) return refusal(503, `No picture was arranged for ${model}`);

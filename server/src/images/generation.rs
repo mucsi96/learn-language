@@ -27,12 +27,12 @@ use crate::chat_model_settings::{self, ChatModel, ChatTask};
 use crate::db::{DbConn, DbPool};
 use crate::error::AppError;
 use crate::extract;
-use crate::image_limits::{ImageTurns, Next, Turn};
+use crate::image_limits::{self, ImageTurns, Next, Turn};
 use crate::image_model_settings::ImageModel;
 use crate::provider_billing::BillingProvider;
 
 /// What the learner is told when there is no picture, unless a provider refused
-/// it for billing reasons.
+/// it for billing reasons or the daily limit is reached.
 const DESCRIPTION_FAILED: &str = "Image description failed";
 const GENERATION_FAILED: &str = "Image generation failed";
 
@@ -191,6 +191,10 @@ pub async fn start(
         })
         .collect();
     if !jobs.is_empty() {
+        let today = image_limits::today(&mut conn).await?;
+        if today.is_reached() {
+            return Err(AppError::Conflict(today.reason().into()));
+        }
         let chat_model = chat_model_settings::primary_model(&mut conn, ChatTask::ImageDescription)
             .await?
             .ok_or(AppError::Conflict(
@@ -240,29 +244,41 @@ async fn make_pictures(
             Ok(scenes) => scenes,
             Err(error) => {
                 tracing::error!(?error, model = chat_model.name, "describing scenes failed");
-                let ids: Vec<Uuid> = jobs.iter().map(|job| job.id).collect();
-                return fail_jobs(&pool, &ids, &reason(&error, DESCRIPTION_FAILED)).await;
+                return fail_jobs(&pool, jobs, &reason(&error, DESCRIPTION_FAILED)).await;
             }
         };
     let mut drawings = JoinSet::new();
-    for (&job, scene) in jobs.iter().zip(scenes) {
-        // Without a turn, this job and those after it have failed once `click` is dropped.
-        let Some(turn) = turn_while_asked(&turns, &pool, &click.asked).await else {
-            break;
-        };
-        drawings.spawn(make_picture(ai.clone(), pool.clone(), job, scene, turn));
+    for (index, scene) in scenes.into_iter().enumerate() {
+        match turn_while_asked(&turns, &pool, &click.asked).await {
+            Ok(turn) => {
+                let (ai, pool) = (ai.clone(), pool.clone());
+                drawings.spawn(make_picture(ai, pool, jobs[index], scene, turn));
+            }
+            Err(reason) => {
+                fail_jobs(&pool, &jobs[index..], &reason).await;
+                break;
+            }
+        }
     }
     while drawings.join_next().await.is_some() {}
 }
 
 /// The turn of the next picture. It is tried for at once, and while there is no
 /// room again whenever the page asks, so that pictures of a page that was left
-/// are never made. `None` when nobody has asked for `LONGEST_ABSENCE`.
-async fn turn_while_asked(turns: &ImageTurns, pool: &DbPool, asked: &Notify) -> Option<Turn> {
+/// are never made. Fails with the reason shown to the learner when the daily limit
+/// is reached or nobody has asked for `LONGEST_ABSENCE`.
+async fn turn_while_asked(
+    turns: &ImageTurns,
+    pool: &DbPool,
+    asked: &Notify,
+) -> Result<Turn, String> {
     loop {
         match illustration::next_turn(turns, pool).await {
-            Next::Granted(turn) => return Some(turn),
-            Next::Wait => timeout(LONGEST_ABSENCE, asked.notified()).await.ok()?,
+            Next::Granted(turn) => return Ok(turn),
+            Next::Refused(reason) => return Err(reason),
+            Next::Wait => timeout(LONGEST_ABSENCE, asked.notified())
+                .await
+                .map_err(|_| GENERATION_FAILED.to_owned())?,
         }
     }
 }
@@ -271,7 +287,7 @@ async fn turn_while_asked(turns: &ImageTurns, pool: &DbPool, asked: &Notify) -> 
 async fn make_picture(ai: AiClient, pool: DbPool, job: Job, scene: String, turn: Turn) {
     if let Err(error) = draw_and_store(&ai, &pool, job, &scene, turn).await {
         tracing::error!(?error, model = job.model.name, "making a picture failed");
-        fail_jobs(&pool, &[job.id], &reason(&error, GENERATION_FAILED)).await;
+        fail_jobs(&pool, &[job], &reason(&error, GENERATION_FAILED)).await;
     }
 }
 
@@ -299,10 +315,11 @@ fn reason(failure: &Failure, otherwise: &str) -> String {
 
 /// Ends the jobs with the `reason` shown to the learner. When even that fails,
 /// they end with their task.
-async fn fail_jobs(pool: &DbPool, ids: &[Uuid], reason: &str) {
+async fn fail_jobs(pool: &DbPool, jobs: &[Job], reason: &str) {
+    let ids: Vec<Uuid> = jobs.iter().map(|job| job.id).collect();
     let failed: Result<(), Failure> = async {
         let mut conn = pool.get().await?;
-        store::fail_jobs(&mut conn, ids, reason).await?;
+        store::fail_jobs(&mut conn, &ids, reason).await?;
         Ok(())
     }
     .await;

@@ -25,6 +25,7 @@ import {
   enableModels,
   getCard,
   imageCallTimes,
+  rememberCalls,
   rememberedCalls,
   rememberedUsage,
   setImageCounts,
@@ -1302,6 +1303,52 @@ test("leaving gives up the pictures that wait", async ({ page }) => {
   await openAbfahren(page);
 
   await expect(figures(page)).toHaveCount(0);
+});
+
+/** Makes the product remember `count` pictures made just now. */
+async function rememberPictures(count: number): Promise<void> {
+  await rememberCalls(Array(count).fill({ model: flare, type: "IMAGE", task: "IMAGE_GENERATION", imageCount: 1 }));
+}
+
+test("makes only the pictures within the daily limit", async ({ page }) => {
+  await arrangeModels({ [sunburst]: 1, [flare]: 3 });
+  await setImageLimits({ daily: 5 });
+  await rememberPictures(3);
+  await drawPicture(sunburst, redPicture);
+  await drawPicture(flare, yellowPicture);
+  await createAbfahren([{ german: zugAb, chosen: true }]);
+  await openAbfahren(page);
+
+  await addButton(page).click();
+
+  await expect(updated(page)).toBeVisible();
+  await expect(errors(page)).toHaveText(/^An error occurred\.\s*Daily image generation limit of 5 reached$/);
+  await expect(figures(page)).toHaveText(["GPT Image 2.6 Sunburst", "GPT Image 2.6 Flare"]);
+  await expectColors(page, zugAb, [redPicture.color, yellowPicture.color]);
+  await expect(placeholders(page)).toHaveCount(0);
+  expect(await modelsAsked()).toHaveLength(2);
+  expect(await imageCallTimes()).toHaveLength(5);
+});
+
+test("names the daily limit when another picture failed, too", async ({ page }) => {
+  await arrangeModels({ [flare]: 3 });
+  await setImageLimits({ maxConcurrent: 1, daily: 2 });
+  await rememberPictures(1);
+  await drawPicture(flare, redPicture);
+  const ownFault = openAiRefusal(500, "server_error", null, "The server had an error while processing your request.");
+  await refuseWork(scenes[0], ownFault);
+  await createAbfahren([{ german: zugAb, chosen: true }]);
+  await openAbfahren(page);
+
+  await addButton(page).click();
+
+  await expect(updated(page)).toBeVisible();
+  await expect(errors(page)).toHaveText(/^An error occurred\.\s*Daily image generation limit of 2 reached$/);
+  await expect(figures(page)).toHaveText(["GPT Image 2.6 Flare"]);
+  await expectColors(page, zugAb, [redPicture.color]);
+  await expect(placeholders(page)).toHaveCount(0);
+  // The one that failed and the one that was made.
+  expect(await modelsAsked()).toHaveLength(2);
 });
 
 test("marks a new picture as favourite", async ({ page }) => {

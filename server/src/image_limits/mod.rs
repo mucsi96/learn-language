@@ -1,7 +1,10 @@
 //! How many pictures image models may be asked for, counting all pages, cards
 //! and models together.
 
+use chrono::{NaiveTime, Utc};
 use diesel_async::AsyncPgConnection;
+
+use crate::model_usage;
 
 mod store;
 mod turns;
@@ -14,6 +17,8 @@ struct Limits {
     per_minute: usize,
     /// How many pictures may be made at the same time.
     max_concurrent: usize,
+    /// How many pictures may be made in a day, which begins at midnight UTC.
+    daily: usize,
 }
 
 impl Limits {
@@ -29,6 +34,52 @@ impl Limits {
         Ok(Self {
             per_minute: limit("image-per-minute", 6),
             max_concurrent: limit("image-max-concurrent", 0),
+            daily: limit("image-daily-limit", 0),
         })
     }
+
+    /// Where today's pictures stand under these limits.
+    async fn today(&self, conn: &mut AsyncPgConnection) -> diesel::QueryResult<Today> {
+        let midnight = Utc::now().date_naive().and_time(NaiveTime::MIN).and_utc();
+        let image_calls = model_usage::image_calls_since(conn, midnight).await?;
+        Ok(Today {
+            // A count is never negative.
+            image_calls: usize::try_from(image_calls).unwrap_or(0),
+            limit: self.daily,
+        })
+    }
+}
+
+/// How many pictures were made today, as far as they are in the usage log, and
+/// how many may be.
+pub struct Today {
+    image_calls: usize,
+    limit: usize,
+}
+
+impl Today {
+    /// Whether no further picture may be made today.
+    pub fn is_reached(&self) -> bool {
+        self.is_reached_with(0)
+    }
+
+    /// The same if `being_made` more pictures get into the usage log.
+    fn is_reached_with(&self, being_made: usize) -> bool {
+        is_reached(self.limit, self.image_calls + being_made)
+    }
+
+    /// What the learner is told about a picture beyond the limit.
+    pub fn reason(&self) -> String {
+        format!("Daily image generation limit of {} reached", self.limit)
+    }
+}
+
+/// Where today's pictures stand under the daily limit as it is set now.
+pub async fn today(conn: &mut AsyncPgConnection) -> diesel::QueryResult<Today> {
+    Limits::load(conn).await?.today(conn).await
+}
+
+/// Whether `count` leaves no room under `limit`, of which 0 is none.
+fn is_reached(limit: usize, count: usize) -> bool {
+    limit > 0 && count >= limit
 }

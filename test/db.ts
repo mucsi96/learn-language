@@ -250,17 +250,18 @@ export async function forgetImageCountSetup(): Promise<void> {
   await forgetMigration(imageCountSetupVersion);
 }
 
-/** How many pictures the product may ask image models for in a minute, and have made at the same time; 0 for no limit. */
-export type ImageLimits = { perMinute: number; maxConcurrent: number };
+/** How many pictures the product may ask image models for in a minute, have made at the same time, and make in a day; 0 for no limit. */
+export type ImageLimits = { perMinute: number; maxConcurrent: number; daily: number };
 
 /** Makes the product remember the given limits; the others stay as they are. */
-export async function setImageLimits({ perMinute, maxConcurrent }: Partial<ImageLimits>): Promise<void> {
+export async function setImageLimits({ perMinute, maxConcurrent, daily }: Partial<ImageLimits>): Promise<void> {
   await pool.query(
     `INSERT INTO learn_language.rate_limit_settings (key, value)
-     SELECT * FROM (VALUES ('image-per-minute', $1::int), ('image-max-concurrent', $2::int)) AS t (key, value)
+     SELECT * FROM (VALUES
+       ('image-per-minute', $1::int), ('image-max-concurrent', $2::int), ('image-daily-limit', $3::int)) AS t (key, value)
      WHERE value IS NOT NULL
      ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
-    [perMinute, maxConcurrent],
+    [perMinute, maxConcurrent, daily],
   );
 }
 
