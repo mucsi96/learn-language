@@ -1,13 +1,24 @@
-// The voice routes' own checks: requests no page sends, and learners without
-// the needed permission.
+// The own checks of the Voices page's routes: requests no page sends, and
+// learners without the needed permission.
 import { expect, test } from "vitest";
 import { aiRequests, answerSpeech, offerVoices } from "../ai.ts";
 import { getAccessToken, getReaderAccessToken } from "../auth.ts";
-import { createCard, createSource, createVoices, rememberedCalls, rememberedVoices, type VoiceRow } from "../db.ts";
+import {
+  createCard,
+  createSource,
+  createVoices,
+  rememberedCalls,
+  rememberedFrontAudio,
+  rememberedVoices,
+  setFrontAudio,
+  type VoiceRow,
+} from "../db.ts";
 import { pod } from "../pod.ts";
 import { accountVoices, geminiModel, kore, testVoiceDe, testVoiceHu } from "../voices.ts";
 
 const voicesUrl = `${pod.baseUrl}/api/voices`;
+
+const frontAudioUrl = `${pod.baseUrl}/api/front-audio`;
 
 /** The first voice added after the reset gets this id. */
 const firstVoiceUrl = `${voicesUrl}/1`;
@@ -48,8 +59,13 @@ function readText(token: string, text: string): Promise<Response> {
   return send("POST", `${firstVoiceUrl}/speech`, token, { text });
 }
 
+/** Asks whether front audio is on, signed in with `token`. */
+function readFrontAudio(token: string): Promise<Response> {
+  return fetch(frontAudioUrl, { headers: fromApp(token) });
+}
+
 /** Sends `body` to `url` as the app does, signed in with `token`. */
-function send(method: "POST" | "PATCH" | "DELETE", url: string, token: string, body?: object): Promise<Response> {
+function send(method: "POST" | "PUT" | "PATCH" | "DELETE", url: string, token: string, body?: object): Promise<Response> {
   return fetch(url, {
     method,
     headers: { "content-type": "application/json", ...fromApp(token) },
@@ -300,4 +316,36 @@ test("reads a text with a blank context as one without", async () => {
   expect((await aiRequests()).map(({ body }) => body)).toEqual([
     { text: "Haus", model_id: "eleven_v4", language_code: "de" },
   ]);
+});
+
+test("refuses front audio without permission to create decks", async () => {
+  const turnOff = (token: string) => send("PUT", frontAudioUrl, token, { isEnabled: false });
+
+  const reader = await getReaderAccessToken();
+  for (const refused of [await readFrontAudio(reader), await turnOff(reader)]) {
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toEqual({ error: "Forbidden" });
+  }
+  expect(await rememberedFrontAudio()).toBeUndefined();
+
+  // With the permission, the same requests are answered: front audio is still on, and then off.
+  const token = await getAccessToken();
+  const before = await readFrontAudio(token);
+  expect(before.status).toBe(200);
+  expect(await before.json()).toEqual({ isEnabled: true });
+  expect((await turnOff(token)).status).toBe(204);
+  expect(await rememberedFrontAudio()).toBe(1);
+  expect(await (await readFrontAudio(token)).json()).toEqual({ isEnabled: false });
+});
+
+test("refuses a change of front audio without a choice", async () => {
+  await setFrontAudio(false);
+  const token = await getAccessToken();
+
+  for (const change of [{}, { isEnabled: null }, { isEnabled: "true" }, { isEnabled: true, voice: 1 }]) {
+    await expectRefusedAsInvalid(await send("PUT", frontAudioUrl, token, change));
+  }
+
+  expect(await rememberedFrontAudio()).toBe(1);
+  expect(await (await readFrontAudio(token)).json()).toEqual({ isEnabled: false });
 });
