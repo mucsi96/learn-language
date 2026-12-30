@@ -11,6 +11,7 @@ use tokio::task::JoinSet;
 use uuid::Uuid;
 
 use super::illustration::{self, NewPicture};
+use super::scenes::Subject;
 use super::store;
 use crate::ai::{self, AiClient};
 use crate::auth::CreateDeck;
@@ -27,6 +28,9 @@ use crate::provider_billing::BillingProvider;
 const DESCRIPTION_FAILED: &str = "Image description failed";
 const GENERATION_FAILED: &str = "Image generation failed";
 
+/// The most characters a context can have.
+const MAX_CONTEXT_LEN: usize = 500;
+
 /// Longer than describing the scenes and drawing can take together: an older
 /// job that is still pending lost its task when the server stopped.
 const LONGEST_JOB: TimeDelta = TimeDelta::minutes(16);
@@ -35,6 +39,18 @@ const LONGEST_JOB: TimeDelta = TimeDelta::minutes(16);
 #[serde(deny_unknown_fields)]
 pub struct PicturesRequest {
     sentence: Sentence,
+    #[serde(default)]
+    context: Context,
+}
+
+impl PicturesRequest {
+    /// What the pictures show: the context if there is one, else the sentence.
+    fn into_subject(self) -> Subject {
+        match self.context.0 {
+            Some(context) => Subject::Context(context),
+            None => Subject::Sentence(self.sentence.0),
+        }
+    }
 }
 
 /// A German sentence to illustrate, not blank.
@@ -50,6 +66,25 @@ impl TryFrom<String> for Sentence {
             Err("there is no sentence to illustrate")
         } else {
             Ok(Self(sentence))
+        }
+    }
+}
+
+/// What the learner wants the pictures to show, without surrounding spaces.
+/// A blank one is none.
+#[derive(Default, Deserialize)]
+#[serde(try_from = "String")]
+struct Context(Option<String>);
+
+impl TryFrom<String> for Context {
+    type Error = &'static str;
+
+    fn try_from(context: String) -> Result<Self, Self::Error> {
+        let context = context.trim();
+        if context.chars().count() > MAX_CONTEXT_LEN {
+            Err("the context is too long")
+        } else {
+            Ok(Self((!context.is_empty()).then(|| context.to_owned())))
         }
     }
 }
@@ -75,7 +110,7 @@ pub async fn start(
     DbConn(mut conn): DbConn,
     State(pool): State<DbPool>,
     State(ai): State<AiClient>,
-    extract::Json(PicturesRequest { sentence }): extract::Json<PicturesRequest>,
+    extract::Json(request): extract::Json<PicturesRequest>,
 ) -> Result<(StatusCode, Json<Vec<StartedJob>>), AppError> {
     let jobs: Vec<Job> = illustration::pictures_to_make(&mut conn)
         .await?
@@ -101,7 +136,7 @@ pub async fn start(
             ai,
             pool,
             chat_model,
-            sentence.0,
+            request.into_subject(),
             jobs.clone(),
         ));
     }
@@ -121,11 +156,11 @@ async fn make_pictures(
     ai: AiClient,
     pool: DbPool,
     chat_model: &'static ChatModel,
-    sentence: String,
+    subject: Subject,
     jobs: Vec<Job>,
 ) {
     let scenes =
-        match illustration::describe_scenes(&ai, &pool, chat_model, &sentence, jobs.len()).await {
+        match illustration::describe_scenes(&ai, &pool, chat_model, &subject, jobs.len()).await {
             Ok(scenes) => scenes,
             Err(error) => {
                 tracing::error!(?error, model = chat_model.name, "describing scenes failed");

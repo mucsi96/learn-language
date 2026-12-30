@@ -10,10 +10,10 @@ export function resetAi(): Promise<void> {
   return post("reset");
 }
 
-/** Makes every chat model answer with these scene descriptions, or only when asked for scenes of `sentence`. */
-export function answerScenes(scenes: string[], sentence?: string): Promise<void> {
+/** Makes every chat model answer with these scene descriptions, or only when asked for scenes of `subject`, a sentence or a context. */
+export function answerScenes(scenes: string[], subject?: string): Promise<void> {
   const text = JSON.stringify({ scenes });
-  return sentence === undefined ? answerText(text) : post("control", { scenes: { [sentence]: text } });
+  return subject === undefined ? answerText(text) : post("control", { scenes: { [subject]: text } });
 }
 
 /**
@@ -219,7 +219,7 @@ export async function translationRequests(): Promise<TranslationRequest[]> {
 }
 
 /** A question for scenes that pictures show: what it hands over to illustrate, and the whole prompt. */
-export type SceneRequest = { material: { sentence: string }; prompt: string };
+export type SceneRequest = { material: { sentence: string } | { context: string }; prompt: string };
 
 /** Every question for scenes the chat models were asked, in the order the requests came. */
 export async function sceneRequests(): Promise<SceneRequest[]> {

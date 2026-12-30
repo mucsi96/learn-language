@@ -5,7 +5,7 @@ use diesel_async::AsyncPgConnection;
 use tokio::sync::watch;
 use uuid::Uuid;
 
-use super::scenes;
+use super::scenes::{self, Subject};
 use crate::ai::{AiClient, Picture};
 use crate::chat_answers::{self, Failure};
 use crate::chat_model_settings::{ChatModel, ChatTask};
@@ -65,10 +65,11 @@ pub async fn illustrate(
 ) -> Vec<NewPicture> {
     // Tasks of their own go on when this future is dropped.
     let description = tokio::spawn({
-        let (ai, pool, sentence) = (ai.clone(), pool.clone(), sentence.to_owned());
+        let (ai, pool) = (ai.clone(), pool.clone());
+        let subject = Subject::Sentence(sentence.to_owned());
         let count = models.len();
         async move {
-            describe_scenes(&ai, &pool, chat_model, &sentence, count)
+            describe_scenes(&ai, &pool, chat_model, &subject, count)
                 .await
                 .inspect_err(|error| {
                     tracing::error!(?error, model = chat_model.name, "describing scenes failed");
@@ -107,12 +108,13 @@ pub async fn illustrate(
     pictures
 }
 
-/// Asks for `count` scenes and logs the call, whether or not they can be used.
+/// Asks for `count` scenes about `subject` and logs the call, whether or not they
+/// can be used.
 pub async fn describe_scenes(
     ai: &AiClient,
     pool: &DbPool,
     model: &ChatModel,
-    sentence: &str,
+    subject: &Subject,
     count: usize,
 ) -> Result<Vec<String>, Failure> {
     let scenes = chat_answers::logged_answer(
@@ -120,7 +122,7 @@ pub async fn describe_scenes(
         pool,
         model,
         ChatTask::ImageDescription,
-        &scenes::question(sentence, count),
+        &scenes::question(subject, count),
         scenes::read_scenes,
     )
     .await?;
