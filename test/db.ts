@@ -983,7 +983,7 @@ export type CardAudio = {
 
 /**
  * Adds an audio to the card `cardId`: by default the chosen one for its text, a short tone made by the test
- * voice of its language with the model `eleven_v3`.
+ * voice of its language with the model `eleven_v3`. Returns its id.
  */
 export async function createCardAudio({
   cardId,
@@ -993,13 +993,15 @@ export async function createCardAudio({
   model = "eleven_v3",
   isSelected = true,
   sound = wav(0.2),
-}: { cardId: string } & Pick<CardAudio, "text" | "language"> & Partial<CardAudio>): Promise<void> {
-  await pool.query(
+}: { cardId: string } & Pick<CardAudio, "text" | "language"> & Partial<CardAudio>): Promise<string> {
+  const { rows } = await pool.query<{ id: string }>(
     `INSERT INTO learn_language.card_audio
        (id, card_id, text, language, voice_id, model, is_selected, data, created_at)
-     VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, now() AT TIME ZONE 'UTC')`,
+     VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, now() AT TIME ZONE 'UTC')
+     RETURNING id`,
     [cardId, text, language, voiceId, model, isSelected, sound],
   );
+  return rows[0].id;
 }
 
 /** Every audio of the card `cardId`, in ascending order of text, then language. */

@@ -70,6 +70,16 @@ pub async fn candidates(conn: &mut AsyncPgConnection) -> Result<Vec<Candidate>, 
         .collect()
 }
 
+/// The WAV file of the audio with the identifier `id`, if there is one.
+pub async fn sound(conn: &mut AsyncPgConnection, id: Uuid) -> diesel::QueryResult<Option<Vec<u8>>> {
+    card_audio::table
+        .find(id)
+        .select(card_audio::data)
+        .first(conn)
+        .await
+        .optional()
+}
+
 /// Stores the `recordings` of the texts that the source's card `id` misses,
 /// each as the one chosen for its text, deletes the card's audio that reads
 /// none of the texts needing audio any more, and makes the card ready to study,

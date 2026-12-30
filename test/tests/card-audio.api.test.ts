@@ -1,9 +1,9 @@
-// The own checks of the routes that make audio for cards: learners without the
-// needed permission, and requests no page sends or only after a race.
+// The own checks of the routes that make and serve audio for cards: learners
+// without the needed permission, and requests no page sends or only after a race.
 import { expect, test } from "vitest";
 import { aiRequests, answerSpeech } from "../ai.ts";
 import { wav } from "../audio.ts";
-import { getAccessToken, getReaderAccessToken } from "../auth.ts";
+import { getAccessToken, getCreatorAccessToken, getReaderAccessToken } from "../auth.ts";
 import { createVocabularyCard } from "../cards.ts";
 import {
   cardAudio,
@@ -46,6 +46,9 @@ const readHaus = (token: string) => send(token, "voices/1/speech", { text: "Haus
 /** Saves `audio` to the card `id` of Goethe A1. */
 const saveAudio = (token: string, id: string, audio: SentAudio[]) =>
   send(token, `card/audio?${new URLSearchParams({ sourceId: "goethe-a1", id })}`, { audio });
+
+/** Asks for the sound of the audio `id`. */
+const readAudio = (token: string, id: string) => send(token, `card-audio/${id}`);
 
 /** Has the cards `cardIds` join the session of Goethe A1 on the day begun at `dayStart`. */
 const joinTodaySession = (token: string, dayStart: Date, cardIds: string[]) =>
@@ -123,6 +126,28 @@ test("refuses to have cards join a session without permission to create decks", 
   const joined = await joinTodaySession(await getAccessToken(), dayStart, ["verstehen"]);
   expect(joined.status).toBe(204);
   expect(await todaySessionCards("goethe-a1")).toEqual(["lesen", "verstehen"]);
+});
+
+test("refuses a card's audio without permission to read decks", async () => {
+  await createGoetheA1();
+  await createVocabularyCard({ id: "haus-haz", readiness: "READY", word: "Haus", hungarian: "ház" });
+  const sound = wav(0.3);
+  const id = await createCardAudio({ cardId: "haus-haz", text: "Haus", language: "de", sound });
+
+  const refused = await readAudio(await getCreatorAccessToken(), id);
+  expect(refused.status).toBe(403);
+  expect(await refused.json()).toEqual({ error: "Forbidden" });
+
+  // With the permission to read decks alone, the same request gets the sound.
+  const reader = await getReaderAccessToken();
+  const answered = await readAudio(reader, id);
+  expect(answered.status).toBe(200);
+  expect(answered.headers.get("content-type")).toBe("audio/wav");
+  expect(Buffer.from(await answered.arrayBuffer())).toEqual(sound);
+
+  const unknown = await readAudio(reader, "8a9b0c1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d");
+  expect(unknown.status).toBe(404);
+  expect(await unknown.json()).toEqual({ error: "Not found" });
 });
 
 test("refuses audio that is no sound file", async () => {
