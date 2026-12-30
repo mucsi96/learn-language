@@ -86,7 +86,11 @@ function SimpleFaces({
       )}
       <Markdown>{card.frontText}</Markdown>
       {card.typingPractice && (
-        <TypedAnswer revealed={revealed} onReveal={onReveal} />
+        <TypedAnswer
+          revealed={revealed}
+          checkAvailable={card.answerCheckAvailable}
+          onReveal={onReveal}
+        />
       )}
       {revealed && (
         <>

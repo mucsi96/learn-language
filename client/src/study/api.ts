@@ -20,6 +20,8 @@ export type SimpleStudyCard = {
   category?: string
   /** Whether the learner practises typing the answer. */
   typingPractice: boolean
+  /** Whether there is a model to check a typed answer with. */
+  answerCheckAvailable: boolean
 }
 
 /** The part of speech of a vocabulary card's word. */
