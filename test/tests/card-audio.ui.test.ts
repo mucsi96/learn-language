@@ -106,6 +106,15 @@ const createVoicesOfBothProviders = () =>
     { voiceId: kore.id, model: geminiModel.name, gender: "female" },
   ]);
 
+/** Adds for each language first the male Test Voice DE and then the female Test Voice HU, with different models. */
+const createVoicesOfBothGenders = () =>
+  createVoices(
+    ["de", "hu"].flatMap((language) => [
+      { voiceId: testVoiceDe.id, language, model: "eleven_v3", gender: "male" },
+      { voiceId: testVoiceHu.id, language, model: "eleven_v4", gender: "female" },
+    ]),
+  );
+
 /** Adds a vocabulary card that waits in review. */
 const createInReview = (card: Parameters<typeof createVocabularyCard>[0]) =>
   createVocabularyCard({ readiness: "IN_REVIEW", ...card });
@@ -936,6 +945,52 @@ test("keeps audio by another voice", async ({ page }) => {
   expect(await cardAudio("haus")).toContainEqual(existing);
 });
 
+test("only the sentences of a vocabulary card follow the speaker", async ({ page }) => {
+  await createVoicesOfBothGenders();
+  await createVocabularyCard({
+    id: "hinted-audio",
+    readiness: "REVIEWED",
+    word: "Mutter",
+    hungarian: "anya",
+    examples: [{ ...ichBinMutter, chosen: true }],
+  });
+
+  await generateAudio(page, 1);
+
+  await expectSuccess(page, 1);
+  const audio = await cardAudio("hinted-audio");
+  expect(audio.map(({ text, voiceId, model }) => ({ text, voiceId, model }))).toEqual([
+    { text: "Anya vagyok.", voiceId: testVoiceHu.id, model: "eleven_v4" },
+    { text: "Ich bin Mutter.", voiceId: testVoiceHu.id, model: "eleven_v4" },
+    { text: "Mutter", voiceId: testVoiceDe.id, model: "eleven_v3" },
+    { text: "anya", voiceId: testVoiceDe.id, model: "eleven_v3" },
+  ]);
+});
+
+test("the speaker of another example does not matter", async ({ page }) => {
+  await createVoices([
+    { ...germanVoiceA, gender: "male" },
+    { ...germanVoiceB, gender: "female" },
+  ]);
+  await createVocabularyCard({
+    id: "sein",
+    readiness: "REVIEWED",
+    word: "sein",
+    examples: [
+      { german: "Ich bin Mutter.", speaker: "FEMALE" },
+      { german: "Ich bin müde.", chosen: true },
+    ],
+  });
+
+  await generateAudio(page, 1);
+
+  await expectSuccess(page, 1);
+  expect(await readers("sein")).toEqual([
+    ["Ich bin müde.", testVoiceDe.id],
+    ["sein", testVoiceDe.id],
+  ]);
+});
+
 for (const { kind, createSpokenCard, texts } of [
   {
     kind: "sentence",
@@ -955,12 +1010,7 @@ for (const { kind, createSpokenCard, texts } of [
   },
 ]) {
   test(`a ${kind} card follows the speaker`, async ({ page }) => {
-    await createVoices(
-      ["de", "hu"].flatMap((language) => [
-        { voiceId: testVoiceDe.id, language, model: "eleven_v3", gender: "male" },
-        { voiceId: testVoiceHu.id, language, model: "eleven_v4", gender: "female" },
-      ]),
-    );
+    await createVoicesOfBothGenders();
     await createSpokenCard();
 
     await generateAudio(page, 1);
@@ -1668,6 +1718,41 @@ test("a card fails while the voice of the speaker's gender is disabled", async (
   await expectSuccess(page, 1);
   expect(await readers("missing-voice")).toEqual([["Ich bin Mutter.", testVoiceHu.id]]);
   expect(await readiness("missing-voice")).toBe("READY");
+});
+
+test("a card without a Hungarian voice for its speaker fails before it is read", async ({ page }) => {
+  await createVoices([
+    { ...germanVoice, gender: "male" },
+    { ...hungarianVoice, gender: "female" },
+  ]);
+  await createVocabularyCard({
+    id: "vater-apa",
+    readiness: "REVIEWED",
+    word: "Vater",
+    hungarian: "apa",
+    examples: [{ german: "Ich bin Vater.", hungarian: "Apa vagyok.", speaker: "MALE", chosen: true }],
+    due: daysAgo(2),
+  });
+  await createCardAudio({ cardId: "vater-apa", text: "Vater", language: "de", voiceId: testVoiceDe.id });
+  const existing = await cardAudio("vater-apa");
+  await createVocabularyCard({ ...haus, readiness: "REVIEWED", due: daysAgo(1) });
+
+  await generateAudio(page, 2);
+
+  await expectSuccess(page, 1);
+  await expect(notification(page, "Failed to generate audio for 1 card.")).toHaveAttribute("data-type", "error");
+  const hint = "Vater: Error - No enabled male voice configured for language: hu";
+  await expect(mark(page, "Vater")).toHaveAccessibleDescription(`Failed. ${hint}`);
+  await mark(page, "Vater").hover();
+  await expect(page.getByText(hint, { exact: true })).toBeVisible();
+  expect(await readiness("vater-apa")).toBe("REVIEWED");
+  expect(await cardAudio("vater-apa")).toEqual(existing);
+  expect(await readiness("haus-haz")).toBe("READY");
+  expect(await readTexts("haus-haz")).toEqual([
+    ["Haus", "de"],
+    ["ház", "hu"],
+  ]);
+  expect(await rememberedCalls()).toHaveLength(2);
 });
 
 test("names German when both languages lack a voice for the speaker", async ({ page }) => {
