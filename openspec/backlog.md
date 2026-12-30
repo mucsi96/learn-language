@@ -253,7 +253,7 @@ More control over images and audio, and hearing cards while studying.
 - [x] **F71 `card-images` (extend)** - Image generation limits.
   - Scope: requests per minute, maximum concurrent requests and daily limit (0 means none) on the image settings page; reaching the daily limit disables generating with "Daily image limit reached (x/y)".
   - Notes: Depends on: F53.
-- [ ] **F72 `card-audio` (extend)** - Turn off front-side audio.
+- [~] **F72 `card-audio` (extend)** - Turn off front-side audio.
   - Scope: "Front audio" switch on the voices page; when off, front-side texts need no audio and are not generated.
   - Notes: Depends on: F59.
 - [ ] **F73 `card-audio` (extend)** - Speaker gender for example sentences.
