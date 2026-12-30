@@ -448,7 +448,8 @@ table, so completed cards leave the draft view, appear in the default view and c
 
 #### Scenario: Drafts of several card types are completed together
 
-- **GIVEN** a signed-in learner without enabled models, and the source "Goethe A1" (identifier goethe-a1, card types Simple and Speech) holding two drafts: the simple card pod with the front "What is a Pod?" and the back "The smallest deployable unit.", and the sentence card tag for "Guten Tag!" translated as "Jó napot!" (Hungarian) and "Good day!" (English)
+- **GIVEN** a signed-in learner with "gpt-5.6-sol" as the only enabled and primary model of Classification, and the source "Goethe A1" (identifier goethe-a1, card types Simple and Speech) holding two drafts: the simple card pod with the front "What is a Pod?" and the back "The smallest deployable unit.", and the sentence card tag for "Guten Tag!" translated as "Jó napot!" (Hungarian) and "Good day!" (English)
+- **AND** "gpt-5.6-sol" finds no clear speaker in any sentence
 - **WHEN** the learner opens the draft view of the Cards page of goethe-a1, clicks the header checkbox "Select all 2 cards" and clicks "Complete 2 cards"
 - **THEN** the message "2 card(s) completed" is shown and the draft view has no rows
 - **WHEN** the learner opens the Cards page of goethe-a1 by its plain address
