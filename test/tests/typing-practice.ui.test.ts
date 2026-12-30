@@ -1,7 +1,13 @@
 import type { Locator, Page } from "@playwright/test";
-import { edges, expectNoSidewaysScrolling, expectNoSidewaysScrollingIn, goWithinApp } from "../app.ts";
+import {
+  edges,
+  expectNoSidewaysScrolling,
+  expectNoSidewaysScrollingIn,
+  expectPageFillsScreen,
+  goWithinApp,
+} from "../app.ts";
 import { createVocabularyCard } from "../cards.ts";
-import { createCard, createSource } from "../db.ts";
+import { createCard, createSource, getReviewLogs } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 
 // Cards graded today come back before the learner's midnight, so the browser's
@@ -32,8 +38,8 @@ const inReview = {
   lastReview: new Date(Date.now() - 10 * day),
 };
 
-/** Adds the source CKAD Typing with typing practice, holding only the card ckad-typing-pod, in review and due now. */
-async function createCkadTyping(card: { frontText?: string; backText?: string } = {}): Promise<void> {
+/** Adds the source CKAD Typing with typing practice, holding only the card ckad-typing-pod, due now and in review unless `card` says otherwise. */
+async function createCkadTyping(card: Partial<Parameters<typeof createCard>[0]> = {}): Promise<void> {
   await createSource({ id: "ckad-typing", name: "CKAD Typing", languageLevel: "A1", typingPractice: true });
   await createCard({
     id: "ckad-typing-pod",
@@ -43,6 +49,29 @@ async function createCkadTyping(card: { frontText?: string; backText?: string } 
     backText: "The smallest deployable unit.",
     ...inReview,
     ...card,
+  });
+}
+
+/** Adds the source CKAD Typing Focus with typing practice: the card for Pod, due before the one for Service. */
+async function createCkadTypingFocus(): Promise<void> {
+  await createSource({ id: "ckad-typing-focus", name: "CKAD Typing Focus", languageLevel: "A1", typingPractice: true });
+  await createCard({
+    id: "ckad-typing-focus-pod",
+    sourceId: "ckad-typing-focus",
+    readiness: "READY",
+    frontText: "What is a **Pod**?",
+    backText: "The smallest deployable unit.",
+    due: new Date(Date.now() - 2 * hour),
+    ...inReview,
+  });
+  await createCard({
+    id: "ckad-typing-focus-service",
+    sourceId: "ckad-typing-focus",
+    readiness: "READY",
+    frontText: "What is a **Service**?",
+    backText: "A stable endpoint for a set of pods.",
+    due: new Date(Date.now() - hour),
+    ...inReview,
   });
 }
 
@@ -279,4 +308,162 @@ test("typed text looks like a code block", async ({ page }) => {
 
   await expect(typedText(page)).toHaveText("Lists all pods");
   expect(await typography(typedText(page))).toEqual(await typography(code));
+});
+
+test("the answer field has the focus for each card", async ({ page }) => {
+  await createCkadTypingFocus();
+
+  await startStudying(page, "ckad-typing-focus");
+
+  await expect(answerField(page)).toBeFocused();
+
+  await page.keyboard.type("typed without clicking");
+
+  await expect(answerField(page)).toHaveValue("typed without clicking");
+
+  await page.keyboard.press("Enter");
+  await correctButton(page).click();
+
+  await expect(flashcard(page)).toContainText("What is a Service?");
+  await expect(answerField(page)).toHaveValue("");
+  await expect(answerField(page)).toBeFocused();
+});
+
+test("a long front with an answer field starts at its top", async ({ page }) => {
+  await createSource({ id: "ckad-scroll", name: "CKAD Scroll", languageLevel: "A1", typingPractice: true });
+  await createCard({
+    id: "ckad-scroll-pod",
+    sourceId: "ckad-scroll",
+    readiness: "READY",
+    frontText: Array.from({ length: 40 }, (_, i) => `Pod line ${i + 1}`).join("\n\n"),
+    backText: "The smallest deployable unit.",
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  await startStudying(page, "ckad-scroll");
+
+  await expect(answerField(page)).toBeFocused();
+  await expect(flashcard(page).getByText("Pod line 1", { exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(answerField(page)).not.toBeInViewport();
+
+  await flashcard(page).hover();
+  await page.mouse.wheel(0, 10_000);
+
+  await expect(answerField(page)).toBeInViewport({ ratio: 1 });
+  await expectPageFillsScreen(page);
+  expect(await page.getByRole("main").evaluate((main) => main.scrollTop)).toBe(0);
+});
+
+test("study keys are typed into the answer field", async ({ page }) => {
+  await createCkadTyping();
+  await startStudying(page, "ckad-typing");
+  await expect(answerField(page)).toBeFocused();
+
+  await page.keyboard.type("hjkl");
+
+  await expect(answerField(page)).toHaveValue("hjkl");
+  await expect(expectedAnswer(page)).toHaveCount(0);
+  expect(await getReviewLogs("ckad-typing-pod")).toEqual([]);
+});
+
+test("answers and grades with the keyboard alone", async ({ page }) => {
+  await createCkadTyping();
+  const shown = Date.now();
+  await page.clock.setFixedTime(shown);
+  await startStudying(page, "ckad-typing");
+  await expect(answerField(page)).toBeFocused();
+
+  await page.keyboard.type("A group of containers");
+  await page.clock.setFixedTime(shown + 4000);
+  await page.keyboard.press("Enter");
+
+  await expect(expectedAnswer(page)).toBeVisible();
+  expect(await getReviewLogs("ckad-typing-pod")).toEqual([]);
+
+  await page.keyboard.press("k");
+
+  await expect(page.getByText("All caught up!", { exact: true })).toBeVisible();
+  const gradings = await getReviewLogs("ckad-typing-pod");
+  expect(gradings.map(({ rating, reviewDuration }) => ({ rating, reviewDuration }))).toEqual([
+    { rating: 3, reviewDuration: 4000 },
+  ]);
+});
+
+test("corrects the answer after hiding it again", async ({ page }) => {
+  await createCkadTyping();
+  await startStudying(page, "ckad-typing");
+  await expect(answerField(page)).toBeFocused();
+  await page.keyboard.type("A container");
+  await page.keyboard.press("Enter");
+  await expect(typedText(page)).toHaveText("A container");
+
+  await page.keyboard.press("h");
+
+  await expect(answerField(page)).toHaveValue("A container");
+  await expect(answerField(page)).toBeFocused();
+
+  // The cursor is behind the text, so it can be corrected from its end.
+  for (const _ of "container") await page.keyboard.press("Backspace");
+  await page.keyboard.type("group of containers");
+  await page.keyboard.press("Enter");
+
+  await expect(typedText(page)).toHaveText("A group of containers");
+});
+
+test("the same card shown again starts with an empty field", async ({ page }) => {
+  await createCkadTyping({ state: "NEW", stability: 0, difficulty: 0, reps: 0, lastReview: null });
+  await startStudying(page, "ckad-typing");
+  await expect(answerField(page)).toBeFocused();
+  await page.keyboard.type("A container");
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Incorrect", exact: true }).click();
+
+  await expect(answerField(page)).toHaveValue("");
+  await expect(answerField(page)).toBeFocused();
+  await expect(flashcard(page)).toContainText("What is a Pod?");
+  await expect(expectedAnswer(page)).toHaveCount(0);
+
+  await page.keyboard.type("A virtual machine");
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Card actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Skip Card", exact: true }).click();
+
+  await expect(answerField(page)).toHaveValue("");
+  // The closed menu does not take the focus back.
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(answerField(page)).toBeFocused();
+  await expect(flashcard(page)).toContainText("What is a Pod?");
+  await expect(expectedAnswer(page)).toHaveCount(0);
+});
+
+test("a held study key types nothing into the next answer field", async ({ page }) => {
+  await createCkadTypingFocus();
+  await startStudying(page, "ckad-typing-focus");
+  await expect(answerField(page)).toBeFocused();
+  await page.keyboard.type("A container");
+  await page.keyboard.press("Enter");
+  await expect(expectedAnswer(page)).toBeVisible();
+
+  await page.keyboard.down("h");
+  await expect(answerField(page)).toBeFocused();
+  await page.keyboard.down("h");
+  await page.keyboard.down("h");
+  await page.keyboard.up("h");
+
+  await expect(answerField(page)).toHaveValue("A container");
+
+  await page.keyboard.press("Enter");
+  await expect(expectedAnswer(page)).toBeVisible();
+  await page.keyboard.down("k");
+  await expect(flashcard(page)).toContainText("What is a Service?");
+  await expect(answerField(page)).toBeFocused();
+  await page.keyboard.down("k");
+  await page.keyboard.down("k");
+  await page.keyboard.up("k");
+
+  await expect(answerField(page)).toHaveValue("");
+
+  await page.keyboard.type("kubectl");
+
+  await expect(answerField(page)).toHaveValue("kubectl");
 });
