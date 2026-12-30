@@ -227,7 +227,7 @@ Billing alerts, the e-book reader's dictionary, comparing model answers and AI h
 - [x] **F64 `ebook-dictionary` (extend)** - Looked-up words become draft cards in a source per book.
   - Scope: each book gets its own source (level A2 at first, then whatever the learner sets; a source without a level refuses lookups; no card limit or new-card limit until the learner sets them, so its sessions take every due card in plain due order, new cards mixed with the others; its edit dialog shows 50 and 50 for the limits and saving it sets them); each looked-up word becomes one draft vocabulary card with its forms and the German example, never twice; drafts can be completed from the cards page.
   - Notes: Depends on: F63, F56.
-- [~] **F65 `ai-usage-tracking` (extend)** - Rate and compare model answers.
+- [x] **F65 `ai-usage-tracking` (extend)** - Rate and compare model answers.
   - Scope: 1–5 star rating for chat calls (clicking the same star clears it), copied to identical answers of the same request; calls of one request grouped with the primary marked; differences against the primary, or "identical"; copy to clipboard.
   - Notes: Depends on: F51.
 - [ ] **F66 `card-tutor` (new)** - Ask AI about a card while studying.
