@@ -766,6 +766,19 @@ test("the Edit Source dialog shows a book's settings", async ({ page }) => {
   await expect(editTypingCheckbox(page)).toHaveCount(0);
 });
 
+test("the Edit Source dialog shows a source without a stored type as JSON", async ({ page }) => {
+  await createSource({ id: "untyped-notes", name: "Untyped Notes", languageLevel: "B1", sourceType: null });
+  await openSourcesPage(page);
+
+  await openEdit(page, "Untyped Notes");
+
+  await expect(editNameInput(page)).toHaveValue("Untyped Notes");
+  await expect(editSourceTypeRadios(page)).toHaveCount(1);
+  await expect(editSourceTypeRadios(page)).toHaveAccessibleName("JSON");
+  await expect(editSourceTypeRadios(page)).toBeChecked();
+  await expect(editSourceTypeRadios(page)).toBeDisabled();
+});
+
 test("renaming keeps the identifier and the cards", async ({ page }) => {
   await createSource({ id: "ckad-prep", name: "CKAD Prep", languageLevel: "A1" });
   await createCard({ id: "ckad-pod", sourceId: "ckad-prep", readiness: "READY", frontText: "Pod", backText: "Smallest unit" });

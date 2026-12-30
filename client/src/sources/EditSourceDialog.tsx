@@ -100,7 +100,10 @@ function formValues(source: SourceDetails): SourceFormValues {
     name: source.name,
     cardTypes: cardTypeOrder.filter((type) => source.cardTypes.includes(type)),
     languageLevel: source.languageLevel,
-    sourceType: source.sourceType,
+    // A stored type can be missing or unknown; only a book's source is not
+    // treated as JSON.
+    sourceType:
+      source.sourceType === "EBOOK_DICTIONARY" ? "EBOOK_DICTIONARY" : "JSON",
     cardLimit: String(source.cardLimit ?? defaultLimit),
     newCardLimit: String(source.newCardLimit ?? defaultLimit),
     newCardIntroduction: source.newCardIntroduction,
