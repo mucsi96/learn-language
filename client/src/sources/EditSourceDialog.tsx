@@ -90,20 +90,7 @@ function EditSourceForm({
       initial={formValues(source)}
       sourceTypeFixed
       submitLabel="Update"
-      onSubmit={(source) =>
-        onUpdate({
-          name: source.name,
-          cardTypes: source.cardTypes,
-          languageLevel: source.languageLevel,
-          cardLimit: source.cardLimit,
-          newCardLimit: source.newCardLimit,
-          newCardIntroduction: source.newCardIntroduction,
-          aiLanguage: source.aiLanguage,
-          typingPractice: source.typingPractice,
-          learningPartnerId: source.learningPartnerId,
-          groupId: source.groupId,
-        })
-      }
+      onSubmit={onUpdate}
     />
   )
 }

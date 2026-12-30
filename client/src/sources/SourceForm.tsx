@@ -27,6 +27,7 @@ import type {
   LanguageLevel,
   NewCardIntroduction,
   NewSource,
+  SourceType,
 } from "./api"
 
 const languageLevels: { value: LanguageLevel; label: string }[] = [
@@ -48,12 +49,26 @@ const aiLanguages: { value: AiLanguage; label: string }[] = [
   { value: "ENGLISH", label: "English" },
 ]
 
+/** How each source type is named, and how its cards are added. */
+const sourceTypes: Record<SourceType, { label: string; content: string }> = {
+  JSON: {
+    label: "JSON",
+    content:
+      "Cards are added by importing a JSON array after creating the source.",
+  },
+  EBOOK_DICTIONARY: {
+    label: "Ebook Dictionary",
+    content:
+      "Cards are added when you look up words in this book on your e-reader.",
+  },
+}
+
 /** What the form starts with; unset fields are `null`. */
 export type SourceFormValues = {
   name: string
   cardTypes: readonly CardType[]
   languageLevel: LanguageLevel | null
-  sourceType: "JSON" | null
+  sourceType: SourceType | null
   /** The text of the "Card Limit" field. */
   cardLimit: string
   /** The text of the "New Card Limit" field. */
@@ -97,7 +112,8 @@ export const emptySourceForm: SourceFormValues = {
 /**
  * A source's settings, as both the Add and the Edit dialog show them. The
  * submit button is enabled once every required field is set; `onSubmit`
- * gets the card types in the order they are offered.
+ * gets the card types in the order they are offered. The source type is left
+ * out: it is fixed for an existing source, and a new one can only be JSON.
  */
 export function SourceForm({
   initial,
@@ -111,7 +127,7 @@ export function SourceForm({
   sourceTypeFixed?: boolean
   submitLabel: string
   submitting?: boolean
-  onSubmit: (source: NewSource) => void
+  onSubmit: (settings: Omit<NewSource, "sourceType">) => void
 }) {
   const id = useId()
   const [name, setName] = useState(initial.name)
@@ -120,6 +136,7 @@ export function SourceForm({
   >(new Set(initial.cardTypes))
   const [languageLevel, setLanguageLevel] = useState(initial.languageLevel)
   const [sourceType, setSourceType] = useState(initial.sourceType)
+  const offeredSourceType = initial.sourceType ?? "JSON"
   const [aiLanguage, setAiLanguage] = useState(initial.aiLanguage)
   const [typingPractice, setTypingPractice] = useState(initial.typingPractice)
   const [cardLimitText, setCardLimitText] = useState(initial.cardLimit)
@@ -178,7 +195,6 @@ export function SourceForm({
     }
     onSubmit({
       name,
-      sourceType,
       cardTypes: cardTypeOrder.filter((type) => checkedCardTypes.has(type)),
       languageLevel,
       cardLimit,
@@ -254,22 +270,26 @@ export function SourceForm({
                 aria-labelledby={`${id}-type`}
                 value={sourceType}
                 disabled={sourceTypeFixed}
-                onValueChange={(value) => setSourceType(value as "JSON")}
+                onValueChange={(value) => setSourceType(value as SourceType)}
               >
                 <Field orientation="horizontal" data-disabled={sourceTypeFixed}>
-                  <RadioGroupItem id={`${id}-json`} value="JSON" />
-                  <FieldLabel htmlFor={`${id}-json`}>JSON</FieldLabel>
+                  <RadioGroupItem
+                    id={`${id}-source-type`}
+                    value={offeredSourceType}
+                  />
+                  <FieldLabel htmlFor={`${id}-source-type`}>
+                    {sourceTypes[offeredSourceType].label}
+                  </FieldLabel>
                 </Field>
               </RadioGroup>
             </FieldSet>
           </FieldGroup>
         </FieldSet>
-        {sourceType === "JSON" && (
+        {sourceType !== null && (
           <FieldSet>
             <FieldLegend>Content</FieldLegend>
             <FieldDescription>
-              Cards are added by importing a JSON array after creating the
-              source.
+              {sourceTypes[sourceType].content}
             </FieldDescription>
           </FieldSet>
         )}
