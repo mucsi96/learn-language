@@ -52,6 +52,7 @@ import {
   getCard,
   rememberedCalls,
   rememberedUsage,
+  setFrontAudio,
 } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { billingAlert, billingAlertHeadings, billingReason, billingRefusals } from "../provider-billing.ts";
@@ -568,6 +569,82 @@ test("reads only the first of several sentences", async ({ page }) => {
     ["Guten Morgen!", "de"],
     ["Jó reggelt!", "hu"],
   ]);
+});
+
+test("misses no front-side audio while front audio is off", async ({ page }) => {
+  await setFrontAudio(false);
+  await createReviewed(verstehen);
+  await createCardAudio({ cardId: "verstehen-erteni", text: "verstehen", language: "de" });
+  await createCardAudio({ cardId: "verstehen-erteni", text: "Ich verstehe Deutsch.", language: "de" });
+
+  await openReviewPage(page);
+
+  await expect(generateButton(page)).toHaveCount(0);
+  expect(await readiness("verstehen-erteni")).toBe("REVIEWED");
+});
+
+test("keeps front-side audio while front audio is off", async ({ page }) => {
+  await createBothVoices();
+  await setFrontAudio(false);
+  await createReviewed(verstehen);
+  await createAllAudioOfVerstehen();
+
+  await openReviewPage(page);
+
+  await expect(generateButton(page)).toHaveCount(0);
+  expect(await readTexts("verstehen-erteni")).toEqual([
+    ["Ich verstehe Deutsch.", "de"],
+    ["verstehen", "de"],
+    ["Értem a németet.", "hu"],
+    ["érteni", "hu"],
+  ]);
+});
+
+test("reads no front-side texts while front audio is off", async ({ page }) => {
+  await createBothVoices();
+  await setFrontAudio(false);
+  await createReviewed(verstehen);
+
+  await generateAudio(page, 1);
+
+  await expectSuccess(page, 1);
+  expect(await readTexts("verstehen-erteni")).toEqual([
+    ["Ich verstehe Deutsch.", "de"],
+    ["verstehen", "de"],
+  ]);
+  expect(await readiness("verstehen-erteni")).toBe("READY");
+  expect(await rememberedCalls()).toHaveLength(2);
+});
+
+test("needs no Hungarian voice while front audio is off", async ({ page }) => {
+  await createVoices([germanVoice]);
+  await setFrontAudio(false);
+  await createSpeechA1();
+  await createGrammarA1();
+  await createSentenceCard({ ...gutenAbend, readiness: "REVIEWED", due: daysAgo(2) });
+  await createGrammarCard({ ...hundLaeuft, readiness: "REVIEWED", due: daysAgo(1) });
+
+  await generateAudio(page, 2);
+
+  await expectSuccess(page, 2);
+  await expect(notification(page, "Batch audio creation failed")).toHaveCount(0);
+  expect(await readTexts("guten-abend")).toEqual([["Guten Abend!", "de"]]);
+  expect(await readTexts("hund-laeuft")).toEqual([["Der Hund läuft schnell.", "de"]]);
+  expect(await readiness("guten-abend")).toBe("READY");
+  expect(await readiness("hund-laeuft")).toBe("READY");
+});
+
+test("deletes front-side audio when other audio is made", async ({ page }) => {
+  await createBothVoices();
+  await setFrontAudio(false);
+  await createReviewed(haus);
+  await createCardAudio({ cardId: "haus-haz", text: "ház", language: "hu" });
+
+  await generateAudio(page, 1);
+
+  await expectSuccess(page, 1);
+  expect(await readTexts("haus-haz")).toEqual([["Haus", "de"]]);
+  expect(await readiness("haus-haz")).toBe("READY");
 });
 
 test("does not read the brackets of a gap", async ({ page }) => {

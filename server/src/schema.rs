@@ -15,6 +15,14 @@ pub mod learn_language {
     }
 
     diesel::table! {
+        learn_language.audio_settings (key) {
+            #[max_length = 255]
+            key -> Varchar,
+            value -> Int4,
+        }
+    }
+
+    diesel::table! {
         learn_language.card_audio (id) {
             id -> Uuid,
             #[max_length = 255]
@@ -289,6 +297,7 @@ pub mod learn_language {
 
     diesel::allow_tables_to_appear_in_same_query!(
         api_tokens,
+        audio_settings,
         card_audio,
         cards,
         chat_model_settings,

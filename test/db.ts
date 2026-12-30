@@ -937,6 +937,15 @@ export async function createExampleImage({ id, png }: ExampleImageRow): Promise<
   );
 }
 
+/** Makes the product remember whether front audio is on: whether the Hungarian texts of cards need audio. */
+export async function setFrontAudio(isEnabled: boolean): Promise<void> {
+  await pool.query(
+    `INSERT INTO learn_language.audio_settings (key, value) VALUES ('front-disabled', $1)
+     ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
+    [isEnabled ? 0 : 1],
+  );
+}
+
 /** An audio of a card, as the product remembers it. */
 export type CardAudio = {
   /** What it reads. */

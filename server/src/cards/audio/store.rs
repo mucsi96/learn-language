@@ -10,6 +10,7 @@ use uuid::Uuid;
 use super::{Recording, texts};
 use crate::cards::{Readiness, parse_card_type};
 use crate::error::AppError;
+use crate::front_audio;
 use crate::schema::learn_language::{card_audio, cards};
 use crate::sources::CardType;
 use crate::voices;
@@ -71,11 +72,11 @@ pub async fn candidates(conn: &mut AsyncPgConnection) -> Result<Vec<Candidate>, 
 
 /// Stores the `recordings` of the texts that the source's card `id` misses,
 /// each as the one chosen for its text, deletes the card's audio that reads
-/// none of its texts any more, and makes the card ready to study, touching
-/// nothing else of it. A recording of a text that has its audio by now, or that
-/// the card no longer has, is dropped. Refuses with the reason, writing
-/// nothing, when the card would still miss audio or is no longer one that gets
-/// audio, or when a voice is gone.
+/// none of the texts needing audio any more, and makes the card ready to study,
+/// touching nothing else of it. Front audio counts as it is set now. A recording
+/// of a text that has its audio by now, or that needs none any more, is dropped.
+/// Refuses with the reason, writing nothing, when the card would still miss
+/// audio or is no longer one that gets audio, or when a voice is gone.
 pub async fn complete(
     conn: &mut AsyncPgConnection,
     source_id: &str,
@@ -112,7 +113,8 @@ pub async fn complete(
             read.push((voice, recording));
         }
         let card_type = parse_card_type(card_type).map_err(AppError::internal)?;
-        let needed = texts::needed(card_type, &data);
+        let front_audio = front_audio::is_enabled(conn).await?;
+        let needed = texts::needed(card_type, &data, front_audio);
         let needed_texts: Vec<String> = needed.iter().map(|needed| needed.text.clone()).collect();
         let rows = texts::missing(needed, &existing_texts)
             .iter()

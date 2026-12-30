@@ -21,6 +21,7 @@ pub mod db;
 mod ebook_dictionary;
 pub mod error;
 pub mod extract;
+mod front_audio;
 mod health;
 mod identifier;
 mod image_limits;

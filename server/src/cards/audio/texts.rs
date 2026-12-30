@@ -20,8 +20,9 @@ pub struct CardText {
 
 /// The texts of a card with the stored content `data` that need audio. A blank
 /// text needs none, and one that is on the card twice in a language, such as a
-/// word that is also its sentence, is read once.
-pub fn needed(card_type: CardType, data: &Value) -> Vec<CardText> {
+/// word that is also its sentence, is read once. Without `front_audio` the
+/// Hungarian texts, which are on the front of cards, need none either.
+pub fn needed(card_type: CardType, data: &Value, front_audio: bool) -> Vec<CardText> {
     let spoken_sentence;
     let texts = match card_type {
         CardType::Vocabulary => vocabulary_texts(data),
@@ -35,6 +36,9 @@ pub fn needed(card_type: CardType, data: &Value) -> Vec<CardText> {
     let mut needed: Vec<CardText> = Vec::new();
     for (text, language, context) in texts {
         let Some(text) = text else { continue };
+        if language == Language::Hungarian && !front_audio {
+            continue;
+        }
         if !needed
             .iter()
             .any(|earlier| earlier.text == text && earlier.language == language)
@@ -218,7 +222,11 @@ mod tests {
             ("no content", json!({}), vec![]),
         ];
         for (name, data, expected) in cases {
-            assert_eq!(needed(CardType::Vocabulary, &data), expected, "{name}");
+            assert_eq!(
+                needed(CardType::Vocabulary, &data, true),
+                expected,
+                "{name}"
+            );
         }
     }
 
@@ -273,7 +281,7 @@ mod tests {
             ("no content", json!({}), vec![]),
         ];
         for (name, data, expected) in cases {
-            assert_eq!(needed(CardType::Speech, &data), expected, "{name}");
+            assert_eq!(needed(CardType::Speech, &data, true), expected, "{name}");
         }
     }
 
@@ -321,15 +329,57 @@ mod tests {
             ("no content", json!({}), vec![]),
         ];
         for (name, data, expected) in cases {
-            assert_eq!(needed(CardType::Grammar, &data), expected, "{name}");
+            assert_eq!(needed(CardType::Grammar, &data, true), expected, "{name}");
         }
     }
 
     #[test]
     fn a_simple_card_needs_no_audio() {
         let data = json!({ "frontText": "What is a Pod?", "backText": "The smallest unit." });
-        assert_eq!(needed(CardType::Simple, &data), vec![]);
+        assert_eq!(needed(CardType::Simple, &data, true), vec![]);
         assert_eq!(name(CardType::Simple, &data), None);
+    }
+
+    #[test]
+    fn needs_only_the_german_texts_without_front_audio() {
+        let cases = [
+            (
+                CardType::Vocabulary,
+                json!({
+                    "word": "verstehen",
+                    "translation": { "hu": "érteni" },
+                    "examples": [{
+                        "de": "Ich verstehe Deutsch.",
+                        "translation": { "hu": "Értem a németet." },
+                        "isSelected": true,
+                    }],
+                }),
+                vec![
+                    german("verstehen", Some("Ich verstehe Deutsch.")),
+                    german("Ich verstehe Deutsch.", None),
+                ],
+            ),
+            (
+                CardType::Speech,
+                json!({
+                    "examples": [{ "de": "Guten Abend!", "translation": { "hu": "Jó estét!" } }],
+                }),
+                vec![german("Guten Abend!", None)],
+            ),
+            (
+                CardType::Grammar,
+                json!({ "examples": [{ "de": "Der Hund [läuft] schnell." }] }),
+                vec![german("Der Hund läuft schnell.", None)],
+            ),
+            (
+                CardType::Simple,
+                json!({ "frontText": "What is a Pod?", "backText": "The smallest unit." }),
+                vec![],
+            ),
+        ];
+        for (card_type, data, expected) in cases {
+            assert_eq!(needed(card_type, &data, false), expected, "{data}");
+        }
     }
 
     #[test]

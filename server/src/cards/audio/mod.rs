@@ -13,6 +13,7 @@ use crate::auth::CreateDeck;
 use crate::db::DbConn;
 use crate::error::AppError;
 use crate::extract;
+use crate::front_audio;
 use crate::voices::Language;
 
 mod store;
@@ -34,9 +35,10 @@ pub struct CardMissingAudio {
 }
 
 impl CardMissingAudio {
-    /// What the card misses, or none when all its texts have their audio.
-    fn new(card: store::Candidate) -> Option<Self> {
-        let needed = texts::needed(card.card_type, &card.data);
+    /// What the card misses with front audio on or off, or none when all its texts
+    /// that need audio have it.
+    fn new(card: store::Candidate, front_audio: bool) -> Option<Self> {
+        let needed = texts::needed(card.card_type, &card.data, front_audio);
         let languages = Language::ALL
             .into_iter()
             .filter(|&language| needed.iter().any(|text| text.language == language))
@@ -60,10 +62,11 @@ pub async fn list_missing(
     _: CreateDeck,
     DbConn(mut conn): DbConn,
 ) -> Result<Json<Vec<CardMissingAudio>>, AppError> {
+    let front_audio = front_audio::is_enabled(&mut conn).await?;
     let cards = store::candidates(&mut conn)
         .await?
         .into_iter()
-        .filter_map(CardMissingAudio::new)
+        .filter_map(|card| CardMissingAudio::new(card, front_audio))
         .collect();
     Ok(Json(cards))
 }
