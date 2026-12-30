@@ -19,8 +19,7 @@ The actions menu of a source added by an e-book lookup (see `ebook-dictionary`) 
 
 For a source added by an e-book lookup the "Edit Source" dialog SHALL show "Ebook Dictionary" as the "Source Type",
 not changeable, and under "Content" the text "Cards are added when you look up words in this book on your
-e-reader." It SHALL NOT offer "Practice typing the answer". The "Add Source" dialog SHALL NOT offer "Ebook
-Dictionary".
+e-reader." It SHALL NOT offer "Practice typing the answer".
 
 #### Scenario: The Edit Source dialog of a book
 
@@ -38,12 +37,6 @@ Dictionary".
 - **WHEN** the learner chooses "Preview new cards in a table", clicks "Update", reloads the page and opens "Edit" for "Level Book" again
 - **THEN** "New card introduction" shows "Preview new cards in a table"
 - **AND** "Source Type" still shows "Ebook Dictionary"
-
-#### Scenario: Books are not added by hand
-
-- **GIVEN** a signed-in learner who opened the "Add Source" dialog
-- **WHEN** the learner opens the "Source Type" choice
-- **THEN** it does not offer "Ebook Dictionary"
 
 ## MODIFIED Requirements
 

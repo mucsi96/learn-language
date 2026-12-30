@@ -129,7 +129,9 @@ learning partner. The learner can change these like those of any source.
 
 A day's session of a source without a card limit SHALL take every card that qualifies (see "Starting a study
 session" in `card-study`). Without a new-card limit it SHALL take every new card among them and, when the learner
-studies alone, order all cards earliest due first, new cards mixed with the others.
+studies alone, order all cards earliest due first, new cards mixed with the others. For cards joining the session
+later that day (see "Limits for cards joining today's session" in `card-audio`), a limit the source does not have
+SHALL keep none out.
 
 #### Scenario: Every due card is taken
 
@@ -146,6 +148,13 @@ studies alone, order all cards earliest due first, new cards mixed with the othe
 - **THEN** the flashcard shows "pad"
 - **WHEN** the learner reveals it and presses "Correct"
 - **THEN** the flashcard shows "kutya"
+
+#### Scenario: Cards that become ready later that day all join
+
+- **GIVEN** a signed-in learner with enabled male voices for German and Hungarian, and the source "Level Book" (identifier level-book) added by a lookup, without limits, holding 50 ready vocabulary cards, "wort0" to "wort49", with all their audio, in the new state and due 3 days ago, and two reviewed vocabulary cards in the new state without examples and audio: haus-haz for "Haus" (Hungarian "ház") and hund-kutya for "Hund" (Hungarian "kutya"), both due yesterday
+- **AND** a study session of level-book started today, holding the 50 ready cards
+- **WHEN** the learner opens the Cards In Review page, clicks "Generate audio for 2 cards" and both cards are finished
+- **THEN** today's session of level-book holds exactly 52 cards, the last two being haus-haz and then hund-kutya
 
 ### Requirement: Looked-up words become draft cards
 
