@@ -2835,7 +2835,7 @@ test("the card actions offer Edit Card", async ({ page }) => {
   await expect(editCard(page)).toBeVisible();
 });
 
-test("the card actions are Skip Card, Flag Card and Edit Card in order", async ({ page }) => {
+test("the card actions are Skip Card, Flag Card, Ask AI and Edit Card in order", async ({ page }) => {
   await createSource(goetheA1);
   await createVocabularyCard({
     id: "testen-tesztelni",
@@ -2851,7 +2851,7 @@ test("the card actions are Skip Card, Flag Card and Edit Card in order", async (
 
   await openCardActions(page, "tesztelni");
 
-  await expect(page.getByRole("menuitem")).toHaveText(["Skip Card", "Flag Card", "Edit Card"]);
+  await expect(page.getByRole("menuitem")).toHaveText(["Skip Card", "Flag Card", "Ask AI", "Edit Card"]);
   await expect(removeFlag(page)).toHaveCount(0);
 });
 

@@ -8,9 +8,11 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { CardChat } from "@/card-tutor/CardChat"
 import { cardPagePath } from "@/cards/api"
 import { navigate } from "@/lib/location"
 import { pageTitle } from "@/lib/title"
+import { type AiLanguage, useSource } from "@/sources/api"
 import { AllCaughtUp } from "./AllCaughtUp"
 import {
   type Grade,
@@ -180,6 +182,7 @@ function StudySession({
   sessionId: string
 }) {
   const { data: card, isPending } = useNextCard(sourceId, sessionId)
+  const { data: source } = useSource(sourceId)
   // The last known queue, so the dots stay while the next card is fetched.
   const [queue, setQueue] = useState<QueuedCard[]>()
   if (card && card.queue !== queue) setQueue(card.queue)
@@ -203,6 +206,7 @@ function StudySession({
           sourceId={sourceId}
           sessionId={sessionId}
           card={card}
+          aiLanguage={source?.aiLanguage}
         />
       )}
       {queue && (
@@ -217,20 +221,24 @@ function StudySession({
 
 /**
  * One showing of a card, laid out by `StudyLayout`: it starts hidden, and
- * once revealed it can be graded, skipped, flagged, unflagged or opened for
- * editing. Flagging keeps the turn; a failed grading, skip or flagging leaves
- * it as it was, to try again.
+ * once revealed it can be graded, skipped, flagged, unflagged, asked about or
+ * opened for editing. Flagging and asking keep the turn; a failed grading, skip
+ * or flagging leaves it as it was, to try again. It cannot be asked about before
+ * `aiLanguage`, the AI interaction language of its source, is known.
  */
 function StudyTurn({
   sourceId,
   sessionId,
   card,
+  aiLanguage,
 }: {
   sourceId: string
   sessionId: string
   card: NextCard
+  aiLanguage?: AiLanguage
 }) {
   const [revealed, setRevealed] = useState(false)
+  const [asking, setAsking] = useState(false)
   // The time to reveal runs from the card being shown to its last reveal.
   const [shownAt] = useState(() => Date.now())
   const revealedAt = useRef(shownAt)
@@ -258,7 +266,8 @@ function StudyTurn({
     setRevealed(!revealed)
   }
   useStudyKeys({
-    enabled: !busy,
+    // The keys work on the whole page, so also behind the chat.
+    enabled: !busy && !asking,
     revealed,
     onToggle: toggle,
     onGrade: grade,
@@ -316,6 +325,12 @@ function StudyTurn({
                 {card.flagged ? "Remove Flag" : "Flag Card"}
               </DropdownMenuItem>
               <DropdownMenuItem
+                disabled={busy || aiLanguage === undefined}
+                onClick={() => setAsking(true)}
+              >
+                Ask AI
+              </DropdownMenuItem>
+              <DropdownMenuItem
                 onClick={() => navigate(cardPagePath(sourceId, card.id))}
               >
                 Edit Card
@@ -323,6 +338,14 @@ function StudyTurn({
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
+      )}
+      {asking && aiLanguage !== undefined && (
+        <CardChat
+          sourceId={sourceId}
+          card={card}
+          language={aiLanguage}
+          onClose={() => setAsking(false)}
+        />
       )}
     </>
   )
