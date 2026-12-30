@@ -2,8 +2,9 @@
 import type { Page } from "@playwright/test";
 import { createSpokenAudio, expectHeard, listen, type Reading } from "../audio.ts";
 import { anna } from "../auth.ts";
-import { createVocabularyCard } from "../cards.ts";
+import { createGrammarCard, createVocabularyCard } from "../cards.ts";
 import {
+  createCard,
   createCardAudio,
   createSource,
   createVoices,
@@ -25,6 +26,8 @@ const startButton = (page: Page) => page.getByRole("button", { name: "Start stud
 const continueButton = (page: Page) => page.getByRole("button", { name: "Continue study session", exact: true });
 const flashcard = (page: Page) => page.getByRole("region", { name: "Flashcard", exact: true });
 const cardHeading = (page: Page, name: string) => flashcard(page).getByRole("heading", { name, exact: true });
+const germanSentence = (page: Page) => flashcard(page).getByRole("paragraph");
+const gaps = (page: Page) => flashcard(page).getByRole("img", { name: "Gap", exact: true });
 const correctButton = (page: Page) => page.getByRole("button", { name: "Correct", exact: true });
 const allCaughtUp = (page: Page) => page.getByText("All caught up!", { exact: true });
 const errorNotification = (page: Page) =>
@@ -217,6 +220,94 @@ test("studies a vocabulary card without audio", async ({ page }) => {
   await cardHeading(page, "Hallo").click();
 
   await expect(cardHeading(page, "helló")).toBeVisible();
+  expect(heard()).toEqual([]);
+  await expect(errorNotification(page)).toHaveCount(0);
+});
+
+const jedenTag = "Ich gehe jeden Tag in die Schule.";
+
+/**
+ * Starts studying Grammar A1 with front audio on and its card grammar-test-card in review, which has audio of
+ * `seconds` for its sentence, until the front is shown.
+ */
+async function studyJedenTag(page: Page, seconds: number): Promise<{ heard: () => Reading[] }> {
+  await setFrontAudio(true);
+  await createSource({ id: "grammar-a1", name: "Grammar A1", languageLevel: "A1", cardTypes: "GRAMMAR" });
+  await createGrammarCard({
+    id: "grammar-test-card",
+    german: "Ich gehe [jeden] Tag in die Schule.",
+    hungarian: "Minden nap iskolába megyek.",
+    ...inReview,
+  });
+  await createSpokenAudio("grammar-test-card", [{ text: jedenTag, seconds }]);
+  const { heard } = await listen(page);
+  await page.goto("/sources/grammar-a1/study");
+  await startButton(page).click();
+  await expect(gaps(page)).toHaveCount(1);
+  return { heard };
+}
+
+test("reads a grammar card only after the reveal", async ({ page }) => {
+  const { heard } = await studyJedenTag(page, 0.2);
+  expect(heard()).toEqual([]);
+
+  // A sound is fetched once, so a front that was read would leave nothing to fetch for the back.
+  const fetched = page.waitForRequest("**/api/card-audio/*");
+  await flashcard(page).click();
+
+  await fetched;
+  await expect(germanSentence(page)).toHaveText(jedenTag);
+  await expectHeard(heard, [{ text: jedenTag, language: "de", state: "ended" }]);
+});
+
+test("hiding the answer of a grammar card does not interrupt it", async ({ page }) => {
+  const { heard } = await studyJedenTag(page, 3);
+  await flashcard(page).click();
+  await expectHeard(heard, [{ text: jedenTag, state: "playing" }]);
+
+  await flashcard(page).click();
+
+  await expect(gaps(page)).toHaveCount(1);
+  await expectHeard(heard, [{ text: jedenTag, state: "playing" }]);
+  await expectHeard(heard, [{ text: jedenTag, state: "ended" }]);
+});
+
+test("does not read a grammar card twice", async ({ page }) => {
+  const { heard } = await studyJedenTag(page, 0.2);
+  await flashcard(page).click();
+  await expectHeard(heard, [{ text: jedenTag, state: "ended" }]);
+
+  await flashcard(page).click();
+  await expect(gaps(page)).toHaveCount(1);
+  await flashcard(page).click();
+  await expect(germanSentence(page)).toHaveText(jedenTag);
+
+  await correctButton(page).click();
+  await expect(allCaughtUp(page)).toBeVisible();
+  await expectHeard(heard, [{ text: jedenTag, state: "ended" }]);
+});
+
+test("simple cards are silent", async ({ page }) => {
+  await createSource({ id: "ckad-prep", name: "CKAD Prep", languageLevel: "A1", cardTypes: "SIMPLE" });
+  await createCard({
+    id: "ckad-pod",
+    sourceId: "ckad-prep",
+    readiness: "READY",
+    frontText: "What is a Pod?",
+    backText: "The smallest deployable unit.",
+    ...inReview,
+  });
+  const { heard } = await listen(page);
+  await page.goto("/sources/ckad-prep/study");
+  await startButton(page).click();
+  await expect(flashcard(page)).toHaveText("What is a Pod?");
+  expect(heard()).toEqual([]);
+
+  await flashcard(page).click();
+
+  await expect(flashcard(page).getByText("The smallest deployable unit.", { exact: true })).toBeVisible();
+  await correctButton(page).click();
+  await expect(allCaughtUp(page)).toBeVisible();
   expect(heard()).toEqual([]);
   await expect(errorNotification(page)).toHaveCount(0);
 });

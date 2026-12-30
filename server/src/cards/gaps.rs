@@ -17,7 +17,7 @@ pub(crate) fn blank_gaps(sentence: &str) -> (String, Vec<&str>) {
 
 /// The grammar sentence `sentence` as it is spoken: the words of every gap in
 /// place, without the brackets around them.
-pub(super) fn without_gaps(sentence: &str) -> String {
+pub(crate) fn without_gaps(sentence: &str) -> String {
     split_at_gaps(sentence)
         .flat_map(|(text, gap)| [text, gap.unwrap_or_default()])
         .collect()
