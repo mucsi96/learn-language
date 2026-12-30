@@ -9,7 +9,12 @@ import { cardTypeOrder } from "@/cards/card-import"
 import { useLearningPartners } from "@/learning-partners/api"
 import { useSourceGroups } from "@/source-groups/api"
 import { useSource, type SourceChanges, type SourceDetails } from "./api"
-import { defaultLimit, SourceForm, type SourceFormValues } from "./SourceForm"
+import {
+  defaultLimit,
+  languageLevels,
+  SourceForm,
+  type SourceFormValues,
+} from "./SourceForm"
 
 /**
  * Changes the settings of the source `sourceId` (none: closed). "Update"
@@ -99,7 +104,10 @@ function formValues(source: SourceDetails): SourceFormValues {
   return {
     name: source.name,
     cardTypes: cardTypeOrder.filter((type) => source.cardTypes.includes(type)),
-    languageLevel: source.languageLevel,
+    // Without a level that can be saved, the learner has to choose one.
+    languageLevel:
+      languageLevels.find(({ value }) => value === source.languageLevel)
+        ?.value ?? null,
     // A stored type can be missing or unknown; only a book's source is not
     // treated as JSON.
     sourceType:

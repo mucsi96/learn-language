@@ -30,7 +30,8 @@ import type {
   SourceType,
 } from "./api"
 
-const languageLevels: { value: LanguageLevel; label: string }[] = [
+/** The levels a source can have, as the form offers them. */
+export const languageLevels: { value: LanguageLevel; label: string }[] = [
   { value: "A1", label: "A1 - Beginner" },
   { value: "A2", label: "A2 - Elementary" },
   { value: "B1", label: "B1 - Intermediate" },

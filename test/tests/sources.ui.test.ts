@@ -766,6 +766,16 @@ test("the Edit Source dialog shows a book's settings", async ({ page }) => {
   await expect(editTypingCheckbox(page)).toHaveCount(0);
 });
 
+test("the Edit Source dialog asks for a level in place of an unknown one", async ({ page }) => {
+  await createSource({ id: "old-notes", name: "Old Notes", languageLevel: "A0" });
+  await openSourcesPage(page);
+
+  await openEdit(page, "Old Notes");
+
+  await expect(editLevelSelect(page)).toHaveText("Select a level");
+  await expect(updateButton(page)).toBeDisabled();
+});
+
 test("the Edit Source dialog shows a source without a stored type as JSON", async ({ page }) => {
   await createSource({ id: "untyped-notes", name: "Untyped Notes", languageLevel: "B1", sourceType: null });
   await openSourcesPage(page);
