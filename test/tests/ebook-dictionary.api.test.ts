@@ -1,10 +1,10 @@
 // The lookup an e-reader's dictionary plugin sends with an API token, which no page shows.
 import { expect, test } from "vitest";
-import { aiRequests, holdAnswers, refuseWork, releaseAnswers, useTokens } from "../ai.ts";
+import { acceptWork, aiRequests, answerText, holdAnswers, refuseWork, releaseAnswers, useTokens } from "../ai.ts";
 import { getAccessToken } from "../auth.ts";
 import { createApiToken, enableModels, rememberedCalls, rememberedUsage } from "../db.ts";
-import { answerLookup, dictionaryUrl, lookUp, type LookupFields } from "../ebook-dictionary.ts";
-import { openAiRefusal } from "../provider-billing.ts";
+import { answerLookup, dictionaryUrl, lookUp, type LookupFields, type ModelExplanation } from "../ebook-dictionary.ts";
+import { billingReason, billingRefusals, openAiRefusal } from "../provider-billing.ts";
 
 const dictionaryToken = "dictionary-token-of-the-kindle";
 const exportToken = "export-token-of-the-backup-script";
@@ -33,13 +33,15 @@ const haus = {
   highlightedWord: "Haus",
 };
 
-const answerHaus = () =>
+/** Makes the model explain "das Haus", with these texts in place of the usual ones. */
+const answerHaus = (texts: Partial<ModelExplanation> = {}) =>
   answerLookup({
     baseForm: "das Haus",
     translation: "a ház",
     example: "Das Haus ist klein.",
     exampleTranslation: "A ház kicsi.",
     forms: ["die Häuser"],
+    ...texts,
   });
 
 /** The lookup of "fahren" in "Goethe A1", the book on the e-reader "Test Token". */
@@ -446,6 +448,62 @@ test("refuses missing fields and unreadable bodies", async () => {
 
     await expectRefusal(response, 400, reason);
   }
+});
+
+test("tells that no primary model is chosen", async () => {
+  await createKindleToken();
+  await enableModels([{ model: "gpt-5.5", task: "TRANSLATION" }]);
+
+  const response = await lookUp({ ...haus, token: dictionaryToken });
+
+  await expectRefusal(response, 503, "No primary chat model configured for Translation");
+  expect(await aiRequests()).toEqual([]);
+});
+
+test("tells that the provider refused for billing reasons", async () => {
+  await createKindleToken();
+  await enableGpt();
+  await refuseWork("gpt-5.5", billingRefusals.OpenAI.insufficient_quota);
+
+  const response = await lookUp({ ...haus, token: dictionaryToken });
+
+  await expectRefusal(response, 503, billingReason("OpenAI"));
+});
+
+test("tells nothing about other failures of the model", async () => {
+  await createKindleToken();
+  await enableGpt();
+  const expectNothingTold = async () =>
+    expectRefusal(await lookUp({ ...haus, token: dictionaryToken }), 500, "Internal server error");
+
+  await refuseWork("gpt-5.5", openAiRefusal(401, "invalid_request_error", "invalid_api_key", "Invalid API key"));
+  await expectNothingTold();
+  await acceptWork("gpt-5.5");
+
+  await answerText("Sorry, I cannot help with that.");
+  await expectNothingTold();
+
+  await answerHaus({ exampleTranslation: " " });
+  await expectNothingTold();
+
+  expect(await aiRequests()).toHaveLength(3);
+});
+
+test("fails on an incomplete answer and can be tried again", async () => {
+  await createKindleToken();
+  await enableGpt();
+  await answerHaus({ example: "" });
+
+  const response = await lookUp({ ...haus, token: dictionaryToken });
+
+  await expectRefusal(response, 500, "Internal server error");
+  expect(await rememberedCalls()).toEqual([{ model: "gpt-5.5", type: "CHAT", task: "TRANSLATION" }]);
+
+  await answerHaus();
+  const retry = await lookUp({ ...haus, token: dictionaryToken });
+
+  expect(retry.status).toBe(200);
+  expect(await retry.text()).toBe("\uFFF1\uFFF2a ház\uFFF3\n\nDas Haus ist klein.\nA ház kicsi.\n\ndie Häuser");
 });
 
 test("accepts only a dictionary token", async () => {

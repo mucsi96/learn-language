@@ -10,7 +10,7 @@ use axum::routing::post;
 use serde::{Deserialize, Serialize};
 
 use crate::AppState;
-use crate::ai::AiClient;
+use crate::ai::{self, AiClient};
 use crate::api_tokens::DictionaryToken;
 use crate::chat_answers;
 use crate::chat_model_settings::{self, ChatTask};
@@ -25,6 +25,9 @@ use question::Explanation;
 /// The lookup's path under `/api`. E-readers call it without a sign-in, so it is
 /// exempt from the check for requests forged by other sites.
 pub const PATH: &str = "/dictionary";
+
+/// Why no word can be explained, as the plugin shows it to the reader.
+const NO_TRANSLATION_MODEL: &str = "No primary chat model configured for Translation";
 
 pub fn routes() -> Router<AppState> {
     Router::new().route(PATH, post(explain))
@@ -64,8 +67,8 @@ impl TryFrom<LookupRequest> for Lookup {
     fn try_from(request: LookupRequest) -> Result<Self, AppError> {
         Ok(Self {
             book_title: required(request.book_title, "Book title is required")?,
-            author: given(request.author),
-            sentence: given(request.sentence),
+            author: request.author.and_then(given),
+            sentence: request.sentence.and_then(given),
             highlighted_word: required(request.highlighted_word, "Highlighted word is required")?,
             target_language: required(request.target_language, "Target language is required")?
                 .parse()?,
@@ -74,14 +77,14 @@ impl TryFrom<LookupRequest> for Lookup {
 }
 
 /// The text without surrounding whitespace. A blank one is the same as none.
-fn given(text: Option<String>) -> Option<String> {
-    text.map(|text| text.trim().to_owned())
-        .filter(|text| !text.is_empty())
+fn given(text: String) -> Option<String> {
+    let text = text.trim();
+    (!text.is_empty()).then(|| text.to_owned())
 }
 
 /// The text, or a refusal with the `reason` when it is missing or blank.
 fn required(text: Option<String>, reason: &'static str) -> Result<String, AppError> {
-    given(text).ok_or(AppError::Invalid(reason.into()))
+    text.and_then(given).ok_or(AppError::Invalid(reason.into()))
 }
 
 /// The language a word is explained in.
@@ -127,7 +130,8 @@ async fn explain(
 }
 
 /// Has the primary translation model explain the word. No other model takes
-/// over when it fails.
+/// over when it fails. The reader is told of what only the learner can put
+/// right: a missing primary model and trouble with the provider's billing.
 async fn look_up(ai: &AiClient, pool: &DbPool, lookup: &Lookup) -> Result<Explanation, AppError> {
     let task = ChatTask::Translation;
     // The connection goes back to the pool before the model is asked.
@@ -135,11 +139,14 @@ async fn look_up(ai: &AiClient, pool: &DbPool, lookup: &Lookup) -> Result<Explan
         let mut conn = pool.get().await?;
         chat_model_settings::primary_model(&mut conn, task).await?
     }
-    .ok_or_else(|| AppError::unavailable("no primary chat model configured for Translation"))?;
+    .ok_or(AppError::NotReady(NO_TRANSLATION_MODEL.into()))?;
     let question = question::question(lookup);
     chat_answers::logged_answer(ai, pool, model, task, &question, question::read_explanation)
         .await
-        .map_err(AppError::internal)
+        .map_err(|failure| match ai::billing_refusal(failure.as_ref()) {
+            Some(provider) => AppError::NotReady(provider.reason().into()),
+            None => AppError::internal(failure),
+        })
 }
 
 /// Switches on the e-reader's bold markup when a text starts with it.

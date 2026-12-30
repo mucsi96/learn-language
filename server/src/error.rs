@@ -42,6 +42,9 @@ pub enum AppError {
         message: &'static str,
         source: Source,
     },
+    /// Something the work needs is missing for now, with a message for the caller.
+    #[error("not ready: {0}")]
+    NotReady(Cow<'static, str>),
     #[error("a dependency is unavailable: {0}")]
     Unavailable(Source),
     #[error("internal error: {0}")]
@@ -75,6 +78,10 @@ impl AppError {
             Self::BadGateway { message, source } => {
                 tracing::error!(?source, "{message}");
                 (StatusCode::BAD_GATEWAY, *message)
+            }
+            Self::NotReady(message) => {
+                tracing::warn!(error = %self);
+                (StatusCode::SERVICE_UNAVAILABLE, message.as_ref())
             }
             Self::Unavailable(_) => {
                 tracing::warn!(error = %self);
