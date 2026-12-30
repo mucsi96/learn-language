@@ -273,6 +273,22 @@ export async function imageLimits(): Promise<Record<string, number>> {
   return Object.fromEntries(rows.map(({ key, value }) => [key, value]));
 }
 
+/** Makes the product remember no limits, as if none was ever set. */
+export async function forgetImageLimits(): Promise<void> {
+  await pool.query(`DELETE FROM learn_language.rate_limit_settings`);
+}
+
+/** The version Diesel records for the migration `create_rate_limit_settings`. */
+const imageLimitSetupVersion = "202612301252360000";
+
+/**
+ * Makes the product forget that it has been set up to remember limits, so the
+ * next start of the server sets that up again on the limits stored by then.
+ */
+export async function forgetImageLimitSetup(): Promise<void> {
+  await forgetMigration(imageLimitSetupVersion);
+}
+
 /** A voice chosen to read cards aloud, as stored. */
 export type VoiceRow = {
   /** Its identifier at ElevenLabs. */
