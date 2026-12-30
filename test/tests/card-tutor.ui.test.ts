@@ -1,6 +1,14 @@
 import type { Page } from "@playwright/test";
 import { acceptWork, aiRequests, answerText, holdAnswers, refuseWork, releaseAnswers } from "../ai.ts";
-import { chooseOption, goWithinApp, tableColumns, themeColor, timeZoneWhereItIs } from "../app.ts";
+import {
+  chooseOption,
+  expectNoSidewaysScrolling,
+  expectNoSidewaysScrollingIn,
+  goWithinApp,
+  tableColumns,
+  themeColor,
+  timeZoneWhereItIs,
+} from "../app.ts";
 import { createGrammarCard, createSentenceCard, createVocabularyCard } from "../cards.ts";
 import { createCard, createSource, enableModels, getCard, getReviewLogs, rememberedCalls } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
@@ -466,6 +474,66 @@ test("a follow-up question comes with the conversation", async ({ page }) => {
     // The answer as the model gave it, German words still marked.
     [{ learner: "Miért der Zug?" }, { teacher: marked }, { learner: "És többes számban?" }],
   ]);
+});
+
+test("a long conversation scrolls inside the dialog on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await arrangeModel();
+  await openAbfahrenChat(page);
+  const longWord = "Donaudampfschifffahrt".repeat(4).slice(0, 80);
+  /** An answer of 1,500 characters, whose last word is German. */
+  const longAnswer = (beginning: string) => beginning.padEnd(1495, " Az igekötő a mondat végére kerül.") + " Ende";
+  const arrangeAnswer = (answer: string) =>
+    answerText(JSON.stringify({ explanation: answer.replace(/Ende$/, "**Ende**") }));
+  const [first, second, third] = ["Ez azért helyes, mert hímnemű.", longWord, "Többes számban más."].map(longAnswer);
+  await arrangeAnswer(first);
+  await ask(page, "Miért der Zug?");
+  await expect(answers(page)).toHaveText([first]);
+  await arrangeAnswer(second);
+  await ask(page, "Mi a leghosszabb szó?");
+  await expect(answers(page)).toHaveText([first, second]);
+  await arrangeAnswer(third);
+  await holdAnswers(model);
+
+  await ask(page, "És többes számban?");
+
+  // A new question comes into view with what is awaited, and its answer from the beginning.
+  await expect(questions(page).last()).toHaveText("És többes számban?");
+  await expect(questions(page).last()).toBeInViewport({ ratio: 1 });
+  await expect(progress(page)).toBeInViewport({ ratio: 1 });
+  // Not squeezed flat by the long messages above it.
+  await expect(progress(page)).toHaveCSS("height", "20px");
+  await releaseAnswers(model);
+  await expect(messages(page)).toHaveText([
+    "Miért der Zug?",
+    first,
+    "Mi a leghosszabb szó?",
+    second,
+    "És többes számban?",
+    third,
+  ]);
+  await expect(questions(page).last()).toBeInViewport({ ratio: 1 });
+  await expect(answers(page).last()).toBeInViewport();
+  await expect(answers(page).nth(1)).not.toBeInViewport();
+
+  const expectRestInView = async () => {
+    for (const part of [chat(page), chatHeading(page), questionField(page), sendButton(page)]) {
+      await expect(part).toBeInViewport({ ratio: 1 });
+    }
+  };
+  await expect(chatHeading(page)).toHaveText("abfahren");
+  await expectRestInView();
+  await expectNoSidewaysScrolling(page);
+  await expectNoSidewaysScrollingIn(chat(page));
+
+  await conversation(page).hover();
+  await page.mouse.wheel(0, -10_000);
+  await expect(questions(page).first()).toBeInViewport({ ratio: 1 });
+  await expectRestInView();
+  await page.mouse.wheel(0, 10_000);
+  // The last word of the last answer.
+  await expect(highlights(page).last()).toBeInViewport({ ratio: 1 });
+  await expectRestInView();
 });
 
 test("asks again after a failure", async ({ page }) => {
