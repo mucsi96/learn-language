@@ -51,6 +51,7 @@ pub fn routes() -> Router<AppState> {
             post(audio::save).layer(DefaultBodyLimit::max(audio::MAX_BODY_LEN)),
         )
         .route("/card/flag", put(set_flag))
+        .route("/card-audio/{id}", get(audio::sound))
 }
 
 /// The part of speech of a vocabulary card's word, as stored and on the wire.

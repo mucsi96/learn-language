@@ -1,15 +1,17 @@
 //! The audio of the cards' texts.
 
 use axum::Json;
-use axum::http::StatusCode;
+use axum::http::{StatusCode, header};
+use axum::response::IntoResponse;
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 use self::texts::CardText;
 use super::CardQuery;
-use crate::auth::CreateDeck;
+use crate::auth::{CreateDeck, ReadDecks};
 use crate::db::DbConn;
 use crate::error::AppError;
 use crate::extract;
@@ -69,6 +71,18 @@ pub async fn list_missing(
         .filter_map(|card| CardMissingAudio::new(card, front_audio))
         .collect();
     Ok(Json(cards))
+}
+
+/// The sound of one audio, a WAV file.
+pub async fn sound(
+    _: ReadDecks,
+    DbConn(mut conn): DbConn,
+    extract::Path(id): extract::Path<Uuid>,
+) -> Result<impl IntoResponse, AppError> {
+    let sound = store::sound(&mut conn, id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    Ok(([(header::CONTENT_TYPE, "audio/wav")], sound))
 }
 
 /// The largest request that saves audio, in bytes. Two sentences of a minute
