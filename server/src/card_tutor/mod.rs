@@ -1,12 +1,13 @@
-//! Answers the learner's questions about a card, as a teacher of German would.
+//! Answers the learner's questions about a card, as a teacher of German would,
+//! and writes down those that are spoken.
 
-use axum::extract::State;
+use axum::extract::{DefaultBodyLimit, State};
 use axum::routing::post;
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 
 use crate::AppState;
-use crate::ai::{self, AiClient};
+use crate::ai::AiClient;
 use crate::auth::ReadDecks;
 use crate::cards;
 use crate::chat_answers::{self, Failure};
@@ -17,9 +18,15 @@ use crate::extract;
 use crate::sources;
 
 mod question;
+mod speech;
 
 pub fn routes() -> Router<AppState> {
-    Router::new().route("/card/explanation", post(explain))
+    Router::new()
+        .route("/card/explanation", post(explain))
+        .route(
+            "/transcription",
+            post(speech::transcribe).layer(DefaultBodyLimit::max(speech::MAX_RECORDING_LEN)),
+        )
 }
 
 /// The card a question is about.
@@ -113,12 +120,6 @@ async fn explain(
     .await
     .map_err(Failure::from)
     .flatten()
-    .map_err(|source| match ai::billing_refusal(source.as_ref()) {
-        Some(provider) => AppError::ProviderBilling(provider),
-        None => AppError::BadGateway {
-            message: "The question could not be answered",
-            source,
-        },
-    })?;
+    .map_err(|source| AppError::failed_ai_work("The question could not be answered", source))?;
     Ok(Json(Explanation { answer }))
 }

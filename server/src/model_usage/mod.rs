@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::AppState;
-use crate::ai::{ImageTokens, Tokens};
+use crate::ai::{ImageTokens, TRANSCRIPTION_MODEL, Tokens};
 use crate::auth::CreateDeck;
 use crate::chat_model_settings::{self, ChatModel, ChatTask};
 use crate::db::DbConn;
@@ -121,16 +121,42 @@ pub async fn log_audio(
     characters: u32,
     time: CallTime,
 ) -> diesel::QueryResult<()> {
+    let cost = cost::of_audio(model, characters);
+    let task = Task::AudioGeneration;
+    add_audio_call(conn, model.name, task, characters, cost, time).await
+}
+
+/// Remembers a call that OpenAI answered with a transcription of `characters`
+/// characters. It costs nothing here, because its price is not known.
+pub async fn log_transcription(
+    conn: &mut AsyncPgConnection,
+    characters: u32,
+    time: CallTime,
+) -> diesel::QueryResult<()> {
+    let cost = BigDecimal::from(0);
+    let task = Task::Transcription;
+    add_audio_call(conn, TRANSCRIPTION_MODEL, task, characters, cost, time).await
+}
+
+/// Remembers a call about sound whose text has `characters` characters.
+async fn add_audio_call(
+    conn: &mut AsyncPgConnection,
+    model_name: &str,
+    task: Task,
+    characters: u32,
+    cost_usd: BigDecimal,
+    time: CallTime,
+) -> diesel::QueryResult<()> {
     let call = store::NewCall {
-        model_name: model.name,
+        model_name,
         model_type: CallType::Audio.as_str(),
-        operation_type: Task::AudioGeneration.as_str(),
+        operation_type: task.as_str(),
         operation_id: None,
         input_tokens: None,
         output_tokens: None,
         input_characters: Some(characters.into()),
         image_count: None,
-        cost_usd: Some(cost::of_audio(model, characters)),
+        cost_usd: Some(cost_usd),
         processing_time_ms: time.took_ms(),
         response_content: None,
         created_at: time.began.naive_utc(),

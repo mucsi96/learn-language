@@ -21,6 +21,7 @@ const port = 8154;
  *   pictureTokens: { textInput: number, imageInput: number, output: number },
  *   speech?: { before: number, sound: number, after: number },
  *   refusedSpeech: string[],
+ *   transcription?: string,
  *   refusals: Record<string, { status: number, body: object } | "no answer" | null>,
  *   voices: { id: string, name: string, category: string, verifiedLanguages: string[], labelLanguage?: string }[] | null,
  * }}
@@ -279,6 +280,15 @@ async function geminiSpeech({ contents, generationConfig }) {
   });
 }
 
+/** OpenAI's Transcriptions API. It answers the arranged text, whatever is said in the recording. */
+async function openAiTranscription({ model }) {
+  await held.get(model)?.promise;
+  const refused = arrangedRefusal(model);
+  if (refused) return refused;
+  if (answers.transcription === undefined) return refusal(503, "No transcription was arranged");
+  return ok({ text: answers.transcription, languages: ["hu"] });
+}
+
 const ok = (body) => ({ status: 200, body });
 const refusal = (status, message) => ({ status, body: { error: { message } } });
 
@@ -368,6 +378,11 @@ const providerRoutes = [
     respond: openAiPicture,
   },
   {
+    path: /^\/openai\/v1\/audio\/transcriptions$/,
+    headers: { authorization: "Bearer test-openai-key" },
+    respond: openAiTranscription,
+  },
+  {
     path: /^\/xai\/v1\/responses$/,
     headers: { authorization: "Bearer test-xai-key" },
     respond: arranged(responsesQuestion, xaiChat),
@@ -433,15 +448,37 @@ function answer(method, url, headers, body) {
   }
 }
 
-async function readJson(request) {
-  const text = (await request.toArray()).join("");
-  return text === "" ? undefined : JSON.parse(text);
+/** What a request carries: JSON, or the form with a recording to transcribe. */
+async function readBody(request) {
+  const body = Buffer.concat(await request.toArray());
+  const contentType = request.headers["content-type"] ?? "";
+  if (contentType.startsWith("multipart/form-data")) return readRecordingForm(body, contentType);
+  return body.length === 0 ? undefined : JSON.parse(body.toString());
+}
+
+/** The form's fields, and in place of the sound what the file says that it is and what it really is. */
+async function readRecordingForm(body, contentType) {
+  const form = await new Response(body, { headers: { "content-type": contentType } }).formData();
+  const file = form.get("file");
+  return {
+    model: form.get("model"),
+    languages: form.getAll("languages[]"),
+    file: { name: file.name, contentType: file.type, format: soundFormat(Buffer.from(await file.arrayBuffer())) },
+  };
+}
+
+/** The format that the first bytes of a recording tell. */
+function soundFormat(sound) {
+  if (sound.toString("hex", 0, 4) === "1a45dfa3") return "WebM";
+  if (sound.toString("latin1", 4, 8) === "ftyp") return "MP4";
+  if (sound.toString("latin1", 0, 4) === "OggS") return "Ogg";
+  return "unknown";
 }
 
 const server = createServer(async (request, response) => {
-  const { status, body, audio, unanswered } = await readJson(request).then(
-    (json) => answer(request.method, request.url, request.headers, json),
-    () => refusal(400, "The request is not JSON"),
+  const { status, body, audio, unanswered } = await readBody(request).then(
+    (content) => answer(request.method, request.url, request.headers, content),
+    () => refusal(400, "The request is neither JSON nor a form with a file"),
   );
   if (unanswered) response.destroy();
   else if (audio) response.writeHead(status, { "content-type": "audio/pcm" }).end(audio);

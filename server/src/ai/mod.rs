@@ -1,12 +1,12 @@
 //! The AI providers: asks their chat models, has their image models draw, lists
-//! the voices they offer and has them read.
+//! the voices they offer, has them read and has speech transcribed.
 //! What a provider's requests and answers look like stays in here. A refusal for
 //! billing reasons is remembered here, whatever becomes of the work.
 
 use std::error::Error;
 use std::time::Duration;
 
-use reqwest::Response;
+use reqwest::{RequestBuilder, Response};
 use serde_json::Value;
 
 use crate::chat_model_settings::Provider;
@@ -17,11 +17,13 @@ mod chat;
 mod image;
 mod refusal;
 mod speech;
+mod transcription;
 mod voice;
 
 pub use chat::Tokens;
 pub use image::{ImageTokens, Picture};
 pub use speech::{SAMPLE_RATE, Sound};
+pub use transcription::{Recording, TRANSCRIPTION_MODEL};
 pub use voice::AccountVoice;
 
 /// The version of Anthropic's API whose requests and answers are used here.
@@ -110,6 +112,13 @@ impl AiClient {
         body: &Value,
         timeout: Duration,
     ) -> Result<Value, AiError> {
+        let request = self.request(provider, path).timeout(timeout).json(body);
+        self.answer(provider, request).await
+    }
+
+    /// A request to post to the provider's `path`, with the key it knows the
+    /// product by.
+    fn request(&self, provider: Provider, path: &str) -> RequestBuilder {
         let Endpoint { base_url, api_key } = match provider {
             Provider::OpenAi => &self.endpoints.openai,
             Provider::Anthropic => &self.endpoints.anthropic,
@@ -117,14 +126,18 @@ impl AiClient {
             Provider::Google => &self.endpoints.gemini,
         };
         let request = self.http.post(format!("{base_url}{path}"));
-        let request = match provider {
+        match provider {
             Provider::OpenAi | Provider::Xai => request.bearer_auth(api_key),
             Provider::Anthropic => request
                 .header("x-api-key", api_key)
                 .header("anthropic-version", ANTHROPIC_VERSION),
             Provider::Google => request.header("x-goog-api-key", api_key),
-        };
-        let answer = request.timeout(timeout).json(body).send().await?;
+        }
+    }
+
+    /// Sends `request` to `provider`. The JSON of a successful answer.
+    async fn answer(&self, provider: Provider, request: RequestBuilder) -> Result<Value, AiError> {
+        let answer = request.send().await?;
         let answer = self.accepted(billing_provider(provider), answer).await?;
         Ok(answer.json().await?)
     }

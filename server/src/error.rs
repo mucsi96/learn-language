@@ -9,7 +9,7 @@ use diesel_async::pooled_connection::bb8::RunError;
 use serde::Serialize;
 use tokio::task::JoinError;
 
-use crate::ai::AiError;
+use crate::ai::{self, AiError};
 use crate::provider_billing::BillingProvider;
 
 type Source = Box<dyn std::error::Error + Send + Sync>;
@@ -58,6 +58,15 @@ impl AppError {
 
     pub fn internal(source: impl Into<Source>) -> Self {
         Self::Internal(source.into())
+    }
+
+    /// Work that an AI provider did not do because of `source`. The caller is told
+    /// `message`, or the reason when it was refused for billing reasons.
+    pub fn failed_ai_work(message: &'static str, source: Source) -> Self {
+        match ai::billing_refusal(source.as_ref()) {
+            Some(provider) => Self::ProviderBilling(provider),
+            None => Self::BadGateway { message, source },
+        }
     }
 
     /// Logs a failure that is not the caller's and returns the status and the
