@@ -24,7 +24,9 @@ import {
   createSource,
   enableModels,
   getCard,
+  rememberPictures,
   setImageCounts,
+  setImageLimits,
   setReadiness,
 } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
@@ -537,6 +539,30 @@ test("a card without a favourite picture cannot be approved", async ({ page }) =
   await expect(figures(page)).toHaveCount(2);
   await expect(approveButton(page)).toBeVisible();
   await expect(approveButton(page)).toBeDisabled();
+});
+
+test("a card can be approved once the daily image limit is reached", async ({ page }) => {
+  await setImageCounts([{ model: "gpt-image-2.6-flare-medium", count: 1 }]);
+  await enableModels([{ model: "gemini-3.1-pro-preview", task: "IMAGE_DESCRIPTION", primary: true }]);
+  await setImageLimits({ daily: 2 });
+  await rememberPictures(2);
+  await createCardInReview({
+    id: "verstehen-erteni",
+    word: "verstehen",
+    sentence: "Ich verstehe Deutsch.",
+    favourite: true,
+  });
+
+  await page.goto(reviewAddress);
+
+  await expect(page.getByText("Daily image limit reached (2/2)", { exact: true })).toBeVisible();
+  await expect(button(page, "Add example image")).toBeDisabled();
+  await expect(button(page, "Add image with context")).toBeDisabled();
+  await expect(approveButton(page)).toBeEnabled();
+
+  await approveButton(page).click();
+
+  await expect(approved(page)).toBeVisible();
 });
 
 test("a favourite picture makes approval available", async ({ page }) => {

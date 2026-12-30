@@ -27,6 +27,7 @@ import {
   imageCallTimes,
   rememberedCalls,
   rememberedUsage,
+  rememberCalls,
   rememberPictures,
   setImageCounts,
   setImageLimits,
@@ -74,6 +75,8 @@ const partlyFailed = (page: Page) => [
   errors(page).getByText("Image generation failed", { exact: true }),
   updated(page),
 ];
+/** What stands with the buttons once the daily limit is reached. */
+const limitReached = (scope: Page | Locator) => scope.getByText(/^Daily image limit reached/);
 const favouriteButtons = (page: Page) => page.getByRole("button", { name: "Toggle favorite", exact: true });
 const updateButton = (page: Page) => page.getByRole("button", { name: "Update", exact: true });
 const updated = (page: Page) => notifications(page).getByText("Card updated successfully", { exact: true });
@@ -237,6 +240,13 @@ const withBluePicture = [{ id: bluePictureId, favourite: false }];
 async function openAbfahren(page: Page): Promise<void> {
   await page.goto("/sources/goethe-a1/cards/abfahren-elindulni");
   await expect(addButton(page).first()).toBeVisible();
+}
+
+/** Opens the Edit Card page of abfahren-elindulni and waits until it knows how many pictures were made today. */
+async function openAbfahrenKnowingToday(page: Page): Promise<void> {
+  const today = page.waitForResponse("**/api/image-limits/today");
+  await openAbfahren(page);
+  await (await today).finished();
 }
 
 /** abfahren-elindulni as stored. */
@@ -1344,6 +1354,115 @@ test("names the daily limit when another picture failed, too", async ({ page }) 
   await expect(placeholders(page)).toHaveCount(0);
   // The one that failed and the one that was made.
   expect(await modelsAsked()).toHaveLength(2);
+});
+
+test("a failed picture does not count towards the daily limit", async ({ page }) => {
+  await arrangeModels({ [flare]: 1 });
+  await setImageLimits({ daily: 1 });
+  // No picture is arranged for Flare yet, so it fails.
+  await createAbfahren([{ german: zugAb, chosen: true }]);
+  await openAbfahren(page);
+
+  await addButton(page).click();
+
+  await expect(errors(page)).toHaveText(/^An error occurred\.\s*Image generation failed$/);
+  await expect(addButton(page)).toBeEnabled();
+
+  await drawPicture(flare, redPicture);
+  await addButton(page).click();
+
+  await expectColors(page, zugAb, [redPicture.color]);
+  await expect(limitReached(page)).toHaveText("Daily image limit reached (1/1)");
+  await expect(addButton(page)).toBeDisabled();
+});
+
+test("reaching the daily limit makes all buttons unavailable", async ({ page }) => {
+  await arrangeModels({ [flare]: 1 });
+  await setImageLimits({ daily: 3 });
+  await rememberPictures(2);
+  await drawPicture(flare, redPicture);
+  await createAbfahren([{ german: zwoelfUhr, chosen: true }, { german: zugAb }]);
+  await openAbfahrenKnowingToday(page);
+  for (const number of [1, 2]) {
+    await expect(addButton(example(page, number))).toBeEnabled();
+    await expect(contextButton(example(page, number))).toBeEnabled();
+  }
+  await expect(limitReached(page)).toHaveCount(0);
+
+  await addButton(example(page, 1)).click();
+
+  await expectColors(example(page, 1), zwoelfUhr, [redPicture.color]);
+  for (const number of [1, 2]) {
+    await expect(limitReached(example(page, number))).toHaveText("Daily image limit reached (3/3)");
+    await expect(addButton(example(page, number))).toBeDisabled();
+    await expect(contextButton(example(page, number))).toBeDisabled();
+  }
+  await expect(updateButton(page)).toBeEnabled();
+  await expect(favouriteButtons(page)).toBeEnabled();
+});
+
+test("an exceeded daily limit is shown on a sentence card", async ({ page }) => {
+  await arrangeModels({ [flare]: 1 });
+  await setImageLimits({ daily: 3 });
+  await rememberPictures(4);
+  await createSource(speechA1);
+  await createSentenceCard({ id: "guten-abend", german: "Guten Abend!" });
+
+  await page.goto("/sources/speech-a1/cards/guten-abend");
+
+  await expect(limitReached(page)).toHaveText("Daily image limit reached (4/3)");
+  await expect(addSentenceButton(page)).toBeDisabled();
+  await expect(contextButton(page)).toBeDisabled();
+});
+
+test("the daily limit counts image calls since midnight UTC", async ({ page }) => {
+  await arrangeModels({ [flare]: 1 });
+  const midnight = new Date().setUTCHours(0, 0, 0, 0);
+  const lastMinuteOfYesterday = new Date(midnight - 60_000);
+  const picture = { model: "gpt-image-2.6-flare-medium", type: "IMAGE", task: "IMAGE_GENERATION", imageCount: 1 };
+  await rememberCalls([
+    { ...picture, createdAt: lastMinuteOfYesterday },
+    { ...picture, createdAt: lastMinuteOfYesterday },
+    { ...picture, createdAt: new Date(midnight) },
+    ...Array(10).fill({ model: "gpt-5.6-sol", createdAt: new Date(midnight) }),
+  ]);
+  await createAbfahren([{ german: zugAb, chosen: true }]);
+
+  await setImageLimits({ daily: 2 });
+  await openAbfahrenKnowingToday(page);
+
+  await expect(addButton(page)).toBeEnabled();
+  await expect(limitReached(page)).toHaveCount(0);
+
+  await setImageLimits({ daily: 1 });
+  await openAbfahren(page);
+
+  await expect(limitReached(page)).toHaveText("Daily image limit reached (1/1)");
+  await expect(addButton(page)).toBeDisabled();
+});
+
+test("refuses pictures when the limit was reached in another tab", async ({ page }) => {
+  await arrangeModels({ [flare]: 1 });
+  await setImageLimits({ daily: 2 });
+  await rememberPictures(1);
+  await drawPicture(flare, redPicture);
+  await createAbfahren([{ german: zugAb, chosen: true }]);
+  await openAbfahrenKnowingToday(page);
+  await rememberCalls([{ model: "gemini-3.1-pro-preview", task: "IMAGE_DESCRIPTION" }]);
+  await rememberPictures(1);
+  const callsBefore = await rememberedCalls();
+
+  await addButton(page).click();
+
+  await expect(errors(page)).toHaveText(/^An error occurred\.\s*Daily image generation limit of 2 reached$/, {
+    timeout: 5_000,
+  });
+  await expect(limitReached(page)).toHaveText("Daily image limit reached (2/2)");
+  await expect(addButton(page)).toBeDisabled();
+  await expect(figures(page)).toHaveCount(0);
+  await expect(updated(page)).toHaveCount(0);
+  expect(await aiRequests()).toEqual([]);
+  expect(await rememberedCalls()).toEqual(callsBefore);
 });
 
 test("marks a new picture as favourite", async ({ page }) => {

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useEffectEvent, useReducer } from "react"
+import { refreshDailyImageLimit } from "@/image-limits/api"
 import { fetchApi } from "@/lib/api"
 import { reportFailure } from "@/lib/query-client"
 import { refreshBillingIssues } from "@/provider-billing/api"
@@ -48,8 +49,9 @@ const maxFailedReads = 30
  * their state can no longer be read.
  * Failures are reported once per click: the first billing refusal, else the last
  * failure, because the daily limit cuts off the end of a click. Each billing
- * refusal has the billing alerts checked at once. Leaving the page forgets the
- * pictures still to come.
+ * refusal has the billing alerts checked at once. Whether the daily limit is
+ * reached is checked again after each click. Leaving the page forgets the pictures
+ * still to come.
  */
 export function usePictureMaking({
   sentence,
@@ -71,6 +73,8 @@ export function usePictureMaking({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(subject),
       }),
+    // The limit may have been reached elsewhere since the page was opened.
+    onError: () => void refreshDailyImageLimit(queryClient),
   })
   const jobs = run ?? []
   const { data: progress = [], isError: lostTrack } = useJobProgress(jobs)
@@ -119,6 +123,7 @@ export function usePictureMaking({
       const anyMade = jobs.some(({ id }) => statusOf(id) === "COMPLETED")
       if (anyMade || jobs.length === 0) onFinished?.()
     }
+    void refreshDailyImageLimit(queryClient)
     dispatch({ type: "end" })
   })
   // Declared after handing over, so the last picture is there before `onFinished`.

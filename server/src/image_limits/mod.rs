@@ -1,15 +1,26 @@
 //! How many pictures image models may be asked for, counting all pages, cards
 //! and models together.
 
+use axum::routing::get;
+use axum::{Json, Router};
 use chrono::{NaiveTime, Utc};
 use diesel_async::AsyncPgConnection;
+use serde::Serialize;
 
+use crate::AppState;
+use crate::auth::CreateDeck;
+use crate::db::DbConn;
+use crate::error::AppError;
 use crate::model_usage;
 
 mod store;
 mod turns;
 
 pub use turns::{ImageTurns, Next, Turn};
+
+pub fn routes() -> Router<AppState> {
+    Router::new().route("/image-limits/today", get(show_today))
+}
 
 /// The limits the learner set. 0 is no limit.
 struct Limits {
@@ -52,8 +63,11 @@ impl Limits {
 
 /// How many pictures were made today, as far as they are in the usage log, and
 /// how many may be.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Today {
     image_calls: usize,
+    /// 0 is no limit.
     limit: usize,
 }
 
@@ -77,6 +91,10 @@ impl Today {
 /// Where today's pictures stand under the daily limit as it is set now.
 pub async fn today(conn: &mut AsyncPgConnection) -> diesel::QueryResult<Today> {
     Limits::load(conn).await?.today(conn).await
+}
+
+async fn show_today(_: CreateDeck, DbConn(mut conn): DbConn) -> Result<Json<Today>, AppError> {
+    Ok(Json(today(&mut conn).await?))
 }
 
 /// Whether `count` leaves no room under `limit`, of which 0 is none.
