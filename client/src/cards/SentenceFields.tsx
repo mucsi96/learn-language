@@ -9,7 +9,7 @@ type Sentence = EditableSentenceCard["sentence"]
  * The fields of a sentence card being edited, showing `draft`: its German
  * sentence with the Hungarian and English translations, and below them the
  * section "Images": every picture the sentence has, named by the German
- * sentence as typed, with its favourite mark, and a button making new ones.
+ * sentence as typed, with its favourite mark, and the buttons making new ones.
  * `onChange` gets how each change turns the latest draft into the next one.
  * `onPicturesFinished` is called once the new pictures of a click are finished.
  * `sectionLevel` is the level of the heading of its section.
@@ -75,22 +75,18 @@ export function SentenceFields({
         />
       </div>
       <Section title="Images" level={sectionLevel}>
-        <div className="max-w-md">
-          <PictureEditor
-            pictures={pictures}
-            sentence={de}
-            addLabel="Add image"
-            onToggleFavourite={(id) =>
-              changePictures((pictures) => toggleFavourite(pictures, id))
-            }
-            onPictureReady={(picture, before) =>
-              changePictures((pictures) =>
-                addPicture(pictures, picture, before)
-              )
-            }
-            onPicturesFinished={onPicturesFinished}
-          />
-        </div>
+        <PictureEditor
+          pictures={pictures}
+          sentence={de}
+          addLabel="Add image"
+          onToggleFavourite={(id) =>
+            changePictures((pictures) => toggleFavourite(pictures, id))
+          }
+          onPictureReady={(picture, before) =>
+            changePictures((pictures) => addPicture(pictures, picture, before))
+          }
+          onPicturesFinished={onPicturesFinished}
+        />
       </Section>
     </div>
   )

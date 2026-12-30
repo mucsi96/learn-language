@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { answerScenes, drawPicture, holdPictures, releasePictures } from "../ai.ts";
+import { answerScenes, drawPicture, holdPictures, releasePictures, sceneRequests } from "../ai.ts";
 import {
   edges,
   expectNoSidewaysScrolling,
@@ -759,6 +759,38 @@ test("a new picture is saved only with the approval", async ({ page }) => {
   await expect(button(page, "Add example image")).toBeEnabled();
   await expect(notices(page)).toHaveCount(0);
   expect(await getCard("verstehen-erteni")).toEqual(before);
+
+  await favouriteButton(page).click();
+  await approveButton(page).click();
+
+  await expect(approved(page)).toBeVisible();
+  await expect(notice(page, "Card updated successfully")).toHaveCount(0);
+  expect((await getCard("verstehen-erteni"))?.readiness).toBe("REVIEWED");
+  expect(await storedPictures("verstehen-erteni")).toEqual([["GPT Image 2.6 Flare", true]]);
+});
+
+test("a new picture with context is saved only with the approval", async ({ page }) => {
+  await setImageCounts([{ model: "gpt-image-2.6-flare-medium", count: 1 }]);
+  await enableModels([{ model: "gpt-5.6-sol", task: "IMAGE_DESCRIPTION", primary: true }]);
+  await answerScenes(["A student nods in a bright classroom"]);
+  await drawPicture("gpt-image-2.6-flare", yellowPicture);
+  await createVerstehenWithoutPictures();
+  const before = await getCard("verstehen-erteni");
+  await page.goto(reviewAddress);
+
+  await button(page, "Add image with context").click();
+  await field(page, "Image generation context").fill("A student nods while a teacher speaks");
+  await button(page, "Generate").click();
+
+  await expect(favouriteButton(page)).toHaveCount(1);
+  await expect(figures(page)).toHaveText(["GPT Image 2.6 Flare"]);
+  // Available again once the click is over, when the Edit Card page would save by itself.
+  await expect(button(page, "Add image with context")).toBeEnabled();
+  await expect(notices(page)).toHaveCount(0);
+  expect(await getCard("verstehen-erteni")).toEqual(before);
+  const questions = await sceneRequests();
+  expect(questions.map(({ material }) => material)).toEqual([{ context: "A student nods while a teacher speaks" }]);
+  expect(questions[0].prompt).toContain("Number of scenes: 1.");
 
   await favouriteButton(page).click();
   await approveButton(page).click();

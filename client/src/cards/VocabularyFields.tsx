@@ -288,8 +288,8 @@ function FormFields({
 
 /**
  * One example: its radio button choosing it as the example studied, its German
- * sentence and translations, and its pictures, named by the sentence, with a
- * button making new ones; `onPicturesFinished` is called once those of a click
+ * sentence and translations, and its pictures, named by the sentence, with the
+ * buttons making new ones; `onPicturesFinished` is called once those of a click
  * are finished.
  */
 function ExampleFields({
@@ -322,20 +322,18 @@ function ExampleFields({
           dispatch({ type: "changeExampleTranslation", index, language, text })
         }
       />
-      <div className="max-w-md">
-        <PictureEditor
-          pictures={example.pictures}
-          sentence={example.de}
-          addLabel="Add example image"
-          onToggleFavourite={(pictureId) =>
-            dispatch({ type: "toggleFavourite", index, pictureId })
-          }
-          onPictureReady={(picture, before) =>
-            dispatch({ type: "addPicture", index, picture, before })
-          }
-          onPicturesFinished={onPicturesFinished}
-        />
-      </div>
+      <PictureEditor
+        pictures={example.pictures}
+        sentence={example.de}
+        addLabel="Add example image"
+        onToggleFavourite={(pictureId) =>
+          dispatch({ type: "toggleFavourite", index, pictureId })
+        }
+        onPictureReady={(picture, before) =>
+          dispatch({ type: "addPicture", index, picture, before })
+        }
+        onPicturesFinished={onPicturesFinished}
+      />
     </fieldset>
   )
 }

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
 import type { EditablePicture } from "./api"
+import { ImageContextDialog } from "./ImageContextDialog"
 import {
   isToCome,
   usePictureMaking,
@@ -14,7 +15,8 @@ import { addPicture } from "./pictures"
 
 /**
  * The pictures of an example and, below them, the button `addLabel`, which
- * makes new ones for the example's German `sentence`. `onPictureReady` gets each
+ * makes new ones for the example's German `sentence`, and one that makes them
+ * for what the learner describes instead. `onPictureReady` gets each
  * as soon as it is ready, to be added to `pictures` before those of the click
  * that `before` identifies; until then a placeholder is shown in its place.
  * `onPicturesFinished` is called once all of the click are finished, unless none
@@ -53,20 +55,22 @@ export function PictureEditor({
         name={sentence}
         onToggleFavourite={onToggleFavourite}
       />
-      <Button
-        variant="outline"
-        className="self-start"
-        onClick={making.start}
-        disabled={making.busy}
-      >
-        <HugeiconsIcon
-          icon={ImageAdd01Icon}
-          strokeWidth={2}
-          data-icon="inline-start"
-          aria-hidden
-        />
-        {addLabel}
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          variant="outline"
+          onClick={() => making.start()}
+          disabled={making.busy}
+        >
+          <HugeiconsIcon
+            icon={ImageAdd01Icon}
+            strokeWidth={2}
+            data-icon="inline-start"
+            aria-hidden
+          />
+          {addLabel}
+        </Button>
+        <ImageContextDialog disabled={making.busy} onGenerate={making.start} />
+      </div>
     </div>
   )
 }
@@ -90,7 +94,7 @@ function PictureGrid({
   if (pictures.length === 0) return null
 
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+    <div className="grid max-w-md grid-cols-1 gap-3 sm:grid-cols-2">
       {pictures.map((picture) => (
         <figure key={picture.id} className="flex min-w-0 flex-col gap-1.5">
           {isToCome(picture) ? (
