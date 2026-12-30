@@ -407,6 +407,47 @@ test("judges the token before the body", async () => {
   await expectRefusal(await lookUp({ token: exportToken }), 403, "Forbidden");
 });
 
+test("refuses invalid requests with a reason", async () => {
+  await createKindleToken();
+  await enableGpt();
+  const refusals: [LookupFields, string][] = [
+    [{ ...haus, targetLanguage: "de" }, "Unsupported target language: de"],
+    [{ ...haus, bookTitle: "   " }, "Book title is required"],
+    [{ ...haus, highlightedWord: "" }, "Highlighted word is required"],
+  ];
+
+  for (const [fields, reason] of refusals) {
+    await expectRefusal(await lookUp({ ...fields, token: dictionaryToken }), 400, reason);
+  }
+
+  expect(await aiRequests()).toEqual([]);
+});
+
+test("refuses missing fields and unreadable bodies", async () => {
+  await createKindleToken();
+  const unreadable = "The request must be a JSON object with the text fields of a lookup";
+  const refusals = [
+    ["not json", unreadable],
+    ['{"bookTitle":"Level Book","highlightedWord":7,"targetLanguage":"hu"}', unreadable],
+    ["{}", "Book title is required"],
+    ['{"bookTitle":"Level Book","targetLanguage":"hu"}', "Highlighted word is required"],
+    [
+      '{"bookTitle":"Level Book","highlightedWord":"Haus","sentence":"Wir sehen ein Haus."}',
+      "Target language is required",
+    ],
+  ];
+
+  for (const [body, reason] of refusals) {
+    const response = await fetch(dictionaryUrl, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${dictionaryToken}` },
+      body,
+    });
+
+    await expectRefusal(response, 400, reason);
+  }
+});
+
 test("accepts only a dictionary token", async () => {
   await createKindleToken();
   await createExportToken("Backup script");

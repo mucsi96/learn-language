@@ -51,7 +51,9 @@ async fn known_lemmas(
 ) -> Result<Json<KnownLemmas>, AppError> {
     group_ids.retain(|id| !id.is_empty());
     if group_ids.is_empty() {
-        return Err(AppError::Invalid("At least one source group is needed"));
+        return Err(AppError::Invalid(
+            "At least one source group is needed".into(),
+        ));
     }
     let known_words = known_words::store::words(&mut conn).await?;
     let card_words = match card_type {

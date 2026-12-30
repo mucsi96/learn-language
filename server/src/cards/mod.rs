@@ -165,10 +165,10 @@ async fn save_edit(
         .ok_or(AppError::NotFound)?;
     let data = edit::apply_edit(&card_type, data, edit).map_err(|error| match error {
         edit::EditError::OtherKind { .. } => {
-            AppError::Invalid("The card cannot be changed into another kind of card")
+            AppError::Invalid("The card cannot be changed into another kind of card".into())
         }
         edit::EditError::ExampleCount { .. } => {
-            AppError::Invalid("The card's examples cannot be added or removed")
+            AppError::Invalid("The card's examples cannot be added or removed".into())
         }
         error @ edit::EditError::Unreadable => AppError::internal(error),
     })?;
@@ -185,7 +185,8 @@ async fn approve(
     extract::Query(CardQuery { source_id, id }): extract::Query<CardQuery>,
     extract::Json(edit): extract::Json<edit::CardEdit>,
 ) -> Result<StatusCode, AppError> {
-    edit.check_approval().map_err(AppError::Invalid)?;
+    edit.check_approval()
+        .map_err(|reason| AppError::Invalid(reason.into()))?;
     conn.transaction(async |conn| {
         save_edit(conn, &source_id, &id, &edit).await?;
         if !store::approve(conn, &id).await? {

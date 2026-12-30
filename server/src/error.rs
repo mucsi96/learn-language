@@ -21,7 +21,7 @@ pub enum AppError {
     BadRequest,
     /// A request the route understood but refuses, with a message for the caller.
     #[error("invalid request: {0}")]
-    Invalid(&'static str),
+    Invalid(Cow<'static, str>),
     #[error("missing or invalid access token")]
     Unauthorized,
     #[error("access token lacks the required scope or role")]
@@ -62,7 +62,7 @@ impl AppError {
     pub fn report(&self) -> (StatusCode, Cow<'_, str>) {
         let (status, message) = match self {
             Self::BadRequest => (StatusCode::BAD_REQUEST, "Bad request"),
-            Self::Invalid(message) => (StatusCode::BAD_REQUEST, *message),
+            Self::Invalid(message) => (StatusCode::BAD_REQUEST, message.as_ref()),
             Self::Unauthorized => (StatusCode::UNAUTHORIZED, "Unauthorized"),
             Self::Forbidden => (StatusCode::FORBIDDEN, "Forbidden"),
             Self::NotFound => (StatusCode::NOT_FOUND, "Not found"),

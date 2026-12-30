@@ -83,13 +83,13 @@ fn validated_group(name: &str) -> Result<NewGroup, AppError> {
     let name = name.trim();
     if name.is_empty() || name.chars().count() > MAX_NAME_LEN {
         return Err(AppError::Invalid(
-            "A source group needs a name of 1 to 255 characters",
+            "A source group needs a name of 1 to 255 characters".into(),
         ));
     }
     let id = readable_id(name);
     if id.is_empty() {
         return Err(AppError::Invalid(
-            "A source group name needs at least one letter from a to z or digit",
+            "A source group name needs at least one letter from a to z or digit".into(),
         ));
     }
     Ok(NewGroup {

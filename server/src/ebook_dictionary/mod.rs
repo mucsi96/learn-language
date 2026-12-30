@@ -2,10 +2,12 @@
 //! dictionary plugin of the e-reader. The plugin is installed on devices, so the
 //! path, the request and the text of the answer stay as they are.
 
+use std::str::FromStr;
+
 use axum::Router;
 use axum::extract::State;
 use axum::routing::post;
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
 
 use crate::AppState;
 use crate::ai::AiClient;
@@ -28,17 +30,27 @@ pub fn routes() -> Router<AppState> {
     Router::new().route(PATH, post(explain))
 }
 
+/// What the plugin sends. Every text is optional here, so that a missing one can
+/// be named to the reader.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LookupRequest {
+    book_title: Option<String>,
+    author: Option<String>,
+    target_language: Option<String>,
+    sentence: Option<String>,
+    highlighted_word: Option<String>,
+}
+
 /// A highlighted word and where it stands. Serialized, it is what a model is
 /// told about them.
-#[derive(Deserialize, Serialize)]
+#[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Lookup {
     book_title: String,
-    #[serde(default, deserialize_with = "given")]
     #[serde(skip_serializing_if = "Option::is_none")]
     author: Option<String>,
     /// The text around the word, up to a whole page.
-    #[serde(default, deserialize_with = "given")]
     #[serde(skip_serializing_if = "Option::is_none")]
     sentence: Option<String>,
     highlighted_word: String,
@@ -46,21 +58,51 @@ struct Lookup {
     target_language: TargetLanguage,
 }
 
-/// A text the plugin may leave blank, which is the same as not sending it.
-fn given<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
-    let text = Option::<String>::deserialize(deserializer)?;
-    Ok(text
-        .map(|text| text.trim().to_owned())
-        .filter(|text| !text.is_empty()))
+impl TryFrom<LookupRequest> for Lookup {
+    type Error = AppError;
+
+    fn try_from(request: LookupRequest) -> Result<Self, AppError> {
+        Ok(Self {
+            book_title: required(request.book_title, "Book title is required")?,
+            author: given(request.author),
+            sentence: given(request.sentence),
+            highlighted_word: required(request.highlighted_word, "Highlighted word is required")?,
+            target_language: required(request.target_language, "Target language is required")?
+                .parse()?,
+        })
+    }
+}
+
+/// The text without surrounding whitespace. A blank one is the same as none.
+fn given(text: Option<String>) -> Option<String> {
+    text.map(|text| text.trim().to_owned())
+        .filter(|text| !text.is_empty())
+}
+
+/// The text, or a refusal with the `reason` when it is missing or blank.
+fn required(text: Option<String>, reason: &'static str) -> Result<String, AppError> {
+    given(text).ok_or(AppError::Invalid(reason.into()))
 }
 
 /// The language a word is explained in.
-#[derive(Clone, Copy, Deserialize)]
+#[derive(Clone, Copy)]
 enum TargetLanguage {
-    #[serde(rename = "en")]
     English,
-    #[serde(rename = "hu")]
     Hungarian,
+}
+
+impl FromStr for TargetLanguage {
+    type Err = AppError;
+
+    fn from_str(code: &str) -> Result<Self, AppError> {
+        match code {
+            "en" => Ok(Self::English),
+            "hu" => Ok(Self::Hungarian),
+            _ => Err(AppError::Invalid(
+                format!("Unsupported target language: {code}").into(),
+            )),
+        }
+    }
 }
 
 /// Answers the explanation as the text the e-reader shows.
@@ -68,8 +110,16 @@ async fn explain(
     _: DictionaryToken,
     State(ai): State<AiClient>,
     State(pool): State<DbPool>,
-    extract::Json(lookup): extract::Json<Lookup>,
+    request: Result<extract::Json<LookupRequest>, AppError>,
 ) -> Result<String, AppError> {
+    // The plugin shows a refusal to the reader, so it says what is wrong.
+    let extract::Json(request) = request.map_err(|error| match error {
+        AppError::BadRequest => AppError::Invalid(
+            "The request must be a JSON object with the text fields of a lookup".into(),
+        ),
+        other => other,
+    })?;
+    let lookup = Lookup::try_from(request)?;
     // A task of its own goes on when the e-reader gives up waiting: the model's
     // answer is paid for, so the call has to be logged.
     let explanation = tokio::spawn(async move { look_up(&ai, &pool, &lookup).await }).await??;
