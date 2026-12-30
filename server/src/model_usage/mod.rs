@@ -10,6 +10,7 @@ use bigdecimal::{BigDecimal, ToPrimitive};
 use chrono::{DateTime, TimeDelta, Utc};
 use diesel_async::AsyncPgConnection;
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 use crate::AppState;
 use crate::ai::{ImageTokens, Tokens};
@@ -56,13 +57,15 @@ pub async fn timed<T>(call: impl Future<Output = T>) -> (T, CallTime) {
     (answer, CallTime { began, took })
 }
 
-/// Remembers a chat call the provider answered. `response` is the answer, empty
-/// when it cannot be read as what was asked for. Without reported `tokens` the
-/// cost is not known either.
+/// Remembers a chat call the provider answered. Calls with the same `request`
+/// answered the same question, asked at the same time. `response` is the answer,
+/// empty when it cannot be read as what was asked for. Without reported `tokens`
+/// the cost is not known either.
 pub async fn log_chat(
     conn: &mut AsyncPgConnection,
     model: &ChatModel,
     task: ChatTask,
+    request: Uuid,
     tokens: Option<Tokens>,
     response: &str,
     time: CallTime,
@@ -71,6 +74,7 @@ pub async fn log_chat(
         model_name: model.name,
         model_type: CallType::Chat.as_str(),
         operation_type: task.as_str(),
+        operation_id: Some(request.to_string()),
         input_tokens: tokens.map(|tokens| tokens.input.into()),
         output_tokens: tokens.map(|tokens| tokens.output.into()),
         input_characters: None,
@@ -95,6 +99,7 @@ pub async fn log_image(
         model_name: model.name,
         model_type: CallType::Image.as_str(),
         operation_type: Task::ImageGeneration.as_str(),
+        operation_id: None,
         input_tokens: tokens
             .map(|tokens| i64::from(tokens.text_input) + i64::from(tokens.image_input)),
         output_tokens: tokens.map(|tokens| tokens.output.into()),
@@ -120,6 +125,7 @@ pub async fn log_audio(
         model_name: model.name,
         model_type: CallType::Audio.as_str(),
         operation_type: Task::AudioGeneration.as_str(),
+        operation_id: None,
         input_tokens: None,
         output_tokens: None,
         input_characters: Some(characters.into()),

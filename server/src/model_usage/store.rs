@@ -43,6 +43,8 @@ pub struct NewCall<'a> {
     pub model_name: &'a str,
     pub model_type: &'a str,
     pub operation_type: &'a str,
+    /// The request a chat call answered.
+    pub operation_id: Option<String>,
     pub input_tokens: Option<i64>,
     pub output_tokens: Option<i64>,
     pub input_characters: Option<i64>,
