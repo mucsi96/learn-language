@@ -1,17 +1,20 @@
 //! Explains a German word the learner highlights in an e-book, for the
-//! dictionary plugin of the e-reader. The plugin is installed on devices, so the
-//! path, the request and the text of the answer stay as they are.
+//! dictionary plugin of the e-reader, and keeps it as a draft card. The plugin
+//! is installed on devices, so the path, the request and the text of the answer
+//! stay as they are.
 
 use std::str::FromStr;
 
 use axum::Router;
 use axum::extract::State;
 use axum::routing::post;
+use chrono::Utc;
 use serde::{Deserialize, Serialize};
 
 use crate::AppState;
 use crate::ai::{self, AiClient};
 use crate::api_tokens::DictionaryToken;
+use crate::cards::{self, NewCard, Translation};
 use crate::chat_answers;
 use crate::chat_model_settings::{self, ChatTask};
 use crate::db::DbPool;
@@ -118,6 +121,23 @@ enum TargetLanguage {
     Hungarian,
 }
 
+impl TargetLanguage {
+    /// A card's translations when only `text`, in this language, is known.
+    fn translation(self, text: &str) -> Translation {
+        let text = Some(text.to_owned());
+        match self {
+            Self::English => Translation {
+                en: text,
+                ..Translation::default()
+            },
+            Self::Hungarian => Translation {
+                hu: text,
+                ..Translation::default()
+            },
+        }
+    }
+}
+
 impl FromStr for TargetLanguage {
     type Err = AppError;
 
@@ -148,7 +168,7 @@ async fn explain(
     })?;
     let lookup = Lookup::try_from(request)?;
     // A task of its own goes on when the e-reader gives up waiting: the model's
-    // answer is paid for, so the call has to be logged.
+    // answer is paid for, so the call has to be logged and the word kept.
     let explanation = tokio::spawn(async move { look_up(&ai, &pool, &lookup).await }).await??;
     Ok(reader_text(&explanation))
 }
@@ -156,7 +176,8 @@ async fn explain(
 /// Has the primary translation model explain the word, with an example for the
 /// level of the book's source. No other model takes over when it fails. The
 /// reader is told of what only the learner can put right: a source without a
-/// level, a missing primary model and trouble with the provider's billing.
+/// level, a missing primary model and trouble with the provider's billing. The
+/// explained word is kept as a draft; when that fails, only the log tells.
 async fn look_up(ai: &AiClient, pool: &DbPool, lookup: &Lookup) -> Result<Explanation, AppError> {
     let task = ChatTask::Translation;
     // The connection goes back to the pool before the model is asked.
@@ -172,12 +193,40 @@ async fn look_up(ai: &AiClient, pool: &DbPool, lookup: &Lookup) -> Result<Explan
         (level, model)
     };
     let question = question::question(lookup, level);
-    chat_answers::logged_answer(ai, pool, model, task, &question, question::read_explanation)
-        .await
-        .map_err(|failure| match ai::billing_refusal(failure.as_ref()) {
-            Some(provider) => AppError::NotReady(provider.reason().into()),
-            None => AppError::internal(failure),
-        })
+    let explanation =
+        chat_answers::logged_answer(ai, pool, model, task, &question, question::read_explanation)
+            .await
+            .map_err(|failure| match ai::billing_refusal(failure.as_ref()) {
+                Some(provider) => AppError::NotReady(provider.reason().into()),
+                None => AppError::internal(failure),
+            })?;
+    if let Err(error) = keep_word(pool, lookup, &explanation).await {
+        tracing::error!(?error, "keeping a looked-up word failed");
+    }
+    Ok(explanation)
+}
+
+/// Adds the explained word as a draft to the book's source, unless a card has
+/// it in this meaning already or the model did not tell its base form.
+async fn keep_word(
+    pool: &DbPool,
+    lookup: &Lookup,
+    explanation: &Explanation,
+) -> Result<(), AppError> {
+    let Some(word) = &explanation.base_form else {
+        return Ok(());
+    };
+    let card = NewCard::looked_up(
+        &lookup.source_id,
+        identifiers::card_id(word, &explanation.translation),
+        word,
+        lookup.target_language.translation(&explanation.translation),
+        &explanation.forms,
+        &explanation.example,
+    );
+    let mut conn = pool.get().await?;
+    cards::store::add(&mut conn, &card, Utc::now().naive_utc()).await?;
+    Ok(())
 }
 
 /// Switches on the e-reader's bold markup when a text starts with it.
@@ -189,6 +238,7 @@ const BOLD_END: char = '\u{FFF3}';
 /// example above its translation, then the word's forms, if it has any.
 fn reader_text(explanation: &Explanation) -> String {
     let Explanation {
+        base_form: _,
         translation,
         example,
         example_translation,

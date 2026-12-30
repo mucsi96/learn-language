@@ -2,11 +2,13 @@
 import { expect, test } from "vitest";
 import { acceptWork, aiRequests, answerText, holdAnswers, refuseWork, releaseAnswers, useTokens } from "../ai.ts";
 import { getAccessToken } from "../auth.ts";
+import { createVocabularyCard } from "../cards.ts";
 import {
   cardIds,
   createApiToken,
   createSource,
   enableModels,
+  getCard,
   getSource,
   rememberedCalls,
   rememberedUsage,
@@ -53,6 +55,43 @@ const answerHaus = (texts: Partial<ModelExplanation> = {}) =>
     ...texts,
   });
 
+/** The card a lookup of "das Haus" adds to the source of "Level Book", unless told otherwise. */
+const hausDraft = {
+  id: "haus-haz",
+  sourceId: "level-book",
+  type: "VOCABULARY",
+  readiness: "DRAFT",
+  data: {
+    word: "das Haus",
+    translation: { hu: "a ház" },
+    forms: ["die Häuser"],
+    examples: [{ de: "Das Haus ist klein.", translation: {} }],
+  },
+};
+
+const bank = {
+  bookTitle: "Level Book",
+  targetLanguage: "hu",
+  sentence: "Er sitzt auf der Bank.",
+  highlightedWord: "Bank",
+};
+
+/** Makes the model explain "die Bank" with this translation, in the language of `exampleTranslation`. */
+const answerBank = (translation = "a pad", exampleTranslation = "A pad szabad.") =>
+  answerLookup({
+    baseForm: "die Bank",
+    translation,
+    example: "Die Bank ist frei.",
+    exampleTranslation,
+    forms: ["die Bänke"],
+  });
+
+/** Checks that the e-reader got an explanation. Its text. */
+async function explanation(response: Response): Promise<string> {
+  expect(response.status).toBe(200);
+  return response.text();
+}
+
 /** The lookup of "fahren" in "Goethe A1", the book on the e-reader "Test Token". */
 const fahren = {
   bookTitle: "Goethe A1",
@@ -69,12 +108,12 @@ async function arrangeTestToken(): Promise<void> {
 }
 
 /** Makes the model explain "abfahren" with this translation, in the language of `exampleTranslation`. */
-const answerAbfahren = (texts: { translation: string; exampleTranslation: string }) =>
+const answerAbfahren = (texts: { translation: string; example?: string; exampleTranslation: string }) =>
   answerLookup({
-    ...texts,
     baseForm: "abfahren",
     example: "Wir fahren ab.",
     forms: ["fährt ab", "fuhr ab", "ist abgefahren"],
+    ...texts,
   });
 
 const gut = {
@@ -309,6 +348,187 @@ test("uses a source the learner added and keeps its settings", async () => {
   expect(await sourceIds()).toEqual(["goethe-a1"]);
   expect(added).toMatchObject({ sourceType: "JSON", languageLevel: "B1", cardTypes: "SIMPLE", cardLimit: 30 });
   expect(await getSource("goethe-a1")).toEqual(added);
+  expect(await cardIds("goethe-a1")).toEqual(["haus-haz"]);
+  expect(await getCard("haus-haz")).toMatchObject({ ...hausDraft, sourceId: "goethe-a1" });
+});
+
+test("titles with the same identifier share a source", async () => {
+  await createKindleToken();
+  await enableGpt();
+
+  await answerHaus();
+  await explanation(await lookUp({ ...haus, token: dictionaryToken, author: "Anna Muster" }));
+  await answerBank();
+  await explanation(await lookUp({ ...bank, token: dictionaryToken, bookTitle: "LEVEL BOOK!", author: "Max Muster" }));
+
+  expect(await sourceIds()).toEqual(["level-book"]);
+  expect(await getSource("level-book")).toMatchObject({ name: "Level Book" });
+  expect(await cardIds("level-book")).toEqual(["bank-pad", "haus-haz"]);
+  expect(await getCard("bank-pad")).toMatchObject({ readiness: "DRAFT", data: { word: "die Bank" } });
+  expect(await getCard("haus-haz")).toMatchObject(hausDraft);
+});
+
+test("keeps the degrees of an adjective", async () => {
+  await createApiToken({ name: "Adjective degrees", scope: "DICTIONARY", token: dictionaryToken });
+  await enableGpt();
+  await answerGut();
+
+  const text = await explanation(await lookUp({ ...gut, token: dictionaryToken }));
+
+  expect(text.split("\n\n")[2]).toBe("besser, am besten");
+  expect(await cardIds("adjective-book")).toEqual(["gut-jo"]);
+  expect(await getCard("gut-jo")).toMatchObject({
+    type: "VOCABULARY",
+    readiness: "DRAFT",
+    data: { word: "gut", forms: ["besser", "am besten"] },
+  });
+});
+
+test("keeps a phrase without forms in English", async () => {
+  await createKindleToken();
+  await enableGpt();
+  await answerLookup({
+    baseForm: "auf jeden Fall",
+    translation: "definitely",
+    example: "Wir helfen dir auf jeden Fall.",
+    exampleTranslation: "We will definitely help you.",
+    forms: [],
+  });
+
+  await explanation(
+    await lookUp({
+      token: dictionaryToken,
+      bookTitle: "Level Book",
+      targetLanguage: "en",
+      highlightedWord: "auf jeden Fall",
+    }),
+  );
+
+  expect(await cardIds("level-book")).toEqual(["auf-jeden-fall-definitely"]);
+  expect((await getCard("auf-jeden-fall-definitely"))?.data).toEqual({
+    word: "auf jeden Fall",
+    translation: { en: "definitely" },
+    examples: [{ de: "Wir helfen dir auf jeden Fall.", translation: {} }],
+  });
+});
+
+test("makes the card's identifier from the word and its translation", async () => {
+  await createKindleToken();
+  await enableGpt();
+
+  for (const [highlightedWord, baseForm, translation, targetLanguage] of [
+    ["Bank", "die Bank", "a pad", "hu"],
+    ["fahren", "abfahren", "elindulni, elhagyni", "hu"],
+    ["groß", "groß", "nagy", "hu"],
+    ["freuen", "sich freuen (auf)", "örülni", "hu"],
+    ["Tür", "die Tür", "az ajtó", "hu"],
+    ["Haus", "das Haus", "a house", "en"],
+  ]) {
+    await answerHaus({ baseForm, translation });
+    await explanation(await lookUp({ ...haus, token: dictionaryToken, highlightedWord, targetLanguage }));
+  }
+
+  expect(await cardIds("level-book")).toEqual([
+    "abfahren-elindulni",
+    "bank-pad",
+    "gro-nagy",
+    "haus-house",
+    "sich-freuen-orulni",
+    "tur-ajto",
+  ]);
+});
+
+test("the same lookup twice adds one card", async () => {
+  await arrangeTestToken();
+  const lookup = { ...fahren, token: dictionaryToken, bookTitle: "Mein erstes Buch", author: "Test Author" };
+
+  await answerAbfahren({ translation: "elindulni, elhagyni", exampleTranslation: "Elindulunk." });
+  expect(await explanation(await lookUp(lookup))).toContain("Wir fahren ab.");
+  const added = await getCard("abfahren-elindulni");
+  await answerAbfahren({
+    translation: "elindulni, elhagyni",
+    example: "Der Zug fährt ab.",
+    exampleTranslation: "A vonat elindul.",
+  });
+  expect(await explanation(await lookUp(lookup))).toContain("Der Zug fährt ab.");
+
+  expect(await cardIds("mein-erstes-buch")).toEqual(["abfahren-elindulni"]);
+  expect(added).toMatchObject({ data: { examples: [{ de: "Wir fahren ab.", translation: {} }] } });
+  expect(await getCard("abfahren-elindulni")).toEqual(added);
+});
+
+test("adds no card for a word on a card of another source", async () => {
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" });
+  await createVocabularyCard({ id: "haus-haz", readiness: "KNOWN", word: "Haus", hungarian: "ház" });
+  const known = await getCard("haus-haz");
+  await createKindleToken();
+  await enableGpt();
+  await answerHaus();
+
+  const text = await explanation(await lookUp({ ...haus, token: dictionaryToken }));
+
+  expect(text).toBe("\uFFF1\uFFF2a ház\uFFF3\n\nDas Haus ist klein.\nA ház kicsi.\n\ndie Häuser");
+  expect(await sourceIds()).toEqual(["goethe-a1", "level-book"]);
+  expect(await cardIds("level-book")).toEqual([]);
+  expect(known).toMatchObject({ sourceId: "goethe-a1", readiness: "KNOWN", data: { word: "Haus" } });
+  expect(await getCard("haus-haz")).toEqual(known);
+});
+
+test("another meaning or language gets its own card", async () => {
+  await createKindleToken();
+  await enableGpt();
+
+  await answerBank("a pad");
+  await explanation(await lookUp({ ...bank, token: dictionaryToken }));
+  await answerBank("a bank", "A bank szabad.");
+  await explanation(await lookUp({ ...bank, token: dictionaryToken, sentence: "Die Bank gibt ihm Geld." }));
+  await answerBank("bench", "The bench is free.");
+  await explanation(await lookUp({ ...bank, token: dictionaryToken, targetLanguage: "en" }));
+
+  expect(await cardIds("level-book")).toEqual(["bank-bank", "bank-bench", "bank-pad"]);
+});
+
+test("two first lookups at once add one source and one card", async () => {
+  await createKindleToken();
+  await enableGpt();
+  await answerHaus();
+  await holdAnswers("gpt-5.5");
+
+  const lookups = Promise.all([1, 2].map(() => lookUp({ ...haus, token: dictionaryToken })));
+  await expect.poll(async () => (await aiRequests()).length).toBe(2);
+  await releaseAnswers("gpt-5.5");
+
+  for (const response of await lookups) {
+    expect(await explanation(response)).toBe(
+      "\uFFF1\uFFF2a ház\uFFF3\n\nDas Haus ist klein.\nA ház kicsi.\n\ndie Häuser",
+    );
+  }
+  expect(await sourceIds()).toEqual(["level-book"]);
+  expect(await cardIds("level-book")).toEqual(["haus-haz"]);
+});
+
+test("explains a word without its base form but adds no card", async () => {
+  await createKindleToken();
+  await enableGpt();
+  await answerHaus({ baseForm: " ", forms: [] });
+
+  const text = await explanation(await lookUp({ ...haus, token: dictionaryToken }));
+
+  expect(text).toBe("\uFFF1\uFFF2a ház\uFFF3\n\nDas Haus ist klein.\nA ház kicsi.");
+  expect(await getSource("level-book")).toBeDefined();
+  expect(await cardIds("level-book")).toEqual([]);
+});
+
+test("explains a word whose card cannot be kept", async () => {
+  await createKindleToken();
+  await enableGpt();
+  // The card's identifier would be longer than an identifier can be.
+  await answerHaus({ translation: "ház".repeat(100) });
+
+  const text = await explanation(await lookUp({ ...haus, token: dictionaryToken }));
+
+  expect(text).toContain("ház".repeat(100));
+  expect(await cardIds("level-book")).toEqual([]);
 });
 
 test("gives the forms of a noun, a verb and an adjective", async () => {
