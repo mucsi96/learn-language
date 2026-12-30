@@ -4,7 +4,7 @@
 use serde::Deserialize;
 use serde_json::json;
 
-use super::{Lookup, TargetLanguage};
+use super::{Lookup, TargetLanguage, given};
 use crate::chat_answers::Question;
 
 impl TargetLanguage {
@@ -83,20 +83,14 @@ pub struct Explanation {
 }
 
 /// The explanation in the answered `text`, without surrounding whitespace.
-/// `None` when it is no JSON or lacks a text. Blank forms are left out.
+/// `None` when it is no JSON or a text is missing or blank. Blank forms are left out.
 pub fn read_explanation(text: &str) -> Option<Explanation> {
     let answer: Explanation = serde_json::from_str(text).ok()?;
     Some(Explanation {
-        translation: answer.translation.trim().to_owned(),
-        example: answer.example.trim().to_owned(),
-        example_translation: answer.example_translation.trim().to_owned(),
-        forms: answer
-            .forms
-            .iter()
-            .map(|form| form.trim())
-            .filter(|form| !form.is_empty())
-            .map(str::to_owned)
-            .collect(),
+        translation: given(answer.translation)?,
+        example: given(answer.example)?,
+        example_translation: given(answer.example_translation)?,
+        forms: answer.forms.into_iter().filter_map(given).collect(),
     })
 }
 
@@ -129,6 +123,18 @@ mod tests {
             ),
             (
                 r#"{ "translation": null, "example": "Das Haus ist klein.", "exampleTranslation": "A ház kicsi." }"#,
+                false,
+            ),
+            (
+                r#"{ "translation": "", "example": "Das Haus ist klein.", "exampleTranslation": "A ház kicsi." }"#,
+                false,
+            ),
+            (
+                r#"{ "translation": "a ház", "example": " \n", "exampleTranslation": "A ház kicsi." }"#,
+                false,
+            ),
+            (
+                r#"{ "translation": "a ház", "example": "Das Haus ist klein.", "exampleTranslation": "\t" }"#,
                 false,
             ),
             ("Sorry, I cannot help with that.", false),
