@@ -122,8 +122,8 @@ counted under its current learning state.
 While a source has no study session of the learner's current day, its counts SHALL cover at most
 the cards a day's session of that source holds: the source's counted cards taken earliest due first
 up to the source's card limit, and of those at most the source's new-card limit of cards in the new
-state, again earliest due first. Both limits are 50 unless the source says otherwise (see the
-defaults of a new source).
+state, again earliest due first. A limit the source does not have SHALL leave no card out (see "Sessions of
+a source without limits" in `ebook-dictionary`).
 
 #### Scenario: Due cards limited to max 50
 
@@ -153,6 +153,12 @@ defaults of a new source).
 - **WHEN** the learner opens the home page
 - **THEN** the "Goethe A1" tile shows a count of 45 labelled "Review"
 - **AND** a count of 5 labelled "New"
+
+#### Scenario: Every due card of a source without limits is counted
+
+- **GIVEN** a signed-in learner with the source "Level Book" (identifier level-book) added by an e-book lookup, without limits, no study session of today, holding 60 ready vocabulary cards in the new state, due yesterday
+- **WHEN** the learner opens the home page
+- **THEN** the "Level Book" tile shows a count of 60 labelled "New"
 
 ### Requirement: Counts once the day's session has started
 
