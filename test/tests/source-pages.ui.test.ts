@@ -3,14 +3,13 @@ import { edges, expectNoSidewaysScrolling, expectWithinScreenWidth, goWithinApp 
 import { createPdfSource, pdfSettings } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { textbook } from "../pdf-making.ts";
+import { choosePages, openActions, openActionsMenu, openPages, pageContent, pageText } from "../source-pages.ts";
 
 const heading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name, exact: true });
 const previousPage = (page: Page) => page.getByRole("link", { name: "Previous page", exact: true });
 const pageField = (page: Page) => page.getByRole("spinbutton", { name: "Page", exact: true });
 const nextPage = (page: Page) => page.getByRole("link", { name: "Next page", exact: true });
 const viewAllCards = (page: Page) => page.getByRole("link", { name: "View all cards", exact: true });
-const pageContent = (page: Page) => page.getByRole("region", { name: "Page content", exact: true });
-const pageText = (page: Page, text: string) => pageContent(page).getByText(text, { exact: true });
 const loadingPage = (page: Page) => page.getByRole("status", { name: "Loading page", exact: true });
 const notifications = (page: Page) =>
   page.getByRole("region", { name: /^Notifications/ }).getByRole("listitem");
@@ -18,25 +17,6 @@ const notifications = (page: Page) =>
 /** Adds the PDF source "Goethe A1" with 29 pages, last visited at page 9. */
 const createGoetheA1 = () =>
   createPdfSource({ id: "goethe-a1", name: "Goethe A1", pdf: textbook(29), startPage: 9, lastVisitedPage: 9 });
-
-/** Loads the Sources page and opens the actions menu of the source named `name`. */
-async function openActions(page: Page, name: string): Promise<Locator> {
-  await page.goto("/sources");
-  return openActionsMenu(page, name);
-}
-
-/** Opens the actions menu of the source named `name` on the Sources page shown. */
-async function openActionsMenu(page: Page, name: string): Promise<Locator> {
-  await page.getByRole("button", { name: `Actions for ${name}`, exact: true }).click();
-  return page.getByRole("menu");
-}
-
-/** Loads the Sources page and chooses "Pages" in the actions menu of the source named `name`. */
-async function openPages(page: Page, name: string): Promise<void> {
-  await choosePages(await openActions(page, name));
-}
-
-const choosePages = (menu: Locator) => menu.getByRole("menuitem", { name: "Pages", exact: true }).click();
 
 /** How high `locator` is in proportion to its width. */
 async function heightToWidth(locator: Locator): Promise<number> {

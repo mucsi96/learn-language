@@ -830,8 +830,14 @@ export async function getReviewLogs(cardId: string): Promise<StoredReviewLog[]> 
   return rows;
 }
 
-/** A PDF source as the tests arrange it: by default with vocabulary cards laid out as a word list with examples. */
-export type PdfSourceRow = Pick<SourceRow, "id" | "name"> & {
+/**
+ * A PDF source as the tests arrange it: by default at the level A1, with vocabulary cards laid out as a word list
+ * with examples.
+ */
+export type PdfSourceRow = Pick<SourceRow, "id" | "name" | "cardTypes"> & {
+  languageLevel?: string;
+  /** As stored, such as `FLOWING_TEXT`; `null` stores none. */
+  formatType?: string | null;
   /** The content of its file. */
   pdf: Buffer;
   /** `<id>.pdf` by default. */
@@ -850,12 +856,15 @@ export async function createPdfSource({
   fileName = `${id}.pdf`,
   startPage = 1,
   lastVisitedPage = null,
+  languageLevel = "A1",
+  cardTypes = "VOCABULARY",
+  formatType = "WORD_LIST_WITH_EXAMPLES",
 }: PdfSourceRow): Promise<void> {
-  await createSource({ id, name, languageLevel: "A1", sourceType: "PDF", cardTypes: "VOCABULARY" });
+  await createSource({ id, name, languageLevel, sourceType: "PDF", cardTypes });
   await pool.query(
     `UPDATE learn_language.sources
-     SET start_page = $2, bookmarked_page = $3, format_type = 'WORD_LIST_WITH_EXAMPLES' WHERE id = $1`,
-    [id, startPage, lastVisitedPage],
+     SET start_page = $2, bookmarked_page = $3, format_type = $4 WHERE id = $1`,
+    [id, startPage, lastVisitedPage, formatType],
   );
   await pool.query(`INSERT INTO learn_language.document_files (file_name, data) VALUES ($1, $2)`, [fileName, pdf]);
   await pool.query(`INSERT INTO learn_language.documents (source_id, file_name) VALUES ($1, $2)`, [id, fileName]);

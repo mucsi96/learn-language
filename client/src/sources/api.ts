@@ -29,10 +29,10 @@ export type CardCounts = {
 }
 
 /**
- * Where a source's cards come from: imported as JSON, or looked up in a book
- * on an e-reader.
+ * Where a source's cards come from: imported as JSON, looked up in a book on an
+ * e-reader, or the pages of a PDF.
  */
-export type SourceType = "JSON" | "EBOOK_DICTIONARY"
+export type SourceType = "JSON" | "EBOOK_DICTIONARY" | "PDF"
 
 /** A learning source as the Sources page lists it. */
 export type Source = {
@@ -43,10 +43,16 @@ export type Source = {
   group: SourceGroup | null
   cards: CardCounts
 } & (
-  | { sourceType: SourceType; openingPage: null }
+  | { sourceType: Exclude<SourceType, "PDF">; openingPage: null }
   /** A PDF, which opens at the last visited page or else at its start page. */
   | { sourceType: "PDF"; openingPage: number }
 )
+
+/** How the words are laid out in a PDF. */
+export type FormatType =
+  | "WORD_LIST_WITH_EXAMPLES"
+  | "WORD_LIST_WITH_FORMS_AND_EXAMPLES"
+  | "FLOWING_TEXT"
 
 export type LanguageLevel = "A1" | "A2" | "B1" | "B2" | "C1" | "C2"
 
@@ -114,7 +120,15 @@ export function useCreateSource() {
  * The settings of a source the learner may change; its identifier and type
  * stay, and a limit that is `null` keeps its stored value.
  */
-export type SourceChanges = Omit<NewSource, "sourceType">
+export type SourceChanges = Omit<NewSource, "sourceType"> & Partial<PdfSettings>
+
+/** The settings only a PDF source has. */
+type PdfSettings = {
+  /** The page it opens at until one is visited; `null` keeps the stored one. */
+  startPage: number | null
+  /** `null` when none is chosen, as only vocabulary needs one. */
+  formatType: FormatType | null
+}
 
 /** Saves a source's changed settings and refreshes the list and the source. */
 export function useUpdateSource() {
@@ -166,6 +180,10 @@ export type SourceDetails = {
   learningPartnerId: number | null
   /** `null` when the source belongs to no group. */
   groupId: string | null
+  /** The page a PDF opens at; `null` for other source types. */
+  openingPage: number | null
+  /** `null` when the source has none. */
+  formatType: FormatType | null
 }
 
 /**

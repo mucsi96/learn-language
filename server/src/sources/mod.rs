@@ -84,6 +84,11 @@ struct SourceDetails {
     learning_partner_id: Option<i32>,
     /// The source group it belongs to, if any.
     group_id: Option<String>,
+    /// The page a PDF source opens at; none for other types.
+    opening_page: Option<i32>,
+    /// How the words are laid out in the PDF; none for other types, and for a
+    /// PDF source that never needed one.
+    format_type: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -101,6 +106,8 @@ async fn show(
         .ok_or(AppError::NotFound)?;
     let card_count = cards::store::count_ready(&mut conn, &source.id).await?;
     Ok(Json(SourceDetails {
+        opening_page: opening_page(&source),
+        format_type: source.format_type,
         card_types: source.card_types.split(',').map(String::from).collect(),
         name: source.name.unwrap_or_default(),
         language_level: source.language_level.unwrap_or_default(),
@@ -125,6 +132,12 @@ async fn update(
     extract::Query(SourceQuery { id }): extract::Query<SourceQuery>,
     extract::Json(changes): extract::Json<SourceChanges>,
 ) -> Result<StatusCode, AppError> {
+    let source = store::find(&mut conn, &id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let changes = changes
+        .fitted_to(&source)
+        .map_err(|reason| AppError::Invalid(reason.into()))?;
     let updated = store::update(&mut conn, &id, &changes)
         .await
         .map_err(reference_error)?;
@@ -172,8 +185,11 @@ async fn list(_: ReadDecks, DbConn(mut conn): DbConn) -> Result<Json<Vec<ListedS
 /// The page a PDF source opens at: the last visited one or, until a page is
 /// visited, its start page. None for other types.
 fn opening_page(source: &store::Source) -> Option<i32> {
-    let is_pdf = source.source_type.as_deref() == Some(SourceType::Pdf.as_str());
-    is_pdf.then(|| source.bookmarked_page.or(source.start_page).unwrap_or(1))
+    is_pdf(source).then(|| source.bookmarked_page.or(source.start_page).unwrap_or(1))
+}
+
+fn is_pdf(source: &store::Source) -> bool {
+    source.source_type.as_deref() == Some(SourceType::Pdf.as_str())
 }
 
 /// Adds the source, or replaces the one that already has its identifier.
@@ -335,6 +351,46 @@ impl CardType {
         Self::ALL
             .into_iter()
             .find(|card_type| card_type.as_str() == stored)
+    }
+}
+
+/// How the words are laid out in a source's PDF.
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+enum FormatType {
+    WordListWithExamples,
+    WordListWithFormsAndExamples,
+    FlowingText,
+}
+
+impl FormatType {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::WordListWithExamples => "WORD_LIST_WITH_EXAMPLES",
+            Self::WordListWithFormsAndExamples => "WORD_LIST_WITH_FORMS_AND_EXAMPLES",
+            Self::FlowingText => "FLOWING_TEXT",
+        }
+    }
+}
+
+/// The format type of a PDF source with these card types. Only words can be laid
+/// out in several ways, so only vocabulary needs the `chosen` one. Sentences are
+/// flowing text, and simple cards have no format type.
+fn format_type_for(
+    card_types: &[CardType],
+    chosen: Option<FormatType>,
+) -> Result<Option<FormatType>, &'static str> {
+    if card_types.contains(&CardType::Vocabulary) {
+        chosen
+            .map(Some)
+            .ok_or("a PDF source with vocabulary needs a format type")
+    } else if card_types
+        .iter()
+        .any(|card_type| *card_type != CardType::Simple)
+    {
+        Ok(Some(FormatType::FlowingText))
+    } else {
+        Ok(None)
     }
 }
 
@@ -501,6 +557,28 @@ struct SourceChanges {
     learning_partner_id: Option<i32>,
     /// None leaves the source without a group.
     group_id: Option<String>,
+    /// None keeps the stored start page. Only for a PDF source.
+    start_page: Option<i32>,
+    /// None keeps the stored format type. Only for a PDF source.
+    format_type: Option<FormatType>,
+}
+
+impl SourceChanges {
+    /// These changes as they apply to `source`, or why it cannot take them.
+    fn fitted_to(self, source: &store::Source) -> Result<Self, &'static str> {
+        if is_pdf(source) {
+            Ok(Self {
+                format_type: format_type_for(&self.card_types, self.format_type)?,
+                // The answers of a PDF source's cards are never typed.
+                typing_practice: false,
+                ..self
+            })
+        } else if self.start_page.is_some() || self.format_type.is_some() {
+            Err("only a PDF source has a start page and a format type")
+        } else {
+            Ok(self)
+        }
+    }
 }
 
 /// What the Edit Source dialog sends.
@@ -521,6 +599,10 @@ struct SourceChangesInput {
     learning_partner_id: Option<i32>,
     /// None, or missing, for no group.
     group_id: Option<String>,
+    /// None, or missing, keeps the stored start page.
+    start_page: Option<i32>,
+    /// None, or missing, for none chosen.
+    format_type: Option<FormatType>,
 }
 
 impl TryFrom<SourceChangesInput> for SourceChanges {
@@ -539,6 +621,8 @@ impl TryFrom<SourceChangesInput> for SourceChanges {
             typing_practice: input.typing_practice,
             learning_partner_id: input.learning_partner_id,
             group_id: input.group_id,
+            start_page: validated_start_page(input.start_page)?,
+            format_type: input.format_type,
         })
     }
 }
@@ -548,6 +632,14 @@ fn validated_limit(limit: Option<i32>) -> Result<Option<i32>, &'static str> {
     match limit {
         Some(limit) if limit < 1 => Err("a session limit must be at least 1"),
         limit => Ok(limit),
+    }
+}
+
+/// Checks a start page: the pages of a PDF are counted from 1.
+fn validated_start_page(page: Option<i32>) -> Result<Option<i32>, &'static str> {
+    match page {
+        Some(page) if page < 1 => Err("a start page must be at least 1"),
+        page => Ok(page),
     }
 }
 
