@@ -15,7 +15,7 @@ use crate::error::AppError;
 /// second more than the limit says: a request reaches its provider a little
 /// later than its turn, and not always equally late, so two could otherwise
 /// arrive less than 60 seconds apart.
-const MINUTE: Duration = Duration::from_secs(61);
+pub const MINUTE: Duration = Duration::from_secs(61);
 
 /// How soon waiting work tries again when no other work has ended: a minute can
 /// pass, and the learner can change the limits.
@@ -53,8 +53,10 @@ impl Work {
 
 /// Gives every picture and every text of the product its turn. Clones share what
 /// they count, which is kept in memory only, like the work itself.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct Turns {
+    /// How long work counts towards the limit per minute: `MINUTE`, except in the test pod.
+    minute: Duration,
     images: Arc<Tally>,
     audio: Arc<Tally>,
 }
@@ -112,6 +114,14 @@ impl Drop for Turn {
 }
 
 impl Turns {
+    pub fn new(minute: Duration) -> Self {
+        Self {
+            minute,
+            images: Arc::default(),
+            audio: Arc::default(),
+        }
+    }
+
     fn tally(&self, kind: Kind) -> &Arc<Tally> {
         match kind {
             Kind::Images => &self.images,
@@ -152,7 +162,7 @@ impl Turns {
         let mut granted = tally.granted.lock().await;
         let mut conn = pool.get().await?;
         let limits = Limits::load(&mut conn, work.kind()).await?;
-        granted.retain(|at| at.elapsed() < MINUTE);
+        granted.retain(|at| at.elapsed() < self.minute);
         // Before today's calls: a call is logged before its turn ends, so one that
         // finishes in between is counted twice, which only means waiting, and never missed.
         let being_made = tally.being_made.load(Ordering::SeqCst);
