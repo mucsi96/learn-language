@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from "react"
 import type { FoundWord } from "./api"
-import type { PlacedArea } from "./areas"
+import { overlap, type PlacedArea } from "./areas"
 
 /** Areas of a source confirmed together, and the words found in them; `null` until they are. */
 export type ConfirmedRequest = {
@@ -17,57 +17,98 @@ export type ConfirmedRequest = {
   words: FoundWord[] | null
 }
 
-/** The confirmed areas by the identifier of their source. */
-type State = ReadonlyMap<string, ConfirmedRequest[]>
+/** The areas on the pages of a source. */
+type SourceAreas = {
+  /** Not confirmed yet, in the order they were selected. */
+  selected: PlacedArea[]
+  confirmed: ConfirmedRequest[]
+}
+
+const noAreas: SourceAreas = { selected: [], confirmed: [] }
+
+/** The areas by the identifier of their source. */
+type State = ReadonlyMap<string, SourceAreas>
+
+type SourceAction =
+  | { type: "selected"; area: PlacedArea }
+  | { type: "removed"; area: PlacedArea }
+  | { type: "confirmed"; id: number; areas: PlacedArea[] }
+  | { type: "found"; id: number; words: FoundWord[] }
+  | { type: "failed"; id: number }
+  | { type: "cancelled" }
 
 type Action =
-  | { type: "confirmed"; sourceId: string; id: number; areas: PlacedArea[] }
-  | { type: "found"; sourceId: string; id: number; words: FoundWord[] }
-  | { type: "failed"; sourceId: string; id: number }
-  | { type: "cancelled"; sourceId: string }
+  | (SourceAction & { sourceId: string })
   | { type: "pdfReplaced"; fileName: string }
 
 function reduce(state: State, action: Action): State {
   if (action.type === "pdfReplaced") {
     return new Map(
-      [...state].map(([sourceId, confirmed]) => [
+      [...state].map(([sourceId, areas]) => [
         sourceId,
-        withoutPdf(confirmed, action.fileName),
+        withoutPdf(areas, action.fileName),
       ])
     )
   }
-  const confirmed = state.get(action.sourceId) ?? []
-  return new Map(state).set(action.sourceId, reduceSource(confirmed, action))
+  const areas = state.get(action.sourceId) ?? noAreas
+  return new Map(state).set(action.sourceId, reduceSource(areas, action))
 }
 
 function reduceSource(
-  confirmed: ConfirmedRequest[],
-  action: Exclude<Action, { type: "pdfReplaced" }>
-): ConfirmedRequest[] {
+  { selected, confirmed }: SourceAreas,
+  action: SourceAction
+): SourceAreas {
   switch (action.type) {
+    case "selected":
+      return {
+        selected: selected.some((other) => overlap(other, action.area))
+          ? selected
+          : [...selected, action.area],
+        confirmed,
+      }
+    case "removed":
+      return {
+        selected: selected.filter((area) => area !== action.area),
+        confirmed,
+      }
     case "confirmed":
-      return [...confirmed, { id: action.id, areas: action.areas, words: null }]
+      return {
+        selected: [],
+        confirmed: [
+          ...confirmed,
+          { id: action.id, areas: action.areas, words: null },
+        ],
+      }
     case "found":
-      return confirmed.map((request) =>
-        request.id === action.id ? { ...request, words: action.words } : request
-      )
+      return {
+        selected,
+        confirmed: confirmed.map((request) =>
+          request.id === action.id
+            ? { ...request, words: action.words }
+            : request
+        ),
+      }
     case "failed":
-      return confirmed.filter(({ id }) => id !== action.id)
+      return {
+        selected,
+        confirmed: confirmed.filter(({ id }) => id !== action.id),
+      }
     case "cancelled":
-      return []
+      return noAreas
   }
 }
 
 function withoutPdf(
-  confirmed: ConfirmedRequest[],
+  { selected, confirmed }: SourceAreas,
   fileName: string
-): ConfirmedRequest[] {
-  return confirmed
-    .map((request) => ({
-      ...request,
-      areas: request.areas.filter((area) => area.fileName !== fileName),
-    }))
-    .filter(({ areas }) => areas.length > 0)
+): SourceAreas {
+  const isKept = (area: PlacedArea) => area.fileName !== fileName
+  return {
+    selected: selected.filter(isKept),
+    confirmed: confirmed
+      .map((request) => ({ ...request, areas: request.areas.filter(isKept) }))
+      .filter(({ areas }) => areas.length > 0),
+  }
 }
 
 const SourceWordsContext = createContext<{
@@ -78,9 +119,9 @@ const SourceWordsContext = createContext<{
 } | null>(null)
 
 /**
- * Keeps the areas confirmed on the pages of every source, and the words found in
- * them, for as long as it is shown. Placed around the whole app, that is until
- * the app is loaded anew.
+ * Keeps the areas selected and confirmed on the pages of every source, and the
+ * words found in them, for as long as it is shown. Placed around the whole app,
+ * that is until the app is loaded anew.
  */
 export function SourceWordsProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(reduce, new Map())
@@ -91,11 +132,20 @@ export function SourceWordsProvider({ children }: { children: ReactNode }) {
   return <SourceWordsContext value={value}>{children}</SourceWordsContext>
 }
 
-/** What is kept for all sources, and how it changes. For the page viewer, `useSourceWords` is the way to it. */
-export function useSourceWordsStore() {
+function useSourceWordsStore() {
   const store = use(SourceWordsContext)
   if (store === null) throw new Error("No SourceWordsProvider")
   return store
+}
+
+/** The areas of the source, and how they change. For the page viewer, `useSourceWords` is the way to them. */
+export function useSourceAreas(sourceId: string) {
+  const { state, dispatch, nextId } = useSourceWordsStore()
+  return {
+    areas: state.get(sourceId) ?? noAreas,
+    dispatch: (action: SourceAction) => dispatch({ ...action, sourceId }),
+    nextId,
+  }
 }
 
 /**

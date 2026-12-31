@@ -1,6 +1,6 @@
 // Selecting areas of a PDF source's page with the mouse, and what the page then shows.
 import { expect, type Locator, type Page } from "@playwright/test";
-import type { WordRequest } from "./ai.ts";
+import { findWords, type WordRequest } from "./ai.ts";
 import { edges } from "./app.ts";
 import { addPdf, createPdfSource } from "./db.ts";
 import { makePdf, textbook } from "./pdf-making.ts";
@@ -25,8 +25,9 @@ export const highlighted = (page: Page) => pageContent(page).getByRole("mark" as
 /** A place on the screen, in pixels. */
 export type Place = { x: number; y: number };
 
-/** Adds the PDF source "Goethe A1" with 29 pages. */
-export const createGoetheA1 = () => createPdfSource({ id: "goethe-a1", name: "Goethe A1", pdf: textbook(29) });
+/** Adds the PDF source "Goethe A1" with 29 pages, last visited at page 9. */
+export const createGoetheA1 = () =>
+  createPdfSource({ id: "goethe-a1", name: "Goethe A1", pdf: textbook(29), lastVisitedPage: 9 });
 
 /**
  * Adds the PDF source "Kursbuch" with "der Apfel" in red on page 1 of "Teil 1.pdf" and "die Birne" in blue at the same
@@ -47,9 +48,14 @@ export async function createKursbuch(): Promise<void> {
   });
 }
 
-/** Opens a page by its address and waits for the name of its source, as selecting is offered only from then on. */
+/** Opens a page by its address and waits until areas can be selected on it. */
 export async function openPage(page: Page, path: string, sourceName: string): Promise<void> {
   await page.goto(path);
+  await expectPageOf(page, sourceName);
+}
+
+/** Waits for a page of the source and for the name of the source, as selecting is offered only from then on. */
+export async function expectPageOf(page: Page, sourceName: string): Promise<void> {
   await expect(page.getByRole("heading", { level: 1, name: sourceName, exact: true })).toBeVisible();
   await expect(pageContent(page)).toBeVisible();
 }
@@ -95,6 +101,17 @@ export async function dragAround(page: Page, first: PieceOrText, last = first): 
 export async function confirmAround(page: Page, first: string, last = first): Promise<void> {
   await dragAround(page, first, last);
   await confirmSelection(page).click();
+}
+
+/** Opens page 9 of "Goethe A1", has "aber" found there and selects another area around "der Absender". */
+export async function findAberAndSelectAbsender(page: Page): Promise<void> {
+  await findWords("aber");
+  await createGoetheA1();
+  await openPage9(page);
+  await confirmAround(page, "aber");
+  await expect(highlighted(page)).toHaveText(["aber"]);
+  await dragAround(page, "der Absender");
+  await expect(selectedArea(page, 1)).toBeVisible();
 }
 
 /** The colours printed on each picture of a request for words, which tell the part of the page it shows. */
