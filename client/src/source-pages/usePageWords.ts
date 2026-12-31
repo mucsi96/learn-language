@@ -1,0 +1,75 @@
+import { useReducer, useRef } from "react"
+import { useFindWords, type FoundWord, type SourcePage } from "./api"
+import { overlap, type Area } from "./areas"
+import type { ConfirmedAreas } from "./found-words"
+
+type State = {
+  /** Not confirmed yet, in the order they were selected. */
+  selected: Area[]
+  confirmed: (ConfirmedAreas & { id: number })[]
+}
+
+type Action =
+  | { type: "selected"; area: Area }
+  | { type: "confirmed"; id: number }
+  | { type: "found"; id: number; words: FoundWord[] }
+  | { type: "failed"; id: number }
+
+function reduce(state: State, action: Action): State {
+  const { selected, confirmed } = state
+  switch (action.type) {
+    case "selected":
+      return selected.some((area) => overlap(area, action.area))
+        ? state
+        : { ...state, selected: [...selected, action.area] }
+    case "confirmed":
+      return {
+        selected: [],
+        confirmed: [
+          ...confirmed,
+          { id: action.id, areas: selected, words: null },
+        ],
+      }
+    case "found":
+      return {
+        ...state,
+        confirmed: confirmed.map((entry) =>
+          entry.id === action.id ? { ...entry, words: action.words } : entry
+        ),
+      }
+    case "failed":
+      return {
+        ...state,
+        confirmed: confirmed.filter(({ id }) => id !== action.id),
+      }
+  }
+}
+
+/**
+ * The areas selected and confirmed on a page, and the words found in them.
+ * `select` adds an area unless it overlaps a selected one. `confirm` has the
+ * words in the selected areas found; when that fails, these areas are gone.
+ */
+export function usePageWords(sourceId: string, page: SourcePage) {
+  const [{ selected, confirmed }, dispatch] = useReducer(reduce, {
+    selected: [],
+    confirmed: [],
+  })
+  const { mutateAsync: findWords } = useFindWords(sourceId, page)
+  const lastId = useRef(0)
+
+  return {
+    selected,
+    confirmed,
+    select: (area: Area) => dispatch({ type: "selected", area }),
+    confirm: () => {
+      const id = ++lastId.current
+      dispatch({ type: "confirmed", id })
+      // The promise, as the callbacks of `mutate` only tell of the latest call.
+      findWords(selected).then(
+        (words) => dispatch({ type: "found", id, words }),
+        () => dispatch({ type: "failed", id })
+      )
+    },
+  }
+}

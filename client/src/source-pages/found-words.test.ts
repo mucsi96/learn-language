@@ -1,0 +1,69 @@
+import { describe, expect, it } from "vitest"
+import type { Piece } from "./api"
+import { wordsFor } from "./found-words"
+
+const piece = (text: string, place: Partial<Piece> = {}): Piece => ({
+  text,
+  x: 100,
+  y: 100,
+  width: 50,
+  size: 10,
+  angle: 0,
+  ...place,
+})
+
+const around = { left: 80, top: 80, right: 200, bottom: 120 }
+
+const found = (...words: string[]) => words.map((word) => ({ word }))
+
+describe("wordsFor", () => {
+  it.each([
+    ["aber", ["aber"]],
+    ["ABER", ["aber"]],
+    ["Angebot, -e", ["das Angebot"]],
+    ["Angebot (Pl.)", ["das Angebot"]],
+    ["Angebot/Offerte", ["das Angebot"]],
+    ["Angebot-", ["das Angebot"]],
+    ["fahren", ["fahren", "abfahren"]],
+    ["-e", []],
+    ["(das)", []],
+    ["aber nein", []],
+  ])("%s stands for %j", (text, expected) => {
+    const words = found("aber", "das Angebot", "fahren", "abfahren")
+
+    expect(wordsFor(piece(text), [{ areas: [around], words }])).toEqual(
+      expected
+    )
+  })
+
+  it("names a word once that was found in several areas", () => {
+    const confirmed = [
+      { areas: [around], words: found("fahren") },
+      { areas: [around], words: found("fahren", "abfahren") },
+    ]
+
+    expect(wordsFor(piece("fahren"), confirmed)).toEqual(["fahren", "abfahren"])
+  })
+
+  it("leaves out words of other areas and those still being found", () => {
+    const elsewhere = { left: 300, top: 80, right: 400, bottom: 120 }
+    const confirmed = [
+      { areas: [elsewhere], words: found("aber") },
+      { areas: [around], words: null },
+    ]
+
+    expect(wordsFor(piece("aber"), confirmed)).toEqual([])
+  })
+
+  // The corner is 9.5 points from the start of the baseline.
+  it.each([
+    [0, { left: 99, top: 90, right: 101, bottom: 91 }],
+    [90, { left: 109, top: 99, right: 110, bottom: 101 }],
+    [180, { left: 99, top: 109, right: 101, bottom: 110 }],
+    [-90, { left: 90, top: 99, right: 91, bottom: 101 }],
+  ])("finds the corner of a text turned by %i degrees", (angle, corner) => {
+    const confirmed = [{ areas: [corner], words: found("aber") }]
+
+    expect(wordsFor(piece("aber", { angle }), confirmed)).toEqual(["aber"])
+  })
+})
