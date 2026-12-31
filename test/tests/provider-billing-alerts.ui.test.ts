@@ -11,6 +11,15 @@ import {
   refuseWork,
 } from "../ai.ts";
 import { edges, expectNoSidewaysScrolling, expectPageFillsScreen, expectWithinScreenWidth } from "../app.ts";
+import {
+  closeDialog,
+  createReviewed,
+  generateAudio,
+  generateButton,
+  mark,
+  notification,
+  reviewAddress,
+} from "../audio-making.ts";
 import { signInAsReader } from "../auth.ts";
 import { createGrammarCard, createSentenceCard, createVocabularyCard } from "../cards.ts";
 import {
@@ -31,11 +40,12 @@ import {
   type BillingProvider,
   billingReason,
   billingRefusals,
+  geminiRefusal,
   openAiRefusal,
   otherFailures,
   resolveButton,
 } from "../provider-billing.ts";
-import { testVoiceDe } from "../voices.ts";
+import { geminiModel, kore, testVoiceDe } from "../voices.ts";
 
 const billingRequest = "**/api/provider-billing-issues";
 const resolveRequest = "**/api/provider-billing-issues/*";
@@ -55,6 +65,7 @@ const refusedWork: Record<BillingProvider, string> = {
   OpenAI: "gpt-5.6-sol",
   Anthropic: "claude-sonnet-5",
   xAI: "grok-4.6",
+  "Google Gemini": "gemini-3.1-pro-preview",
   ElevenLabs: testVoiceDe.id,
 };
 
@@ -66,8 +77,28 @@ const ordinaryReason: Record<BillingProvider, string> = {
   OpenAI: allFailed(refusedWork.OpenAI),
   Anthropic: allFailed(refusedWork.Anthropic),
   xAI: allFailed(refusedWork.xAI),
+  "Google Gemini": allFailed(refusedWork["Google Gemini"]),
   ElevenLabs: "Audio generation failed",
 };
+
+/** The page where each provider's billing is set right. */
+const billingPages: Record<BillingProvider, string> = {
+  OpenAI: "https://platform.openai.com/settings/organization/billing/",
+  Anthropic: "https://platform.claude.com/settings/billing",
+  xAI: "https://console.x.ai/team/default/billing",
+  "Google Gemini": "https://aistudio.google.com/usage?tab=billing",
+  ElevenLabs: "https://elevenlabs.io/app/subscription",
+};
+
+/** The Gemini voice Kore, as a German voice of the learner. */
+const koreVoice = { voiceId: kore.id, model: geminiModel.name, gender: "female" } as const;
+
+/** How Google refuses work once a quota is used up, which can be a temporary limit. */
+const usedUpQuota = geminiRefusal(
+  429,
+  "RESOURCE_EXHAUSTED",
+  "You exceeded your current quota, please check your plan and billing details. Retry in 30 seconds.",
+);
 
 for (const [provider, refusals] of Object.entries(billingRefusals) as [BillingProvider, Record<string, Refusal>][]) {
   for (const [reason, refusal] of Object.entries(refusals)) {
@@ -83,17 +114,10 @@ for (const [provider, refusals] of Object.entries(billingRefusals) as [BillingPr
   }
 }
 
-for (const { provider, refusal, url } of [
-  {
-    provider: "Anthropic",
-    refusal: billingRefusals.Anthropic["low credit balance"],
-    url: "https://platform.claude.com/settings/billing",
-  },
-  {
-    provider: "xAI",
-    refusal: billingRefusals.xAI["no credits yet"],
-    url: "https://console.x.ai/team/default/billing",
-  },
+for (const { provider, refusal } of [
+  { provider: "Anthropic", refusal: billingRefusals.Anthropic["low credit balance"] },
+  { provider: "xAI", refusal: billingRefusals.xAI["no credits yet"] },
+  { provider: "Google Gemini", refusal: billingRefusals["Google Gemini"]["billing disabled"] },
 ] as const) {
   test(`names the provider whose chat model was refused: ${provider}`, async ({ page }) => {
     await enableModels([{ model: "gpt-5.6-sol", task: "CLASSIFICATION", primary: true }]);
@@ -102,19 +126,40 @@ for (const { provider, refusal, url } of [
     await refuseWork(refusedWork[provider], refusal);
 
     await failWork(page, provider, billingReason(provider));
-    await page.goto("/sources");
-    await page.reload();
 
-    const alert = billingAlert(page, provider);
-    await expect(billingAlertHeadings(page)).toHaveText([`${provider} billing needs attention`]);
-    await expect(billingLink(alert, provider)).toHaveAttribute("href", url);
-
-    await resolveButton(alert).click();
-
-    await expect(alert).toHaveCount(0);
-    await reloadAndExpectNoAlert(page);
+    await expectOnlyAlertUntilResolved(page, provider);
   });
 }
+
+for (const { provider, reason, voice } of [
+  { provider: "Google Gemini", reason: "billing disabled", voice: koreVoice },
+  { provider: "ElevenLabs", reason: "quota_exceeded", voice: { voiceId: testVoiceDe.id } },
+  { provider: "ElevenLabs", reason: "payment required", voice: { voiceId: testVoiceDe.id } },
+] as const) {
+  test(`names the provider whose voice was refused: ${provider}, ${reason}`, async ({ page }) => {
+    const refusals: Record<string, Refusal> = billingRefusals[provider];
+    await arrangeReading(voice);
+    await refuseWork(voice.voiceId, refusals[reason]);
+
+    await failReading(page, billingReason(provider));
+
+    await expectOnlyAlertUntilResolved(page, provider);
+  });
+}
+
+test("names Google Gemini when its voice refuses a preview", async ({ page }) => {
+  await arrangeReading(koreVoice);
+  await refuseWork(kore.id, billingRefusals["Google Gemini"]["billing disabled"]);
+  await page.clock.install();
+  await openWithoutTrouble(page, "/settings/voices", previewedWord(page));
+  await stopRegularChecks(page);
+
+  await previewButton(page).click();
+
+  await expectAlertAtOnce(page, "Google Gemini");
+  await expect(billingAlertHeadings(page)).toHaveText(["Google Gemini billing needs attention"]);
+  await expect(notifications(page)).toHaveText([failureNotice(billingReason("Google Gemini"))]);
+});
 
 test("names only the provider with billing trouble", async ({ page }) => {
   await enableModels([
@@ -164,6 +209,29 @@ test("temporary rate limiting raises no alert", async ({ page }) => {
   expect(await billingIssues()).toEqual([]);
   await openSourcesAndExpectNoAlert(page);
   await reloadAndExpectNoAlert(page);
+});
+
+test("a used-up quota of Google Gemini raises no alert: translating", async ({ page }) => {
+  await enableModels([{ model: "gpt-5.6-sol", task: "CLASSIFICATION", primary: true }]);
+  await findNoSpeakers();
+  await arrangeWork("Google Gemini");
+  await refuseWork(refusedWork["Google Gemini"], usedUpQuota);
+
+  await failWork(page, "Google Gemini", ordinaryReason["Google Gemini"]);
+
+  expect(await billingIssues()).toEqual([]);
+  await openSourcesAndExpectNoAlert(page);
+  await reloadAndExpectNoAlert(page);
+});
+
+test("a used-up quota of Google Gemini raises no alert: reading aloud", async ({ page }) => {
+  await arrangeReading(koreVoice);
+  await refuseWork(kore.id, usedUpQuota);
+
+  await failReading(page, "Audio generation failed");
+
+  expect(await billingIssues()).toEqual([]);
+  await openWithoutTrouble(page, reviewAddress, generateButton(page));
 });
 
 for (const [provider, failures] of Object.entries(otherFailures) as [BillingProvider, Refusal[]][]) {
@@ -217,18 +285,23 @@ for (const { work, refused } of [
   });
 }
 
-test("raises the alert of the provider that refused the scene: xAI", async ({ page }) => {
-  await arrangePictureWork("grok-4.6");
-  await refuseWork("grok-4.6", billingRefusals.xAI["no credits yet"]);
-  await page.clock.install();
-  await openEditCardWithoutTrouble(page);
-  await stopRegularChecks(page);
+for (const { provider, refusal } of [
+  { provider: "xAI", refusal: billingRefusals.xAI["no credits yet"] },
+  { provider: "Google Gemini", refusal: billingRefusals["Google Gemini"]["billing disabled"] },
+] as const) {
+  test(`raises the alert of the provider that refused the scene: ${provider}`, async ({ page }) => {
+    await arrangePictureWork(refusedWork[provider]);
+    await refuseWork(refusedWork[provider], refusal);
+    await page.clock.install();
+    await openEditCardWithoutTrouble(page);
+    await stopRegularChecks(page);
 
-  await addPictureButton(page).click();
+    await addPictureButton(page).click();
 
-  await expectAlertAtOnce(page, "xAI");
-  await expect(billingAlertHeadings(page)).toHaveText(["xAI billing needs attention"]);
-});
+    await expectAlertAtOnce(page, provider);
+    await expect(billingAlertHeadings(page)).toHaveText([`${provider} billing needs attention`]);
+  });
+}
 
 test("a later success does not hide the alert", async ({ page }) => {
   await enableModels([
@@ -408,6 +481,33 @@ test.describe("in Budapest", () => {
     await expect(billingAlert(page, "Anthropic")).toContainText("Last reported Mar 5, 2026, 2:35:00 PM.");
   });
 
+  test("chat and audio of Google share one alert", async ({ page }) => {
+    await arrangeWork("Google Gemini");
+    await arrangeReading(koreVoice);
+    for (const work of [refusedWork["Google Gemini"], kore.id]) {
+      await refuseWork(work, billingRefusals["Google Gemini"]["billing disabled"]);
+    }
+
+    // The product takes the time of each refusal from its own clock, so it is moved to that of the scenario.
+    await failWork(page, "Google Gemini", billingReason("Google Gemini"));
+    const translated = new Date("2026-03-05T14:30:00+01:00");
+    await setBillingTimes("GOOGLE", { first: translated, last: translated });
+    const [first] = await billingIssues();
+
+    await openVoicesPage(page);
+    await previewButton(page).click();
+    await expect(notifications(page)).toHaveText(failureNotice(billingReason("Google Gemini")));
+    const issues = await billingIssues();
+    expect(issues).toEqual([expect.objectContaining({ provider: "GOOGLE", first: translated })]);
+    expect(issues[0].occurrenceId).not.toBe(first.occurrenceId);
+    await setBillingTimes("GOOGLE", { last: new Date("2026-03-05T14:40:00+01:00") });
+
+    await page.goto("/");
+
+    await expect(billingAlertHeadings(page)).toHaveText(["Google Gemini billing needs attention"]);
+    await expect(billingAlert(page, "Google Gemini")).toContainText("Last reported Mar 5, 2026, 2:40:00 PM.");
+  });
+
   test("resolving an older occurrence keeps a newer one", async ({ page }) => {
     await createBillingIssue({ provider: "OPENAI", last: new Date("2026-03-05T14:30:00+01:00") });
     const alert = billingAlert(page, "OpenAI");
@@ -438,6 +538,7 @@ test("links to the billing page of every provider", async ({ page }) => {
   });
   await createBillingIssue({ provider: "ANTHROPIC", last: new Date("2026-03-05T09:00:00Z") });
   await createBillingIssue({ provider: "XAI", last: new Date("2026-03-05T09:30:00Z") });
+  await createBillingIssue({ provider: "GOOGLE", last: new Date("2026-03-05T09:45:00Z") });
   await createBillingIssue({ provider: "ELEVENLABS", last: new Date("2026-03-05T10:00:00Z") });
 
   await page.goto("/");
@@ -447,14 +548,10 @@ test("links to the billing page of every provider", async ({ page }) => {
     "OpenAI billing needs attention",
     "Anthropic billing needs attention",
     "xAI billing needs attention",
+    "Google Gemini billing needs attention",
     "ElevenLabs billing needs attention",
   ]);
-  for (const [provider, url] of [
-    ["OpenAI", "https://platform.openai.com/settings/organization/billing/"],
-    ["Anthropic", "https://platform.claude.com/settings/billing"],
-    ["xAI", "https://console.x.ai/team/default/billing"],
-    ["ElevenLabs", "https://elevenlabs.io/app/subscription"],
-  ] as const) {
+  for (const [provider, url] of Object.entries(billingPages) as [BillingProvider, string][]) {
     const link = billingLink(billingAlert(page, provider), provider);
     await expect(link).toHaveAttribute("href", url);
     await expect(link).toHaveAttribute("target", "_blank");
@@ -743,18 +840,55 @@ async function failWork(page: Page, provider: BillingProvider, reason: string): 
   }
 }
 
+/** Adds the reviewed card haus, whose word is all there is to read, and `voice` as the only one, a German voice. */
+async function arrangeReading(voice: Parameters<typeof createVoices>[0][number]): Promise<void> {
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" });
+  await createReviewed({ id: "haus", word: "Haus" });
+  await createVoices([voice]);
+}
+
+/** Generates the audio of haus, waits until the app tells that it failed for `reason`, and closes the dialog. */
+async function failReading(page: Page, reason: string): Promise<void> {
+  await generateAudio(page, 1);
+  await expect(notification(page, "Failed to generate audio for 1 card.")).toBeVisible();
+  const hint = `Haus: Error - ${reason}`;
+  await expect(mark(page, "Haus")).toHaveAccessibleDescription(`Failed. ${hint}`);
+  await mark(page, "Haus").hover();
+  await expect(page.getByText(hint, { exact: true })).toBeVisible();
+  await closeDialog(page);
+}
+
+/**
+ * Checks on the Sources page that the alert of `provider` is the only one, also after a reload, that it links to the
+ * provider's billing page, and that it is gone for good once it is resolved.
+ */
+async function expectOnlyAlertUntilResolved(page: Page, provider: BillingProvider): Promise<void> {
+  await page.goto("/sources");
+  await page.reload();
+  const alert = billingAlert(page, provider);
+  await expect(billingAlertHeadings(page)).toHaveText([`${provider} billing needs attention`]);
+  await expect(billingLink(alert, provider)).toHaveAttribute("href", billingPages[provider]);
+
+  await resolveButton(alert).click();
+
+  await expect(alert).toHaveCount(0);
+  await reloadAndExpectNoAlert(page);
+}
+
 /** The notification that something failed for `reason`. */
 const failureNotice = (reason: string) => new RegExp(`^An error occurred\\.\\s*${reason}$`);
 
 /** The button of the only voice on the Voices page that has it read the card shown. */
 const previewButton = (page: Page) => page.getByRole("button", { name: "Preview voice", exact: true });
 
+/** The word "Haus" of the card shown for the preview on the Voices page. */
+const previewedWord = (page: Page) =>
+  page.getByRole("region", { name: "Preview", exact: true }).getByRole("heading", { name: "Haus", exact: true });
+
 /** Opens the Voices page and waits until the card for "Haus" is shown for the preview. */
 async function openVoicesPage(page: Page): Promise<void> {
   await page.goto("/settings/voices");
-  await expect(
-    page.getByRole("region", { name: "Preview", exact: true }).getByRole("heading", { name: "Haus", exact: true }),
-  ).toBeVisible();
+  await expect(previewedWord(page)).toBeVisible();
 }
 
 /** Adds the source "Grammatik" with a single card, a draft for the `german` sentence that misses its translation. */

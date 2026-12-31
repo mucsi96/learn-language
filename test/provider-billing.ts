@@ -4,7 +4,7 @@ import type { Locator, Page } from "@playwright/test";
 import type { Refusal } from "./ai.ts";
 
 /** A provider whose billing trouble raises an alert, as the alert names it. */
-export type BillingProvider = "OpenAI" | "Anthropic" | "xAI" | "ElevenLabs";
+export type BillingProvider = "OpenAI" | "Anthropic" | "xAI" | "Google Gemini" | "ElevenLabs";
 
 export const billingAlert = (page: Page, provider: BillingProvider) =>
   page.getByRole("alert", { name: `${provider} billing needs attention`, exact: true });
@@ -45,6 +45,22 @@ const xaiRefusal = (status: number, code: string, message: string): Refusal => (
 
 /** What xAI gives as its code when permission is missing, which includes missing credits. */
 const xaiNoPermission = "The caller does not have permission to execute the specified operation";
+
+/** A refusal in Google's shape: `status` is its word for the kind of refusal, and `reason` tells more when there is one. */
+export const geminiRefusal = (code: number, status: string, message: string, reason?: string): Refusal => ({
+  status: code,
+  body: {
+    error: {
+      code,
+      message,
+      status,
+      details:
+        reason === undefined
+          ? []
+          : [{ "@type": "type.googleapis.com/google.rpc.ErrorInfo", reason, domain: "googleapis.com" }],
+    },
+  },
+});
 
 /** A refusal in ElevenLabs' shape. */
 const elevenLabsRefusal = (status: number, code: string, message: string): Refusal => ({
@@ -92,6 +108,31 @@ export const billingRefusals = {
     "reached spending limit": xaiRefusal(403, xaiNoPermission, "You have reached your spending limit."),
     "payment required": xaiRefusal(402, "Payment required", "Check your payment method."),
   },
+  "Google Gemini": {
+    "billing disabled": geminiRefusal(
+      403,
+      "PERMISSION_DENIED",
+      "Billing is disabled for this project. Please enable billing.",
+    ),
+    BILLING_DISABLED: geminiRefusal(
+      403,
+      "PERMISSION_DENIED",
+      "This API method requires billing to be enabled.",
+      "BILLING_DISABLED",
+    ),
+    "billing not enabled": geminiRefusal(400, "FAILED_PRECONDITION", "Billing is not enabled."),
+    "enable billing": geminiRefusal(
+      400,
+      "FAILED_PRECONDITION",
+      "Please enable billing on your Google Cloud project.",
+    ),
+    "billing account disabled": geminiRefusal(403, "PERMISSION_DENIED", "The billing account is disabled."),
+    "billing account closed": geminiRefusal(403, "PERMISSION_DENIED", "The billing account is closed."),
+    "billing account suspended": geminiRefusal(403, "PERMISSION_DENIED", "The billing account is suspended."),
+    "billing account not active": geminiRefusal(403, "PERMISSION_DENIED", "The billing account is not active."),
+    "paid plan required": geminiRefusal(400, "FAILED_PRECONDITION", "A paid plan is required."),
+    "payment required": geminiRefusal(402, "RESOURCE_EXHAUSTED", "Check your payment method."),
+  },
   ElevenLabs: {
     quota_exceeded: elevenLabsRefusal(401, "quota_exceeded", "This request exceeds your quota of characters."),
     subscription_required: elevenLabsRefusal(
@@ -133,6 +174,14 @@ export const otherFailures: Record<BillingProvider, Refusal[]> = {
     xaiRefusal(400, "Client specified an invalid argument", invalidInput),
     xaiRefusal(429, "Too many requests", tooManyRequests),
     xaiRefusal(500, "Internal error", ownFault),
+    "no answer",
+  ],
+  "Google Gemini": [
+    geminiRefusal(400, "INVALID_ARGUMENT", invalidKey, "API_KEY_INVALID"),
+    geminiRefusal(403, "PERMISSION_DENIED", noPermission),
+    geminiRefusal(400, "INVALID_ARGUMENT", invalidInput),
+    geminiRefusal(429, "RESOURCE_EXHAUSTED", tooManyRequests),
+    geminiRefusal(500, "INTERNAL", ownFault),
     "no answer",
   ],
   ElevenLabs: [

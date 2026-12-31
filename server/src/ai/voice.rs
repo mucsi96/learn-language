@@ -95,9 +95,7 @@ impl AiClient {
             .timeout(TIMEOUT)
             .send()
             .await?;
-        let answer = self
-            .accepted(Some(BillingProvider::ElevenLabs), answer)
-            .await?;
+        let answer = self.accepted(BillingProvider::ElevenLabs, answer).await?;
         Ok(answer.json().await?)
     }
 }

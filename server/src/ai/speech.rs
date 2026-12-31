@@ -73,9 +73,7 @@ impl AiClient {
             .json(&request)
             .send()
             .await?;
-        let answer = self
-            .accepted(Some(BillingProvider::ElevenLabs), answer)
-            .await?;
+        let answer = self.accepted(BillingProvider::ElevenLabs, answer).await?;
         Ok(samples(&answer.bytes().await?))
     }
 

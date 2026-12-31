@@ -1,13 +1,16 @@
 //! Tells whether a provider refused a call for billing reasons.
 
+use std::iter;
+
 use reqwest::StatusCode;
 use serde_json::Value;
 
 use crate::provider_billing::BillingProvider;
 
 /// Codes for being asked to slow down.
-const THROTTLING_CODES: [&str; 5] = [
+const THROTTLING_CODES: [&str; 6] = [
     "rate_limit_exceeded",
+    "RATE_LIMIT_EXCEEDED",
     "slow_down",
     "concurrent_limit_exceeded",
     "too_many_concurrent_requests",
@@ -15,19 +18,21 @@ const THROTTLING_CODES: [&str; 5] = [
 ];
 
 /// What messages about billing say, in lower case.
-const BILLING_PHRASES: [&str; 11] = [
+const BILLING_PHRASES: [&str; 9] = [
     "credit balance",
     "no credits",
     "not enough credits",
     "insufficient credits",
-    "exceeded your current quota",
-    "exceeds your quota",
     "spend cap",
     "spend limit",
     "spending limit",
     "billing limit",
     "billing hard limit",
 ];
+
+/// What messages about a used-up quota say, in lower case. Google words its
+/// temporary limits like this, so there they tell nothing about billing.
+const QUOTA_PHRASES: [&str; 2] = ["exceeded your current quota", "exceeds your quota"];
 
 /// The codes with which `provider` names billing as its reason, if it has any.
 fn billing_codes(provider: BillingProvider) -> &'static [&'static str] {
@@ -45,6 +50,8 @@ fn billing_codes(provider: BillingProvider) -> &'static [&'static str] {
         BillingProvider::Anthropic => &["billing_error", "enforced_spend_limit_reached"],
         // Missing credits have the code of any missing permission.
         BillingProvider::Xai => &[],
+        // Its RESOURCE_EXHAUSTED is no such code: spent credits have it, but temporary limits too.
+        BillingProvider::Google => &["BILLING_DISABLED"],
         BillingProvider::ElevenLabs => &[
             "quota_exceeded",
             "insufficient_credits",
@@ -68,6 +75,19 @@ fn own_billing_phrases(provider: BillingProvider) -> &'static [&'static str] {
             "exhausted your credits",
             "used all available credits",
             "run out of credits",
+        ],
+        BillingProvider::Google => &[
+            "billing is disabled",
+            "billing is not enabled",
+            "enable billing",
+            "billing account is disabled",
+            "billing account is closed",
+            "billing account is suspended",
+            "billing account is not active",
+            "paid plan is required",
+            "requires a paid plan",
+            "credits are depleted",
+            "spending cap",
         ],
         BillingProvider::ElevenLabs => &[
             "paid plan",
@@ -99,9 +119,14 @@ pub fn is_billing(provider: BillingProvider, status: StatusCode, body: &Value) -
     if has_code(&THROTTLING_CODES) {
         return false;
     }
+    let quota_phrases: &[&str] = match provider {
+        BillingProvider::Google => &[],
+        _ => &QUOTA_PHRASES,
+    };
     let message = message.unwrap_or_default().to_lowercase();
     BILLING_PHRASES
         .iter()
+        .chain(quota_phrases)
         .chain(own_billing_phrases(provider))
         .any(|phrase| message.contains(phrase))
 }
@@ -128,6 +153,14 @@ fn reason(provider: BillingProvider, body: &Value) -> (Vec<&str>, Option<&str>) 
             };
             (vec![&body["code"]], message)
         }
+        BillingProvider::Google => {
+            let error = &body["error"];
+            let details = error["details"].as_array().into_iter().flatten();
+            let codes = iter::once(&error["status"])
+                .chain(details.map(|detail| &detail["reason"]))
+                .collect();
+            (codes, &error["message"])
+        }
         BillingProvider::ElevenLabs => {
             let detail = &body["detail"];
             let codes = vec![&detail["code"], &detail["status"], &detail["type"]];
@@ -142,18 +175,20 @@ fn reason(provider: BillingProvider, body: &Value) -> (Vec<&str>, Option<&str>) 
 mod tests {
     use serde_json::json;
 
-    use super::BillingProvider::{Anthropic, ElevenLabs, OpenAi, Xai};
+    use super::BillingProvider::{Anthropic, ElevenLabs, Google, OpenAi, Xai};
     use super::*;
 
-    const PROVIDERS: [BillingProvider; 4] = [OpenAi, Anthropic, Xai, ElevenLabs];
+    const PROVIDERS: [BillingProvider; 5] = [OpenAi, Anthropic, Xai, Google, ElevenLabs];
 
-    /// A refusal as `provider` words it, with its reason at `key`. xAI has only one place for it.
+    /// A refusal as `provider` words it, with its reason at `key`. xAI and Google have
+    /// only one place for it here.
     fn refusal(provider: BillingProvider, key: &str, code: &str, message: &str) -> Value {
         let mut reason = json!({ "message": message });
         reason[key] = code.into();
         match provider {
             OpenAi | Anthropic => json!({ "error": reason }),
             Xai => json!({ "code": code, "error": message }),
+            Google => json!({ "error": { "status": code, "message": message } }),
             ElevenLabs => json!({ "detail": reason }),
         }
     }
@@ -192,6 +227,15 @@ mod tests {
             "details": { "error_code": "enforced_spend_limit_reached" },
         } });
         assert!(is_billing_with(Anthropic, 429, &details));
+        let details = json!({ "error": {
+            "status": "PERMISSION_DENIED",
+            "message": "Refused.",
+            "details": [
+                { "links": [{ "url": "https://example.com" }] },
+                { "reason": "BILLING_DISABLED" },
+            ],
+        } });
+        assert!(is_billing_with(Google, 403, &details));
     }
 
     #[test]
@@ -207,8 +251,6 @@ mod tests {
             "You have no credits remaining.",
             "Not enough credits.",
             "Insufficient credits for this request.",
-            "You exceeded your current quota, please check your plan and billing details.",
-            "This request exceeds your quota of characters.",
             "Your organization has reached its monthly spend cap.",
             "The project's spend limit is reached.",
             "The monthly spending limit is reached.",
@@ -225,8 +267,38 @@ mod tests {
             }
         }
         // Anthropic's type for throttling is also that of a reached spend cap.
-        let spend_cap = refusal(Anthropic, "type", "rate_limit_error", everywhere[6]);
+        let spend_cap = refusal(Anthropic, "type", "rate_limit_error", everywhere[4]);
         assert!(is_billing_with(Anthropic, 429, &spend_cap));
+    }
+
+    #[test]
+    fn a_used_up_quota_counts_for_every_provider_but_google() {
+        for provider in PROVIDERS {
+            for message in [
+                "You exceeded your current quota, please check your plan and billing details.",
+                "This request exceeds your quota of characters.",
+            ] {
+                let body = refusal(provider, "type", "RESOURCE_EXHAUSTED", message);
+                assert_eq!(
+                    is_billing_with(provider, 429, &body),
+                    !matches!(provider, Google),
+                    "{provider:?} {message}"
+                );
+                assert!(is_billing_with(provider, 402, &body), "{provider:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn exhausted_resources_of_google_count_when_the_message_names_billing() {
+        for message in [
+            "Your prepayment credits are depleted.",
+            "Your project has exceeded its monthly spending cap.",
+            "You exceeded your current quota. Please enable billing.",
+        ] {
+            let body = refusal(Google, "status", "RESOURCE_EXHAUSTED", message);
+            assert!(is_billing_with(Google, 429, &body), "{message}");
+        }
     }
 
     #[test]
@@ -244,6 +316,20 @@ mod tests {
             (Xai, "You have exhausted your credits."),
             (Xai, "Your team has used all available credits."),
             (Xai, "You have run out of credits."),
+            (Google, "Billing is disabled for this project."),
+            (Google, "Billing is not enabled."),
+            (
+                Google,
+                "Please enable billing on your Google Cloud project.",
+            ),
+            (Google, "The billing account is disabled."),
+            (Google, "The billing account is closed."),
+            (Google, "The billing account is suspended."),
+            (Google, "The billing account is not active."),
+            (Google, "A paid plan is required."),
+            (Google, "This model requires a paid plan."),
+            (Google, "Your prepayment credits are depleted."),
+            (Google, "Your project has exceeded its spending cap."),
             (ElevenLabs, "This voice needs a paid plan."),
             (ElevenLabs, "This voice needs a paid subscription."),
             (ElevenLabs, "Please upgrade your plan to use this model."),
@@ -318,6 +404,12 @@ mod tests {
             let body = refusal(provider, "code", code, message);
             assert!(!is_billing_with(provider, 429, &body), "{code}");
         }
+        let details = json!({ "error": {
+            "status": "RESOURCE_EXHAUSTED",
+            "message": "Too many requests. Enable billing for higher limits.",
+            "details": [{ "reason": "RATE_LIMIT_EXCEEDED" }],
+        } });
+        assert!(!is_billing_with(Google, 429, &details));
     }
 
     #[test]
@@ -351,6 +443,7 @@ mod tests {
             (OpenAi, "insufficient_quota"),
             (Anthropic, "billing_error"),
             (Xai, "internal"),
+            (Google, "BILLING_DISABLED"),
             (ElevenLabs, "quota_exceeded"),
         ] {
             let body = refusal(provider, "code", code, "You have no credits remaining.");
