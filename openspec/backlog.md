@@ -277,7 +277,7 @@ More control over images and audio, and hearing cards while studying.
 - [x] **F79 `service-health` (new)** - Readiness reflects the voice provider: the service reports itself not ready while it cannot load voices, and recovers by itself.
   - Scope: readiness checked about every 15 seconds; not ready when the check fails, takes over 3 seconds or is older than 45 seconds; liveness unaffected.
   - Notes: Depends on: F54.
-- [~] **F80 `media-retention` (new)** - Remove unused audio and pictures.
+- [x] **F80 `media-retention` (new)** - Remove unused audio and pictures.
   - Scope: on start the product deletes audio and pictures no card refers to, keeps only favourite pictures of reviewed and ready cards and none of known cards; cards in review and drafts keep all pictures. Uploaded documents come in F108.
   - Notes: Depends on: F59, F53.
 
