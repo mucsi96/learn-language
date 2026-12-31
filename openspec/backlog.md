@@ -283,7 +283,7 @@ More control over images and audio, and hearing cards while studying.
 
 ## Milestone 8 - Cards from PDF textbooks
 
-- [~] **F81 `source-pages` (new)** - PDF textbook sources: the learner uploads a PDF and reads it page by page.
+- [x] **F81 `source-pages` (new)** - PDF textbook sources: the learner uploads a PDF and reads it page by page.
   - Scope: PDF Document source type with upload, start page and format type (word list with examples, with forms and examples, flowing text); page viewer with page number, previous and next, "View all cards"; the last visited page is remembered; title "<page> / <source>".
   - Notes: Depends on: F19.
 - [ ] **F82 `source-pages` (extend)** - Several PDFs in one source.
