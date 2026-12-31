@@ -532,6 +532,9 @@ const server = createServer(async (request, response) => {
   else if (audio) response.writeHead(status, { "content-type": "audio/pcm" }).end(audio);
   else response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
 });
+// Longer than the server keeps an unused connection and than tests pause it: a paused server does not notice that a
+// connection was closed, and its first request after that would fail on it.
+server.keepAliveTimeout = 120_000;
 server.listen(port);
 
 // As the container's first process, Node does not stop on SIGTERM by itself.

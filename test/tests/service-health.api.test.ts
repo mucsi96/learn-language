@@ -113,27 +113,42 @@ test("starts while the voices fail, and recovers", { timeout: 120_000 }, async (
   expect(await startedAt("server")).toBe(started);
 });
 
-test("does not count a result older than 45 seconds", { timeout: 120_000 }, async () => {
+test("does not count a result older than 45 seconds", { timeout: 240_000 }, async () => {
   await offerVoices([testVoiceDe, testVoiceHu]);
+
+  expect(await readinessAfterCheck({ resumed: 42, asked: 44 })).toEqual({
+    status: 200,
+    report: { voices: "working", data: "working" },
+  });
+
+  expect(await readinessAfterCheck({ resumed: 45, asked: 46 })).toEqual({
+    status: 503,
+    report: { voices: "outdated", data: "working" },
+  });
+
+  await delayVoices(0);
+  await expectReady();
+});
+
+/**
+ * What the server answers `asked` seconds after a successful check, with no newer result. Checks always end, so only
+ * a server that stands still has none: it does until second `resumed`. The check that is then due takes 2.9 seconds,
+ * just within its limit, so `asked` has to come sooner than that after `resumed`.
+ */
+async function readinessAfterCheck({ resumed, asked }: { resumed: number; asked: number }) {
+  await delayVoices(0);
   // The check that begins as the wait ends succeeds within moments, so its beginning stands for its end.
   await waitForChecks(1);
   const checked = (await voiceLists()).at(-1)!;
   const secondsAfterCheck = (seconds: number) => delay(checked + seconds * 1_000 - Date.now());
   await secondsAfterCheck(1);
 
-  // Checks always end, so only a server that stands still has no newer result. The check that is due when it
-  // goes on takes until after second 46.
-  await delayVoices(2.5);
-  await whilePaused("server", () => secondsAfterCheck(43.8));
+  await delayVoices(2.9);
+  await whilePaused("server", () => secondsAfterCheck(resumed));
 
-  await secondsAfterCheck(44);
-  expect(await readiness()).toEqual({ status: 200, report: { voices: "working", data: "working" } });
-
-  await secondsAfterCheck(46);
-  expect(await readiness()).toEqual({ status: 503, report: { voices: "outdated", data: "working" } });
-
-  await expectReady();
-});
+  await secondsAfterCheck(asked);
+  return readiness();
+}
 
 test("asking often triggers no checks", { timeout: 60_000 }, async () => {
   await expectReady();

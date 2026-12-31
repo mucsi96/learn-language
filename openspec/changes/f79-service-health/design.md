@@ -92,7 +92,8 @@ None. The existing billing alert shows trouble that a check meets.
 - **`mock_ai/server.mjs`**: `POST /control` takes `voicesDelay` in seconds, by which the list of voices is answered
   late, and `GET /voice-lists` gives the times at which a list was begun (requests without a page token, refused ones
   too). Both are cleared by a reset. Reason: the first arranges slow and unfinished checks, the second shows when
-  checks happened.
+  checks happened. It keeps unused connections open for 120 seconds, longer than the server does (90 seconds) and than
+  a test pauses it. Reason: a resumed server would send its first check on a connection closed meanwhile, and fail.
 - **`test/ai.ts`**: `delayVoices(seconds)` and `voiceLists()`.
 - **`test/pod.ts`**: `startedAt(container)` from `podman inspect`, for "without having been restarted"; and `restart`
   gets its first half as `restartNow(container)`, which does not wait for health. The comment on `serverUrl` also
@@ -136,11 +137,12 @@ How the less obvious ones are arranged:
 - **Without having been restarted**: `startedAt("server")` is the same before and after.
 - **Not ready before the first check has ended**: `delayVoices(2)`, then `restartNow("server")`. The first answer the
   test gets says `unchecked`; about two seconds later the service is ready.
-- **A result that is too old**: checks always end, so the server has to stand still. Right after a check (time from
-  `voiceLists()`), the test sets `delayVoices(2.5)`, pauses the server and resumes it shortly before second 44. The
-  check then due starts at once and ends after second 46, so the old result is what counts at second 44 (`working`)
-  and at 46 (`outdated`). When that check ends, the service is ready. The unit test pins exactly 45 seconds and
-  just above it, for a success and a failure, and no check at all.
+- **A result that is too old**: checks always end, so the server has to stand still. Each of the two questions gets a
+  successful check of its own (time from `voiceLists()`). Right after it, the test sets `delayVoices(2.9)`, just within
+  the check's limit, and pauses the server. The check that is due on resuming then ends 2.9 seconds later, so until
+  then the old result counts. Resumed at second 42, the server is asked at 44 (`working`); resumed at second 45, it is
+  asked at 46 (`outdated`). Both leave room for a slow resume. When the next check succeeds, the service is ready. The
+  unit test pins exactly 45 seconds and just above it, for a success and a failure, and no check at all.
 - **After the next check**: the tests wait until `voiceLists()` has grown, or for a refusal until `billingIssues()`
   has the new one.
 
