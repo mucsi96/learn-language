@@ -12,6 +12,13 @@ const abfahrt = { left: 50, top: 125, right: 150, bottom: 150 };
 /** What the page viewer sends for the words in that area. */
 const wordsOfPage9 = { sourceId: "goethe-a1", fileName: "Wortliste.pdf", page: 9, areas: [abfahrt] };
 
+/** What the model finds in it. */
+const foundAbfahrt = {
+  word: "die Abfahrt",
+  forms: ["die Abfahrten"],
+  examples: ["Vor der Abfahrt rufe ich an."],
+};
+
 /** Asks for words as the app does, from its own site, signed in with `token`. */
 function findWords(request: object, token: string): Promise<Response> {
   return fetch(`${pod.baseUrl}/api/source-page/words`, {
@@ -37,7 +44,7 @@ function pngSize(base64: string): { width: number; height: number } {
 beforeEach(async () => {
   await enableModels([{ model: "gpt-5.6-sol", task: "EXTRACTION", primary: true }]);
   await createPdfSource({ id: "goethe-a1", name: "Goethe A1", pdf: textbook(29), fileName: "Wortliste.pdf" });
-  await answerWords([{ word: "die Abfahrt", forms: ["die Abfahrten"] }]);
+  await answerWords([foundAbfahrt]);
 });
 
 test("refuses to find words without permission to create decks", async () => {
@@ -51,7 +58,7 @@ test("refuses to find words without permission to create decks", async () => {
   const allowed = await findWords(wordsOfPage9, await getAccessToken());
 
   expect(allowed.status).toBe(200);
-  expect(await allowed.json()).toEqual({ words: [{ word: "die Abfahrt", forms: ["die Abfahrten"] }] });
+  expect(await allowed.json()).toEqual({ words: [foundAbfahrt] });
   const requests = await wordRequests();
   expect(requests).toMatchObject([{ model: "gpt-5.6-sol", pictures: [{ mimeType: "image/png" }] }]);
   expect(requests[0].pictures.map(({ data }) => pngSize(data))).toEqual([{ width: 400, height: 100 }]);
@@ -60,6 +67,15 @@ test("refuses to find words without permission to create decks", async () => {
 
 test("refuses requests that make no sense", async () => {
   const token = await getAccessToken();
+  // Simple cards need no format type.
+  await createPdfSource({
+    id: "landeskunde",
+    name: "Landeskunde",
+    cardTypes: "SIMPLE",
+    formatType: null,
+    pdf: textbook(29),
+    fileName: "Fragen.pdf",
+  });
 
   for (const invalid of [
     { areas: [] },
@@ -69,6 +85,7 @@ test("refuses requests that make no sense", async () => {
     { areas: [abfahrt, { ...abfahrt, right: 596 }] },
     { page: 30 },
     { page: 0 },
+    { sourceId: "landeskunde", fileName: "Fragen.pdf" },
   ]) {
     const refused = await findWords({ ...wordsOfPage9, ...invalid }, token);
     expect(refused.status, JSON.stringify(invalid)).toBe(400);

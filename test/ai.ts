@@ -24,12 +24,13 @@ export function answerText(text: string, model?: string): Promise<void> {
   return post("control", model === undefined ? { text } : { modelTexts: { [model]: text } });
 }
 
-/** A word that a model finds in pictures of a page, and its forms, if it has any. */
-export type FoundWord = { word: string; forms?: string[] };
+/** A word that a model finds in pictures of a page, and its forms and examples, if it has any. */
+export type FoundWord = { word: string; forms?: string[]; examples?: string[] };
 
 /** Makes every chat model find these words in pictures of a page, or only `model`, by the provider's name for it. */
 export function answerWords(words: FoundWord[], model?: string): Promise<void> {
-  return answerText(JSON.stringify({ words: words.map(({ word, forms = [] }) => ({ word, forms })) }), model);
+  const complete = words.map(({ word, forms = [], examples = [] }) => ({ word, forms, examples }));
+  return answerText(JSON.stringify({ words: complete }), model);
 }
 
 /** Makes every chat model answer with exactly `verdict` as JSON when asked to judge the typed answer `typed`. */
