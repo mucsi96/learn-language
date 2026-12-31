@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import type { CardType } from "@/cards/card-import"
 import { fetchApi, fetchFound } from "@/lib/api"
 import type { SourceGroup } from "@/source-groups/api"
+import { useForgetPdfAreas } from "@/source-pages/source-words"
 import type { StateCounts } from "@/study/api"
 
 /** How many cards have each readiness, apart from the drafts. */
@@ -123,15 +124,18 @@ export function isPdfFile(file: File): boolean {
 
 /**
  * Uploads a PDF for a source to be added with its file name. It replaces the
- * PDF uploaded before under the same name, if any.
+ * PDF uploaded before under the same name, if any, whose areas are then
+ * forgotten.
  */
 export function useUploadPdf() {
+  const forgetPdfAreas = useForgetPdfAreas()
   return useMutation({
     mutationFn: (pdf: File) =>
       fetchApi<void>(
         `/api/documents?fileName=${encodeURIComponent(pdf.name)}`,
         { method: "PUT", body: pdf }
       ),
+    onSuccess: (_, pdf) => forgetPdfAreas(pdf.name),
   })
 }
 
