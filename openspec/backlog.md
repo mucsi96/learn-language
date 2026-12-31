@@ -277,8 +277,8 @@ More control over images and audio, and hearing cards while studying.
 - [x] **F79 `service-health` (new)** - Readiness reflects the voice provider: the service reports itself not ready while it cannot load voices, and recovers by itself.
   - Scope: readiness checked about every 15 seconds; not ready when the check fails, takes over 3 seconds or is older than 45 seconds; liveness unaffected.
   - Notes: Depends on: F54.
-- [ ] **F80 `media-retention` (new)** - Remove unused media.
-  - Scope: on start the product deletes audio, images and documents nothing refers to, keeps only favourite images of reviewed and ready cards and none of known cards; cards in review keep all images.
+- [~] **F80 `media-retention` (new)** - Remove unused audio and pictures.
+  - Scope: on start the product deletes audio and pictures no card refers to, keeps only favourite pictures of reviewed and ready cards and none of known cards; cards in review and drafts keep all pictures. Uploaded documents come in F108.
   - Notes: Depends on: F59, F53.
 
 ## Milestone 8 - Cards from PDF textbooks
@@ -331,6 +331,9 @@ More control over images and audio, and hearing cards while studying.
 - [ ] **F95 `image-sources` (new)** - Image collection sources: the learner builds a source from uploaded page images.
   - Scope: Image Collection source type for any card types; drop zone for PNG, JPG, GIF and WEBP pages; delete a page image; source type fixed when editing.
   - Notes: Depends on: F81.
+- [ ] **F108 `media-retention` (extend)** - Remove unused documents.
+  - Scope: on start the product deletes uploaded PDFs and page images that belong to no source; those of existing sources stay; when no source has any document, nothing is deleted.
+  - Notes: Depends on: F80, F81, F95.
 - [ ] **F96 `page-card-extraction` (extend)** - Flowing text and known words on a page.
   - Scope: for flowing text, extracted items appear as chips with "Add to known words" and "Ignore once".
   - Notes: Depends on: F95, F83.
