@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use learn_language_server::{
     AppState, ai::AiClient, api_tokens::TokenCipher, app, auth::Auth, config::Config, db,
-    health::VoiceChecks,
+    health::VoiceChecks, usage_limits::Turns,
 };
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
@@ -72,7 +72,7 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
         pool,
         auth: Auth::connect(&config.oidc_issuer, &config.api_client_id).await?,
         token_cipher: TokenCipher::new(&config.token_encryption_key),
-        turns: Default::default(),
+        turns: Turns::new(config.rate_limit_minute),
         running_jobs: Default::default(),
     };
     let app = app(state).layer(

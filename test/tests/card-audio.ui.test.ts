@@ -26,6 +26,7 @@ import {
   closeDialog,
   createBothVoices,
   createReviewed,
+  createWithAudio,
   expectSuccess,
   failures,
   generateAudio,
@@ -64,7 +65,7 @@ import {
   storedLimits,
 } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
-import { restart } from "../pod.ts";
+import { forgetEarlierWork, isAMinuteLater, minuteAndATry, nextMinute } from "../rate-limits.ts";
 import { billingAlert, billingAlertHeadings, billingReason, billingRefusals } from "../provider-billing.ts";
 import { accountVoices, geminiModel, kore, labelVoice, multilingualVoice, puck, testVoiceDe, testVoiceHu } from "../voices.ts";
 
@@ -257,16 +258,13 @@ async function askedToRead() {
 const textsAsked = async () => (await aiRequests()).map(({ body }) => String(body.text));
 
 /** Waits a fixed time, because nothing may happen in it: a text that waits tries again every second. */
-const letWaitingTextsTryAgain = (page: Page) => page.waitForTimeout(2_500);
+const letWaitingTextsTryAgain = (page: Page) => page.waitForTimeout(1_500);
 
-/** Long enough for a text that waits for the next minute, in milliseconds. */
-const nextMinute = 75_000;
-
-/** Checks that the last remembered text was asked for at least 60 seconds after the first of `count`. */
+/** Checks that the last remembered text was asked for a minute after the first of `count`. */
 async function expectAMinuteApart(count: number): Promise<void> {
   const times = await audioCallTimes();
   expect(times).toHaveLength(count);
-  expect(times[count - 1].getTime() - times[0].getTime()).toBeGreaterThanOrEqual(60_000);
+  expect(isAMinuteLater(times[0], times[count - 1])).toBe(true);
 }
 
 /** Checks that the browser can play each of the card's audios, which the voices read in 0.2 seconds. */
@@ -1569,17 +1567,13 @@ test("two windows share the maximum", async ({ page, context }) => {
 });
 
 test("the third card waits for the next minute", async ({ page }) => {
-  test.setTimeout(150_000);
-  // Texts of the tests before count for a minute.
-  await restart("server");
+  await forgetEarlierWork();
   await createVoices([germanVoice]);
   await setAudioLimits({ perMinute: 2 });
   await createReviewedSentences(morgen, abend, nacht);
 
   await generateAudio(page, 3);
 
-  await expect(finished(page, "2 / 3")).toBeVisible();
-  await letWaitingTextsTryAgain(page);
   await expect(finished(page, "2 / 3")).toBeVisible();
   await expectAudioCalls(page, 0, 0);
   await expect(mark(page, "Gute Nacht!")).toHaveAccessibleDescription("Waiting. Gute Nacht!: Queued");
@@ -1594,17 +1588,13 @@ test("the third card waits for the next minute", async ({ page }) => {
 });
 
 test("a text of a card waits for the next minute", async ({ page }) => {
-  test.setTimeout(150_000);
-  // Texts of the tests before count for a minute.
-  await restart("server");
+  await forgetEarlierWork();
   await createVoices([germanVoice]);
   await setAudioLimits({ perMinute: 1 });
   await createReviewed({ id: "haus", word: "Haus", examples: [{ german: "Das Haus ist groß.", chosen: true }] });
 
   await generateAudio(page, 1);
 
-  await expectAudioCalls(page, 0, 1);
-  await letWaitingTextsTryAgain(page);
   await expectAudioCalls(page, 0, 1);
   await expect(finished(page, "0 / 1")).toBeVisible();
   await expect(mark(page, "Haus")).toHaveAccessibleDescription(/^In progress\./);
@@ -1621,9 +1611,7 @@ test("a text of a card waits for the next minute", async ({ page }) => {
 });
 
 test("a refused text counts for the minute", async ({ page }) => {
-  test.setTimeout(150_000);
-  // Texts of the tests before count for a minute.
-  await restart("server");
+  await forgetEarlierWork();
   await createVoices([germanVoice]);
   await setAudioLimits({ perMinute: 1 });
   await createMorgenAndAbend();
@@ -1632,60 +1620,61 @@ test("a refused text counts for the minute", async ({ page }) => {
   await generateAudio(page, 2);
   await expect.poll(textsAsked, { intervals: [50] }).toEqual(["Guten Morgen!"]);
   // A refused text is not in the usage log.
-  const refusedAt = Date.now();
+  const refusedAt = new Date();
 
   await expect(mark(page, "Guten Morgen!")).toHaveAccessibleDescription(/^Failed\./);
-  await letWaitingTextsTryAgain(page);
   await expect(mark(page, "Guten Abend!")).toHaveAccessibleDescription("Waiting. Guten Abend!: Queued");
   expect(await textsAsked()).toEqual(["Guten Morgen!"]);
 
   await expect(mark(page, "Guten Abend!")).toHaveAccessibleDescription(/^Completed\./, { timeout: nextMinute });
 
   const [readAt] = await audioCallTimes();
-  expect(readAt.getTime() - refusedAt).toBeGreaterThanOrEqual(60_000);
+  expect(isAMinuteLater(refusedAt, readAt)).toBe(true);
 });
 
 test("a preview is heard while cards wait", async ({ page, context }) => {
-  // Texts of the tests before count for a minute.
-  await restart("server");
+  await forgetEarlierWork();
   await createVoices([germanVoice]);
   await setAudioLimits({ perMinute: 1, maxConcurrent: 1 });
-  await createReviewed({ id: "haus", word: "Haus" });
-  await createReviewed({ id: "hund", word: "Hund" });
+  await createWithAudio({ id: "haus", word: "Haus" });
+  await createMorgenAndAbend();
+  // Keeps the second card waiting for longer than a minute.
+  await holdSpeech("Guten Morgen!");
   await generateAudio(page, 2);
-  await expect(finished(page, "1 / 2")).toBeVisible();
-  const waiting = marks(page).and(page.getByRole("button", { description: /^Waiting\./ }));
-  await expect(waiting).toHaveCount(1);
+  await expectAudioCalls(page, 1, 0);
+  await expect(mark(page, "Guten Abend!")).toHaveAccessibleDescription(/^Waiting\./);
 
   const voicesPage = await context.newPage();
   const { heard } = await listen(voicesPage);
   await voicesPage.goto("/settings/voices");
-  const word = await voicesPage
-    .getByRole("region", { name: "Preview", exact: true })
-    .getByRole("group", { name: "DE", exact: true })
-    .getByRole("heading")
-    .innerText();
   await voicesPage.getByRole("button", { name: "Preview voice", exact: true }).click();
 
   // Within the 5 seconds that checks wait at most.
-  await expectHeard(heard, [{ voiceId: 1, text: word }]);
-  await expect(waiting).toHaveCount(1);
+  await expectHeard(heard, [{ voiceId: 1, text: "Haus" }]);
+  await expect(mark(page, "Guten Abend!")).toHaveAccessibleDescription(/^Waiting\./);
+
+  await releaseSpeech("Guten Morgen!");
+
+  await expect(finished(page, "2 / 2")).toBeVisible({ timeout: nextMinute });
 });
 
-test("a preview takes no turn from the cards", async ({ page }) => {
-  // Texts of the tests before count for a minute.
-  await restart("server");
+test("a preview takes no turn from the cards", async ({ page, context }) => {
+  await forgetEarlierWork();
   await createVoices([germanVoice]);
   await setAudioLimits({ perMinute: 1 });
   await createReviewed({ id: "haus", word: "Haus" });
-  const { heard } = await listen(page);
-  await page.goto("/settings/voices");
-  await page.getByRole("button", { name: "Preview voice", exact: true }).click();
+  await openReviewPage(page);
+  const voicesPage = await context.newPage();
+  const { heard } = await listen(voicesPage);
+  await voicesPage.goto("/settings/voices");
+  await voicesPage.getByRole("button", { name: "Preview voice", exact: true }).click();
   await expectHeard(heard, [{ voiceId: 1, text: "Haus", state: "ended" }]);
 
-  await generateAudio(page, 1);
+  await generateButton(page).click();
 
-  await expect(notification(page, "Audio generated successfully for 1 card!")).toBeVisible({ timeout: 10_000 });
+  await expect(notification(page, "Audio generated successfully for 1 card!")).toBeVisible({ timeout: nextMinute });
+  const [previewed, generated] = await audioCallTimes();
+  expect(isAMinuteLater(previewed, generated)).toBe(false);
 });
 
 test("a card beyond the daily limit fails", async ({ page }) => {
@@ -2309,9 +2298,7 @@ test("reloading ends the work and keeps finished cards", async ({ page }) => {
 });
 
 test("reloading gives up the cards that wait", async ({ page }) => {
-  test.setTimeout(180_000);
-  // Texts of the tests before count for a minute.
-  await restart("server");
+  await forgetEarlierWork();
   await createVoices([germanVoice]);
   await setAudioLimits({ perMinute: 1 });
   await createMorgenAndAbend();
@@ -2324,7 +2311,7 @@ test("reloading gives up the cards that wait", async ({ page }) => {
 
   await page.reload();
   // A fixed time, because nothing may happen in it: the limit allows the second text after one minute.
-  await page.waitForTimeout(120_000);
+  await page.waitForTimeout(minuteAndATry);
 
   expect(await textsAsked()).toEqual(["Guten Morgen!"]);
   expect(await rememberedCalls()).toHaveLength(1);

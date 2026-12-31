@@ -36,7 +36,7 @@ import {
 } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { bluePicture, greenPicture, redPicture, yellowPicture } from "../pictures.ts";
-import { restart } from "../pod.ts";
+import { forgetEarlierWork, isAMinuteLater, minuteAndATry, nextMinute } from "../rate-limits.ts";
 import { billingReason, billingRefusals, openAiRefusal } from "../provider-billing.ts";
 
 const goetheA1 = { id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" };
@@ -1160,16 +1160,14 @@ async function askedAgain(page: Page): Promise<void> {
   }
 }
 
-/** Checks that the last remembered picture was asked for at least 60 seconds after the first. */
+/** Checks that the last remembered picture was asked for a minute after the first. */
 async function expectAMinuteApart(): Promise<void> {
   const times = await imageCallTimes();
-  expect(times[times.length - 1].getTime() - times[0].getTime()).toBeGreaterThanOrEqual(60_000);
+  expect(isAMinuteLater(times[0], times[times.length - 1])).toBe(true);
 }
 
 test("the third picture waits for the next minute", async ({ page }) => {
-  test.setTimeout(150_000);
-  // Pictures of the tests before count for a minute.
-  await restart("server");
+  await forgetEarlierWork();
   await arrangeModels({ [flare]: 3 });
   await setImageLimits({ perMinute: 2 });
   await drawPicture(flare, redPicture);
@@ -1179,14 +1177,12 @@ test("the third picture waits for the next minute", async ({ page }) => {
   await addButton(page).click();
 
   await expect(pictures(page, zugAb)).toHaveCount(2);
-  await askedAgain(page);
-  await expect(pictures(page, zugAb)).toHaveCount(2);
   await expect(placeholders(page)).toHaveText(["GPT Image 2.6 Flare"]);
   await expect(figures(page)).toHaveText(Array<string>(3).fill("GPT Image 2.6 Flare"));
   await expect(addButton(page)).toBeDisabled();
   expect(await modelsAsked()).toEqual([flare, flare]);
 
-  await expect(pictures(page, zugAb)).toHaveCount(3, { timeout: 75_000 });
+  await expect(pictures(page, zugAb)).toHaveCount(3, { timeout: nextMinute });
 
   await expect(updated(page)).toBeVisible();
   await expect(placeholders(page)).toHaveCount(0);
@@ -1195,9 +1191,7 @@ test("the third picture waits for the next minute", async ({ page }) => {
 });
 
 test("two examples share the limit per minute", async ({ page }) => {
-  test.setTimeout(150_000);
-  // Pictures of the tests before count for a minute.
-  await restart("server");
+  await forgetEarlierWork();
   await arrangeModels({ [flare]: 1 });
   await setImageLimits({ perMinute: 1 });
   await drawPicture(flare, redPicture);
@@ -1209,11 +1203,9 @@ test("two examples share the limit per minute", async ({ page }) => {
   await addButton(example(page, 2)).click();
 
   await expect(placeholders(example(page, 2))).toHaveText(["GPT Image 2.6 Flare"]);
-  await askedAgain(page);
-  await expect(placeholders(example(page, 2))).toHaveCount(1);
   expect(await modelsAsked()).toEqual([flare]);
 
-  await expect(pictures(example(page, 2), zugAb)).toHaveCount(1, { timeout: 75_000 });
+  await expect(pictures(example(page, 2), zugAb)).toHaveCount(1, { timeout: nextMinute });
 
   await expect(placeholders(page)).toHaveCount(0);
   await expectAMinuteApart();
@@ -1291,9 +1283,7 @@ test("a failed picture makes room for the next", async ({ page }) => {
 });
 
 test("leaving gives up the pictures that wait", async ({ page }) => {
-  test.setTimeout(180_000);
-  // Pictures of the tests before count for a minute.
-  await restart("server");
+  await forgetEarlierWork();
   await arrangeModels({ [flare]: 2 });
   await setImageLimits({ perMinute: 1 });
   await drawPicture(flare, redPicture);
@@ -1306,7 +1296,7 @@ test("leaving gives up the pictures that wait", async ({ page }) => {
   await page.getByRole("banner").getByRole("link", { name: "Learn language", exact: true }).click();
   await expect(page).toHaveURL("/");
   // A fixed time, because nothing may happen in it: the limit allows the second picture after one minute.
-  await page.waitForTimeout(120_000);
+  await page.waitForTimeout(minuteAndATry);
 
   expect(await modelsAsked()).toEqual([flare]);
   expect((await rememberedCalls()).filter(({ task }) => task === "IMAGE_GENERATION")).toHaveLength(1);

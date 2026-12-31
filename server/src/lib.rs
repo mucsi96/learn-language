@@ -40,7 +40,7 @@ mod sources;
 mod study;
 mod telemetry;
 mod typing_practice;
-mod usage_limits;
+pub mod usage_limits;
 mod voices;
 
 /// What handlers share. Each field is extracted on its own with `State<T>`.
