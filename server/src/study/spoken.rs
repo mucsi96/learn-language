@@ -3,7 +3,7 @@
 use serde::Serialize;
 use uuid::Uuid;
 
-use super::store::{CardContent, StoredExample, VocabularyData};
+use super::store::{CardContent, SentenceData, StoredExample, VocabularyData};
 use crate::cards::audio::ChosenAudio;
 use crate::cards::without_gaps;
 use crate::voices::Language;
@@ -29,6 +29,7 @@ struct SpokenText {
 pub fn spoken(content: &CardContent, audio: &[ChosenAudio]) -> SpokenSides {
     let (front, back) = match content {
         CardContent::Vocabulary(data) => vocabulary_texts(data),
+        CardContent::Speech(data) => sentence_texts(data),
         // Only on the back, since it gives the words of the gaps away.
         CardContent::Grammar(data) => (
             Vec::new(),
@@ -37,7 +38,7 @@ pub fn spoken(content: &CardContent, audio: &[ChosenAudio]) -> SpokenSides {
                 .into_iter()
                 .collect(),
         ),
-        CardContent::Simple(_) | CardContent::Speech(_) => (Vec::new(), Vec::new()),
+        CardContent::Simple(_) => (Vec::new(), Vec::new()),
     };
     SpokenSides {
         front: read_in(Language::Hungarian, front, audio),
@@ -55,6 +56,22 @@ fn vocabulary_texts(data: &VocabularyData) -> (Vec<String>, Vec<String>) {
             example.and_then(|example| example.translation.hu.as_deref()),
         ),
         with_sentence(Some(&data.word), example.map(|example| example.de.as_str())),
+    )
+}
+
+/// The texts of a sentence card's front and back: the chosen sentence's
+/// translation and the sentence itself.
+fn sentence_texts(data: &SentenceData) -> (Vec<String>, Vec<String>) {
+    let sentence = chosen(&data.examples);
+    (
+        sentence
+            .and_then(|sentence| sentence.translation.hu.clone())
+            .into_iter()
+            .collect(),
+        sentence
+            .map(|sentence| sentence.de.clone())
+            .into_iter()
+            .collect(),
     )
 }
 
@@ -118,6 +135,10 @@ mod tests {
 
     fn grammar(data: Value) -> CardContent {
         CardContent::Grammar(serde_json::from_value(data).expect("a grammar card's content"))
+    }
+
+    fn sentence(data: Value) -> CardContent {
+        CardContent::Speech(serde_json::from_value(data).expect("a sentence card's content"))
     }
 
     /// A side read with these identifiers and texts.
@@ -408,6 +429,81 @@ mod tests {
         ];
         for (name, data, audio, back) in cases {
             assert_eq!(spoken(&grammar(data), &audio), only_back(back), "{name}");
+        }
+    }
+
+    #[test]
+    fn reads_the_chosen_sentence_on_both_sides_of_a_sentence_card() {
+        use Language::{German, Hungarian};
+
+        let abend = json!({
+            "de": "Guten Abend!",
+            "translation": { "hu": "Jó estét!", "en": "Good evening!" },
+        });
+        let morgen = json!({
+            "de": "Guten Morgen!",
+            "translation": { "hu": "Jó reggelt!", "en": "Good morning!" },
+            "isSelected": true,
+        });
+        let every_text = || {
+            vec![
+                audio(1, "Guten Abend!", German),
+                audio(2, "Jó estét!", Hungarian),
+                audio(3, "Good morning!", Hungarian),
+                audio(4, "Guten Morgen!", German),
+                audio(5, "Jó reggelt!", Hungarian),
+            ]
+        };
+        let cases = [
+            (
+                "audio for every text",
+                json!({ "examples": [abend, morgen] }),
+                every_text(),
+                vec![(5, "Jó reggelt!")],
+                vec![(4, "Guten Morgen!")],
+            ),
+            (
+                "no chosen sentence",
+                json!({ "examples": [abend] }),
+                every_text(),
+                vec![],
+                vec![],
+            ),
+            ("no sentence", json!({}), every_text(), vec![], vec![]),
+            (
+                "no audio",
+                json!({ "examples": [morgen] }),
+                vec![],
+                vec![],
+                vec![],
+            ),
+            (
+                "no translation",
+                json!({ "examples": [{ "de": "Guten Morgen!", "isSelected": true }] }),
+                every_text(),
+                vec![],
+                vec![(4, "Guten Morgen!")],
+            ),
+            (
+                "a blank German sentence",
+                json!({
+                    "examples": [{
+                        "de": " ",
+                        "translation": { "hu": "Jó reggelt!" },
+                        "isSelected": true,
+                    }],
+                }),
+                vec![audio(1, " ", German), audio(2, "Jó reggelt!", Hungarian)],
+                vec![(2, "Jó reggelt!")],
+                vec![],
+            ),
+        ];
+        for (name, data, audio, front, back) in cases {
+            let sides = SpokenSides {
+                front: side(front),
+                back: side(back),
+            };
+            assert_eq!(spoken(&sentence(data), &audio), sides, "{name}");
         }
     }
 
