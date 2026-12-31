@@ -37,7 +37,7 @@ function pngSize(base64: string): { width: number; height: number } {
 beforeEach(async () => {
   await enableModels([{ model: "gpt-5.6-sol", task: "EXTRACTION", primary: true }]);
   await createPdfSource({ id: "goethe-a1", name: "Goethe A1", pdf: textbook(29), fileName: "Wortliste.pdf" });
-  await answerWords([{ word: "die Abfahrt" }]);
+  await answerWords([{ word: "die Abfahrt", forms: ["die Abfahrten"] }]);
 });
 
 test("refuses to find words without permission to create decks", async () => {
@@ -51,7 +51,7 @@ test("refuses to find words without permission to create decks", async () => {
   const allowed = await findWords(wordsOfPage9, await getAccessToken());
 
   expect(allowed.status).toBe(200);
-  expect(await allowed.json()).toEqual({ words: [{ word: "die Abfahrt" }] });
+  expect(await allowed.json()).toEqual({ words: [{ word: "die Abfahrt", forms: ["die Abfahrten"] }] });
   const requests = await wordRequests();
   expect(requests).toMatchObject([{ model: "gpt-5.6-sol", pictures: [{ mimeType: "image/png" }] }]);
   expect(requests[0].pictures.map(({ data }) => pngSize(data))).toEqual([{ width: 400, height: 100 }]);
