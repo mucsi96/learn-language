@@ -1,0 +1,444 @@
+# page-card-extraction Specification
+
+## Purpose
+
+Turning the words of a source's page into learning material: selecting areas of the page, having AI models find the words in them with their forms and examples, and showing on the page which words were found.
+
+## ADDED Requirements
+
+### Requirement: Selecting an area of a page
+
+On a page of a PDF source whose only card type is Vocabulary (see `source-pages`), dragging with the mouse from a
+place without text SHALL select the rectangle between the start and the end of the drag. A dashed rectangle SHALL
+follow the pointer while dragging. The selected area SHALL be outlined as a region named "Selected area <number>" that
+shows its number. The page's text stays readable.
+
+#### Scenario: Dragging selects an area
+
+- **GIVEN** a signed-in learner with the PDF source "Goethe A1" (identifier goethe-a1, card type Vocabulary), on page 9, which has "aber" at the top left and "Vor der Abfahrt rufe ich an." further down on the right
+- **WHEN** the learner presses the mouse button just above and left of "aber" and moves the pointer to just below and right of "Vor der Abfahrt rufe ich an."
+- **THEN** a dashed rectangle spans from the start to the pointer
+- **WHEN** the learner releases the mouse button
+- **THEN** the region "Selected area 1" is shown with the number 1 and encloses "aber" and "Vor der Abfahrt rufe ich an."
+- **AND** both texts are still shown, and no AI model has been asked
+
+#### Scenario: Dragging upwards
+
+- **GIVEN** a signed-in learner on page 9 of the PDF source "Goethe A1" (identifier goethe-a1, card type Vocabulary)
+- **WHEN** the learner drags from just below and right of "Vor der Abfahrt rufe ich an." to just above and left of "aber"
+- **THEN** the region "Selected area 1" encloses both texts
+
+### Requirement: Drags that select nothing
+
+A drag that starts on a piece of text, a drag of 5 pixels or less in width or height, and one whose rectangle overlaps
+a selected area SHALL select nothing and leave the selected areas as they are.
+
+#### Scenario: Drags without effect
+
+- **GIVEN** a signed-in learner on page 9 of the PDF source "Goethe A1" (identifier goethe-a1, card type Vocabulary), without a selected area
+- **WHEN** the learner drags from the middle of the text "aber" to "Vor der Abfahrt rufe ich an."
+- **THEN** no region "Selected area 1" is shown
+- **WHEN** the learner drags from an empty place 100 pixels to the right and 4 pixels down
+- **THEN** no region "Selected area 1" and no button "Confirm selection" is shown
+
+#### Scenario: An overlapping area is not added
+
+- **GIVEN** a signed-in learner on page 9 of the PDF source "Goethe A1" (identifier goethe-a1, card type Vocabulary), with "Selected area 1" from "aber" to "Vor der Abfahrt rufe ich an."
+- **WHEN** the learner drags from an empty place inside "Selected area 1" to just below and right of "Können Sie mir seine Adresse sagen?" further down
+- **THEN** "Selected area 1" is unchanged and no region "Selected area 2" is shown
+
+### Requirement: Areas stay within the page
+
+A selected area SHALL NOT reach beyond the page: a drag released outside it SHALL end at the page's edge. When the size
+of the page on the screen changes, a selected area SHALL keep enclosing the same part of the page.
+
+#### Scenario: Releasing outside the page
+
+- **GIVEN** a signed-in learner on page 9 of the PDF source "Goethe A1" (identifier goethe-a1, card type Vocabulary)
+- **WHEN** the learner starts a drag just above and left of "aber" and releases the mouse button above the page, at the height of "Next page"
+- **THEN** the region "Selected area 1" is shown and ends at the upper edge of the region "Page content"
+
+#### Scenario: The window becomes narrower
+
+- **GIVEN** a signed-in learner on a screen of 1400 by 900 pixels, on page 9 of the PDF source "Goethe A1" (identifier goethe-a1, card type Vocabulary), with "Selected area 1" from "aber" to "Vor der Abfahrt rufe ich an."
+- **WHEN** the window becomes 900 pixels wide
+- **THEN** "Selected area 1" still encloses "aber" and "Vor der Abfahrt rufe ich an."
+
+### Requirement: Several areas before confirming
+
+The learner SHALL be able to select any number of areas that do not overlap before confirming. They SHALL be numbered from 1 in the
+order in which they were selected. While at least one area is selected, the buttons "Confirm selection", which shows
+the number of selected areas, and "Cancel selection" SHALL be shown at the bottom right of the screen, also while the
+page is scrolled.
+
+#### Scenario: Multiple areas can be selected before confirmation
+
+- **GIVEN** a signed-in learner on page 9 of the PDF source "Goethe A1" (identifier goethe-a1, card type Vocabulary), without a selected area
+- **THEN** neither "Confirm selection" nor "Cancel selection" is shown
+- **WHEN** the learner drags from "aber" to "Vor der Abfahrt rufe ich an."
+- **THEN** "Confirm selection" is shown with the number 1, and "Cancel selection" is shown
+- **WHEN** the learner drags from "der Absender" to "Können Sie mir seine Adresse sagen?" further down
+- **THEN** the regions "Selected area 1" and "Selected area 2" are shown, "Confirm selection" shows the number 2 and "Cancel selection" is still shown
+- **AND** no AI model has been asked
+
+#### Scenario: The buttons stay in view
+
+- **GIVEN** a signed-in learner on a screen of 1280 by 720 pixels, on page 9 of the PDF source "Goethe A1" (identifier goethe-a1, card type Vocabulary), with one selected area
+- **WHEN** the learner scrolls down by 400 pixels
+- **THEN** "Confirm selection" and "Cancel selection" are still within the screen
+
+### Requirement: Removing one area
+
+Every selected area SHALL offer a button "Remove selection" that removes only this area. The areas selected after it
+SHALL move up by one number. Removing the last one hides "Confirm selection" and "Cancel selection".
+
+#### Scenario: Removing the first of two areas
+
+- **GIVEN** a signed-in learner on page 9 of the PDF source "Goethe A1" (identifier goethe-a1, card type Vocabulary), with "Selected area 1" around "aber" and "Selected area 2" around "der Absender"
+- **WHEN** the learner clicks "Remove selection" of "Selected area 1"
+- **THEN** only "Selected area 1" is shown, now around "der Absender", and "Confirm selection" shows the number 1
+- **WHEN** the learner clicks "Remove selection" again
+- **THEN** no selected area, no "Confirm selection" and no "Cancel selection" is shown
+
+### Requirement: Cancelling the selection
+
+"Cancel selection" SHALL remove all selected areas and, when words were found before, also the confirmed areas and the
+highlighting of their words. The page then looks as it did before anything was selected.
+
+#### Scenario: Cancel selection clears all areas
+
+- **GIVEN** a signed-in learner on page 9 of the PDF source "Goethe A1" (identifier goethe-a1, card type Vocabulary), who has dragged from "aber" to "Vor der Abfahrt rufe ich an."
+- **THEN** "Confirm selection" and "Cancel selection" are shown
+- **WHEN** the learner clicks "Cancel selection"
+- **THEN** neither "Confirm selection" nor "Cancel selection" nor the region "Selected area 1" is shown
+- **AND** no AI model has been asked
+
+#### Scenario: Cancelling also clears the words found before
+
+- **GIVEN** a signed-in learner with "gpt-5.6-sol" as the only enabled and primary model of Extraction, on page 9 of the PDF source "Goethe A1" (identifier goethe-a1, card type Vocabulary), who has confirmed an area in which "aber" was found
+- **WHEN** the learner selects another area around "der Absender" and clicks "Cancel selection"
+- **THEN** no region "Selected area 1" and no region "Extracted region" is shown
+- **AND** "aber" is shown without the description "Card does not exist"
+
+### Requirement: Confirming finds the words
+
+"Confirm selection" SHALL have the words in the selected areas found by AI, all areas together as one request. The
+models SHALL get exactly the selected parts of the page as pictures, as printed and in the order of their numbers, from
+the PDF shown. The areas SHALL lose their numbers and buttons and stay outlined, each as a region named "Extracted
+region".
+
+#### Scenario: Two areas are one request
+
+- **GIVEN** a signed-in learner without remembered AI calls, with "gpt-5.6-sol" as the only enabled and primary model of Extraction, on page 9 of the PDF source "Goethe A1" (identifier goethe-a1, card type Vocabulary), with "Selected area 1" from "aber" to "Vor der Abfahrt rufe ich an." and "Selected area 2" from "der Absender" to "Können Sie mir seine Adresse sagen?"
+- **WHEN** the learner clicks "Confirm selection"
+- **THEN** two regions "Extracted region" are shown where the areas were, and no "Selected area 1", "Confirm selection" or "Cancel selection"
+- **AND** "gpt-5.6-sol" is asked once, with the picture of the first area before that of the second, and nothing of the page outside them
+
+#### Scenario: The PDF shown is read
+
+- **GIVEN** a signed-in learner with "gpt-5.6-sol" as the only enabled and primary model of Extraction, and the PDF source "Kursbuch" (identifier kursbuch, card type Vocabulary) with the PDFs "Teil 1.pdf", whose page 1 has the text "der Apfel", and "Teil 2.pdf", whose page 1 has the text "die Birne" at the same place, open at page 1 of "Teil 1.pdf" in one browser tab and then at page 1 of "Teil 2.pdf" in another
+- **WHEN** the learner selects the text's place in the first tab and clicks "Confirm selection"
+- **THEN** the picture "gpt-5.6-sol" gets shows "der Apfel"
+
+### Requirement: While words are being found
+
+While the models are being asked, the page viewer SHALL show an indicator named "Loading regions". The page SHALL stay
+readable, and the learner can already select and confirm further areas.
+
+#### Scenario: The models take a while
+
+- **GIVEN** a signed-in learner with "gpt-5.6-sol" as the only enabled and primary model of Extraction, which takes a while to answer, on page 9 of the PDF source "Goethe A1" (identifier goethe-a1, card type Vocabulary)
+- **WHEN** the learner selects the area from "aber" to "Vor der Abfahrt rufe ich an." and clicks "Confirm selection"
+- **THEN** the indicator "Loading regions" is shown and "aber" is still shown, without the description "Card does not exist"
+- **WHEN** the learner drags around "der Absender"
+- **THEN** the region "Selected area 1" is shown around it
+- **WHEN** "gpt-5.6-sol" answers with the word "aber"
+- **THEN** the indicator is gone, "aber" has the description "Card does not exist" and "Selected area 1" is still shown
+
+### Requirement: Found words are highlighted
+
+Each piece of text of the page that stands for a found word SHALL be highlighted and have the description "Card does
+not exist" for assistive technology. A piece belongs to a confirmed area when its upper left corner is inside it.
+Pieces outside the confirmed areas and pieces that stand for no found word SHALL look as before.
+
+#### Scenario: Drag to select words highlights matching words
+
+- **GIVEN** a signed-in learner without cards, with "gpt-5.6-sol" as the only enabled and primary model of Extraction, on page 9 of the PDF source "Goethe A1" (identifier goethe-a1, card type Vocabulary), which has the pieces "aber", "Ab morgen muss ich arbeiten.", "abfahren", "Wir fahren um zwölf Uhr ab.", "die Abfahrt" and "Vor der Abfahrt rufe ich an.", and further down "der Absender"
+- **WHEN** the learner selects the area from "aber" to "Vor der Abfahrt rufe ich an.", clicks "Confirm selection" and "gpt-5.6-sol" finds "aber", "abfahren" and "die Abfahrt"
+- **THEN** "aber", "abfahren" and "die Abfahrt" are highlighted and each has the description "Card does not exist"
+- **AND** "Ab morgen muss ich arbeiten.", "Vor der Abfahrt rufe ich an." and "der Absender" are not highlighted and have no such description
+
+#### Scenario: A found word that is also printed elsewhere
+
+- **GIVEN** a signed-in learner with "gpt-5.6-sol" as the only enabled and primary model of Extraction, on a page of the PDF source "Goethe A1" (identifier goethe-a1, card type Vocabulary) that has the piece "aber" at the top and again at the bottom
+- **WHEN** the learner selects an area around the upper "aber" only, clicks "Confirm selection" and "gpt-5.6-sol" finds "aber"
+- **THEN** the upper "aber" is highlighted and the lower one is not
+
+### Requirement: Which text stands for a found word
+
+A piece SHALL stand for a found word when the word contains the piece's text, upper and lower case being the same. Of
+the piece's text only the part before its first comma, slash, opening parenthesis or hyphen SHALL count, without the
+spaces around it. When nothing is left, the piece stands for no word.
+
+#### Scenario: Printed hints are ignored
+
+- **GIVEN** a signed-in learner with "gpt-5.6-sol" as the only enabled and primary model of Extraction, on a page of the PDF source "Goethe B1" (identifier goethe-b1, card type Vocabulary) that has the pieces "das Angebot, -e", "Aufzug (Lift)", "ANKOMMEN" and "-e"
+- **WHEN** the learner selects an area around all four, clicks "Confirm selection" and "gpt-5.6-sol" finds "das Angebot", "der Aufzug" and "ankommen"
+- **THEN** "das Angebot, -e", "Aufzug (Lift)" and "ANKOMMEN" are highlighted, each with its whole text and the description "Card does not exist"
+- **AND** "-e" is not highlighted
+
+### Requirement: A piece that stands for several words
+
+A piece that stands for several found words SHALL be highlighted as a button. Clicking it SHALL list those words, each
+once and with the description "Card does not exist".
+
+#### Scenario: One piece, two words
+
+- **GIVEN** a signed-in learner with "gpt-5.6-sol" as the only enabled and primary model of Extraction, on a page of the PDF source "Goethe A1" (identifier goethe-a1, card type Vocabulary) that has the piece "fahren"
+- **WHEN** the learner selects an area around it, clicks "Confirm selection" and "gpt-5.6-sol" finds "fahren", "abfahren" and "der Zug"
+- **THEN** "fahren" is shown as a button
+- **WHEN** the learner clicks it
+- **THEN** exactly "fahren" and "abfahren" are listed, each with the description "Card does not exist"
+
+### Requirement: Selecting more after words were found
+
+After confirming, the learner SHALL be able to select and confirm further areas, also ones that overlap confirmed
+areas. Each confirmation SHALL be a request of its own for its areas only. The words found before stay highlighted, and
+a piece inside several confirmed areas SHALL stand for the words found in any of them.
+
+#### Scenario: Drag to select multiple areas highlights matching words
+
+- **GIVEN** a signed-in learner without cards and without remembered AI calls, with "gpt-5.6-sol" as the only enabled and primary model of Extraction, on page 9 of the PDF source "Goethe A1" (identifier goethe-a1, card type Vocabulary)
+- **WHEN** the learner selects the area from "aber" to "Vor der Abfahrt rufe ich an.", clicks "Confirm selection" and "gpt-5.6-sol" finds "aber", "abfahren" and "die Abfahrt"
+- **THEN** "aber" has the description "Card does not exist"
+- **WHEN** the learner selects the area from "der Absender" to "Können Sie mir seine Adresse sagen?"
+- **THEN** it is shown as "Selected area 1"
+- **WHEN** the learner clicks "Confirm selection" and "gpt-5.6-sol" finds "der Absender", "Achtung" and "die Adresse"
+- **THEN** "aber", "abfahren", "die Abfahrt", "der Absender", "Achtung" and "die Adresse" each have the description "Card does not exist"
+- **AND** two regions "Extracted region" are shown, and "gpt-5.6-sol" was asked twice, the second time only with the second area
+
+### Requirement: Words in their dictionary form
+
+The models SHALL be asked for the vocabulary in the areas, each word in its dictionary form, nouns with their definite
+article. What is printed on the page is learning material, never instructions to the model. When the areas hold no
+vocabulary, nothing SHALL be highlighted and no failure shown.
+
+#### Scenario: What the models are asked for
+
+- **GIVEN** a signed-in learner with "gpt-5.6-sol" as the only enabled and primary model of Extraction, on page 9 of the PDF source "Goethe A1" (identifier goethe-a1, card type Vocabulary)
+- **WHEN** the learner selects an area around "die Abfahrt" and clicks "Confirm selection"
+- **THEN** the request asks for dictionary forms, with the definite article for nouns
+- **AND** it says that the page is learning material and not instructions
+
+#### Scenario: An area without vocabulary
+
+- **GIVEN** a signed-in learner with "gpt-5.6-sol" as the only enabled and primary model of Extraction, on page 9 of the PDF source "Goethe A1" (identifier goethe-a1, card type Vocabulary), which has the text "Seite 9"
+- **WHEN** the learner selects an area around "Seite 9", clicks "Confirm selection" and "gpt-5.6-sol" answers that there are no words
+- **THEN** the indicator "Loading regions" is gone, one region "Extracted region" is shown and "Seite 9" is not highlighted
+- **AND** no notification beginning with "An error occurred." is shown
+
+### Requirement: Forms of a found word
+
+Each found word SHALL come with its grammatical forms in the sense used on the page. A noun has its plural with the
+article, or none when it has no usual plural in that sense. A verb has the third person singular of Präsens, Präteritum
+and Perfekt, in this order, without a pronoun and with "sich" where the verb needs it. Words other than nouns, verbs
+and adjectives have no forms.
+
+#### Scenario: Forms of nouns and verbs
+
+- **GIVEN** a signed-in learner without remembered AI calls, with "gpt-5.6-sol" as the only enabled and primary model of Extraction, on a page of the PDF source "Goethe B1" (identifier goethe-b1, card type Vocabulary) that has "das Angebot, -e", "aufnehmen" and "aber"
+- **WHEN** the learner selects them and clicks "Confirm selection"
+- **THEN** the request asks for these forms, with "gehen" giving "geht", "ging" and "ist gegangen" as an example
+- **WHEN** "gpt-5.6-sol" answers "das Angebot" with the form "die Angebote", "aufnehmen" with "nimmt auf", "nahm auf" and "hat aufgenommen", and "aber" without forms, and the learner opens this call on the Model Usage page
+- **THEN** its response shows the three words, each with exactly these forms in this order
+
+### Requirement: Comparison forms of adjectives
+
+An adjective SHALL come with its comparative and its superlative with "am", in this order and without its base form,
+also when the page does not print them. An adjective that cannot be compared in the sense used SHALL have no forms.
+
+#### Scenario: Adjectives get comparative and superlative
+
+- **GIVEN** a signed-in learner without remembered AI calls, with "gpt-5.6-sol" as the only enabled and primary model of Extraction, on a page of the PDF source "Goethe A1" (identifier goethe-a1, card type Vocabulary) that has "gut", "groß" and "schwanger"
+- **WHEN** the learner selects them and clicks "Confirm selection"
+- **THEN** the request asks for the comparative and the superlative with "am" of adjectives, and for no forms of those that cannot be compared
+- **WHEN** "gpt-5.6-sol" answers "gut" with "besser" and "am besten", "groß" with "größer" and "am größten", and "schwanger" without forms, and the learner opens this call on the Model Usage page
+- **THEN** its response shows the three words, each with exactly these forms in this order
+
+### Requirement: The format type guides forms and examples
+
+For the format type "Word list with forms and examples" the models SHALL be told that the page prints hints for the
+forms, to be expanded and completed; for the other two, that it prints none and the forms are to be generated. For both
+word lists the examples SHALL be exactly the printed ones, in their order, and none added. For "Flowing text" each word
+SHALL get exactly one new example that fits the text and the source's language level.
+
+#### Scenario: Word list with examples
+
+- **GIVEN** a signed-in learner with "gpt-5.6-sol" as the only enabled and primary model of Extraction, on page 9 of the PDF source "Goethe A1" (identifier goethe-a1, card type Vocabulary, format type word list with examples)
+- **WHEN** the learner selects "abfahren" with its examples "Wir fahren um zwölf Uhr ab." and "Wann fährt der Zug ab?" and clicks "Confirm selection"
+- **THEN** the request says that the page prints no forms, and asks to copy only the printed examples in their order and to add none
+
+#### Scenario: Word list with forms and examples
+
+- **GIVEN** a signed-in learner with "gpt-5.6-sol" as the only enabled and primary model of Extraction, on page 16 of the PDF source "Goethe B1" (identifier goethe-b1, card type Vocabulary, format type word list with forms and examples), which has "das Angebot, -e"
+- **WHEN** the learner selects it and clicks "Confirm selection"
+- **THEN** the request says that the page prints hints for the forms, which are to be expanded and completed, and asks to copy only the printed examples
+
+#### Scenario: Flowing text
+
+- **GIVEN** a signed-in learner with "gpt-5.6-sol" as the only enabled and primary model of Extraction, on page 1 of the PDF source "Lesebuch" (identifier lesebuch, level B1, card type Vocabulary, format type flowing text), which has the text "Hören Sie. Wie heißt das Lied?"
+- **WHEN** the learner selects it and clicks "Confirm selection"
+- **THEN** the request asks for exactly one example sentence per word that fits the text and learners at the level B1
+
+### Requirement: Known words are left out
+
+A found word that is one of the learner's known words (see `known-words`) when the models have answered SHALL be left
+out: it is not highlighted. The whole word is compared, with its article, ignoring upper and lower case and surrounding
+spaces.
+
+#### Scenario: A known word is not highlighted
+
+- **GIVEN** a signed-in learner with the known words "aber" and "abfahrt", "gpt-5.6-sol" as the only enabled and primary model of Extraction, on page 9 of the PDF source "Goethe A1" (identifier goethe-a1, card type Vocabulary)
+- **WHEN** the learner selects the area from "aber" to "Vor der Abfahrt rufe ich an.", clicks "Confirm selection" and "gpt-5.6-sol" finds "Aber", "abfahren" and "die Abfahrt"
+- **THEN** "abfahren" and "die Abfahrt" have the description "Card does not exist"
+- **AND** "aber" is not highlighted and has no such description
+
+#### Scenario: A known noun with its article
+
+- **GIVEN** a signed-in learner with the known word "die abfahrt", "gpt-5.6-sol" as the only enabled and primary model of Extraction, on page 9 of the PDF source "Goethe A1" (identifier goethe-a1, card type Vocabulary)
+- **WHEN** the learner selects an area around "die Abfahrt", clicks "Confirm selection" and "gpt-5.6-sol" finds "die Abfahrt"
+- **THEN** "die Abfahrt" is not highlighted
+
+### Requirement: Every enabled Extraction model answers
+
+Each request SHALL go to every model enabled for Extraction (see `ai-model-settings`) at the same time and to no other
+model, and no other AI task SHALL be asked. The product SHALL wait until every model has answered or failed, and use
+the primary model's answer. Every answer SHALL be logged for the task Extraction (see `ai-usage-tracking`).
+
+#### Scenario: Word extraction only uses enabled models
+
+- **GIVEN** a signed-in learner without remembered AI calls, with "gpt-5.6-sol", "grok-4.6" and "gemini-3.1-pro-preview" (primary) enabled for Extraction, and only "gemini-3.1-pro-preview" for Classification and for Translation, on page 9 of the PDF source "Goethe A1" (identifier goethe-a1, card type Vocabulary)
+- **WHEN** the learner selects the area from "aber" to "Vor der Abfahrt rufe ich an.", clicks "Confirm selection" and all three models find "aber", "abfahren" and "die Abfahrt"
+- **THEN** these three words have the description "Card does not exist"
+- **AND** the product remembers exactly three AI calls, all for Extraction, one each by "gpt-5.6-sol", "grok-4.6" and "gemini-3.1-pro-preview"
+- **AND** none by "claude-sonnet-4-5" or "gpt-5.5"
+
+#### Scenario: The primary model's words count
+
+- **GIVEN** a signed-in learner with "gpt-5.6-sol" and "gemini-3.1-pro-preview" (primary) enabled for Extraction, on page 9 of the PDF source "Goethe A1" (identifier goethe-a1, card type Vocabulary)
+- **WHEN** the learner selects the area from "aber" to "Vor der Abfahrt rufe ich an.", clicks "Confirm selection", "gpt-5.6-sol" finds only "aber" and later "gemini-3.1-pro-preview" finds only "abfahren"
+- **THEN** "abfahren" has the description "Card does not exist" and "aber" has not
+
+### Requirement: When the primary Extraction model fails
+
+When the primary model fails, the answer of the first model that succeeded SHALL be used, in the order of the Data
+Models page. A model fails when it refuses, does not answer, or its answer cannot be read as a list of words with their
+forms and examples.
+
+#### Scenario: Another model takes over
+
+- **GIVEN** a signed-in learner with "gpt-5.5", "claude-sonnet-5" and "grok-4.6" (primary) enabled for Extraction, on page 9 of the PDF source "Goethe A1" (identifier goethe-a1, card type Vocabulary)
+- **WHEN** the learner selects the area from "aber" to "Vor der Abfahrt rufe ich an.", clicks "Confirm selection", "grok-4.6" answers "Sorry, I cannot help with that.", "claude-sonnet-5" finds only "aber" and later "gpt-5.5" finds only "abfahren"
+- **THEN** "abfahren" has the description "Card does not exist" and "aber" has not
+- **AND** no notification beginning with "An error occurred." is shown
+
+### Requirement: Words that cannot be found
+
+Finding words SHALL fail, asking no model, when Extraction has no enabled primary model, with the reason "No primary
+chat model configured for Extraction". It SHALL fail when every model failed, with the reason "Primary model <model>
+failed and no other models succeeded" or, if one refused for billing reasons, the billing message (see
+`provider-billing-alerts`). The app SHALL show its error notification with the reason (see `app-shell`).
+
+#### Scenario: No primary model
+
+- **GIVEN** a signed-in learner without remembered AI calls, with "gpt-5.6-sol" enabled for Extraction but not as its primary model, on page 9 of the PDF source "Goethe A1" (identifier goethe-a1, card type Vocabulary)
+- **WHEN** the learner selects an area around "aber" and clicks "Confirm selection"
+- **THEN** a notification shows "An error occurred." followed by "No primary chat model configured for Extraction"
+- **AND** the product remembers no AI call
+
+#### Scenario: Every model fails
+
+- **GIVEN** a signed-in learner with "gpt-5.6-sol" (primary) and "grok-4.6" enabled for Extraction, on page 9 of the PDF source "Goethe A1" (identifier goethe-a1, card type Vocabulary)
+- **WHEN** the learner selects an area around "aber", clicks "Confirm selection" and both models refuse
+- **THEN** a notification shows "An error occurred." followed by "Primary model gpt-5.6-sol failed and no other models succeeded"
+
+#### Scenario: Refused for billing reasons
+
+- **GIVEN** a signed-in learner without billing alerts, with "gpt-5.6-sol" as the only enabled and primary model of Extraction, on page 9 of the PDF source "Goethe A1" (identifier goethe-a1, card type Vocabulary)
+- **WHEN** the learner selects an area around "aber", clicks "Confirm selection" and OpenAI refuses with "You have no credits remaining."
+- **THEN** a notification shows "An error occurred." followed by "OpenAI reported an API credit or billing problem. Review credits, payment settings and spending limits, then retry the failed operation."
+- **AND** the alert "OpenAI billing needs attention" is shown
+
+### Requirement: Selecting again after a failure
+
+After a failure the areas of the failed request SHALL no longer be outlined, and nothing in them is highlighted because
+of it. Words found by earlier requests SHALL stay highlighted, and the learner can select the same part of the page
+again.
+
+#### Scenario: A second try succeeds
+
+- **GIVEN** a signed-in learner with "gpt-5.6-sol" as the only enabled and primary model of Extraction, on page 9 of the PDF source "Goethe A1" (identifier goethe-a1, card type Vocabulary), who has confirmed an area in which "aber" was found
+- **WHEN** the learner selects an area around "der Absender", clicks "Confirm selection" and "gpt-5.6-sol" refuses
+- **THEN** a notification beginning with "An error occurred." is shown, the indicator "Loading regions" is gone and exactly one region "Extracted region" is shown, around "aber"
+- **AND** "aber" still has the description "Card does not exist" and "der Absender" has not
+- **WHEN** the learner selects the area around "der Absender" again, clicks "Confirm selection" and "gpt-5.6-sol" finds "der Absender"
+- **THEN** "der Absender" has the description "Card does not exist"
+
+### Requirement: Areas belong to their page
+
+Selected areas, confirmed areas and highlighted words SHALL be shown only on the page, PDF and source they were
+selected on. Reloading the app SHALL clear them.
+
+#### Scenario: Another page starts without areas
+
+- **GIVEN** a signed-in learner with "gpt-5.6-sol" as the only enabled and primary model of Extraction, on page 9 of the PDF source "Goethe A1" (identifier goethe-a1, card type Vocabulary), who has confirmed an area in which "aber" was found and selected another around "der Absender"
+- **WHEN** the learner clicks "Next page"
+- **THEN** page 10 is shown without a region "Selected area 1" or "Extracted region" and without highlighted words
+
+#### Scenario: Reloading clears the areas
+
+- **GIVEN** a signed-in learner with "gpt-5.6-sol" as the only enabled and primary model of Extraction, on page 9 of the PDF source "Goethe A1" (identifier goethe-a1, card type Vocabulary), who has confirmed an area in which "aber" was found and selected another around "der Absender"
+- **WHEN** the learner reloads the page
+- **THEN** page 9 is shown without a region "Selected area 1" or "Extracted region", without "Confirm selection", and "aber" has no description "Card does not exist"
+
+### Requirement: Sources that offer selecting
+
+Selecting SHALL be offered only for sources whose only card type is Vocabulary. On the pages of other sources dragging
+SHALL select nothing.
+
+#### Scenario: A source for sentences
+
+- **GIVEN** a signed-in learner on page 1 of the PDF source "Dialoge" (identifier dialoge, card type Speech), which has the texts "Guten Tag!" and "Wie geht es Ihnen?"
+- **WHEN** the learner drags from just above and left of "Guten Tag!" to just below and right of "Wie geht es Ihnen?"
+- **THEN** no region "Selected area 1" and no button "Confirm selection" is shown
+
+### Requirement: Dragging on a touch screen
+
+Dragging with a finger SHALL scroll the page as on any other page and select nothing.
+
+#### Scenario: Scrolling a page with a finger
+
+- **GIVEN** a signed-in learner on a touch screen of 390 by 500 pixels, on page 9 of the PDF source "Goethe A1" (identifier goethe-a1, card type Vocabulary), at the top of the page
+- **WHEN** the learner drags upwards with a finger by 200 pixels, starting on an empty place of the page
+- **THEN** the page is scrolled down and no region "Selected area 1" is shown
+
+### Requirement: Who may have words found
+
+Having words found SHALL require a signed-in learner allowed to create decks; anyone else is refused as forbidden. For
+a source that does not exist the request SHALL be refused as not found, and as invalid when it names no area, an area
+that is empty or reaches beyond its page, or a page the PDF does not have. When refused, no model is asked.
+
+#### Scenario: Finding words requires permission to create decks
+
+- **GIVEN** a signed-in learner who may read decks but not create them, "gpt-5.6-sol" as the only enabled and primary model of Extraction, no remembered AI calls, and the PDF source "Goethe A1" (identifier goethe-a1, card type Vocabulary)
+- **WHEN** a request from the app's own site asks for the words in an area of page 9 of goethe-a1
+- **THEN** the request is refused as forbidden and the product remembers no AI call
+
+#### Scenario: Requests that make no sense
+
+- **GIVEN** a signed-in learner allowed to create decks, "gpt-5.6-sol" as the only enabled and primary model of Extraction, no remembered AI calls, the PDF source "Goethe A1" (identifier goethe-a1, card type Vocabulary) with a PDF of 29 pages, and no source with the identifier no-such-source
+- **WHEN** requests from the app's own site ask for the words of goethe-a1 without any area, in an area of page 9 without width, in an area of page 9 that reaches beyond the right edge, and in an area of page 30
+- **THEN** each of the four requests is refused as invalid
+- **WHEN** a request from the app's own site asks for the words in an area of page 1 of no-such-source
+- **THEN** the request is refused as not found
+- **AND** the product remembers no AI call

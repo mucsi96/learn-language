@@ -289,7 +289,7 @@ More control over images and audio, and hearing cards while studying.
 - [x] **F82 `source-pages` (extend)** - Several PDFs in one source.
   - Scope: "Add PDF"; document selector when there are several; switching opens page 1 and is remembered.
   - Notes: Depends on: F81.
-- [ ] **F83 `page-card-extraction` (new)** - Select words on a page: the learner drags regions over the page and the AI finds the words in them.
+- [~] **F83 `page-card-extraction` (new)** - Select words on a page: the learner drags regions over the page and the AI finds the words in them.
   - Scope: drag several numbered regions, remove or cancel them, confirm to extract with the enabled extraction models; found words are highlighted on the page; known words are left out; adjectives get comparative and superlative forms.
   - Notes: Depends on: F81, F50, F45.
 - [ ] **F84 `page-card-extraction` (extend)** - Select across pages.
