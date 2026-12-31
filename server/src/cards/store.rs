@@ -457,15 +457,15 @@ pub(super) async fn lock(conn: &mut AsyncPgConnection, ids: &[String]) -> diesel
     Ok(())
 }
 
-/// The identifier and content of every card, whatever its source, type and
-/// readiness. Locks them all, in the same order as `lock`, until the caller's
+/// The identifier, stored readiness and content of every card, whatever its
+/// source, type and readiness. Locks them all, in the same order as `lock`, until the caller's
 /// transaction ends.
 pub(super) async fn lock_all(
     conn: &mut AsyncPgConnection,
-) -> diesel::QueryResult<Vec<(String, serde_json::Value)>> {
+) -> diesel::QueryResult<Vec<(String, String, serde_json::Value)>> {
     cards::table
         .order(cards::id)
-        .select((cards::id, cards::data))
+        .select((cards::id, cards::readiness, cards::data))
         .for_update()
         .load(conn)
         .await

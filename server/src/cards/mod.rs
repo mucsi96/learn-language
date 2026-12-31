@@ -374,6 +374,11 @@ enum UnknownStoredValue {
     CardType(String),
 }
 
+/// The readiness a card is stored with.
+fn parse_readiness(readiness: String) -> Result<Readiness, UnknownStoredValue> {
+    Readiness::parse(&readiness).ok_or(UnknownStoredValue::Readiness(readiness))
+}
+
 /// The type a card is stored with.
 fn parse_card_type(card_type: String) -> Result<CardType, UnknownStoredValue> {
     CardType::parse(&card_type).ok_or(UnknownStoredValue::CardType(card_type))
@@ -384,10 +389,7 @@ fn parse_stored(
     readiness: String,
     card_type: String,
 ) -> Result<(Readiness, CardType), UnknownStoredValue> {
-    Ok((
-        Readiness::parse(&readiness).ok_or(UnknownStoredValue::Readiness(readiness))?,
-        parse_card_type(card_type)?,
-    ))
+    Ok((parse_readiness(readiness)?, parse_card_type(card_type)?))
 }
 
 /// The stored text, or none when it is absent, `null` or blank.
