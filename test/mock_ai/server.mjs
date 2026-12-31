@@ -2,14 +2,12 @@
 // answers. Each provider is served under its own name, such as /openai. The
 // tests say what is answered (POST /control) and read what was asked
 // (GET /requests, GET /translations for the drafts' texts, GET /speakers for who
-// says their sentences, GET /scenes for what pictures show, and GET /voice-lists
-// for when the account's voices were listed); until they say it, a call is
-// refused with 503, and the account at ElevenLabs has no voices.
+// says their sentences, and GET /scenes for what pictures show); until they say
+// it, a call is refused with 503, and the account at ElevenLabs has no voices.
 // They can also have a call refused in the provider's own words, or not answered.
 // POST /hold and POST /release decide when a model or a voice answers, or when a
-// scene is drawn, and `voicesDelay` how late the list of voices is answered.
+// scene is drawn.
 import { createServer } from "node:http";
-import { setTimeout as delay } from "node:timers/promises";
 
 const port = 8154;
 
@@ -30,7 +28,6 @@ const port = 8154;
  *   transcription?: string,
  *   refusals: Record<string, { status: number, body: object } | "no answer" | null>,
  *   voices: { id: string, name: string, category: string, verifiedLanguages: string[], labelLanguage?: string }[] | null,
- *   voicesDelay: number,
  * }}
  */
 let answers;
@@ -42,11 +39,6 @@ let translations;
 let speakerRequests;
 /** @type {{ material: { sentence: string } | { context: string }, prompt: string }[]} */
 let sceneRequests;
-/**
- * When each list of the account's voices was begun, in milliseconds since the epoch.
- * @type {number[]}
- */
-let voiceLists;
 /**
  * What is held back until it is released: the answers of a model or a voice, by
  * the provider's name for it, what any voice reads, by the text, what any image
@@ -79,13 +71,11 @@ function reset() {
     refusedSpeech: [],
     refusals: {},
     voices: [],
-    voicesDelay: 0,
   };
   requests = [];
   translations = [];
   speakerRequests = [];
   sceneRequests = [];
-  voiceLists = [];
   [...held.keys()].forEach(release);
 }
 reset();
@@ -217,16 +207,8 @@ async function openAiPicture({ model, prompt }) {
 /** Fewer than any page the server asks for, so that it has to read them all. */
 const voicesPerPage = 2;
 
-/**
- * ElevenLabs' list of the account's voices, one page at a time. It is not among the recorded requests: of each
- * list, refused or not, only the time of its first page is kept. That page is also the one that comes
- * `voicesDelay` seconds late, so the complete list is late by just that.
- */
-async function elevenLabsVoices(headers, query) {
-  if (!query.has("next_page_token")) {
-    voiceLists.push(Date.now());
-    await delay(answers.voicesDelay * 1000);
-  }
+/** ElevenLabs' list of the account's voices, one page at a time. It is not among the recorded requests. */
+function elevenLabsVoices(headers, query) {
   if (headers["xi-api-key"] !== "test-elevenlabs-key") return refusal(401, "Incorrect xi-api-key provided");
   const refused = arrangedRefusal("voices");
   if (refused) return refused;
@@ -467,8 +449,6 @@ function answer(method, url, headers, body) {
       return ok(speakerRequests);
     case "GET /scenes":
       return ok(sceneRequests);
-    case "GET /voice-lists":
-      return ok(voiceLists);
     case "POST /reset":
       reset();
       return ok({});
@@ -532,9 +512,6 @@ const server = createServer(async (request, response) => {
   else if (audio) response.writeHead(status, { "content-type": "audio/pcm" }).end(audio);
   else response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
 });
-// Longer than the server keeps an unused connection and than tests pause it: a paused server does not notice that a
-// connection was closed, and its first request after that would fail on it.
-server.keepAliveTimeout = 120_000;
 server.listen(port);
 
 // As the container's first process, Node does not stop on SIGTERM by itself.

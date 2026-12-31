@@ -1,10 +1,12 @@
 use std::env;
+use std::time::Duration;
 
 use azure_identity::WorkloadIdentityCredential;
 use azure_security_keyvault_secrets::SecretClient;
 use url::Url;
 
 use crate::ai::{Endpoint, Endpoints};
+use crate::usage_limits::MINUTE;
 
 /// Settings read at startup. A missing value stops the server.
 pub struct Config {
@@ -17,6 +19,8 @@ pub struct Config {
     /// The secret that protects the stored API tokens, so it is never logged.
     pub token_encryption_key: String,
     pub ai: Endpoints,
+    /// How long work counts towards the limits per minute.
+    pub rate_limit_minute: Duration,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -34,6 +38,8 @@ pub enum ConfigError {
     InvalidDbUrl,
     #[error("OIDC_ISSUER must be an HTTPS URL, or HTTP on localhost")]
     InvalidOidcIssuer,
+    #[error("RATE_LIMIT_MINUTE_MS must be a whole number of milliseconds")]
+    InvalidRateLimitMinute,
 }
 
 impl Config {
@@ -79,6 +85,7 @@ impl Config {
                     api_key: required("ELEVENLABS_API_KEY")?,
                 },
             },
+            rate_limit_minute: rate_limit_minute(optional("RATE_LIMIT_MINUTE_MS"))?,
         })
     }
 
@@ -120,6 +127,7 @@ impl Config {
                     api_key: secret(&client, "elevenlabs-api-key").await?,
                 },
             },
+            rate_limit_minute: MINUTE,
         })
     }
 }
@@ -160,6 +168,16 @@ fn database_url(base: &str, username: &str, password: &str) -> Result<String, Co
     url.query_pairs_mut()
         .append_pair("options", "-csearch_path=learn_language");
     Ok(url.into())
+}
+
+/// The test pod shortens the minute, so that its tests need not wait for a real one.
+fn rate_limit_minute(milliseconds: Option<String>) -> Result<Duration, ConfigError> {
+    milliseconds.map_or(Ok(MINUTE), |value| {
+        value
+            .parse()
+            .map(Duration::from_millis)
+            .map_err(|_| ConfigError::InvalidRateLimitMinute)
+    })
 }
 
 /// Tokens are only trusted from an issuer reached over TLS, except in the test pod.

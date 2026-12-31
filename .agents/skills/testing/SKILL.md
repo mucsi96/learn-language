@@ -44,7 +44,9 @@ no MSW and no tests against a mounted server.
 4. **Don't test other people's code.** React, TanStack Query, Axum, Diesel and shadcn/ui are already
    tested. Test our use of them through behavior.
 5. **Specs drive tests.** Each OpenSpec scenario (`#### Scenario:`) maps to at least one test with a
-   recognizable name. A scenario with no test is a gap.
+   recognizable name. A scenario with no test is a gap. The one exception is `service-health`: by the
+   owner's decision, `/healthz`, `/readyz` and the regular check of the voices have no e2e tests, because
+   those waited minutes for real checks. Don't add any; pure logic there may have unit tests.
 6. **Through the UI, not the API.** A behavior the SPA can show is tested in a `ui`
    test, never also in an `api` test. `api` tests are few, and cover only what no UI can reach (see
    "API tests" below).
@@ -68,7 +70,7 @@ test/
   auth.ts                # real access token from the mock OIDC provider, signIn()/signOut()
   app.ts                 # tableData(), textLines(), expectNoSidewaysScrolling()
   pod.ts                 # the pod's addresses from .pod.env (`pod.baseUrl`, `pod.dbPort`, ...), pausing a container
-  health.ts              # whether the server is alive and ready, and waiting for either or for its checks
+  rate-limits.ts         # the test pod's short minute for the limits per minute, and forgetting earlier work
   <system>.ts            # one per mocked external system: reset, switching it into a scenario, the requests it saw
   tests/<feature>.ui.test.ts   # one file per feature or page
   tests/<feature>.api.test.ts  # only what no UI can reach (see "API tests")
@@ -113,10 +115,9 @@ database, so they never run at the same time.
   `pod_up.sh`, which prints the app's URL. Without the file the suite fails with "Start the test
   pod with scripts/pod_up.sh". `scripts/pod_down.sh` takes down only this checkout's pod
   (`podman kube down test/.pod.yaml`) and deletes the file.
-- **`/internal` and health routes.** Apps in the same cluster and the platform call them on the server,
-  not through the gateway, so their `api` tests call `${pod.serverUrl}/internal/...` without any headers,
-  and ask `/healthz` and `/readyz` through `health.ts`. Use `pod.serverUrl` for nothing else; everything
-  under `/api` goes through `pod.baseUrl`.
+- **`/internal` routes.** Apps in the same cluster call them on the server, not through the gateway, so
+  their `api` tests call `${pod.serverUrl}/internal/...` without any headers. Use `pod.serverUrl` for
+  nothing else; everything under `/api` goes through `pod.baseUrl`.
 - **Tokens carry a fixed issuer.** The mock OIDC provider loads `test/mock-oidc.json`, whose
   `issuer_url` is `http://localhost:8153/default`, the only issuer the server accepts. It issues
   for that issuer on whatever host port Podman picks, so `getAccessToken()` calls it with plain
@@ -163,7 +164,8 @@ database, so they never run at the same time.
 - **Waits:** always Playwright's web-first assertions (`await expect(locator).toBeVisible()`,
   `toHaveText`, `toHaveValue`, `toHaveCount(0)`), which retry, or `expect.poll` for table reads and
   database state.
-  Never sleep, and don't assert loading states, because they aren't reliable.
+  Never sleep, and don't assert loading states, because they aren't reliable. The one exception is
+  proving that nothing happens; see "Keeping the suite fast".
 - **Style:** one test per behavior, named after what the user sees or does ("imports a key and shows
   it once"). No assertion messages.
 
@@ -207,6 +209,37 @@ export const test = base.extend<{ resetState: void }>({
   context: async ({ context }, use) => { await signIn(context); await use(context); },
 });
 ```
+
+### Keeping the suite fast
+
+The suite runs one test at a time, in CI and again in every implementation step, so each slow test
+delays every pull request. Most tests take less than a second.
+
+- **A test takes at most about 5 seconds.** Look at the durations the `list` reporter prints for the tests
+  you add or change, and make slower ones faster before you open the pull request. If one can't be,
+  say why in the pull request.
+- **Never wait for a real interval of the product**, such as a minute of a rate limit, the pause
+  between regular checks or a timeout. Make the duration a setting of the server that only the test
+  pod shortens, as `RATE_LIMIT_MINUTE_MS` does: production keeps the constant in the code, and the
+  tests take the short value from one helper (`rate-limits.ts`). In the browser, use Playwright's
+  `page.clock` instead. Plan the setting together with the behavior that waits.
+- **Choose the short value with care**: long enough that a slow runner still sees the state before it
+  ends, and no longer. A few seconds are usually right.
+- **Prove that something waited by its times**, not by watching it wait: compare when the mock or the
+  database saw the two requests.
+- **To prove that nothing happens, wait only just longer than it would take** to happen, with the short
+  value, in one test per behavior. Prefer an event that comes after it, if there is one.
+- **Hold and release instead of delaying.** A mock that holds its answer until the test releases it
+  is faster and more reliable than one that answers after some seconds.
+- **Restart a container only when the restart is what you test**, or when nothing else clears what
+  the server keeps in memory.
+- **Test shared code once.** What a shared component, extractor or limit does is tested in one place;
+  the other pages only prove that they use it. Loop over cases only when each takes another path
+  through our code, not over every model, provider or page. Edges of pure logic are unit tests.
+- **Before you add a test, look for one to extend.** Another assertion in a test that is already in
+  the right state costs milliseconds; another test costs a reset and a page load. When a new test
+  covers all that an older one checks, delete the older one, as long as each scenario keeps a test.
+- **While you work, run only the tests you affect**: by file, or by title with `-g`. CI runs them all.
 
 ### API tests
 
@@ -271,6 +304,8 @@ type checker already rules out.
       IDs, CSS or XPath; missing roles or names were fixed in the markup (`accessibility`).
 - [ ] DOM assertions use Playwright's web-first `await expect(locator)...`, and tables are compared
       with `expect.poll(() => tableData(...)).toEqual(...)`.
-- [ ] No sleeps, no loading-state assertions, no assertion messages and no snapshot tests (unless
-      the output is a serialization).
+- [ ] No added or changed test takes much more than 5 seconds or waits for a real interval of the product,
+      and none repeats what another test already proves ("Keeping the suite fast").
+- [ ] No sleeps (except to prove that nothing happens), no loading-state assertions, no assertion
+      messages and no snapshot tests (unless the output is a serialization).
 - [ ] SQL and tokens live in the Node helpers (`db.ts`, `auth.ts`), never in the app's page.

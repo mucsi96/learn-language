@@ -46,7 +46,8 @@ import {
 } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { bluePicture, redPicture, yellowPicture } from "../pictures.ts";
-import { restart, whilePaused } from "../pod.ts";
+import { whilePaused } from "../pod.ts";
+import { forgetEarlierWork, isAMinuteLater, minuteAndATry, nextMinute } from "../rate-limits.ts";
 import { billingAlert, billingReason, billingRefusals } from "../provider-billing.ts";
 
 const cardsTable = (page: Page) => page.getByRole("table", { name: "Cards", exact: true });
@@ -2058,9 +2059,7 @@ test("counts the pictures that wait for others", async ({ page }) => {
 });
 
 test("a picture waits for the next minute", async ({ page }) => {
-  test.setTimeout(150_000);
-  // Pictures of the tests before count for a minute.
-  await restart("server");
+  await forgetEarlierWork();
   await enableOnePictureBy([flare]);
   await setImageLimits({ perMinute: 1 });
   await answerScenes(["A shopkeeper greets a customer"]);
@@ -2076,7 +2075,7 @@ test("a picture waits for the next minute", async ({ page }) => {
   await expect(calls.getByText("1 waiting", { exact: true })).toBeVisible();
   expect(await drawnScenes()).toHaveLength(1);
 
-  await expect(dialog.getByText("2 / 2", { exact: true })).toBeVisible({ timeout: 75_000 });
+  await expect(dialog.getByText("2 / 2", { exact: true })).toBeVisible({ timeout: nextMinute });
 
   await expect(calls.getByText("0 active", { exact: true })).toBeVisible();
   await expect(calls.getByText("0 waiting", { exact: true })).toBeVisible();
@@ -2085,13 +2084,11 @@ test("a picture waits for the next minute", async ({ page }) => {
     expect((await storedExamples(id))[0].images).toEqual([newPicture("GPT Image 2.6 Flare")]);
   }
   const [first, second] = await imageCallTimes();
-  expect(second.getTime() - first.getTime()).toBeGreaterThanOrEqual(60_000);
+  expect(isAMinuteLater(first, second)).toBe(true);
 });
 
 test("leaving gives up the pictures of drafts that wait", async ({ page }) => {
-  test.setTimeout(180_000);
-  // Pictures of the tests before count for a minute.
-  await restart("server");
+  await forgetEarlierWork();
   await setImageCounts([{ model: `${flare}-medium`, count: 2 }]);
   await enableSolFor(pictureTasks);
   await setImageLimits({ perMinute: 1 });
@@ -2105,7 +2102,7 @@ test("leaving gives up the pictures of drafts that wait", async ({ page }) => {
   await expect(imageCalls(page).getByText("0 active", { exact: true })).toBeVisible();
   await page.reload();
   // A fixed time, because nothing may happen in it: the limit allows the second picture after one minute.
-  await page.waitForTimeout(120_000);
+  await page.waitForTimeout(minuteAndATry);
 
   expect(await getCard("tag")).toEqual(draft);
   expect(await drawnScenes()).toHaveLength(1);

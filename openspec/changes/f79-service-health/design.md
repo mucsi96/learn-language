@@ -87,68 +87,17 @@ None. The existing billing alert shows trouble that a check meets.
 - **Test pod**: no change. `--healthcheck` keeps asking `/healthz`, so `pod_up.sh` and `restart()` wait for "alive",
   and tests that pause the database can no longer make Podman restart the server.
 
-### Test pod and helpers
-
-- **`mock_ai/server.mjs`**: `POST /control` takes `voicesDelay` in seconds, by which the list of voices is answered
-  late, and `GET /voice-lists` gives the times at which a list was begun (requests without a page token, refused ones
-  too). Both are cleared by a reset. Reason: the first arranges slow and unfinished checks, the second shows when
-  checks happened. It keeps unused connections open for 120 seconds, longer than the server does (90 seconds) and than
-  a test pauses it. Reason: a resumed server would send its first check on a connection closed meanwhile, and fail.
-- **`test/ai.ts`**: `delayVoices(seconds)` and `voiceLists()`.
-- **`test/pod.ts`**: `startedAt(container)` from `podman inspect`, for "without having been restarted"; and `restart`
-  gets its first half as `restartNow(container)`, which does not wait for health. The comment on `serverUrl` also
-  names the health routes, as does the `testing` skill's line on `pod.serverUrl`.
-- **`test/health.ts`** (new): `isAlive()`, `readiness()` (status and report, or `undefined` while nothing answers),
-  and `expectReady()` / `expectNotReady(report)`, which poll for at most 30 seconds.
-- **`test/provider-billing.ts`**: exports the refusals "Provider unavailable" (503) and "Incorrect key provided for
-  account 4711" (401) in ElevenLabs' shape.
-
 ## Scenario coverage
 
-`api` tests are in `test/tests/service-health.api.test.ts`, as no page shows these answers. `ui` tests are in
-`test/tests/service-health.ui.test.ts`. Tests that wait for checks set their own timeout.
+By the owner's decision (see the `testing` skill) the two routes and the regular check have no e2e tests: those waited
+minutes for real checks. The test pod therefore has no helpers or mock controls for them.
 
-| Scenario | Test |
-| --- | --- |
-| Everything works | api: "is alive and ready when everything works" |
-| The remembered data cannot be reached | api: "is not ready while the data cannot be reached, and recovers" |
-| The voice provider fails and recovers | api: "is not ready while the voices fail, and recovers" |
-| The voices take too long | api: "is not ready while the voices take 5 seconds" |
-| The key is refused | api: "is not ready when the key is refused" |
-| An account without voices | api: "is ready with an account without voices" |
-| Not ready before the first check has ended | api: "is not ready before the first check has ended" |
-| Started while the voice provider is down | api: "starts while the voices fail, and recovers" |
-| A result that is too old | api: "does not count a result older than 45 seconds"; unit: the edges of `status` |
-| The platform asks often | api: "asking often triggers no checks" |
-| Alive without the remembered data | api: "is alive while the data cannot be reached" |
-| Alive during a long outage of the voice provider | api: "stays alive during a minute of failing voices" |
-| Only the voices are the cause | api: "names the voices as the only cause" |
-| Only the remembered data is the cause | api: "names the data as the only cause" |
-| Asking without signing in | api: "answers without sign-in and tells nothing of the provider's answer" |
-| Using the app while the voices cannot be loaded | ui: "the Sources page works while the service is not ready" |
-| Checks are not AI calls | ui: "checks of the voices are no AI calls" |
-| A check meets billing trouble | ui: "a check refused for billing reasons raises the alert until it is resolved" |
-| Resolved while the trouble lasts | ui: "the alert comes back while checks are refused" |
-| Other failures raise no alert | ui: "a check that fails for another reason raises no alert" |
-
-How the less obvious ones are arranged:
-
-- **The data cannot be reached**: `whilePaused("db", ...)`.
-- **Without having been restarted**: `startedAt("server")` is the same before and after.
-- **Not ready before the first check has ended**: `delayVoices(2)`, then `restartNow("server")`. The first answer the
-  test gets says `unchecked`; about two seconds later the service is ready.
-- **A result that is too old**: checks always end, so the server has to stand still. Each of the two questions gets a
-  successful check of its own (time from `voiceLists()`). Right after it, the test sets `delayVoices(2.9)`, just within
-  the check's limit, and pauses the server. The check that is due on resuming then ends 2.9 seconds later, so until
-  then the old result counts. Resumed at second 42, the server is asked at 44 (`working`); resumed at second 45, it is
-  asked at 46 (`outdated`). Both leave room for a slow resume. When the next check succeeds, the service is ready. The
-  unit test pins exactly 45 seconds and just above it, for a success and a failure, and no check at all.
-- **After the next check**: the tests wait until `voiceLists()` has grown, or for a refusal until `billingIssues()`
-  has the new one.
+- **A result that is too old**: the unit test `a_check_counts_for_at_most_45_seconds` in `voice_checks.rs` pins
+  exactly 45 seconds and just above it, for a success and a failure, and no check at all.
+- **The other scenarios** have no test. The pod's own start still needs `/healthz` to answer.
 
 **Existing test**: "refusing the list of voices raises the alert" in `provider-billing-alerts.ui.test.ts` refuses the
-voices before it opens a page without alerts. A check could now raise the alert first, so the refusal moves after
-`stopRegularChecks`. Its assertions stay.
+voices after `stopRegularChecks`, as a check could otherwise raise the alert first.
 
 ## Risks / Trade-offs
 
@@ -163,8 +112,6 @@ voices before it opens a page without alerts. A check could now raise the alert 
   failed, and the next one raises the alert.
 - [A check refused just before a test's reset could store its billing trouble right after it] → The window is a few
   milliseconds, as the reset clears the mock before the tables.
-- [The new tests take several minutes, as checks are 15 seconds apart] → Shorter times only for tests would be a
-  setting that production does not need. CI runs the suite in 8 shards with a limit of 60 minutes each.
 
 ## Open questions
 

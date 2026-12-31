@@ -150,6 +150,10 @@ spec:
           value: test-elevenlabs-key
         - name: ELEVENLABS_BASE_URL
           value: http://localhost:8154/elevenlabs
+        # What the limits per minute take for a minute, so that no test waits for a real one.
+        # test/rate-limits.ts knows it as well.
+        - name: RATE_LIMIT_MINUTE_MS
+          value: "2000"
       livenessProbe:
         exec:
           command: ["/app/learn-language-server", "--healthcheck"]
