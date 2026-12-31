@@ -125,10 +125,12 @@ jobs:
         working-directory: test
         run: npm ci
       # Playwright Test drives Chromium for the `ui` tests. Not cached, as Playwright advises:
-      # restoring takes as long as downloading, and the Linux packages can't be cached.
-      - name: Install Chromium and Linux dependencies
+      # restoring takes as long as downloading. Only the headless shell, the one the tests run.
+      # Without `--with-deps`: the runner image has every library Chromium needs, so that adds only
+      # fonts the tests don't use, from an Ubuntu mirror that at times takes minutes.
+      - name: Install Chromium
         working-directory: test
-        run: npx playwright install chromium --with-deps
+        run: npx playwright install chromium --only-shell
       # Only the image tarballs, not the build records Buildx uploads on its own.
       - name: Download images
         uses: actions/download-artifact@v8
