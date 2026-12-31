@@ -33,8 +33,7 @@ export const pod = {
   dbPort: Number(required(env, "DB_PORT")),
   oidcUrl: required(env, "OIDC_URL"),
   /**
-   * The server itself, as the platform and apps in the same cluster reach it; only for its
-   * health routes (`/healthz` and `/readyz`, through `health.ts`) and its `/internal` routes.
+   * The server itself, as apps in the same cluster reach it; only for its `/internal` routes.
    */
   serverUrl: required(env, "SERVER_URL"),
   /** The stand-in for the AI providers, for `ai.ts`. */
@@ -57,20 +56,9 @@ export async function whilePaused<T>(container: string, action: () => Promise<T>
   }
 }
 
-/** When a container last started: the same before and after means that it was not restarted. */
-export async function startedAt(container: string): Promise<string> {
-  const { stdout } = await run("podman", ["inspect", "--format", "{{.State.StartedAt}}", containerName(container)]);
-  return stdout.trim();
-}
-
-/** Restarts a container without waiting until it is healthy again, to see how it starts. */
-export async function restartNow(container: string): Promise<void> {
-  await run("podman", ["restart", containerName(container)]);
-}
-
 /** Restarts a container and waits until it is healthy again, for at most 20 seconds. */
 export async function restart(container: string): Promise<void> {
-  await restartNow(container);
+  await run("podman", ["restart", containerName(container)]);
   const deadline = Date.now() + 20_000;
   while (!(await isHealthy(container))) {
     if (Date.now() > deadline) throw new Error(`${container} did not become healthy after its restart`);

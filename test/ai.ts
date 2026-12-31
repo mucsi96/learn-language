@@ -90,11 +90,6 @@ export function failVoices(): Promise<void> {
   return post("control", { voices: null });
 }
 
-/** Makes ElevenLabs take `seconds` to list the account's voices, for every list begun from now on. */
-export function delayVoices(seconds: number): Promise<void> {
-  return post("control", { voicesDelay: seconds });
-}
-
 /**
  * Makes the voices read every text as a tone of `sound` seconds, with `before` and `after` seconds of silence
  * around it. Each voice and text has a tone of its own.
@@ -247,14 +242,6 @@ export type SceneRequest = { material: { sentence: string } | { context: string 
 /** Every question for scenes the chat models were asked, in the order the requests came. */
 export async function sceneRequests(): Promise<SceneRequest[]> {
   return recorded<SceneRequest>("scenes");
-}
-
-/**
- * When each list of the account's voices was begun, refused ones too, in milliseconds since the epoch: by the
- * server's regular checks and by pages that show the voices.
- */
-export async function voiceLists(): Promise<number[]> {
-  return recorded<number>("voice-lists");
 }
 
 /** What the mock recorded under `/<endpoint>`. */
