@@ -39,11 +39,14 @@ export type Source = {
   id: string
   name: string
   languageLevel: string
-  sourceType: SourceType
   /** `null` when the source belongs to no group. */
   group: SourceGroup | null
   cards: CardCounts
-}
+} & (
+  | { sourceType: SourceType; openingPage: null }
+  /** A PDF, which opens at the last visited page or else at its start page. */
+  | { sourceType: "PDF"; openingPage: number }
+)
 
 export type LanguageLevel = "A1" | "A2" | "B1" | "B2" | "C1" | "C2"
 
@@ -98,7 +101,7 @@ export function useCreateSource() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (source: NewSource) =>
-      fetchApi<Omit<Source, "sourceType" | "group" | "cards">>("/api/sources", {
+      fetchApi<Pick<Source, "id" | "name" | "languageLevel">>("/api/sources", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(source),

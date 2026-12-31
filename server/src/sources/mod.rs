@@ -55,6 +55,8 @@ struct ListedSource {
     #[serde(flatten)]
     source: SourceSummary,
     source_type: String,
+    /// The page a PDF source opens at; none for other types.
+    opening_page: Option<i32>,
     /// The source group it belongs to, if any.
     group: Option<SourceGroup>,
     cards: cards::CardCounts,
@@ -158,12 +160,20 @@ async fn list(_: ReadDecks, DbConn(mut conn): DbConn) -> Result<Json<Vec<ListedS
         .map(|(mut source, group)| ListedSource {
             // A source without cards is not among the counts.
             cards: counts.remove(&source.id).unwrap_or_default(),
+            opening_page: opening_page(&source),
             source_type: source.source_type.take().unwrap_or_default(),
             source: source.into(),
             group,
         })
         .collect();
     Ok(Json(listed))
+}
+
+/// The page a PDF source opens at: the last visited one or, until a page is
+/// visited, its start page. None for other types.
+fn opening_page(source: &store::Source) -> Option<i32> {
+    let is_pdf = source.source_type.as_deref() == Some(SourceType::Pdf.as_str());
+    is_pdf.then(|| source.bookmarked_page.or(source.start_page).unwrap_or(1))
 }
 
 /// Adds the source, or replaces the one that already has its identifier.
@@ -276,6 +286,10 @@ enum SourceType {
     /// request can name the type.
     #[serde(skip_deserializing)]
     EbookDictionary,
+    /// Pages of a PDF. No request can name the type, as none can bring the PDF
+    /// along.
+    #[serde(skip_deserializing)]
+    Pdf,
 }
 
 impl SourceType {
@@ -283,6 +297,7 @@ impl SourceType {
         match self {
             Self::Json => "JSON",
             Self::EbookDictionary => "EBOOK_DICTIONARY",
+            Self::Pdf => "PDF",
         }
     }
 }
