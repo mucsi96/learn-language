@@ -24,11 +24,13 @@ import { useLearningPartners } from "@/learning-partners/api"
 import { useSourceGroups } from "@/source-groups/api"
 import type {
   AiLanguage,
+  FormatType,
   LanguageLevel,
   NewCardIntroduction,
-  NewSource,
+  SourceChanges,
   SourceType,
 } from "./api"
+import { FormatTypeField } from "./FormatTypeField"
 
 /** The levels a source can have, as the form offers them. */
 export const languageLevels: { value: LanguageLevel; label: string }[] = [
@@ -50,8 +52,9 @@ const aiLanguages: { value: AiLanguage; label: string }[] = [
   { value: "ENGLISH", label: "English" },
 ]
 
-/** How each source type is named, and how its cards are added. */
-const sourceTypes: Record<SourceType, { label: string; content: string }> = {
+/** How each source type is named, and how its cards are added if that needs explaining. */
+const sourceTypes: Record<SourceType, { label: string; content?: string }> = {
+  PDF: { label: "PDF Document" },
   JSON: {
     label: "JSON",
     content:
@@ -70,6 +73,10 @@ export type SourceFormValues = {
   cardTypes: readonly CardType[]
   languageLevel: LanguageLevel | null
   sourceType: SourceType | null
+  /** Shown for a PDF with vocabulary cards. */
+  formatType: FormatType | null
+  /** The text of the "Start Page" field, which is shown for a PDF. */
+  startPage: string
   /** The text of the "Card Limit" field. */
   cardLimit: string
   /** The text of the "New Card Limit" field. */
@@ -101,6 +108,8 @@ export const emptySourceForm: SourceFormValues = {
   cardTypes: [],
   languageLevel: null,
   sourceType: null,
+  formatType: null,
+  startPage: "1",
   cardLimit: String(defaultLimit),
   newCardLimit: String(defaultLimit),
   newCardIntroduction: "DIRECT",
@@ -128,7 +137,7 @@ export function SourceForm({
   sourceTypeFixed?: boolean
   submitLabel: string
   submitting?: boolean
-  onSubmit: (settings: Omit<NewSource, "sourceType">) => void
+  onSubmit: (settings: SourceChanges) => void
 }) {
   const id = useId()
   const [name, setName] = useState(initial.name)
@@ -138,6 +147,8 @@ export function SourceForm({
   const [languageLevel, setLanguageLevel] = useState(initial.languageLevel)
   const [sourceType, setSourceType] = useState(initial.sourceType)
   const offeredSourceType = initial.sourceType ?? "JSON"
+  const [formatType, setFormatType] = useState(initial.formatType)
+  const [startPageText, setStartPageText] = useState(initial.startPage)
   const [aiLanguage, setAiLanguage] = useState(initial.aiLanguage)
   const [typingPractice, setTypingPractice] = useState(initial.typingPractice)
   const [cardLimitText, setCardLimitText] = useState(initial.cardLimit)
@@ -166,8 +177,13 @@ export function SourceForm({
     { value: noChoice, label: "None" },
     ...groups.map(({ id, name }) => ({ value: id, label: name })),
   ]
-  const cardLimit = parseLimit(cardLimitText)
-  const newCardLimit = parseLimit(newCardLimitText)
+  const cardLimit = parsePositive(cardLimitText)
+  const newCardLimit = parsePositive(newCardLimitText)
+  const isPdf = sourceType === "PDF"
+  const needsFormatType = isPdf && checkedCardTypes.has("VOCABULARY")
+  const pdfSettings = isPdf
+    ? completePdfSettings(startPageText, needsFormatType, formatType)
+    : {}
 
   const complete =
     name !== "" &&
@@ -175,7 +191,8 @@ export function SourceForm({
     checkedCardTypes.size > 0 &&
     languageLevel !== null &&
     cardLimit !== "invalid" &&
-    newCardLimit !== "invalid"
+    newCardLimit !== "invalid" &&
+    pdfSettings !== null
 
   function setCardType(type: CardType, checked: boolean) {
     setCheckedCardTypes((types) => {
@@ -208,6 +225,7 @@ export function SourceForm({
           ? null
           : Number(learningPartner),
       groupId: group === noChoice ? null : group,
+      ...pdfSettings,
     })
   }
 
@@ -284,14 +302,28 @@ export function SourceForm({
                 </Field>
               </RadioGroup>
             </FieldSet>
+            {needsFormatType && (
+              <FormatTypeField
+                value={formatType}
+                onValueChange={setFormatType}
+              />
+            )}
           </FieldGroup>
         </FieldSet>
         {sourceType !== null && (
           <FieldSet>
             <FieldLegend>Content</FieldLegend>
-            <FieldDescription>
-              {sourceTypes[sourceType].content}
-            </FieldDescription>
+            {isPdf ? (
+              <PositiveNumberField
+                label="Start Page"
+                text={startPageText}
+                onTextChange={setStartPageText}
+              />
+            ) : (
+              <FieldDescription>
+                {sourceTypes[sourceType].content}
+              </FieldDescription>
+            )}
           </FieldSet>
         )}
         <FieldSet>
@@ -331,34 +363,16 @@ export function SourceForm({
               Choose how learners meet new cards before studying.
             </FieldDescription>
           </Field>
-          <Field>
-            <FieldLabel htmlFor={`${id}-card-limit`}>Card Limit</FieldLabel>
-            <Input
-              id={`${id}-card-limit`}
-              type="number"
-              min={1}
-              step={1}
-              inputMode="numeric"
-              value={cardLimitText}
-              aria-invalid={cardLimit === "invalid" || undefined}
-              onChange={(event) => setCardLimitText(event.target.value)}
-            />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor={`${id}-new-card-limit`}>
-              New Card Limit
-            </FieldLabel>
-            <Input
-              id={`${id}-new-card-limit`}
-              type="number"
-              min={1}
-              step={1}
-              inputMode="numeric"
-              value={newCardLimitText}
-              aria-invalid={newCardLimit === "invalid" || undefined}
-              onChange={(event) => setNewCardLimitText(event.target.value)}
-            />
-          </Field>
+          <PositiveNumberField
+            label="Card Limit"
+            text={cardLimitText}
+            onTextChange={setCardLimitText}
+          />
+          <PositiveNumberField
+            label="New Card Limit"
+            text={newCardLimitText}
+            onTextChange={setNewCardLimitText}
+          />
           <Field>
             <FieldLabel htmlFor={`${id}-learning-partner`}>
               Learning Partner
@@ -444,14 +458,55 @@ export function SourceForm({
   )
 }
 
+/** What a PDF source is saved with, or `null` while something is missing or invalid. */
+function completePdfSettings(
+  startPageText: string,
+  needsFormatType: boolean,
+  formatType: FormatType | null
+) {
+  const startPage = parsePositive(startPageText)
+  if (startPage === "invalid" || (needsFormatType && formatType === null)) {
+    return null
+  }
+  return { startPage, formatType: needsFormatType ? formatType : null }
+}
+
+/** A field for a whole number of at least 1, which may be left empty. */
+function PositiveNumberField({
+  label,
+  text,
+  onTextChange,
+}: {
+  label: string
+  text: string
+  onTextChange: (text: string) => void
+}) {
+  const id = useId()
+  return (
+    <Field>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <Input
+        id={id}
+        type="number"
+        min={1}
+        step={1}
+        inputMode="numeric"
+        value={text}
+        aria-invalid={parsePositive(text) === "invalid" || undefined}
+        onChange={(event) => onTextChange(event.target.value)}
+      />
+    </Field>
+  )
+}
+
 /**
- * A session limit field's text as the limit it sets: `null` when empty, the
- * number when it is a whole number of at least 1, and `"invalid"` otherwise.
+ * The number a `PositiveNumberField` holds: `null` when empty, the number when
+ * it is a whole number of at least 1, and `"invalid"` otherwise.
  */
-function parseLimit(text: string): number | null | "invalid" {
+function parsePositive(text: string): number | null | "invalid" {
   if (text.trim() === "") {
     return null
   }
-  const limit = Number(text)
-  return Number.isInteger(limit) && limit >= 1 ? limit : "invalid"
+  const number = Number(text)
+  return Number.isInteger(number) && number >= 1 ? number : "invalid"
 }

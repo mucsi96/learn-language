@@ -8,7 +8,12 @@ import { Spinner } from "@/components/ui/spinner"
 import { cardTypeOrder } from "@/cards/card-import"
 import { useLearningPartners } from "@/learning-partners/api"
 import { useSourceGroups } from "@/source-groups/api"
-import { useSource, type SourceChanges, type SourceDetails } from "./api"
+import {
+  useSource,
+  type SourceChanges,
+  type SourceDetails,
+  type SourceType,
+} from "./api"
 import {
   defaultLimit,
   languageLevels,
@@ -100,6 +105,11 @@ function EditSourceForm({
   )
 }
 
+/** A stored type can be missing or unknown, which is treated as JSON. */
+function knownSourceType(stored: SourceDetails["sourceType"]): SourceType {
+  return stored === "PDF" || stored === "EBOOK_DICTIONARY" ? stored : "JSON"
+}
+
 function formValues(source: SourceDetails): SourceFormValues {
   return {
     name: source.name,
@@ -108,10 +118,9 @@ function formValues(source: SourceDetails): SourceFormValues {
     languageLevel:
       languageLevels.find(({ value }) => value === source.languageLevel)
         ?.value ?? null,
-    // A stored type can be missing or unknown; only a book's source is not
-    // treated as JSON.
-    sourceType:
-      source.sourceType === "EBOOK_DICTIONARY" ? "EBOOK_DICTIONARY" : "JSON",
+    sourceType: knownSourceType(source.sourceType),
+    formatType: source.formatType,
+    startPage: String(source.openingPage ?? 1),
     cardLimit: String(source.cardLimit ?? defaultLimit),
     newCardLimit: String(source.newCardLimit ?? defaultLimit),
     newCardIntroduction: source.newCardIntroduction,

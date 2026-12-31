@@ -6,7 +6,7 @@ use diesel::{
 };
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 
-use super::{NewSource, SourceChanges, stored_card_types};
+use super::{FormatType, NewSource, SourceChanges, stored_card_types};
 use crate::schema::learn_language::{cards, review_logs, source_groups, sources};
 use crate::source_groups::SourceGroup;
 
@@ -31,6 +31,8 @@ pub struct Source {
     pub start_page: Option<i32>,
     /// The last visited page of a PDF source; none until one is visited.
     pub bookmarked_page: Option<i32>,
+    /// How the words are laid out in the PDF of a PDF source.
+    pub format_type: Option<String>,
 }
 
 /// Every source with the group it belongs to, if any, in no particular order.
@@ -133,7 +135,7 @@ pub async fn add_or_keep(
         .await
 }
 
-/// The columns an update writes; a limit that is `None` is left as stored.
+/// The columns an update writes; one that is `None` is left as stored.
 #[derive(AsChangeset)]
 #[diesel(table_name = sources)]
 struct SourceChangeset<'a> {
@@ -145,6 +147,8 @@ struct SourceChangeset<'a> {
     new_card_introduction: &'a str,
     ai_language: &'a str,
     typing_practice: bool,
+    start_page: Option<i32>,
+    format_type: Option<&'a str>,
 }
 
 /// Writes `changes` to the source `id`, leaving its other columns as they are.
@@ -165,6 +169,8 @@ pub async fn update(
         new_card_introduction: changes.new_card_introduction.as_str(),
         ai_language: changes.ai_language.as_str(),
         typing_practice: changes.typing_practice,
+        start_page: changes.start_page,
+        format_type: changes.format_type.map(FormatType::as_str),
     };
     let updated = diesel::update(sources::table.find(id))
         .set((

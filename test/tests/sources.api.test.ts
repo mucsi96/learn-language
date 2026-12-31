@@ -2,7 +2,17 @@
 // with a valid token from the same site, so rejections can only be seen here.
 import { describe, expect, test } from "vitest";
 import { getAccessToken, getReaderAccessToken } from "../auth.ts";
-import { cardIds, createCard, createSource, createSourceGroup, getSource, sourceIds } from "../db.ts";
+import {
+  cardIds,
+  createCard,
+  createPdfSource,
+  createSource,
+  createSourceGroup,
+  getSource,
+  pdfSettings,
+  sourceIds,
+} from "../db.ts";
+import { textbook } from "../pdf-making.ts";
 import { pod } from "../pod.ts";
 
 const sourcesUrl = `${pod.baseUrl}/api/sources`;
@@ -326,6 +336,46 @@ describe("changing a source", () => {
       expect(await response.json()).toEqual({ error: "Bad request" });
       expect(await getSource("goethe-a1")).toMatchObject({ name: "Goethe A1", cardLimit: 30, newCardLimit: 10 });
     }
+  });
+
+  test("refuses a start page or a format type that does not fit the source", async () => {
+    await createSource({ id: "ckad-prep", name: "CKAD Prep", languageLevel: "A1" });
+    await createPdfSource({ id: "goethe-a1", name: "Goethe A1", pdf: textbook(2) });
+    const token = await getAccessToken();
+    const pdfChanges = { ...sourceChanges("Changed"), startPage: 2, formatType: "FLOWING_TEXT" };
+
+    for (const [id, changes] of [
+      ["ckad-prep", { ...sourceChanges("Changed"), startPage: 2 }],
+      ["ckad-prep", { ...sourceChanges("Changed"), formatType: "FLOWING_TEXT" }],
+      ["goethe-a1", { ...pdfChanges, startPage: 0 }],
+      ["goethe-a1", { ...pdfChanges, formatType: null }],
+    ] as const) {
+      const response = await changeSourceFromApp(id, changes, token);
+
+      expect(response.status, JSON.stringify(changes)).toBe(400);
+    }
+    expect(await getSource("ckad-prep")).toMatchObject({ name: "CKAD Prep" });
+    expect(await getSource("goethe-a1")).toMatchObject({ name: "Goethe A1" });
+
+    // Typing practice is always off for a PDF source.
+    const complete = await changeSourceFromApp("goethe-a1", { ...pdfChanges, typingPractice: true }, token);
+
+    expect(complete.status).toBe(204);
+    expect(await getSource("goethe-a1")).toMatchObject({ name: "Changed", typingPractice: false });
+    expect(await pdfSettings("goethe-a1")).toMatchObject({ startPage: 2, formatType: "FLOWING_TEXT" });
+  });
+
+  test("remembers a PDF source with speech or grammar cards but no vocabulary as flowing text", async () => {
+    await createPdfSource({ id: "notizen", name: "Notizen", pdf: textbook(2), cardTypes: "SIMPLE", formatType: null });
+    const token = await getAccessToken();
+    const changeCardTypes = (cardTypes: string[]) =>
+      changeSourceFromApp("notizen", { ...sourceChanges("Notizen"), cardTypes }, token);
+
+    expect((await changeCardTypes(["SIMPLE"])).status).toBe(204);
+    expect(await pdfSettings("notizen")).toMatchObject({ formatType: null });
+
+    expect((await changeCardTypes(["GRAMMAR", "SIMPLE"])).status).toBe(204);
+    expect(await pdfSettings("notizen")).toMatchObject({ formatType: "FLOWING_TEXT" });
   });
 
   test("refuses to change a source that does not exist", async () => {
