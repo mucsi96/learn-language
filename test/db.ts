@@ -830,6 +830,58 @@ export async function getReviewLogs(cardId: string): Promise<StoredReviewLog[]> 
   return rows;
 }
 
+/** A PDF source as the tests arrange it: by default with vocabulary cards laid out as a word list with examples. */
+export type PdfSourceRow = Pick<SourceRow, "id" | "name"> & {
+  /** The content of its file. */
+  pdf: Buffer;
+  /** `<id>.pdf` by default. */
+  fileName?: string;
+  /** 1 by default. */
+  startPage?: number;
+  /** None (`null`) by default. */
+  lastVisitedPage?: number | null;
+};
+
+/** Adds a PDF source with its file. */
+export async function createPdfSource({
+  id,
+  name,
+  pdf,
+  fileName = `${id}.pdf`,
+  startPage = 1,
+  lastVisitedPage = null,
+}: PdfSourceRow): Promise<void> {
+  await createSource({ id, name, languageLevel: "A1", sourceType: "PDF", cardTypes: "VOCABULARY" });
+  await pool.query(
+    `UPDATE learn_language.sources
+     SET start_page = $2, bookmarked_page = $3, format_type = 'WORD_LIST_WITH_EXAMPLES' WHERE id = $1`,
+    [id, startPage, lastVisitedPage],
+  );
+  await pool.query(`INSERT INTO learn_language.document_files (file_name, data) VALUES ($1, $2)`, [fileName, pdf]);
+  await pool.query(`INSERT INTO learn_language.documents (source_id, file_name) VALUES ($1, $2)`, [id, fileName]);
+}
+
+/** What the product remembers about a source only because it is a PDF source. */
+export type PdfSettings = {
+  startPage: number | null;
+  formatType: string | null;
+  lastVisitedPage: number | null;
+  /** The files of the source, in the order they were added. */
+  fileNames: string[];
+};
+
+/** The PDF settings of the source with the identifier `id`, or `undefined` when there is none. */
+export async function pdfSettings(id: string): Promise<PdfSettings | undefined> {
+  const { rows } = await pool.query<PdfSettings>(
+    `SELECT start_page AS "startPage", format_type AS "formatType", bookmarked_page AS "lastVisitedPage",
+            ARRAY(SELECT file_name::text FROM learn_language.documents
+                  WHERE source_id = sources.id ORDER BY documents.id) AS "fileNames"
+     FROM learn_language.sources WHERE id = $1`,
+    [id],
+  );
+  return rows[0];
+}
+
 /** Removes the source with the identifier `id`, if there is one. */
 export async function deleteSource(id: string): Promise<void> {
   await pool.query(`DELETE FROM learn_language.sources WHERE id = $1`, [id]);

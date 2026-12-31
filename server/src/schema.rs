@@ -81,6 +81,25 @@ pub mod learn_language {
     }
 
     diesel::table! {
+        learn_language.document_files (file_name) {
+            #[max_length = 255]
+            file_name -> Varchar,
+            data -> Bytea,
+        }
+    }
+
+    diesel::table! {
+        learn_language.documents (id) {
+            id -> Int4,
+            #[max_length = 255]
+            source_id -> Varchar,
+            #[max_length = 255]
+            file_name -> Varchar,
+            page_number -> Nullable<Int4>,
+        }
+    }
+
+    diesel::table! {
         learn_language.example_images (id) {
             id -> Uuid,
             #[max_length = 100]
@@ -286,6 +305,7 @@ pub mod learn_language {
 
     diesel::joinable!(card_audio -> cards (card_id));
     diesel::joinable!(cards -> sources (source_id));
+    diesel::joinable!(documents -> sources (source_id));
     diesel::joinable!(review_logs -> cards (card_id));
     diesel::joinable!(review_logs -> learning_partners (learning_partner_id));
     diesel::joinable!(sources -> learning_partners (learning_partner_id));
@@ -301,6 +321,8 @@ pub mod learn_language {
         card_audio,
         cards,
         chat_model_settings,
+        document_files,
+        documents,
         example_images,
         image_generation_jobs,
         image_model_settings,

@@ -19,6 +19,8 @@ use crate::source_groups::SourceGroup;
 
 mod store;
 
+pub use store::remember_page;
+
 pub fn routes() -> Router<AppState> {
     // The identifier travels in the query: an empty one is allowed, and a
     // path segment could not carry it.
