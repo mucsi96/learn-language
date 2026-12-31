@@ -128,17 +128,20 @@ export const emptySourceForm: SourceFormValues = {
  * A source's settings, as both the Add and the Edit dialog show them. The
  * submit button is enabled once every required field is set; `onSubmit`
  * gets the card types in the order they are offered, and the file of a new PDF
- * source. Without a file, a new source is a JSON source.
+ * source. Without a file, a new source is a JSON source. `status` is shown above
+ * the buttons and tells how submitting goes.
  */
 export function SourceForm({
   initial,
   submitLabel,
   submitting = false,
+  status,
   onSubmit,
 }: {
   initial: SourceFormValues
   submitLabel: string
   submitting?: boolean
+  status?: React.ReactNode
   onSubmit: (settings: SourceChanges, pdf: File | null) => void
 }) {
   const id = useId()
@@ -460,6 +463,7 @@ export function SourceForm({
           )}
         </FieldSet>
       </FieldGroup>
+      {status}
       <DialogFooter>
         <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
         <Button type="submit" disabled={!complete || submitting}>

@@ -33,6 +33,12 @@ const createButton = (page: Page) => addDialog(page).getByRole("button", { name:
 const updateButton = (page: Page) => editDialog(page).getByRole("button", { name: "Update", exact: true });
 const listedSources = (page: Page) => tableColumns(page.getByRole("table", { name: "Sources" }), ["Name", "Level"]);
 
+const uploadingPdf = (page: Page) => addDialog(page).getByRole("status", { name: "Uploading PDF", exact: true });
+const uploadFailed = (page: Page) => addDialog(page).getByRole("alert").filter({ hasText: /^Upload failed$/ });
+const notifications = (page: Page) => page.getByRole("region", { name: /^Notifications/ }).getByRole("listitem");
+
+const megabyte = 1024 * 1024;
+
 /** A PDF of these pages, each with one text. */
 const pdfSaying = (...pages: string[]) => makePdf(pages.map((text) => [{ text, x: 60, y: 100 }]));
 
@@ -99,6 +105,17 @@ async function create(page: Page): Promise<void> {
 async function addPdfSource(page: Page, source: NewPdfSource): Promise<void> {
   await fillInPdfSource(page, source);
   await create(page);
+}
+
+/** Holds back the uploads from now on, until the returned function is called. */
+async function holdBackUploads(page: Page): Promise<() => void> {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/documents?*", async (route) => {
+    await released;
+    await route.fallback();
+  });
+  return release;
 }
 
 /** Loads the Sources page and opens the Edit Source dialog of the source named `name`, once it shows its settings. */
@@ -345,16 +362,48 @@ test("a failed upload can be tried again", async ({ page }) => {
   await fillInPdfSource(page, { name: "Test Source", fileName: "test-file.pdf" });
   await createButton(page).click();
 
-  await expect(page.getByRole("region", { name: /^Notifications/ }).getByRole("listitem")).toHaveText(
-    /^An error occurred\.\s*Service unavailable$/,
-  );
+  await expect(notifications(page)).toHaveText(/^An error occurred\.\s*Service unavailable$/);
+  await expect(uploadFailed(page)).toBeVisible();
+  await expect(uploadingPdf(page)).toHaveCount(0);
   await expect(nameField(page)).toHaveValue("Test Source");
   await expect(chosenFile(page, "test-file.pdf")).toBeVisible();
   expect(await sourceIds()).toEqual([]);
 
-  await create(page);
+  const upload = await holdBackUploads(page);
+  await createButton(page).click();
 
+  // The next try takes the place of the failed one.
+  await expect(uploadingPdf(page)).toBeVisible();
+  await expect(uploadFailed(page)).toHaveCount(0);
+
+  upload();
+
+  await expect(addDialog(page)).toHaveCount(0);
   await expect.poll(() => listedSources(page)).toEqual([{ Name: "Test Source", Level: "A1" }]);
+});
+
+test("a PDF that is too large is refused", async ({ page }) => {
+  await fillInPdfSource(page, { name: "Big Book", fileName: "big.pdf", pdf: Buffer.alloc(11 * megabyte) });
+  await createButton(page).click();
+
+  await expect(uploadFailed(page)).toBeVisible();
+  await expect(notifications(page)).toHaveText(/^An error occurred\./);
+  expect(await sourceIds()).toEqual([]);
+});
+
+test("adds a textbook of 9 MB", async ({ page }) => {
+  await fillInPdfSource(page, { name: "Kursbuch", fileName: "kursbuch.pdf", pdf: Buffer.alloc(9 * megabyte) });
+  const upload = await holdBackUploads(page);
+  await createButton(page).click();
+
+  await expect(uploadingPdf(page)).toBeVisible();
+  await expect(createButton(page)).toBeDisabled();
+  expect(await sourceIds()).toEqual([]);
+
+  upload();
+
+  await expect(addDialog(page)).toHaveCount(0);
+  await expect.poll(() => listedSources(page)).toEqual([{ Name: "Kursbuch", Level: "A1" }]);
 });
 
 test("a newer edition replaces the PDF of the same name", async ({ page }) => {

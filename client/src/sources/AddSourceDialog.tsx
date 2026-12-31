@@ -4,6 +4,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { Spinner } from "@/components/ui/spinner"
 import { useCreateSource, useUploadPdf, type NewSource } from "./api"
 import { emptySourceForm, SourceForm } from "./SourceForm"
 
@@ -44,8 +45,22 @@ function AddSourceForm({ onCreated }: { onCreated: () => void }) {
       initial={emptySourceForm}
       submitLabel="Create"
       submitting={uploadPdf.isPending || createSource.isPending}
+      status={
+        uploadPdf.isPending ? (
+          <Spinner
+            aria-label="Uploading PDF"
+            className="size-6 shrink-0 self-center"
+          />
+        ) : uploadPdf.isError ? (
+          <p role="alert" className="text-sm text-destructive-soft">
+            Upload failed
+          </p>
+        ) : null
+      }
       onSubmit={(settings, pdf) => {
         if (pdf === null) {
+          // Clears the failed upload of a PDF the learner has given up on.
+          uploadPdf.reset()
           create({ ...settings, sourceType: "JSON" })
         } else {
           uploadPdf.mutate(pdf, {
