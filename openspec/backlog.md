@@ -268,7 +268,7 @@ More control over images and audio, and hearing cards while studying.
 - [x] **F76 `card-audio` (extend)** - Audio generation limits.
   - Scope: requests per minute, maximum concurrent requests and daily limit on the voices page; reaching the daily limit disables generating.
   - Notes: Depends on: F59.
-- [~] **F77 `card-management` (extend)** - Delete card audio.
+- [x] **F77 `card-management` (extend)** - Delete card audio.
   - Scope: "Delete audio N" for selected cards after confirmation.
   - Notes: Depends on: F59, F38.
 - [ ] **F78 `provider-billing-alerts` (extend)** - Billing alerts for every provider.
