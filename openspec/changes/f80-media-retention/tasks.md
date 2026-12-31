@@ -1,0 +1,12 @@
+# Tasks
+
+Each checkbox can be merged on its own. All e2e tests are in `test/tests/media-retention.ui.test.ts`.
+
+## 1. Media without a card
+
+- [ ] 1.1 Each start removes the pictures no card has. Add `server/src/cards/retention.rs` with `remove_unused_pictures(pool)`: in one transaction, lock and read all cards, stop when there are none, and delete every picture that no card refers to with the new `images::delete_all_but`. Re-export it from `lib.rs` and call it in `main.rs` after `db::migrate` and before binding; a failure is logged and the service still starts. Audio needs no code, as its foreign key removes it with its card. In `test/db.ts`, let `createExampleImage` make and return the id, and add `exampleImageIds`. Verify with "removes a picture no card has and keeps what cards have", "removes the audio and pictures of deleted cards", "removes a picture that was never saved" and "removes nothing while there are no cards". Scenarios: A picture no card has is removed; Cards keep all their audio; Audio of a deleted card is removed; Pictures of a deleted card are removed; A picture that was never saved is removed; Starting without cards.
+
+## 2. Pictures a card no longer needs
+
+- [ ] 2.1 Reviewed and ready cards keep only their favourites. Add the pure function `without_unused_pictures(readiness, data)`, store each changed card before the unused pictures are deleted, and keep everything of cards in review, drafts and, until 2.2, known cards. Verify with the unit test `keeps_the_pictures_its_readiness_needs` and with "reviewed and ready cards keep only their favourites", "cards in review and drafts keep every picture", "a studied card changes only in its pictures" and "removed pictures still count for the daily limit". Scenarios: A reviewed card keeps only its favourite; A ready card is treated alike, in all its examples; A ready sentence card; A card in review keeps every picture; A draft keeps every picture; A studied card changes only in its pictures; Removed pictures still count for the daily limit.
+- [ ] 2.2 Known cards lose all their pictures. Extend the function and its unit test with the known readiness. Verify with "a known card loses all its pictures at the next start, not before" and "a known card moved back to draft in time keeps its pictures". Scenarios: A known card loses its favourites too; Pictures stay until the next start; A known card moved back to draft in time keeps its pictures.
