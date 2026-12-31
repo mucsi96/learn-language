@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 import { toast } from "sonner"
+import { saveCardVoices, type VoiceChoice } from "@/card-voices/api"
 import { fetchApi, fetchFile, fetchFound } from "@/lib/api"
 import { notice } from "@/lib/notice"
 import { saveFile } from "@/lib/save-file"
@@ -553,6 +554,21 @@ export function useSkipCard(sourceId: string, sessionId: string) {
           body: JSON.stringify({ cardId }),
         }
       ),
+    onSuccess: () =>
+      queryClient.resetQueries({ queryKey: nextCardKey(sourceId, sessionId) }),
+  })
+}
+
+/**
+ * Has a card read by the chosen voices from now on. Once saved, the next card,
+ * which is this one again, is fetched afresh, so it starts anew behind the
+ * loading placeholder.
+ */
+export function useSaveCardVoices(sourceId: string, sessionId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ cardId, choice }: { cardId: string; choice: VoiceChoice }) =>
+      saveCardVoices(sourceId, cardId, choice),
     onSuccess: () =>
       queryClient.resetQueries({ queryKey: nextCardKey(sourceId, sessionId) }),
   })

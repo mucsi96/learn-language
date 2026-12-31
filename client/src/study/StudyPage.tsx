@@ -26,6 +26,7 @@ import {
   useGradeCard,
   useNextCard,
   useOpenSession,
+  useSaveCardVoices,
   useSkipCard,
   useTodaySession,
 } from "./api"
@@ -243,9 +244,9 @@ function StudySession({
 /**
  * One showing of a card, laid out by `StudyLayout`: it starts hidden, and
  * once revealed it can be graded, skipped, flagged, unflagged, asked about or
- * opened for editing, and its voices can be compared. Flagging, asking and
- * comparing keep the turn; a failed grading, skip or flagging leaves it as it
- * was, to try again. The card is read aloud until the turn is over, its front
+ * opened for editing, and other voices can be chosen to read it. Flagging,
+ * asking and comparing voices keep the turn, saving the chosen ones ends it; a
+ * failed grading, skip, flagging or saving leaves it as it was, to try again. The card is read aloud until the turn is over, its front
  * only while `frontAudio` is known to be on. It cannot be asked about before
  * `aiLanguage`, the AI interaction language of its source, is known.
  */
@@ -278,7 +279,8 @@ function StudyTurn({
   const gradeCard = useGradeCard(sourceId, sessionId)
   const skipCard = useSkipCard(sourceId, sessionId)
   const flagCard = useFlagCard(sourceId, sessionId)
-  const busy = gradeCard.isPending || skipCard.isPending
+  const saveVoices = useSaveCardVoices(sourceId, sessionId)
+  const busy = gradeCard.isPending || skipCard.isPending || saveVoices.isPending
   // A second key can arrive before `busy` is rendered, so a pending grading
   // is also tracked here, to grade the card at most once.
   const grading = useRef(false)
@@ -399,6 +401,10 @@ function StudyTurn({
           cardId={card.id}
           audioOutput={audioOutput}
           onHear={silence}
+          onSave={(choice) => {
+            setDialog(null)
+            saveVoices.mutate({ cardId: card.id, choice })
+          }}
           onClose={() => setDialog(null)}
         />
       )}
