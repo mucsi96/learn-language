@@ -3,8 +3,8 @@ use std::collections::HashMap;
 use chrono::NaiveDateTime;
 use diesel::collation::C;
 use diesel::{
-    ExpressionMethods, OptionalExtension, QueryDsl, Queryable, Selectable, SelectableHelper,
-    TextExpressionMethods,
+    ExpressionMethods, Insertable, OptionalExtension, QueryDsl, Queryable, Selectable,
+    SelectableHelper, TextExpressionMethods,
 };
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 use serde_json::Value;
@@ -16,7 +16,7 @@ use crate::error::AppError;
 use crate::front_audio;
 use crate::schema::learn_language::{card_audio, cards};
 use crate::sources::CardType;
-use crate::voices;
+use crate::voices::{self, StoredVoice};
 
 /// How ready a card is that gets audio: approved, or already offered for study.
 const NEEDING_AUDIO: [&str; 2] = [Readiness::Reviewed.as_str(), Readiness::Ready.as_str()];
@@ -140,6 +140,77 @@ pub async fn sound(conn: &mut AsyncPgConnection, id: Uuid) -> diesel::QueryResul
         .optional()
 }
 
+/// A recording to store as the one chosen for its text.
+#[derive(Insertable)]
+#[diesel(table_name = card_audio)]
+struct NewAudio<'a> {
+    id: Uuid,
+    card_id: &'a str,
+    text: &'a str,
+    language: &'a str,
+    voice_id: &'a str,
+    model: &'a str,
+    is_selected: bool,
+    data: &'a [u8],
+    created_at: NaiveDateTime,
+}
+
+impl<'a> NewAudio<'a> {
+    /// The `recording` of a text of the card `card_id`, which `voice` made.
+    fn new(
+        card_id: &'a str,
+        voice: &'a StoredVoice,
+        recording: &'a Recording,
+        now: NaiveDateTime,
+    ) -> Self {
+        Self {
+            id: Uuid::new_v4(),
+            card_id,
+            text: &recording.text,
+            language: &voice.language,
+            voice_id: &voice.voice_id,
+            model: &voice.model,
+            is_selected: true,
+            data: &recording.data.0,
+            created_at: now,
+        }
+    }
+}
+
+/// Has the card `card_id` read by `voice` alone in the voice's language, within
+/// the caller's transaction: chooses the audio `kept`, adds the `recordings`,
+/// which the voice made, as chosen ones, and deletes the card's other audio in
+/// this language.
+pub async fn replace_voice(
+    conn: &mut AsyncPgConnection,
+    card_id: &str,
+    voice: &StoredVoice,
+    kept: &[Uuid],
+    recordings: &[&Recording],
+    now: NaiveDateTime,
+) -> diesel::QueryResult<()> {
+    diesel::delete(card_audio::table)
+        .filter(card_audio::card_id.eq(card_id))
+        .filter(card_audio::language.eq(&voice.language))
+        .filter(card_audio::id.ne_all(kept))
+        .execute(conn)
+        .await?;
+    diesel::update(card_audio::table)
+        .filter(card_audio::id.eq_any(kept))
+        .set(card_audio::is_selected.eq(true))
+        .execute(conn)
+        .await?;
+    let added: Vec<_> = recordings
+        .iter()
+        .map(|recording| NewAudio::new(card_id, voice, recording, now))
+        .collect();
+    diesel::insert_into(card_audio::table)
+        .values(added)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
 /// Stores the `recordings` of the texts that the source's card `id` misses,
 /// each as the one chosen for its text, deletes the card's audio that reads
 /// none of the texts needing audio any more, and makes the card ready to study,
@@ -192,17 +263,7 @@ pub async fn complete(
                 let (voice, recording) = read.iter().find(|(voice, recording)| {
                     recording.text == missing.text && voice.language == missing.language.as_str()
                 })?;
-                Some((
-                    card_audio::id.eq(Uuid::new_v4()),
-                    card_audio::card_id.eq(id),
-                    card_audio::text.eq(&recording.text),
-                    card_audio::language.eq(&voice.language),
-                    card_audio::voice_id.eq(&voice.voice_id),
-                    card_audio::model.eq(&voice.model),
-                    card_audio::is_selected.eq(true),
-                    card_audio::data.eq(&recording.data.0),
-                    card_audio::created_at.eq(now),
-                ))
+                Some(NewAudio::new(id, voice, recording, now))
             })
             .collect::<Option<Vec<_>>>()
             .ok_or_else(|| refused("The card was changed meanwhile"))?;

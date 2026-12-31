@@ -51,7 +51,12 @@ pub fn routes() -> Router<AppState> {
             post(audio::save).layer(DefaultBodyLimit::max(audio::MAX_BODY_LEN)),
         )
         .route("/card/flag", put(set_flag))
-        .route("/card/voices", get(audio::voice_selection::show))
+        .route(
+            "/card/voices",
+            get(audio::voice_selection::show)
+                .put(audio::voice_selection::save)
+                .layer(DefaultBodyLimit::max(audio::MAX_BODY_LEN)),
+        )
         .route("/card-audio/{id}", get(audio::sound))
 }
 
