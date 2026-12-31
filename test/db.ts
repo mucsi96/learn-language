@@ -183,6 +183,11 @@ export async function enableModels(
   );
 }
 
+/** Forgets the models enabled for every task. */
+export async function disableModels(): Promise<void> {
+  await pool.query("DELETE FROM learn_language.chat_model_settings");
+}
+
 /** Every model the product remembers as enabled for a task, in ascending order of model, then task. */
 export async function enabledModels(): Promise<EnabledModel[]> {
   const { rows } = await pool.query<EnabledModel>(

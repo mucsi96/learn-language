@@ -17,6 +17,17 @@ pub fn question(pictures: Vec<Picture>) -> Question {
          with its definite article: \"die Abfahrt\". For a verb the infinitive, put together with \
          its separable prefix: \"abfahren\" for \"Wir fahren um acht ab.\". For an adjective the \
          uninflected form.\n\
+         \"forms\": the forms of the word, without the word itself, in the sense it has on the page \
+         and also when the page does not print them, by kind of word:\n\
+         - a noun: the plural with its article, or an empty list when it has no usual plural in \
+         this sense.\n\
+         - a verb: the third person singular in Präsens, Präteritum and Perfekt, in this order, \
+         without a pronoun and with \"sich\" where the verb needs it: \"geht\", \"ging\", \"ist \
+         gegangen\" for \"gehen\".\n\
+         - an adjective: the Komparativ and the Superlativ with \"am\", in this order: \
+         \"schneller\", \"am schnellsten\" for \"schnell\".\n\
+         - an adjective that cannot be compared in this sense, such as \"schwanger\", and any other \
+         kind of word: an empty list.\n\
          \n\
          Where the page is a word list, its entries are the vocabulary, and not the words that \
          only their example sentences use.\n\
@@ -30,8 +41,11 @@ pub fn question(pictures: Vec<Picture>) -> Question {
                 "type": "array",
                 "items": {
                     "type": "object",
-                    "properties": { "word": { "type": "string" } },
-                    "required": ["word"],
+                    "properties": {
+                        "word": { "type": "string" },
+                        "forms": { "type": "array", "items": { "type": "string" } },
+                    },
+                    "required": ["word", "forms"],
                     "additionalProperties": false,
                 },
             },
@@ -56,20 +70,32 @@ pub struct FoundWords {
 struct FoundWord {
     /// In its dictionary form, a noun with its definite article.
     word: String,
+    /// Its other forms in the order they are learned, such as a noun's plural.
+    /// Many words have none.
+    forms: Vec<String>,
 }
 
-/// The words in the answered `text`, without surrounding whitespace and blank
-/// ones. `None` when it is not a list of words; an empty list is one.
+/// The words in the answered `text` with their forms, without surrounding
+/// whitespace and blank ones. `None` when it is not a list of words that all
+/// tell their forms; an empty list is one.
 pub fn read_words(text: &str) -> Option<FoundWords> {
     let FoundWords { words } = serde_json::from_str(text).ok()?;
     let words = words
         .into_iter()
-        .map(|FoundWord { word }| FoundWord {
-            word: word.trim().to_owned(),
+        .filter_map(|FoundWord { word, forms }| {
+            Some(FoundWord {
+                word: trimmed(&word)?,
+                forms: forms.iter().filter_map(|form| trimmed(form)).collect(),
+            })
         })
-        .filter(|FoundWord { word }| !word.is_empty())
         .collect();
     Some(FoundWords { words })
+}
+
+/// The text without surrounding whitespace, unless it is blank.
+fn trimmed(text: &str) -> Option<String> {
+    let text = text.trim();
+    (!text.is_empty()).then(|| text.to_owned())
 }
 
 #[cfg(test)]
@@ -77,19 +103,30 @@ mod tests {
     use super::*;
 
     #[test]
-    fn reads_only_lists_of_words() {
-        let cases: [(&str, Option<&[&str]>); 9] = [
+    fn reads_only_lists_of_words_with_their_forms() {
+        type Words = &'static [(&'static str, &'static [&'static str])];
+        let cases: [(&str, Option<Words>); 13] = [
             (
-                r#"{ "words": [{ "word": "aber" }, { "word": "die Abfahrt" }] }"#,
-                Some(&["aber", "die Abfahrt"]),
+                r#"{ "words": [{ "word": "aber", "forms": [] }, { "word": "gehen", "forms": ["geht", "ging", "ist gegangen"] }] }"#,
+                Some(&[("aber", &[]), ("gehen", &["geht", "ging", "ist gegangen"])]),
             ),
             (
-                r#"{ "words": [{ "word": " aber\n" }, { "word": " \t" }, { "word": "" }] }"#,
-                Some(&["aber"]),
+                r#"{ "words": [{ "word": " gut\n", "forms": [" besser", "", "\tam besten "] }] }"#,
+                Some(&[("gut", &["besser", "am besten"])]),
+            ),
+            (
+                r#"{ "words": [{ "word": " \t", "forms": ["die Angebote"] }, { "word": "", "forms": [] }] }"#,
+                Some(&[]),
             ),
             (r#"{ "words": [] }"#, Some(&[])),
-            (r#"{ "words": [{ "word": "aber" }, {}] }"#, None),
-            (r#"{ "words": [{ "word": null }] }"#, None),
+            (
+                r#"{ "words": [{ "word": "aber", "forms": [] }, { "word": "gut" }] }"#,
+                None,
+            ),
+            (r#"{ "words": [{ "word": "gut", "forms": null }] }"#, None),
+            (r#"{ "words": [{ "word": "gut", "forms": [null] }] }"#, None),
+            (r#"{ "words": [{ "forms": [] }] }"#, None),
+            (r#"{ "words": [{ "word": null, "forms": [] }] }"#, None),
             (r#"{ "words": ["aber"] }"#, None),
             ("{}", None),
             ("Sorry, I cannot help with that.", None),
@@ -99,7 +136,10 @@ mod tests {
             let expected = expected.map(|words| FoundWords {
                 words: words
                     .iter()
-                    .map(|&word| FoundWord { word: word.into() })
+                    .map(|&(word, forms)| FoundWord {
+                        word: word.into(),
+                        forms: forms.iter().map(ToString::to_string).collect(),
+                    })
                     .collect(),
             });
             assert_eq!(read_words(text), expected, "{text}");
