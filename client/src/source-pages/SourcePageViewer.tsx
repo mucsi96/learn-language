@@ -1,6 +1,7 @@
 import { ArrowLeft01Icon, ArrowRight01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { cn } from "cn"
+import { useState } from "react"
 import { cardsPagePath } from "@/cards/api"
 import { AppLink } from "@/components/nav-link"
 import { buttonVariants } from "@/components/ui/button"
@@ -50,6 +51,7 @@ export function SourcePageViewer({
   const pathOfPage = (page: number) => sourcePagePath(sourceId, page, linkedPdf)
   const openPdf = (fileName: string) =>
     navigate(sourcePagePath(sourceId, 1, fileName))
+  const [isFileRejected, setIsFileRejected] = useState(false)
   useKeptScrollPosition(shownPage !== undefined)
 
   return (
@@ -96,9 +98,18 @@ export function SourcePageViewer({
           >
             Cards
           </AppLink>
-          <AddPdfButton sourceId={sourceId} onAdded={openPdf} />
+          <AddPdfButton
+            sourceId={sourceId}
+            onAdded={openPdf}
+            onRejectedChange={setIsFileRejected}
+          />
         </div>
       </div>
+      {isFileRejected && (
+        <p role="alert" className="text-right text-sm text-destructive-soft">
+          Only PDF files are allowed
+        </p>
+      )}
       {(isPending || isPlaceholderData) && (
         <Spinner aria-label="Loading page" className="size-6 self-center" />
       )}
