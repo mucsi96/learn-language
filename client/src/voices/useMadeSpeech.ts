@@ -1,7 +1,6 @@
 import { useMutation, useMutationState } from "@tanstack/react-query"
 import { useId, useRef } from "react"
-import { isBillingRefusal } from "@/provider-billing/api"
-import { makeSpeech } from "./api"
+import { makeSpeech, refusalToTell } from "./api"
 
 /** A text to have read; a word is pronounced as in the sentence `context`. */
 export type SpokenText = { text: string; context?: string | null }
@@ -43,7 +42,7 @@ export function useMadeSpeech() {
 
 /**
  * Has the voice read all `texts` at the same time, but for those in `made`. It
- * fails once all are settled, with a billing refusal before any other failure.
+ * fails once all are settled, with the `refusalToTell` before any other failure.
  */
 async function filesOf(
   made: MadeSpeech,
@@ -59,10 +58,10 @@ async function filesOf(
     file.catch(() => made.delete(key))
     return file
   })
-  const billingRefusal = (await Promise.allSettled(files)).find(
-    (outcome) =>
-      outcome.status === "rejected" && isBillingRefusal(outcome.reason)
+  const failures = (await Promise.allSettled(files)).flatMap((outcome) =>
+    outcome.status === "rejected" ? [outcome.reason as unknown] : []
   )
-  if (billingRefusal?.status === "rejected") throw billingRefusal.reason
+  const refusal = refusalToTell(failures)
+  if (refusal) throw refusal
   return Promise.all(files)
 }

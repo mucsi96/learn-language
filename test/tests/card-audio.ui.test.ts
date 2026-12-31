@@ -52,6 +52,7 @@ import {
   createVoices,
   deleteCard,
   getCard,
+  rememberAudioCalls,
   rememberedCalls,
   rememberedFrontAudio,
   rememberedUsage,
@@ -1662,6 +1663,50 @@ test("a preview takes no turn from the cards", async ({ page }) => {
   await generateAudio(page, 1);
 
   await expect(notification(page, "Audio generated successfully for 1 card!")).toBeVisible({ timeout: 10_000 });
+});
+
+test("a card beyond the daily limit fails", async ({ page }) => {
+  await createVoices([germanVoice]);
+  await setAudioLimits({ daily: 3 });
+  await rememberAudioCalls(1);
+  await createMorgenAndAbend();
+  await page.goto(reviewAddress);
+  await expect(generateButton(page)).toHaveText("Generate audio for 2 cards");
+  // Read for a preview in another tab.
+  await rememberAudioCalls(1);
+
+  await generateButton(page).click();
+
+  await expectSuccess(page, 1);
+  await expect(notification(page, "Failed to generate audio for 1 card.")).toBeVisible();
+  await expect(mark(page, "Guten Morgen!")).toHaveAccessibleDescription("Completed. Guten Morgen!: Done");
+  const hint = "Guten Abend!: Error - Daily audio generation limit of 3 reached";
+  await expect(mark(page, "Guten Abend!")).toHaveAccessibleDescription(`Failed. ${hint}`);
+  await mark(page, "Guten Abend!").hover();
+  await expect(page.getByText(hint, { exact: true })).toBeVisible();
+  expect(await readiness("morgen")).toBe("READY");
+  expect(await readiness("abend")).toBe("REVIEWED");
+  expect(await cardAudio("abend")).toEqual([]);
+  expect(await audioCallTimes()).toHaveLength(3);
+});
+
+test("a refused text leaves room in the daily limit", async ({ page }) => {
+  await createVoices([germanVoice]);
+  await setAudioLimits({ daily: 2 });
+  await createMorgenAndAbend();
+  await refuseSpeech(["Guten Morgen!"]);
+  await page.goto(reviewAddress);
+  await expect(generateButton(page)).toHaveText("Generate audio for 2 cards");
+  // Read for a preview in another tab.
+  await rememberAudioCalls(1);
+
+  await generateButton(page).click();
+
+  await expect(mark(page, "Guten Morgen!")).toHaveAccessibleDescription(
+    "Failed. Guten Morgen!: Error - Audio generation failed",
+  );
+  await expect(mark(page, "Guten Abend!")).toHaveAccessibleDescription("Completed. Guten Abend!: Done");
+  expect(await audioCallTimes()).toHaveLength(2);
 });
 
 test("the dialog stays until all cards are finished", async ({ page }) => {

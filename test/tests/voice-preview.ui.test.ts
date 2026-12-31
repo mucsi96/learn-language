@@ -19,6 +19,7 @@ import {
   getCard,
   rememberedCalls,
   rememberedVoices,
+  setAudioLimits,
   setFrontAudio,
 } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
@@ -903,6 +904,53 @@ test("names billing when another text failed for an ordinary reason", async ({ p
 
   await expectOnlyBillingFailure(page);
   expect(heard()).toEqual([]);
+});
+
+test("a preview past the daily limit is refused", async ({ page }) => {
+  await createVoices([
+    { voiceId: testVoiceDe.id, displayName: "First voice" },
+    { voiceId: multilingualVoice.id, displayName: "Second voice" },
+  ]);
+  await createVocabularyCard(hausWithExample);
+  await setAudioLimits({ daily: 3 });
+  await answerSpeech();
+  const { heard } = await listen(page);
+  await page.goto(address);
+  const byFirstVoice = [
+    { voiceId: firstVoice, text: "Haus", state: "ended" },
+    { voiceId: firstVoice, text: "Das Haus ist groß.", state: "ended" },
+  ] as const;
+  await previewButton(voiceRow(page, "First voice")).click();
+  await expectHeard(heard, [...byFirstVoice]);
+
+  await previewButton(voiceRow(page, "Second voice")).click();
+
+  await expect(errorNotification(page)).toHaveText([
+    /^An error occurred\.\s*Daily audio generation limit of 3 reached$/,
+  ]);
+  await expect(previewButton(voiceRow(page, "Second voice"))).toBeEnabled();
+  expect(await rememberedCalls()).toHaveLength(3);
+
+  await previewButton(voiceRow(page, "First voice")).click();
+
+  // Anything of the second voice would be heard before.
+  await expectHeard(heard, [...byFirstVoice, ...byFirstVoice]);
+});
+
+test("names the daily limit when another text failed for an ordinary reason", async ({ page }) => {
+  await createVoices([{ voiceId: testVoiceDe.id }]);
+  await createVocabularyCard(hausWithExample);
+  await setAudioLimits({ daily: 1 });
+  // The text read first is only silence, which fails but counts as a call.
+  await answerSpeech({ before: 1, sound: 0 });
+  await page.goto(address);
+
+  await previewButton(page).click();
+
+  await expect(errorNotification(page)).toHaveText([
+    /^An error occurred\.\s*Daily audio generation limit of 1 reached$/,
+  ]);
+  expect(await rememberedCalls()).toHaveLength(1);
 });
 
 /** Checks that ElevenLabs' billing refusal is all that is told about a preview, which is over. */

@@ -417,6 +417,12 @@ export async function rememberPictures(count: number): Promise<void> {
   await rememberCalls(Array(count).fill(picture));
 }
 
+/** Makes the product remember `count` texts read just now. */
+export async function rememberAudioCalls(count: number): Promise<void> {
+  const reading = { model: "eleven_v3", type: "AUDIO", task: "AUDIO_GENERATION", inputCharacters: 4 };
+  await rememberCalls(Array(count).fill(reading));
+}
+
 /** An AI call the product remembers. */
 export type StoredCall = { model: string; type: string; task: string };
 

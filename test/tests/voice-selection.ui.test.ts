@@ -20,7 +20,9 @@ import {
   findCardAudio,
   getCard,
   getReviewLogs,
+  rememberAudioCalls,
   rememberedCalls,
+  setAudioLimits,
   setFrontAudio,
   todaySessionCards,
 } from "../db.ts";
@@ -813,6 +815,36 @@ test("a refused voice is not chosen", async ({ page }) => {
   await choiceButton(page, "Voice B").click();
 
   await expect(selectedVoices(page)).toHaveText([/Voice B/]);
+});
+
+test("another voice past the daily limit is refused", async ({ page }) => {
+  await createVoicesAAndB();
+  await createHaus();
+  await createSpokenAudio("haus", [{ text: "Haus" }]);
+  await setAudioLimits({ daily: 2 });
+  await rememberAudioCalls(2);
+  await answerSpeech();
+  const { heard } = await listen(page);
+  await revealOnlyCard(page);
+  const card = { text: "Haus", voice: testVoiceDe.id, state: "ended" } as const;
+  await expectHeard(heard, [card]);
+  await openVoiceSelection(page);
+  const refusal = /^An error occurred\.\s*Daily audio generation limit of 2 reached$/;
+
+  await voiceButton(page, "Voice B").click();
+
+  await expect(errorNotification(page)).toHaveText([refusal]);
+
+  await choiceButton(page, "Voice B").click();
+
+  await expect(errorNotification(page)).toHaveText([refusal, refusal]);
+  await expect(selectedVoices(page)).toHaveText([/Voice A/]);
+  expect(await rememberedCalls()).toHaveLength(2);
+
+  await voiceButton(page, "Voice A").click();
+
+  // Anything of "Voice B" would be heard before.
+  await expectHeard(heard, [card, card]);
 });
 
 test("saving replaces the voice of one language of this card", async ({ page }) => {

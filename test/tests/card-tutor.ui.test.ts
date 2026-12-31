@@ -28,8 +28,10 @@ import {
   enableModels,
   getCard,
   getReviewLogs,
+  rememberAudioCalls,
   rememberedCalls,
   rememberedUsage,
+  setAudioLimits,
   whileCallsCannotBeLogged,
 } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
@@ -1055,6 +1057,20 @@ test("uses a transcription that cannot be logged", async ({ page }) => {
 
   await expect(notifications(page)).toHaveCount(0);
   expect(await rememberedCalls()).toEqual([{ model, type: "CHAT", task: "EXPLANATION" }]);
+});
+
+test("asks by voice past the daily audio limit", async ({ page }) => {
+  await arrangeMicrophone(page, speech(20));
+  await arrangeModel();
+  await setAudioLimits({ daily: 1 });
+  await rememberAudioCalls(1);
+  await answerTranscription("Miért der Zug?");
+  await openAbfahrenChat(page);
+
+  await askByVoice(page);
+
+  await expect(messages(page)).toHaveText(["Miért der Zug?", explanation]);
+  await expect(notifications(page)).toHaveCount(0);
 });
 
 test("closing discards a recording", async ({ page }) => {

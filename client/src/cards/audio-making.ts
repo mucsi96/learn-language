@@ -2,11 +2,11 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { notice } from "@/lib/notice"
-import { isBillingRefusal } from "@/provider-billing/api"
 import { useJoinTodaySession } from "@/study/api"
 import {
   languages,
   readTexts,
+  refusalToTell,
   savedVoices,
   voicesFor,
   type CardText,
@@ -42,7 +42,7 @@ export type AudioProgress = {
   cards: CardProgress[]
 }
 
-/** Why a card failed when one of its texts could not be read, unless it was refused for billing reasons. */
+/** Why a card failed when one of its texts could not be read, unless `refusalToTell` names a reason. */
 const readingFailed = "Audio generation failed"
 
 /**
@@ -165,7 +165,7 @@ export function useAudioMaking(onDone: () => void) {
           },
           onRead: ({ text }) => reach(card.id, { name: "read", text }),
         }).catch((error: Error) => {
-          throw isBillingRefusal(error) ? error : new Error(readingFailed)
+          throw refusalToTell([error]) ?? new Error(readingFailed)
         })
         if (!sounds) return false
         reach(card.id, { name: "saving" })
