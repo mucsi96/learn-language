@@ -74,7 +74,7 @@ test("lists groups by name regardless of case", async ({ page }) => {
   await expect(emptyState(page)).toHaveCount(0);
 });
 
-test("adds a source group", async ({ page }) => {
+test("adds a source group, then another one", async ({ page }) => {
   await page.goto(address);
   await expect(emptyState(page)).toBeVisible();
   await expect(nameField(page)).toHaveAttribute("placeholder", "Enter group name");
@@ -86,14 +86,6 @@ test("adds a source group", async ({ page }) => {
   await expect(emptyState(page)).toHaveCount(0);
   await expect(nameField(page)).toHaveValue("");
   expect(await sourceGroups()).toEqual([{ id: "goethe", name: "Goethe" }]);
-});
-
-test("adds several source groups", async ({ page }) => {
-  await page.goto(address);
-
-  await addGroup(page, "Goethe");
-  await expect(groupEntries(page)).toHaveText(["Goethe"]);
-  await expect(nameField(page)).toHaveValue("");
 
   await addGroup(page, "Menschen");
 
@@ -139,16 +131,7 @@ test("Enter with a blank name adds nothing", async ({ page }) => {
   expect(await sourceGroups()).toEqual([]);
 });
 
-test("a group gets a readable identifier from its name", async ({ page }) => {
-  await page.goto(address);
-
-  await addGroup(page, "Goethe Zertifikat");
-
-  await expect(groupEntries(page)).toHaveText(["Goethe Zertifikat"]);
-  expect(await sourceGroups()).toEqual([{ id: "goethe-zertifikat", name: "Goethe Zertifikat" }]);
-});
-
-test("umlauts, ß and punctuation become a plain identifier", async ({ page }) => {
+test("a group gets a readable identifier from a name with umlauts, ß and punctuation", async ({ page }) => {
   await page.goto(address);
 
   await addGroup(page, "Größe & Übung: A1!");
@@ -228,25 +211,6 @@ test("a failed addition keeps the name for another try", async ({ page }) => {
   await expect(nameField(page)).toHaveValue("");
 });
 
-test("deletes a source group after confirmation", async ({ page }) => {
-  await createSourceGroup({ id: "goethe", name: "Goethe" });
-
-  await page.goto(address);
-  await expect(groupEntries(page)).toHaveText(["Goethe"]);
-
-  await deleteButton(page, "Goethe").click();
-
-  await expect(confirmation(page)).toBeVisible();
-  await expect(confirmation(page).getByText('Delete source group "Goethe"?', { exact: true })).toBeVisible();
-
-  await answer(page, "Yes");
-
-  await expect(confirmation(page)).toHaveCount(0);
-  await expect(emptyState(page)).toBeVisible();
-  await expect(page.getByText("Goethe", { exact: true })).toHaveCount(0);
-  expect(await sourceGroups()).toEqual([]);
-});
-
 test("deletes only the chosen group", async ({ page }) => {
   await createSourceGroup({ id: "goethe", name: "Goethe" });
   await createSourceGroup({ id: "menschen", name: "Menschen" });
@@ -278,43 +242,30 @@ test("answering No or pressing Escape keeps the group", async ({ page }) => {
   expect(await sourceGroups()).toEqual([{ id: "goethe", name: "Goethe" }]);
 });
 
-test("the name of a deleted group can be used again", async ({ page }) => {
+test("deletes a source group after confirmation, and its name can be used again", async ({ page }) => {
   await createSourceGroup({ id: "goethe", name: "Goethe" });
   await page.goto(address);
+  await expect(groupEntries(page)).toHaveText(["Goethe"]);
 
   await deleteButton(page, "Goethe").click();
+
+  await expect(confirmation(page)).toBeVisible();
+  await expect(confirmation(page).getByText('Delete source group "Goethe"?', { exact: true })).toBeVisible();
+
   await answer(page, "Yes");
+
+  await expect(confirmation(page)).toHaveCount(0);
   await expect(emptyState(page)).toBeVisible();
+  await expect(page.getByText("Goethe", { exact: true })).toHaveCount(0);
+  expect(await sourceGroups()).toEqual([]);
+
   await addGroup(page, "Goethe");
 
   await expect(groupEntries(page)).toHaveText(["Goethe"]);
   expect(await sourceGroups()).toEqual([{ id: "goethe", name: "Goethe" }]);
 });
 
-test("deleting a group keeps sources and their cards", async ({ page }) => {
-  await createSourceGroup({ id: "goethe", name: "Goethe" });
-  await createSource({
-    id: "goethe-a1",
-    name: "Goethe A1",
-    languageLevel: "A1",
-    cardTypes: "VOCABULARY",
-    groupId: "goethe",
-  });
-  await createCard(lernen);
-  await page.goto(address);
-
-  await deleteButton(page, "Goethe").click();
-  await answer(page, "Yes");
-  await expect(emptyState(page)).toBeVisible();
-
-  await page.goto("/sources");
-  await expect
-    .poll(() => tableColumns(page.getByRole("table"), ["Name", "Level"]))
-    .toEqual([{ Name: "Goethe A1", Level: "A1" }]);
-  expect(await cardIds("goethe-a1")).toEqual(["lernen-tanulni"]);
-});
-
-test("deleting a group leaves its sources ungrouped", async ({ page }) => {
+test("deleting a group keeps its sources, ungrouped, and their cards", async ({ page }) => {
   await createSourceGroup({ id: "goethe", name: "Goethe" });
   await createSourceGroup({ id: "menschen", name: "Menschen" });
   await createSource({

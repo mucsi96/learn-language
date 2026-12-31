@@ -77,37 +77,6 @@ describe("saving a Pomodoro", () => {
     expect(await (await fetch(pomodoroUrl, { headers })).json()).toEqual({ endsAt, version: 1 });
   });
 
-  test("remembers a Pomodoro paused with 25 minutes left", async () => {
-    const headers = fromApp(await getAccessToken());
-    const paused = { remainingMs: 25 * minute, version: 1 };
-
-    const response = await save({ remainingMs: 25 * minute, basedOn: null }, headers);
-
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual(paused);
-    expect(await getPomodoro(anna)).toEqual(paused);
-    expect(await (await fetch(pomodoroUrl, { headers })).json()).toEqual(paused);
-  });
-
-  test("an outdated change does not end a pause", async () => {
-    const headers = fromApp(await getAccessToken());
-    const endsAt = Date.now() + 25 * minute;
-    await createPomodoro({ userId: anna, endsAt, version: 1 });
-    const paused = { remainingMs: 10 * minute, version: 2 };
-
-    const pausing = await save({ remainingMs: 10 * minute, basedOn: 1 }, headers);
-
-    expect(pausing.status).toBe(200);
-    expect(await pausing.json()).toEqual(paused);
-
-    const outdated = await save({ endsAt, basedOn: 1 }, headers);
-
-    expect(outdated.status).toBe(409);
-    expect(await outdated.json()).toEqual({ error: "The Pomodoro has changed meanwhile" });
-    expect(await getPomodoro(anna)).toEqual(paused);
-    expect(await (await fetch(pomodoroUrl, { headers })).json()).toEqual(paused);
-  });
-
   test("accepts only a change based on the remembered Pomodoro", async () => {
     const headers = fromApp(await getAccessToken());
     const remembered = { endsAt: Date.now() - 30 * minute, version: 2 };

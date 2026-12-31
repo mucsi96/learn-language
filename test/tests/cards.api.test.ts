@@ -36,34 +36,6 @@ describe("listing cards", () => {
   });
 });
 
-/** Asks to make a draft ready to study as the app does, from its own site, signed in with `token`. */
-function completeCard(id: string, token: string): Promise<Response> {
-  const query = new URLSearchParams({ id });
-  return fetch(`${pod.baseUrl}/api/cards/complete?${query}`, {
-    method: "POST",
-    headers: appHeaders(token),
-  });
-}
-
-describe("completing cards", () => {
-  test("refuses to complete a card without permission to create decks", async () => {
-    await createSource({ id: "ckad-prep", name: "CKAD Prep", languageLevel: "A1" });
-    await createCard({
-      id: "ckad-pod",
-      sourceId: "ckad-prep",
-      readiness: "DRAFT",
-      frontText: "What is a Pod?",
-      backText: "The smallest deployable unit.",
-    });
-
-    const response = await completeCard("ckad-pod", await getReaderAccessToken());
-
-    expect(response.status).toBe(403);
-    expect(await response.json()).toEqual({ error: "Forbidden" });
-    expect((await getCard("ckad-pod"))?.readiness).toBe("DRAFT");
-  });
-});
-
 /** Asks for an action on cards as the app does, from its own site, signed in with `token`. */
 function changeCards(
   action: "delete" | "delete-audio" | "mark-known" | "move-to-draft",

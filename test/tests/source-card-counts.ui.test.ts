@@ -61,7 +61,7 @@ async function expectCkadPrep(page: Page, counts: { Cards: string; Attention: st
     .toEqual([{ Name: "CKAD Prep", ...counts }]);
 }
 
-test("shows how many cards each source holds", async ({ page }) => {
+test("shows how many cards each source holds, and only 0 for a source without cards", async ({ page }) => {
   await createSource(goetheA1);
   await createSource(goetheA2);
   await createSource(goetheB1);
@@ -78,11 +78,11 @@ test("shows how many cards each source holds", async ({ page }) => {
   await page.goto("/sources");
 
   await expect
-    .poll(() => tableColumns(sourcesTable(page), ["Name", "Cards", "Readiness"]))
+    .poll(() => tableColumns(sourcesTable(page), ["Name", "Cards", "States", "Readiness"]))
     .toEqual([
-      { Name: "Goethe A1", Cards: "2", Readiness: "Ready 2" },
-      { Name: "Goethe A2", Cards: "1", Readiness: "Ready 1" },
-      { Name: "Goethe B1", Cards: "0", Readiness: "" },
+      { Name: "Goethe A1", Cards: "2", States: "2", Readiness: "Ready 2" },
+      { Name: "Goethe A2", Cards: "1", States: "1", Readiness: "Ready 1" },
+      { Name: "Goethe B1", Cards: "0", States: "", Readiness: "" },
     ]);
 });
 
@@ -140,16 +140,6 @@ test("shows how many drafts a source holds", async ({ page }) => {
   await expect(draftCount(page, "Goethe A2")).toHaveCount(0);
 });
 
-test("shows only the readiness its cards have", async ({ page }) => {
-  await createSource(goetheA1);
-  await createVocabularyCard({ id: "test-ready-1", word: "ready1", sourcePageNumber: 9 });
-  await createVocabularyCard({ id: "test-known-1", word: "known1", sourcePageNumber: 9, readiness: "KNOWN" });
-
-  await page.goto("/sources");
-
-  await expect(readinessCounts(page, "Goethe A1")).toHaveText(["Ready 1", "Known 1"]);
-});
-
 test("shows all four kinds of readiness in order", async ({ page }) => {
   await createSource(goetheA1);
   const cards = {
@@ -173,7 +163,7 @@ test("shows all four kinds of readiness in order", async ({ page }) => {
   expect(await tableColumns(sourcesTable(page), ["Name", "Cards"])).toEqual([{ Name: "Goethe A1", Cards: "10" }]);
 });
 
-test("counts learning states of ready cards only", async ({ page }) => {
+test("counts learning states of ready cards only and shows only the readiness its cards have", async ({ page }) => {
   await createSource(goetheA1);
   const onPage9 = { sourcePageNumber: 9 };
   await createVocabularyCard({ id: "test-new-1", word: "neu1", state: "NEW", ...onPage9 });
@@ -255,16 +245,6 @@ test("shows no state counts without ready cards", async ({ page }) => {
   await expect
     .poll(() => tableColumns(sourcesTable(page), ["Name", "Cards", "States"]))
     .toEqual([{ Name: "Goethe A1", Cards: "1", States: "" }]);
-});
-
-test("a source without cards shows only 0 cards", async ({ page }) => {
-  await createSource(goetheB1);
-
-  await page.goto("/sources");
-
-  await expect
-    .poll(() => tableColumns(sourcesTable(page), ["Name", "Cards", "States", "Readiness"]))
-    .toEqual([{ Name: "Goethe B1", Cards: "0", States: "", Readiness: "" }]);
 });
 
 test("the counts follow an import", async ({ page }) => {

@@ -92,16 +92,6 @@ test("long statistics scroll below the header on a small phone", async ({ page }
   expect(await profileMenu(page).boundingBox()).toEqual(before);
 });
 
-test("revealing a card does not change the flashcard's size", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await studySentence(page);
-  const hidden = await edges(flashcard(page));
-
-  await revealSentence(page);
-
-  expect(await edges(flashcard(page))).toEqual(hidden);
-});
-
 test("the flashcard keeps its margins on each screen", async ({ page }) => {
   const screens = [
     { width: 1440, height: 900, margin: 136 },
@@ -154,7 +144,7 @@ test("everything is clear of the cutout on a phone held sideways", async ({ page
   expect(await controlsBottom(page)).toBeCloseTo(390 - 37);
 });
 
-test("the card and the dots stay in place when revealing and hiding", async ({ page }) => {
+test("the card keeps its size and place, and the dots theirs, when revealing and hiding", async ({ page }) => {
   await studySentence(page);
 
   for (const viewport of [
@@ -316,7 +306,9 @@ function expectControlsInRow({
 }
 
 for (const card of layoutCards) {
-  test(`the controls line up with the card on wide screens: ${card.type}`, async ({ page }) => {
+  test(`the controls line up with the card and are large enough to tap on wide and narrow screens: ${card.type}`, async ({
+    page,
+  }) => {
     await studyLayoutCard(page, card);
 
     for (const viewport of [
@@ -332,10 +324,6 @@ for (const card of layoutCards) {
       expect(places.dueCards.right).toBeCloseTo(places.incorrect.left - 8, tenth);
       expect(middle(places.dueCards)).toBeCloseTo(middle(places.incorrect), tenth);
     }
-  });
-
-  test(`the controls line up with the card on narrow screens: ${card.type}`, async ({ page }) => {
-    await studyLayoutCard(page, card);
 
     for (const viewport of [
       { width: 767, height: 1024 },
@@ -351,20 +339,6 @@ for (const card of layoutCards) {
     }
   });
 }
-
-test("the grading buttons are large enough to tap", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await studySentence(page);
-  await revealSentence(page);
-
-  expectSameSize(await edges(incorrectButton(page)), await edges(correctButton(page)), 44);
-
-  await page.setViewportSize({ width: 768, height: 1024 });
-  await expect(async () => {
-    expect((await edges(flashcard(page))).right).toBeCloseTo(768 - 16);
-    expectSameSize(await edges(incorrectButton(page)), await edges(correctButton(page)), 48);
-  }).toPass({ timeout: 5000 });
-});
 
 /** A ready simple card of the source Study layout, new and due now, whose front shows `front`. */
 function simpleLayoutCard({

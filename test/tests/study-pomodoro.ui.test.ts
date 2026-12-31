@@ -168,6 +168,15 @@ async function expectOffered(page: Page, entry: "Pause Pomodoro" | "Resume Pomod
   await expect(page.getByRole("menu")).toHaveCount(0);
 }
 
+/** Checks that the profile menu offers no entry of the Pomodoro, and closes it. */
+async function expectNoPomodoroEntries(page: Page): Promise<void> {
+  await profileMenu(page).click();
+  await expect(settingsEntry(page)).toBeVisible();
+  await expect(pomodoroEntries(page)).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+}
+
 /** The page's own time, in milliseconds since 1970. */
 const pageTime = (page: Page) => page.evaluate(() => Date.now());
 
@@ -852,7 +861,7 @@ test("a first Pomodoro that cannot be saved is not shown", async ({ page }) => {
   await expect(pomodoro(page)).toHaveCount(0);
 });
 
-test("a failed loading offers a retry", async ({ page }) => {
+test("a failed loading offers a retry, and no Pomodoro entries until it works", async ({ page }) => {
   await createSource(goetheA1);
   const remembered = { endsAt: Date.now() + 15 * minute, version: 1 };
   await createPomodoro({ userId: anna, ...remembered });
@@ -863,6 +872,7 @@ test("a failed loading offers a retry", async ({ page }) => {
   await expect(loadFailure(page)).toBeVisible();
   await expect(loadFailure(page).getByRole("button", { name: "Retry Pomodoro", exact: true })).toBeVisible();
   await expect(pomodoro(page)).toHaveCount(0);
+  await expectNoPomodoroEntries(page);
 
   await startButton(page).click();
 
@@ -883,6 +893,7 @@ test("a failed loading offers a retry", async ({ page }) => {
   await retryButton(page).click();
 
   await expectProgress(page, 40);
+  await expectOffered(page, "Pause Pomodoro");
   await expect(page.getByText("Could not load Pomodoro.")).toHaveCount(0);
   await expect(retryButton(page)).toHaveCount(0);
   expect(await getPomodoro(anna)).toEqual(remembered);
@@ -1091,14 +1102,16 @@ test("a Pomodoro runs past midnight", async ({ page }) => {
   await expectProgress(page, 60);
 });
 
-test("the Pomodoro is out of sight on other pages", async ({ page }) => {
+test("the Pomodoro and its menu entries are out of sight on other pages", async ({ page }) => {
   await studyLernen(page);
   await expectProgress(page, 0);
+  await expectOffered(page, "Pause Pomodoro");
 
   await homeLink(page).click();
 
   await expect(goetheA1Tile(page)).toBeVisible();
   await expect(pomodoro(page)).toHaveCount(0);
+  await expectNoPomodoroEntries(page);
 
   await goetheA1Tile(page).click();
 
@@ -1108,6 +1121,7 @@ test("the Pomodoro is out of sight on other pages", async ({ page }) => {
   await profileMenu(page).click();
   await page.getByRole("menuitem", { name: "Sources", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Sources", exact: true })).toBeVisible();
+  await expectNoPomodoroEntries(page);
   await page.clock.fastForward("25:00");
 
   await expect(pomodoro(page)).toHaveCount(0);
@@ -1120,6 +1134,8 @@ test("the Pomodoro is out of sight on other pages", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Sources", exact: true })).toHaveCount(0);
   await expect(pomodoro(page)).toHaveCount(0);
   await expect(breakAnnouncement(page)).toHaveCount(0);
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expectNoPomodoroEntries(page);
 
   await page.goBack();
   await expect(page.getByRole("heading", { name: "Sources", exact: true })).toBeVisible();
@@ -1128,58 +1144,6 @@ test("the Pomodoro is out of sight on other pages", async ({ page }) => {
   await expect(page).toHaveURL(studyPath);
   await expectProgress(page, 100);
   await expect(breakAnnouncement(page)).toHaveCount(1);
-});
-
-test("other pages offer no Pomodoro entries", async ({ page }) => {
-  await studyLernen(page);
-  await expectProgress(page, 0);
-  await profileMenu(page).click();
-  await expect(resetEntry(page)).toBeVisible();
-  await page.keyboard.press("Escape");
-
-  await homeLink(page).click();
-  await expect(goetheA1Tile(page)).toBeVisible();
-  await profileMenu(page).click();
-
-  await expect(settingsEntry(page)).toBeVisible();
-  await expect(pomodoroEntries(page)).toHaveCount(0);
-
-  await page.getByRole("menuitem", { name: "Sources", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Sources", exact: true })).toBeVisible();
-  await profileMenu(page).click();
-
-  await expect(settingsEntry(page)).toBeVisible();
-  await expect(pomodoroEntries(page)).toHaveCount(0);
-
-  await settingsEntry(page).click();
-  await expect(page).toHaveURL(/\/settings/);
-  await expect(page.getByRole("menu")).toHaveCount(0);
-  await profileMenu(page).click();
-
-  await expect(settingsEntry(page)).toBeVisible();
-  await expect(pomodoroEntries(page)).toHaveCount(0);
-});
-
-test("no Pomodoro entries until loading works", async ({ page }) => {
-  await createSource(goetheA1);
-  await createPomodoro({ userId: anna, endsAt: Date.now() + 15 * minute });
-  await failPomodoro(page, "GET");
-  await page.goto(studyPath);
-  await expect(loadFailure(page)).toBeVisible();
-
-  await profileMenu(page).click();
-
-  await expect(settingsEntry(page)).toBeVisible();
-  await expect(pomodoroEntries(page)).toHaveCount(0);
-
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("menu")).toHaveCount(0);
-  await page.unroute(pomodoroRoute);
-  await retryButton(page).click();
-  await expectProgress(page, 40);
-  await profileMenu(page).click();
-
-  await expect(pomodoroEntries(page)).toHaveText(["Reset Pomodoro", "Pause Pomodoro"]);
 });
 
 test("the profile menu's entries follow the Pomodoro", async ({ page }) => {
@@ -1961,7 +1925,9 @@ for (const { width, height, top } of [
   { width: 768, height: 1024, top: 24 },
   { width: 390, height: 844, top: 47 },
 ]) {
-  test(`the header's controls stay inside the safe area: ${width} by ${height}`, async ({ page }) => {
+  test(`the header's controls stay inside the safe area and the Pomodoro entries are usable: ${width} by ${height}`, async ({
+    page,
+  }) => {
     await createThirtyCards();
     await page.setViewportSize({ width, height });
     await keepScreenAreas(page, { top });
@@ -1970,6 +1936,7 @@ for (const { width, height, top } of [
     await startButton(page).click();
 
     await expect(flashcard(page)).toContainText("szó");
+    await expectProgress(page, 0);
     await expectAlongBottomEdge(page, { width, height });
     await expectNoTimeWrittenOut(page);
     for (const control of [homeLink(page), profileMenu(page)]) {
@@ -1984,19 +1951,6 @@ for (const { width, height, top } of [
     await expect(dueCards(page)).toBeInViewport({ ratio: 1 });
     expect((await edges(dueCards(page))).top).toBeGreaterThanOrEqual((await edges(flashcard(page))).bottom);
     await expect(page.getByRole("banner").getByRole("listitem")).toHaveCount(0);
-
-    await profileMenu(page).click();
-
-    await expect(page.getByRole("menuitem", { name: "Settings", exact: true })).toBeVisible();
-  });
-
-  test(`the Pomodoro entries are usable: ${width} by ${height}`, async ({ page }) => {
-    await createThirtyCards();
-    await page.setViewportSize({ width, height });
-    await keepScreenAreas(page, { top });
-    await page.goto(studyPath);
-    await startButton(page).click();
-    await expectProgress(page, 0);
 
     await profileMenu(page).click();
 

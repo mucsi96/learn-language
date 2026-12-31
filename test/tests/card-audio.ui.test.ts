@@ -519,18 +519,19 @@ test("reports that counting failed and keeps the page", async ({ page }) => {
   await expect(limitReached(page)).toHaveCount(0);
 });
 
-test("all four texts of a card get audio", async ({ page }) => {
+test("all four texts of a card get audio with Eleven v3", async ({ page }) => {
   await createBothVoices();
   await createReviewed(verstehen);
 
   await generateAudio(page, 1);
 
   await expectSuccess(page, 1);
-  expect(await readTexts("verstehen-erteni")).toEqual([
-    ["Ich verstehe Deutsch.", "de"],
-    ["verstehen", "de"],
-    ["Értem a németet.", "hu"],
-    ["érteni", "hu"],
+  const model = "eleven_v3";
+  expect(await cardAudio("verstehen-erteni")).toMatchObject([
+    { text: "Ich verstehe Deutsch.", language: "de", voiceId: testVoiceDe.id, model },
+    { text: "verstehen", language: "de", voiceId: testVoiceDe.id, model },
+    { text: "Értem a németet.", language: "hu", voiceId: testVoiceHu.id, model },
+    { text: "érteni", language: "hu", voiceId: testVoiceHu.id, model },
   ]);
   await expectPlayable(page, "verstehen-erteni");
 });
@@ -1117,7 +1118,6 @@ test("the voices of the speaker's gender take turns", async ({ page }) => {
 });
 
 for (const { name: model, label } of [
-  { name: "eleven_v3", label: "Eleven v3" },
   { name: "eleven_v4", label: "Eleven v4" },
   { name: "eleven_turbo_v2_5", label: "Eleven Turbo v2.5" },
 ]) {
@@ -1305,15 +1305,6 @@ test("deletes audio the card no longer needs", async ({ page }) => {
     ["Haus", "de"],
   ]);
   expect(await cardAudio("haus")).toContainEqual(audioOfHaus);
-});
-
-test("opens the progress dialog", async ({ page }) => {
-  await createBothVoices();
-  await createReviewed({ ...verstehen, examples: [] });
-
-  await generateAudio(page, 1);
-
-  await expect(audioDialog(page).getByRole("heading", { name: "Creating Audio", exact: true })).toBeVisible();
 });
 
 test("shows the progress of every card", async ({ page }) => {
@@ -1841,11 +1832,12 @@ async function clearTodaysLogs(page: Page): Promise<void> {
   await expect.poll(rememberedCalls).toEqual([]);
 }
 
-test("the dialog stays until all cards are finished", async ({ page }) => {
+test("the progress dialog opens and stays until all cards are finished", async ({ page }) => {
   await createVoices([germanVoice]);
   await createReviewed({ id: "haus", word: "Haus" });
   await holdSpeech(testVoiceDe.id);
   await generateAudio(page, 1);
+  await expect(audioDialog(page).getByRole("heading", { name: "Creating Audio", exact: true })).toBeVisible();
   await expect(mark(page, "Haus")).toHaveAccessibleDescription(/^In progress\./);
 
   await page.keyboard.press("Escape");

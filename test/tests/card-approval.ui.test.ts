@@ -136,8 +136,8 @@ async function answerDeleting(page: Page, card: Locator, answer: "Yes" | "No"): 
   await confirmation(page).getByRole("button", { name: answer, exact: true }).click();
 }
 
-/** Adds Goethe A1 with organisieren-szervezni waiting in review. */
-function createOrganisieren({ favourite }: { favourite: boolean }): Promise<void> {
+/** Adds Goethe A1 with organisieren-szervezni waiting in review, with a favourite picture. */
+function createOrganisieren(): Promise<void> {
   return createCardInReview({
     id: "organisieren-szervezni",
     word: "organisieren",
@@ -145,7 +145,7 @@ function createOrganisieren({ favourite }: { favourite: boolean }): Promise<void
     english: "to organize",
     swissGerman: "organisiere",
     sentence: "Wir organisieren eine Veranstaltung.",
-    favourite,
+    favourite: true,
   });
 }
 
@@ -565,20 +565,9 @@ test("a card can be approved once the daily image limit is reached", async ({ pa
   await expect(approved(page)).toBeVisible();
 });
 
-test("a favourite picture makes approval available", async ({ page }) => {
-  await createCardInReview({
-    id: "kontrollieren-iranyitani",
-    word: "kontrollieren",
-    sentence: "Sie kontrolliert alles genau.",
-  });
-  await page.goto(reviewAddress);
-
-  await favouriteButton(page).click();
-
-  await expect(approveButton(page)).toBeEnabled();
-});
-
-test("taking the favourite mark away makes approval unavailable", async ({ page }) => {
+test("a favourite picture makes approval available, and taking the mark away makes it unavailable", async ({
+  page,
+}) => {
   await createCardInReview({ id: "bewerten-ertekelni", word: "bewerten", sentence: "Wir bewerten die Leistung." });
   await page.goto(reviewAddress);
   await expect(approveButton(page)).toBeDisabled();
@@ -682,30 +671,15 @@ test("an approved card is reviewed and keeps its progress", async ({ page }) => 
   await expect(tile.getByRole("listitem")).toHaveCount(0);
 });
 
-test("approving saves the changed translation", async ({ page }) => {
-  await createOrganisieren({ favourite: false });
-  await page.goto(reviewAddress);
-
-  await field(page, "Hungarian translation").fill("megszervezni");
-  await favouriteButton(page).click();
-  await approveButton(page).click();
-
-  await expect(approved(page)).toBeVisible();
-  expect((await getCard("organisieren-szervezni"))?.readiness).toBe("REVIEWED");
-  expect((await storedVocabulary("organisieren-szervezni")).translation).toEqual({
-    hu: "megszervezni",
-    en: "to organize",
-    ch: "organisiere",
-  });
-});
-
-test("changes are saved only on approval", async ({ page }) => {
+test("approving saves the changes, and nothing is saved before", async ({ page }) => {
   await createCardInReview({
     id: "lernen-tanulni",
     word: "lernen",
     wordType: "VERB",
     forms: ["lernt", "lernte", "gelernt"],
     hungarian: "tanulni",
+    english: "to learn",
+    swissGerman: "lerne",
     sentence: "Ich lerne Deutsch.",
   });
   const before = await getCard("lernen-tanulni");
@@ -721,10 +695,9 @@ test("changes are saved only on approval", async ({ page }) => {
 
   await expect(approved(page)).toBeVisible();
   expect((await getCard("lernen-tanulni"))?.readiness).toBe("REVIEWED");
-  expect(await storedVocabulary("lernen-tanulni")).toMatchObject({
-    translation: { hu: "megtanulni" },
-    forms: ["lernt", "lernte", "gelernt"],
-  });
+  const { translation, forms } = await storedVocabulary("lernen-tanulni");
+  expect(translation).toEqual({ hu: "megtanulni", en: "to learn", ch: "lerne" });
+  expect(forms).toEqual(["lernt", "lernte", "gelernt"]);
 });
 
 test("an approved card stays highlighted until the page is reloaded", async ({ page }) => {
@@ -864,7 +837,7 @@ test("approves a card while another picture is still being made", async ({ page 
 });
 
 test("a failed approval keeps the card and its changes", async ({ page }) => {
-  await createOrganisieren({ favourite: true });
+  await createOrganisieren();
   const before = await getCard("organisieren-szervezni");
   const fail = await failWhenTold(page, "**/api/card/approve?*");
   await page.goto(reviewAddress);
@@ -889,7 +862,7 @@ test("a failed approval keeps the card and its changes", async ({ page }) => {
 });
 
 test("a card being saved cannot be approved until that ends", async ({ page }) => {
-  await createOrganisieren({ favourite: true });
+  await createOrganisieren();
   const fail = await failWhenTold(page, "**/api/card?*");
   await page.goto(reviewAddress);
   const card = reviewCard(page, "organisieren");
@@ -907,7 +880,7 @@ test("a card being saved cannot be approved until that ends", async ({ page }) =
 });
 
 test("a card that no longer waits in review is not approved", async ({ page }) => {
-  await createOrganisieren({ favourite: true });
+  await createOrganisieren();
   await page.goto(reviewAddress);
   const card = reviewCard(page, "organisieren");
   await hungarian(card).fill("megszervezni");

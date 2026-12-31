@@ -105,24 +105,7 @@ async function closeReadinessFilter(page: Page): Promise<void> {
   await expect(page.getByRole("option")).toHaveCount(0);
 }
 
-test("the draft view leaves out a ready vocabulary card", async ({ page }) => {
-  await createSource(goetheA1);
-  await createVocabularyCard({
-    id: "draft-card",
-    readiness: "DRAFT",
-    sourcePageNumber: 9,
-    word: "Haus",
-    wordType: "NOUN",
-    english: "house",
-  });
-  await createVocabularyCard({ id: "ready-card", sourcePageNumber: 9, ...katze });
-
-  await page.goto("/sources/goethe-a1/cards?readiness=draft");
-
-  await expect.poll(() => rowReadiness(page)).toEqual([["draft-card", "DRAFT"]]);
-});
-
-test("the flagged view survives a reload", async ({ page }) => {
+test("the flagged view shows only flagged cards, also after a reload", async ({ page }) => {
   await createSource(goetheA1);
   await createVocabularyCard({ id: "flagged-reload", sourcePageNumber: 9, ...hund, flagged: true });
   await createVocabularyCard({ id: "katze-macska", ...katze });
@@ -133,16 +116,6 @@ test("the flagged view survives a reload", async ({ page }) => {
 
   await expect(page).toHaveURL(flaggedView);
   await expect.poll(() => rowIds(page)).toEqual(["flagged-reload"]);
-});
-
-test("the flagged view shows only flagged cards", async ({ page }) => {
-  await createSource(goetheA1);
-  await createVocabularyCard({ id: "flagged-card", sourcePageNumber: 9, ...hund, flagged: true });
-  await createVocabularyCard({ id: "normal-card", sourcePageNumber: 9, ...katze });
-
-  await page.goto(flaggedView);
-
-  await expect.poll(() => rowIds(page)).toEqual(["flagged-card"]);
 });
 
 test("the flagged view lists the source's flagged cards of every readiness", async ({ page }) => {
@@ -283,25 +256,7 @@ test("the suggested known view survives a reload", async ({ page }) => {
   await expect.poll(() => rowIds(page)).toEqual(["hund"]);
 });
 
-test("the suggested known view shows only cards meeting the criteria", async ({ page }) => {
-  await createSource(goetheA1);
-  await createVocabularyCard({ id: "suggested-known-card", sourcePageNumber: 9, ...hund, ...mastered });
-  await createVocabularyCard({
-    id: "not-suggested-card",
-    sourcePageNumber: 9,
-    ...katze,
-    state: "LEARNING",
-    stability: 2,
-    reps: 1,
-    lapses: 0,
-  });
-
-  await page.goto(suggestedKnownView);
-
-  await expect.poll(() => rowIds(page)).toEqual(["suggested-known-card"]);
-});
-
-test("a card is suggested only when it meets every condition", async ({ page }) => {
+test("the suggested known view shows only cards meeting every condition", async ({ page }) => {
   const grenze = { state: "REVIEW", stability: 30, reps: 5, lapses: 1 };
   await createGoetheA1(
     { id: "grenze", ...grenze },

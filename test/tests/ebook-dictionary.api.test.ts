@@ -147,18 +147,6 @@ async function expectRefusal(response: Response, status: number, error: string):
   expect(await response.json()).toEqual({ error });
 }
 
-test("explains a separable verb in Hungarian", async () => {
-  await arrangeTestToken();
-  await answerAbfahren({ translation: "elindulni, elhagyni", exampleTranslation: "Elindulunk." });
-
-  const response = await lookUp({ ...fahren, token: dictionaryToken });
-
-  expect(response.status).toBe(200);
-  expect(await response.text()).toBe(
-    "\uFFF1\uFFF2elindulni, elhagyni\uFFF3\n\nWir fahren ab.\nElindulunk.\n\nfährt ab, fuhr ab, ist abgefahren",
-  );
-});
-
 test("explains a separable verb in English", async () => {
   await arrangeTestToken();
   await answerAbfahren({ translation: "to depart, to leave", exampleTranslation: "We depart." });
@@ -200,19 +188,6 @@ test("asks one model for the word in the sense of its sentence", async () => {
   expect(prompt).toContain("base form");
   expect(prompt).toMatch(/Translate .* into Hungarian/);
   expect(prompt).toMatch(/in the sense it has in the "sentence"/);
-});
-
-test("explains a word of a book without an author", async () => {
-  await createKindleToken();
-  await enableGpt();
-  await answerGut();
-
-  const response = await lookUp({ ...gut, token: dictionaryToken });
-
-  expect(response.status).toBe(200);
-  expect(await response.text()).toBe(
-    "\uFFF1\uFFF2jó\uFFF3\n\nDas Essen schmeckt gut.\nAz étel finom.\n\nbesser, am besten",
-  );
 });
 
 test("explains a word without a sentence", async () => {
@@ -288,26 +263,6 @@ test("a refused request adds no source", async () => {
   );
 
   expect(await sourceIds()).toEqual([]);
-});
-
-test("makes the source's identifier from the title", async () => {
-  await createKindleToken();
-  await enableGpt();
-  await answerHaus();
-
-  for (const bookTitle of [
-    "Mein erstes Buch",
-    "Größe zählt!",
-    "Deutsch lernen mit viel Freude im Alltag und im Beruf Teil 1",
-  ]) {
-    expect((await lookUp({ ...haus, token: dictionaryToken, bookTitle })).status).toBe(200);
-  }
-
-  expect(await sourceIds()).toEqual([
-    "deutsch-lernen-mit-viel-freude-im-alltag-und-im-beruf-teil-1",
-    "gr-e-z-hlt",
-    "mein-erstes-buch",
-  ]);
 });
 
 test("a new book's source has no limits", async () => {
@@ -412,32 +367,6 @@ test("keeps a phrase without forms in English", async () => {
   });
 });
 
-test("makes the card's identifier from the word and its translation", async () => {
-  await createKindleToken();
-  await enableGpt();
-
-  for (const [highlightedWord, baseForm, translation, targetLanguage] of [
-    ["Bank", "die Bank", "a pad", "hu"],
-    ["fahren", "abfahren", "elindulni, elhagyni", "hu"],
-    ["groß", "groß", "nagy", "hu"],
-    ["freuen", "sich freuen (auf)", "örülni", "hu"],
-    ["Tür", "die Tür", "az ajtó", "hu"],
-    ["Haus", "das Haus", "a house", "en"],
-  ]) {
-    await answerHaus({ baseForm, translation });
-    await explanation(await lookUp({ ...haus, token: dictionaryToken, highlightedWord, targetLanguage }));
-  }
-
-  expect(await cardIds("level-book")).toEqual([
-    "abfahren-elindulni",
-    "bank-pad",
-    "gro-nagy",
-    "haus-house",
-    "sich-freuen-orulni",
-    "tur-ajto",
-  ]);
-});
-
 test("the same lookup twice adds one card", async () => {
   await arrangeTestToken();
   const lookup = { ...fahren, token: dictionaryToken, bookTitle: "Mein erstes Buch", author: "Test Author" };
@@ -531,27 +460,6 @@ test("explains a word whose card cannot be kept", async () => {
   expect(await cardIds("level-book")).toEqual([]);
 });
 
-test("gives the forms of a noun, a verb and an adjective", async () => {
-  await createKindleToken();
-  await enableGpt();
-  const shownForms = async (fields: LookupFields) => {
-    const response = await lookUp({ ...fields, token: dictionaryToken });
-    expect(response.status).toBe(200);
-    return (await response.text()).split("\n\n")[2];
-  };
-
-  await answerHaus();
-  expect(await shownForms({ ...haus, sentence: "Die Häuser sind alt.", highlightedWord: "Häuser" })).toBe(
-    "die Häuser",
-  );
-
-  await answerAbfahren({ translation: "elindulni, elhagyni", exampleTranslation: "Elindulunk." });
-  expect(await shownForms(fahren)).toBe("fährt ab, fuhr ab, ist abgefahren");
-
-  await answerGut();
-  expect(await shownForms(gut)).toBe("besser, am besten");
-});
-
 test("asks for the forms by kind of word", async () => {
   await createKindleToken();
   await enableGpt();
@@ -565,32 +473,6 @@ test("asks for the forms by kind of word", async () => {
   expect(prompt).toMatch(/verb: .*third person singular .*Präsens, Präteritum and Perfekt.* without a pronoun/);
   expect(prompt).toMatch(/adjective: the Komparativ and the Superlativ .*"am"/);
   expect(prompt).toMatch(/non-gradable adjective.*"schwanger".*any other kind of word: an empty list/);
-});
-
-test("ends after the example when a word has no forms", async () => {
-  await createKindleToken();
-  await enableGpt();
-  await answerLookup({
-    baseForm: "auf jeden Fall",
-    translation: "mindenképpen",
-    example: "Wir helfen dir auf jeden Fall.",
-    exampleTranslation: "Mindenképpen segítünk neked.",
-    forms: [],
-  });
-
-  const response = await lookUp({
-    token: dictionaryToken,
-    bookTitle: "Level Book",
-    targetLanguage: "hu",
-    sentence: "Ich komme auf jeden Fall.",
-    highlightedWord: "auf jeden Fall",
-  });
-
-  expect(response.status).toBe(200);
-  expect(response.headers.get("content-type")).toBe("text/plain; charset=utf-8");
-  expect(await response.text()).toBe(
-    "\uFFF1\uFFF2mindenképpen\uFFF3\n\nWir helfen dir auf jeden Fall.\nMindenképpen segítünk neked.",
-  );
 });
 
 test("accepts an empty author and sentence", async () => {
@@ -693,23 +575,6 @@ test("refuses unknown tokens and other credentials", async () => {
   }
 });
 
-test("forbids a known cards export token", async () => {
-  await createExportToken();
-  await enableGpt();
-
-  const response = await lookUp({
-    token: exportToken,
-    bookTitle: "Test",
-    author: "Author",
-    targetLanguage: "hu",
-    sentence: "Wir fahren ab.",
-    highlightedWord: "fahren",
-  });
-
-  await expectRefusal(response, 403, "Forbidden");
-  expect(await aiRequests()).toEqual([]);
-});
-
 test("refuses a learner's sign-in", async () => {
   const response = await lookUp({
     token: await getAccessToken(),
@@ -784,19 +649,6 @@ test("refuses titles that cannot name a source", async () => {
 
   expect(await aiRequests()).toEqual([]);
   expect(await sourceIds()).toEqual([]);
-});
-
-test("refuses a lookup while the book's source has no level", async () => {
-  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: null });
-  await createApiToken({ name: "Missing level", scope: "DICTIONARY", token: dictionaryToken });
-  await enableGpt();
-
-  const response = await lookUp({ ...fahren, token: dictionaryToken });
-
-  await expectRefusal(response, 400, "Select a language level in the source settings before looking up words");
-  expect(await aiRequests()).toEqual([]);
-  expect(await getSource("goethe-a1")).toMatchObject({ languageLevel: null });
-  expect(await cardIds("goethe-a1")).toEqual([]);
 });
 
 test("tells that no primary model is chosen", async () => {

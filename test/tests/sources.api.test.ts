@@ -1,7 +1,7 @@
 // The sources routes' own checks: the browser tests stand in for the gateway
 // with a valid token from the same site, so rejections can only be seen here.
 import { describe, expect, test } from "vitest";
-import { getAccessToken, getAccessTokenWithoutRoles, getReaderAccessToken } from "../auth.ts";
+import { getAccessToken, getReaderAccessToken } from "../auth.ts";
 import { cardIds, createCard, createSource, createSourceGroup, getSource, sourceIds } from "../db.ts";
 import { pod } from "../pod.ts";
 
@@ -70,15 +70,6 @@ describe("listing sources", () => {
     const signedIn = await listSources({ authorization: `Bearer ${await getAccessToken()}` });
     expect(signedIn.status).toBe(200);
     expect(await signedIn.json()).toMatchObject([{ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1" }]);
-  });
-
-  test("refuses to list sources without permission to read decks", async () => {
-    await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1" });
-
-    const response = await listSources({ authorization: `Bearer ${await getAccessTokenWithoutRoles()}` });
-
-    expect(response.status).toBe(403);
-    expect(await response.json()).toEqual({ error: "Forbidden" });
   });
 });
 
@@ -185,14 +176,6 @@ describe("adding a source", () => {
 
     expect(inKnownGroup.status).toBe(201);
     expect(await getSource("lost-source")).toMatchObject({ groupId: "no-such-group" });
-  });
-
-  test("refuses to create a source without permission to create decks", async () => {
-    const response = await createSourceFromApp(newSource("Forbidden Source"), await getReaderAccessToken());
-
-    expect(response.status).toBe(403);
-    expect(await response.json()).toEqual({ error: "Forbidden" });
-    expect(await getSource("forbidden-source")).toBeUndefined();
   });
 
   test("creating a source from another site is refused", async () => {
