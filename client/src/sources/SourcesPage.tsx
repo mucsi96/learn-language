@@ -30,6 +30,7 @@ import {
 import { cardsPagePath, type CardView } from "@/cards/api"
 import { pageTitle } from "@/lib/title"
 import { sourceSections } from "@/source-groups/sections"
+import { sourcePagePath } from "@/source-pages/api"
 import { StateCountBadges } from "@/study/StateCountBadges"
 import { AddSourceDialog } from "./AddSourceDialog"
 import {
@@ -324,9 +325,21 @@ function Attention({ source: { id, name, cards } }: { source: Source }) {
 }
 
 /**
- * The actions on one source. The cards of a book come from lookups, so it has
- * no page to import them on.
+ * Where "Pages" leads: to the PDF where the learner left it, or to the page to
+ * import cards on. The cards of a book come from lookups, so it has neither.
  */
+function pagesPath(source: Source): string | null {
+  switch (source.sourceType) {
+    case "PDF":
+      return sourcePagePath(source.id, source.openingPage)
+    case "EBOOK_DICTIONARY":
+      return null
+    default:
+      return jsonPagePath(source.id)
+  }
+}
+
+/** The actions on one source. */
 function SourceActions({
   source,
   onEdit,
@@ -336,6 +349,7 @@ function SourceActions({
   onEdit: () => void
   onDelete: () => void
 }) {
+  const pages = pagesPath(source)
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -353,8 +367,8 @@ function SourceActions({
         <DropdownMenuItem render={<AppLink href={cardsPagePath(source.id)} />}>
           Cards
         </DropdownMenuItem>
-        {source.sourceType !== "EBOOK_DICTIONARY" && (
-          <DropdownMenuItem render={<AppLink href={jsonPagePath(source.id)} />}>
+        {pages !== null && (
+          <DropdownMenuItem render={<AppLink href={pages} />}>
             Pages
           </DropdownMenuItem>
         )}

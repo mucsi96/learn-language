@@ -27,6 +27,10 @@ pub struct Source {
     pub new_card_introduction: String,
     pub learning_partner_id: Option<i32>,
     pub group_id: Option<String>,
+    /// The page a PDF source opens at until one of its pages is visited.
+    pub start_page: Option<i32>,
+    /// The last visited page of a PDF source; none until one is visited.
+    pub bookmarked_page: Option<i32>,
 }
 
 /// Every source with the group it belongs to, if any, in no particular order.

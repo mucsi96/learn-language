@@ -19,6 +19,19 @@ const notifications = (page: Page) =>
 const createGoetheA1 = () =>
   createPdfSource({ id: "goethe-a1", name: "Goethe A1", pdf: textbook(29), startPage: 9, lastVisitedPage: 9 });
 
+/** Opens the actions menu of the source named `name` on the Sources page. */
+async function openActions(page: Page, name: string): Promise<Locator> {
+  await page.goto("/sources");
+  await page.getByRole("button", { name: `Actions for ${name}`, exact: true }).click();
+  return page.getByRole("menu");
+}
+
+/** Chooses "Pages" in the actions menu of the source named `name`. */
+async function openPages(page: Page, name: string): Promise<void> {
+  const menu = await openActions(page, name);
+  await menu.getByRole("menuitem", { name: "Pages", exact: true }).click();
+}
+
 /** How high `locator` is in proportion to its width. */
 async function heightToWidth(locator: Locator): Promise<number> {
   const { top, bottom, width } = await edges(locator);
@@ -41,6 +54,125 @@ async function holdBackPages(page: Page): Promise<() => void> {
   });
   return answer;
 }
+
+test("Pages opens the last visited page with its controls", async ({ page }) => {
+  await createGoetheA1();
+
+  const menu = await openActions(page, "Goethe A1");
+
+  await expect(menu.getByRole("menuitem")).toHaveText(["Cards", "Pages", "Edit", "Delete"]);
+
+  await menu.getByRole("menuitem", { name: "Pages", exact: true }).click();
+
+  await expect(page).toHaveURL("/sources/goethe-a1/pages/9");
+  await expect(heading(page, "Goethe A1")).toBeVisible();
+  await expect(pageText(page, "Seite 9")).toBeVisible();
+  await expect(pageField(page)).toHaveValue("9");
+  const main = page.getByRole("main");
+  const controls = main.getByRole("link").or(main.getByRole("spinbutton"));
+  await expect(controls).toHaveCount(4);
+  for (const [index, name] of ["Previous page", "Page", "Next page", "View all cards"].entries()) {
+    await expect(controls.nth(index)).toBeVisible();
+    await expect(controls.nth(index)).toHaveAccessibleName(name);
+  }
+});
+
+test("a source that was never opened starts at its start page", async ({ page }) => {
+  await createPdfSource({ id: "goethe-b1", name: "Goethe B1", pdf: textbook(104), startPage: 16 });
+
+  await openPages(page, "Goethe B1");
+
+  await expect(pageText(page, "Seite 16")).toBeVisible();
+  await expect(pageField(page)).toHaveValue("16");
+});
+
+test("View all cards opens the source's cards", async ({ page }) => {
+  await createGoetheA1();
+  await openPages(page, "Goethe A1");
+  await expect(viewAllCards(page)).toHaveText("Cards");
+
+  await viewAllCards(page).click();
+
+  await expect(page).toHaveURL("/sources/goethe-a1/cards");
+  await expect(page).toHaveTitle("Cards | Learn language");
+  await expect(heading(page, "Cards")).toBeVisible();
+});
+
+test("shows each piece of text where it is printed", async ({ page }) => {
+  await createGoetheA1();
+
+  await openPages(page, "Goethe A1");
+
+  const word = pageText(page, "die Abfahrt");
+  const example = pageText(page, "Vor der Abfahrt rufe ich an.");
+  const footer = pageText(page, "Seite 9");
+  await expect(word).toBeVisible();
+  await expect(example).toBeVisible();
+  await expect(footer).toBeVisible();
+  const [wordAt, exampleAt, footerAt] = await Promise.all([word, example, footer].map(edges));
+  expect(exampleAt.left).toBeGreaterThan(wordAt.right);
+  expect(exampleAt.top).toBeCloseTo(wordAt.top, 0);
+  expect(footerAt.top).toBeGreaterThan(Math.max(wordAt.bottom, exampleAt.bottom));
+});
+
+test("turns to the previous page", async ({ page }) => {
+  await createGoetheA1();
+  await openPages(page, "Goethe A1");
+  await expect(pageText(page, "Seite 9")).toBeVisible();
+
+  await previousPage(page).click();
+
+  await expect(pageText(page, "Seite 8")).toBeVisible();
+  await expect(pageField(page)).toHaveValue("8");
+});
+
+test("remembers the last visited page", async ({ page }) => {
+  await createGoetheA1();
+  await openPages(page, "Goethe A1");
+  await expect(pageText(page, "Seite 9")).toBeVisible();
+
+  await nextPage(page).click();
+
+  await expect(pageText(page, "Seite 10")).toBeVisible();
+  await expect(pageField(page)).toHaveValue("10");
+
+  await nextPage(page).click();
+
+  await expect(pageText(page, "Seite 11")).toBeVisible();
+
+  await openPages(page, "Goethe A1");
+
+  await expect(pageText(page, "Seite 11")).toBeVisible();
+});
+
+test("sources remember their pages separately", async ({ page }) => {
+  await createGoetheA1();
+  await createPdfSource({ id: "goethe-a2", name: "Goethe A2", pdf: textbook(29), lastVisitedPage: 8 });
+  await page.goto("/sources/goethe-a1/pages/11");
+  await expect(pageText(page, "Seite 11")).toBeVisible();
+
+  await openPages(page, "Goethe A2");
+
+  await expect(pageText(page, "Seite 8")).toBeVisible();
+  await expect(pageField(page)).toHaveValue("8");
+});
+
+test("a file that is not a readable PDF is reported", async ({ page }) => {
+  await createPdfSource({
+    id: "test-source",
+    name: "Test Source",
+    fileName: "test-file.pdf",
+    pdf: Buffer.from("PDF content"),
+  });
+
+  await openPages(page, "Test Source");
+
+  await expect(notifications(page)).toHaveText(/^An error occurred\./);
+  await expect(page).toHaveURL("/sources/test-source/pages/1");
+  await expect(loadingPage(page)).toHaveCount(0);
+  await expect(pageContent(page)).toHaveCount(0);
+  expect(await pdfSettings("test-source")).toMatchObject({ lastVisitedPage: null });
+});
 
 test("the tab title follows the page shown", async ({ page }) => {
   await createGoetheA1();
