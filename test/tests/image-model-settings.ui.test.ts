@@ -2,10 +2,10 @@ import type { Locator, Page } from "@playwright/test";
 import { edges, expectNoSidewaysScrolling, expectWithinScreenWidth } from "../app.ts";
 import {
   forgetImageCountSetup,
-  forgetImageLimits,
-  forgetImageLimitSetup,
+  forgetLimits,
+  forgetLimitSetup,
   imageCounts,
-  imageLimits,
+  storedLimits,
   setImageCounts,
   setImageLimits,
 } from "../db.ts";
@@ -409,8 +409,8 @@ test.describe("on a phone", () => {
 });
 
 test("a newly set up product allows 6 pictures per minute", async ({ page }) => {
-  await forgetImageLimits();
-  await forgetImageLimitSetup();
+  await forgetLimits();
+  await forgetLimitSetup();
   await restart("server");
 
   await page.goto(address);
@@ -420,7 +420,7 @@ test("a newly set up product allows 6 pictures per minute", async ({ page }) => 
 
 test("setting up keeps the limits already stored", async ({ page }) => {
   await setImageLimits({ perMinute: 10, maxConcurrent: 5, daily: 50 });
-  await forgetImageLimitSetup();
+  await forgetLimitSetup();
   await restart("server");
 
   await page.goto(address);
@@ -436,7 +436,7 @@ test("changes only the image rate limit", async ({ page }) => {
   await enter(perMinuteField(page), "15");
 
   await expect
-    .poll(imageLimits)
+    .poll(storedLimits)
     .toEqual({ "image-per-minute": 15, "image-max-concurrent": 2, "image-daily-limit": 20 });
   expect(await rememberedCounts()).toEqual({ "gpt-image-2.6-flare-medium": 3 });
 
@@ -453,7 +453,7 @@ test("Enter saves the image max concurrent requests", async ({ page }) => {
   await maxConcurrentField(page).fill("4");
   await maxConcurrentField(page).press("Enter");
 
-  await expect.poll(imageLimits).toEqual({ "image-per-minute": 0, "image-max-concurrent": 4 });
+  await expect.poll(storedLimits).toEqual({ "image-per-minute": 0, "image-max-concurrent": 4 });
   await expect(maxConcurrentField(page)).toHaveValue("4");
 });
 
@@ -463,7 +463,7 @@ test("changes the image daily limit", async ({ page }) => {
 
   await enter(dailyField(page), "30");
 
-  await expect.poll(imageLimits).toEqual({ "image-per-minute": 0, "image-daily-limit": 30 });
+  await expect.poll(storedLimits).toEqual({ "image-per-minute": 0, "image-daily-limit": 30 });
   await expect(dailyField(page)).toHaveValue("30");
 });
 
@@ -480,7 +480,7 @@ test("limits changed in quick succession all take effect", async ({ page }) => {
   await enter(perMinuteField(page), "12");
 
   await expectLimits(page, { perMinute: 12, maxConcurrent: 4, daily: 30 });
-  expect(await imageLimits()).toEqual(stored);
+  expect(await storedLimits()).toEqual(stored);
 
   answer();
   await expect.poll(() => saved).toEqual([204, 204, 204, 204]);
@@ -498,7 +498,7 @@ test("a limit goes back when saving fails", async ({ page }) => {
 
   await expect(errorNotification(page)).toHaveText(/An error occurred\.\s*Service unavailable/);
   await expectLimits(page, { perMinute: 6, maxConcurrent: 0, daily: 20 });
-  expect(await imageLimits()).toEqual({ "image-per-minute": 6, "image-daily-limit": 20 });
+  expect(await storedLimits()).toEqual({ "image-per-minute": 6, "image-daily-limit": 20 });
 });
 
 test("an empty or negative limit goes back without being saved", async ({ page }) => {
@@ -514,7 +514,7 @@ test("an empty or negative limit goes back without being saved", async ({ page }
 
   await expect(dailyField(page)).toHaveValue("20");
   expect(saves).toEqual([]);
-  expect(await imageLimits()).toEqual({ "image-per-minute": 0, "image-daily-limit": 20 });
+  expect(await storedLimits()).toEqual({ "image-per-minute": 0, "image-daily-limit": 20 });
   await expect(errorNotification(page)).toHaveCount(0);
 });
 
@@ -525,7 +525,7 @@ test("decimals of a limit are dropped", async ({ page }) => {
   await enter(perMinuteField(page), "12.7");
 
   await expect(perMinuteField(page)).toHaveValue("12");
-  await expect.poll(imageLimits).toEqual({ "image-per-minute": 12 });
+  await expect.poll(storedLimits).toEqual({ "image-per-minute": 12 });
 });
 
 test("a placeholder stands in while the limits load", async ({ page }) => {

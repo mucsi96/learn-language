@@ -25,7 +25,7 @@ use crate::voices::VoiceModel;
 mod cost;
 mod store;
 
-pub use store::image_calls_since;
+pub use store::calls_since;
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -169,7 +169,7 @@ async fn add_audio_call(
 /// The kind of model a call was made to, as stored and on the wire.
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "UPPERCASE")]
-enum CallType {
+pub enum CallType {
     Chat,
     Image,
     Audio,

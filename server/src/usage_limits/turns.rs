@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use tokio::sync::Mutex;
 
-use super::{Limits, is_reached};
+use super::{Kind, Limits, is_reached};
 use crate::db::DbPool;
 use crate::error::AppError;
 
@@ -63,7 +63,7 @@ impl ImageTurns {
         // Kept to the end, so that no two callers take the same room.
         let mut granted = self.granted.lock().await;
         let mut conn = pool.get().await?;
-        let limits = Limits::load(&mut conn).await?;
+        let limits = Limits::load(&mut conn, Kind::Images).await?;
         granted.retain(|at| at.elapsed() < MINUTE);
         // Before today's calls: a picture is logged before its turn ends, so one that
         // finishes in between is counted twice, which only means waiting, and never missed.

@@ -64,13 +64,14 @@ pub async fn add(conn: &mut AsyncPgConnection, call: NewCall<'_>) -> diesel::Que
     Ok(())
 }
 
-/// How many of the remembered calls for a picture were made at `start` or later.
-pub async fn image_calls_since(
+/// How many of the remembered calls of `call_type` were made at `start` or later.
+pub async fn calls_since(
     conn: &mut AsyncPgConnection,
+    call_type: CallType,
     start: DateTime<Utc>,
 ) -> diesel::QueryResult<i64> {
     model_usage_logs::table
-        .filter(model_usage_logs::model_type.eq(CallType::Image.as_str()))
+        .filter(model_usage_logs::model_type.eq(call_type.as_str()))
         .filter(model_usage_logs::created_at.ge(start.naive_utc()))
         .count()
         .get_result(conn)

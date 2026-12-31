@@ -13,9 +13,9 @@ use crate::ai::{AiClient, Picture};
 use crate::chat_answers::{self, Failure};
 use crate::chat_model_settings::{ChatModel, ChatTask};
 use crate::db::DbPool;
-use crate::image_limits::{ImageTurns, Next, Turn};
 use crate::image_model_settings::{self, ImageModel};
 use crate::model_usage;
+use crate::usage_limits::{ImageTurns, Next, Turn};
 
 /// How soon a waiting picture of a draft tries again to get its turn.
 const RETRY_INTERVAL: Duration = Duration::from_secs(1);
