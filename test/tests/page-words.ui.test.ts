@@ -376,9 +376,9 @@ test("asks for dictionary forms of learning material", async ({ page }) => {
 
 test("asks for the forms of nouns and verbs", async ({ page }) => {
   const words = [
-    { word: "das Angebot", forms: ["die Angebote"] },
-    { word: "aufnehmen", forms: ["nimmt auf", "nahm auf", "hat aufgenommen"] },
-    { word: "aber", forms: [] },
+    { word: "das Angebot", forms: ["die Angebote"], examples: [] },
+    { word: "aufnehmen", forms: ["nimmt auf", "nahm auf", "hat aufgenommen"], examples: [] },
+    { word: "aber", forms: [], examples: [] },
   ];
   await answerWords(words);
   await createPdfSource({
@@ -404,9 +404,9 @@ test("asks for the forms of nouns and verbs", async ({ page }) => {
 
 test("asks for the comparison of adjectives", async ({ page }) => {
   const words = [
-    { word: "gut", forms: ["besser", "am besten"] },
-    { word: "groß", forms: ["größer", "am größten"] },
-    { word: "schwanger", forms: [] },
+    { word: "gut", forms: ["besser", "am besten"], examples: [] },
+    { word: "groß", forms: ["größer", "am größten"], examples: [] },
+    { word: "schwanger", forms: [], examples: [] },
   ];
   await answerWords(words);
   await createPdfSource({ id: "goethe-a1", name: "Goethe A1", pdf: pdfSaying(["gut", "groß", "schwanger"]) });
@@ -420,6 +420,62 @@ test("asks for the comparison of adjectives", async ({ page }) => {
   expect(prompt).toMatch(/adjective that cannot be compared in this sense.*: an empty list/);
   expect(prompt).toMatch(/also when the page does not print them/);
   expect(await wordsInResponse(page)).toEqual(words);
+});
+
+test("copies the examples of a word list", async ({ page }) => {
+  await findWords("abfahren");
+  await createGoetheA1();
+  await openPage9(page);
+
+  await confirmAround(page, "abfahren", "Wann fährt der Zug ab?");
+
+  const prompt = await onlyPrompt();
+  expect(prompt).toMatch(/page is a word list/);
+  expect(prompt).toMatch(/prints no forms/);
+  expect(prompt).toMatch(/copy only the example sentences printed for the word, .* in their order/);
+  expect(prompt).toMatch(/Add none/);
+});
+
+test("expands the forms a word list hints at", async ({ page }) => {
+  await findWords("das Angebot");
+  const pages = Array.from({ length: 16 }, (_, index) => (index === 15 ? "das Angebot, -e" : `Seite ${index + 1}`));
+  await createPdfSource({
+    id: "goethe-b1",
+    name: "Goethe B1",
+    languageLevel: "B1",
+    formatType: "WORD_LIST_WITH_FORMS_AND_EXAMPLES",
+    pdf: pdfSaying(...pages),
+  });
+  await openPage(page, "/sources/goethe-b1/pages/16", "Goethe B1");
+
+  await confirmAround(page, "das Angebot, -e");
+
+  const prompt = await onlyPrompt();
+  expect(prompt).toMatch(/page is a word list/);
+  expect(prompt).toMatch(/prints hints for the forms.*expand them .* and complete/);
+  expect(prompt).not.toMatch(/prints no forms/);
+  expect(prompt).toMatch(/copy only the example sentences printed for the word, .* in their order/);
+  expect(prompt).toMatch(/Add none/);
+});
+
+test("asks for a new example for flowing text", async ({ page }) => {
+  const text = "Hören Sie. Wie heißt das Lied?";
+  await findWords("das Lied");
+  await createPdfSource({
+    id: "lesebuch",
+    name: "Lesebuch",
+    languageLevel: "B1",
+    formatType: "FLOWING_TEXT",
+    pdf: pdfSaying(text),
+  });
+  await openPage(page, "/sources/lesebuch/pages/1", "Lesebuch");
+
+  await confirmAround(page, text);
+
+  const prompt = await onlyPrompt();
+  expect(prompt).toMatch(/prints no forms/);
+  expect(prompt).toMatch(/exactly one new example sentence.*fits the text.*learners at the level B1/);
+  expect(prompt).not.toMatch(/word list|copy only/);
 });
 
 test("asks every enabled model and no other", async ({ page }) => {

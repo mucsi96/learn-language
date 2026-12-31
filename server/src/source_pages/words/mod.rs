@@ -58,13 +58,18 @@ pub async fn find(
         .ok_or(AppError::Conflict(
             "No primary chat model configured for Extraction".into(),
         ))?;
+    let layout = sources::word_layout(&mut conn, &source_id)
+        .await?
+        .ok_or(AppError::Invalid(
+            "The source has no format type or no language level".into(),
+        ))?;
     let pdf = documents::content(&mut conn, &document.file_name)
         .await?
         .ok_or(AppError::NotFound)?;
     // Returned to the pool: a connection is not kept while the models think.
     drop(conn);
     let pictures = spawn_blocking(move || pdf_page::pictures(pdf, page, &areas)).await??;
-    let question = question::question(pictures);
+    let question = question::question(pictures, layout);
     let answer =
         chat_answers::best_answer(&ai, &pool, &models, task, question, question::read_words)
             .await?;

@@ -371,6 +371,28 @@ pub(crate) async fn book_level(
         .and_then(LanguageLevel::parse))
 }
 
+/// How the words of a source are laid out in its PDF, and the level its learners
+/// are at.
+pub(crate) struct WordLayout {
+    pub(crate) format_type: FormatType,
+    pub(crate) language_level: LanguageLevel,
+}
+
+/// The word layout of the source `source_id`, or none when there is no such
+/// source or it lacks a format type or a level.
+pub(crate) async fn word_layout(
+    conn: &mut AsyncPgConnection,
+    source_id: &str,
+) -> diesel::QueryResult<Option<WordLayout>> {
+    let source = store::find(conn, source_id).await?;
+    Ok(source.and_then(|source| {
+        Some(WordLayout {
+            format_type: FormatType::parse(source.format_type.as_deref()?)?,
+            language_level: LanguageLevel::parse(source.language_level.as_deref()?)?,
+        })
+    }))
+}
+
 /// Where a source's cards come from.
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
@@ -454,19 +476,32 @@ impl CardType {
 /// How the words are laid out in a source's PDF.
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-enum FormatType {
+pub(crate) enum FormatType {
     WordListWithExamples,
     WordListWithFormsAndExamples,
     FlowingText,
 }
 
 impl FormatType {
+    const ALL: [Self; 3] = [
+        Self::WordListWithExamples,
+        Self::WordListWithFormsAndExamples,
+        Self::FlowingText,
+    ];
+
     fn as_str(self) -> &'static str {
         match self {
             Self::WordListWithExamples => "WORD_LIST_WITH_EXAMPLES",
             Self::WordListWithFormsAndExamples => "WORD_LIST_WITH_FORMS_AND_EXAMPLES",
             Self::FlowingText => "FLOWING_TEXT",
         }
+    }
+
+    /// The format type a stored value names, if any.
+    fn parse(stored: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|format_type| format_type.as_str() == stored)
     }
 }
 
