@@ -29,7 +29,7 @@ use crate::error::AppError;
 use crate::extract;
 use crate::image_model_settings::ImageModel;
 use crate::provider_billing::BillingProvider;
-use crate::usage_limits::{self, ImageTurns, Kind, Next, Turn};
+use crate::usage_limits::{self, Kind, Next, Turn, Turns, Work};
 
 /// What the learner is told when there is no picture, unless a provider refused
 /// it for billing reasons or the daily limit is reached.
@@ -178,7 +178,7 @@ pub async fn start(
     DbConn(mut conn): DbConn,
     State(pool): State<DbPool>,
     State(ai): State<AiClient>,
-    State(turns): State<ImageTurns>,
+    State(turns): State<Turns>,
     State(running): State<RunningJobs>,
     extract::Json(request): extract::Json<PicturesRequest>,
 ) -> Result<(StatusCode, Json<Vec<StartedJob>>), AppError> {
@@ -233,7 +233,7 @@ pub async fn start(
 async fn make_pictures(
     ai: AiClient,
     pool: DbPool,
-    turns: ImageTurns,
+    turns: Turns,
     chat_model: &'static ChatModel,
     subject: Subject,
     click: Click,
@@ -267,13 +267,9 @@ async fn make_pictures(
 /// room again whenever the page asks, so that pictures of a page that was left
 /// are never made. Fails with the reason shown to the learner when the daily limit
 /// is reached or nobody has asked for `LONGEST_ABSENCE`.
-async fn turn_while_asked(
-    turns: &ImageTurns,
-    pool: &DbPool,
-    asked: &Notify,
-) -> Result<Turn, String> {
+async fn turn_while_asked(turns: &Turns, pool: &DbPool, asked: &Notify) -> Result<Turn, String> {
     loop {
-        match illustration::next_turn(turns, pool).await {
+        match turns.try_next(Work::Picture, pool).await {
             Next::Granted(turn) => return Ok(turn),
             Next::Refused(reason) => return Err(reason),
             Next::Wait => timeout(LONGEST_ABSENCE, asked.notified())

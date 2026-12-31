@@ -1,11 +1,8 @@
 //! Makes pictures of what a sentence means: a chat model describes the scenes,
 //! then image models draw them.
 
-use std::time::Duration;
-
 use diesel_async::AsyncPgConnection;
 use tokio::sync::watch;
-use tokio::time::sleep;
 use uuid::Uuid;
 
 use super::scenes::{self, Subject};
@@ -15,10 +12,7 @@ use crate::chat_model_settings::{ChatModel, ChatTask};
 use crate::db::DbPool;
 use crate::image_model_settings::{self, ImageModel};
 use crate::model_usage;
-use crate::usage_limits::{ImageTurns, Next, Turn};
-
-/// How soon a waiting picture of a draft tries again to get its turn.
-const RETRY_INTERVAL: Duration = Duration::from_secs(1);
+use crate::usage_limits::{Turn, Turns, Work};
 
 /// A picture that was made, with the identifier to store it under.
 pub struct NewPicture {
@@ -79,7 +73,7 @@ impl Drop for ActiveDrawing {
 pub async fn illustrate(
     ai: &AiClient,
     pool: &DbPool,
-    turns: &ImageTurns,
+    turns: &Turns,
     chat_model: &'static ChatModel,
     models: &[&'static ImageModel],
     sentence: &str,
@@ -105,7 +99,7 @@ pub async fn illustrate(
     calls.send_modify(|calls| calls.waiting += scenes.len());
     let mut drawings = Vec::new();
     for (index, (&model, scene)) in models.iter().zip(scenes).enumerate() {
-        let turn = match wait_for_turn(turns, pool).await {
+        let turn = match turns.wait_for(Work::Picture, pool).await {
             Ok(turn) => turn,
             Err(reason) => {
                 let left_out = models.len() - index;
@@ -136,27 +130,6 @@ pub async fn illustrate(
         pictures.extend(drawing.await.ok().flatten());
     }
     pictures
-}
-
-/// Waits until the limits have room for one more picture. Fails with the reason
-/// when the daily limit is reached.
-async fn wait_for_turn(turns: &ImageTurns, pool: &DbPool) -> Result<Turn, String> {
-    loop {
-        match next_turn(turns, pool).await {
-            Next::Granted(turn) => return Ok(turn),
-            Next::Refused(reason) => return Err(reason),
-            Next::Wait => sleep(RETRY_INTERVAL).await,
-        }
-    }
-}
-
-/// What the next picture has to do. It waits, too, when that cannot be told now,
-/// because waiting never makes a picture fail.
-pub async fn next_turn(turns: &ImageTurns, pool: &DbPool) -> Next {
-    turns.try_next(pool).await.unwrap_or_else(|error| {
-        tracing::error!(%error, "checking the image limits failed");
-        Next::Wait
-    })
 }
 
 /// Asks for `count` scenes about `subject` and logs the call, whether or not they

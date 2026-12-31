@@ -23,7 +23,7 @@ use crate::error::AppError;
 use crate::extract;
 use crate::images::{self, ImageCalls, NewPicture};
 use crate::sources::CardType;
-use crate::usage_limits::{self, ImageTurns, Kind};
+use crate::usage_limits::{self, Kind, Turns};
 
 mod draft;
 mod questions;
@@ -93,7 +93,7 @@ pub async fn complete(
     _: CreateDeck,
     State(pool): State<DbPool>,
     State(ai): State<AiClient>,
-    State(turns): State<ImageTurns>,
+    State(turns): State<Turns>,
     extract::Query(CardToComplete { id }): extract::Query<CardToComplete>,
 ) -> Sse<impl Stream<Item = Result<Event, axum::Error>>> {
     let (sender, events) = mpsc::channel(1);
@@ -123,7 +123,7 @@ pub async fn complete(
 async fn complete_draft(
     ai: &AiClient,
     pool: &DbPool,
-    turns: &ImageTurns,
+    turns: &Turns,
     id: &str,
     events: &mpsc::Sender<CompletionEvent>,
 ) -> Result<String, AppError> {
@@ -328,7 +328,7 @@ async fn speakers(
 async fn make_pictures(
     ai: &AiClient,
     pool: &DbPool,
-    turns: &ImageTurns,
+    turns: &Turns,
     text: &str,
     sentences: &[&str],
     events: &mpsc::Sender<CompletionEvent>,

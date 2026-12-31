@@ -18,7 +18,7 @@ import {
   selectWords,
   tableColumns,
 } from "../app.ts";
-import { playableSeconds } from "../audio.ts";
+import { expectHeard, listen, playableSeconds } from "../audio.ts";
 import {
   audioDialog,
   closeButton,
@@ -44,6 +44,7 @@ import {
   yellowPictureId,
 } from "../cards.ts";
 import {
+  audioCallTimes,
   cardAudio,
   createCard,
   createCardAudio,
@@ -55,9 +56,11 @@ import {
   rememberedFrontAudio,
   rememberedUsage,
   rememberedVoices,
+  setAudioLimits,
   setFrontAudio,
 } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
+import { restart } from "../pod.ts";
 import { billingAlert, billingAlertHeadings, billingReason, billingRefusals } from "../provider-billing.ts";
 import { accountVoices, geminiModel, kore, labelVoice, multilingualVoice, puck, testVoiceDe, testVoiceHu } from "../voices.ts";
 
@@ -127,12 +130,20 @@ const createSpeechA1 = () =>
 const createGrammarA1 = () =>
   createSource({ id: "grammar-a1", name: "Grammar A1", languageLevel: "A1", cardTypes: "GRAMMAR" });
 
-/** Adds the reviewed sentence cards morgen, whose turn comes first, and abend. */
-async function createMorgenAndAbend(): Promise<void> {
+const morgen = { id: "morgen", german: "Guten Morgen!" };
+const abend = { id: "abend", german: "Guten Abend!" };
+const nacht = { id: "nacht", german: "Gute Nacht!" };
+
+/** Adds reviewed sentence cards, each due a day before the next one, the last one yesterday. */
+async function createReviewedSentences(...sentences: { id: string; german: string }[]): Promise<void> {
   await createSpeechA1();
-  await createSentenceCard({ id: "morgen", readiness: "REVIEWED", german: "Guten Morgen!", due: daysAgo(2) });
-  await createSentenceCard({ id: "abend", readiness: "REVIEWED", german: "Guten Abend!", due: daysAgo(1) });
+  for (const [index, sentence] of sentences.entries()) {
+    await createSentenceCard({ ...sentence, readiness: "REVIEWED", due: daysAgo(sentences.length - index) });
+  }
 }
+
+/** Adds the reviewed sentence cards morgen, whose turn comes first, and abend. */
+const createMorgenAndAbend = () => createReviewedSentences(morgen, abend);
 
 /** Holds back saving the audio of cards until the function it returns is called. */
 async function holdSaving(page: Page): Promise<() => void> {
@@ -219,6 +230,22 @@ async function askedToRead() {
   return requests
     .map(({ body }) => ({ text: String(body.text), context: body.previous_text }))
     .sort((one, other) => one.text.localeCompare(other.text, "de"));
+}
+
+/** The texts the voices were asked to read so far, in the order they were asked. */
+const textsAsked = async () => (await aiRequests()).map(({ body }) => String(body.text));
+
+/** Waits a fixed time, because nothing may happen in it: a text that waits tries again every second. */
+const letWaitingTextsTryAgain = (page: Page) => page.waitForTimeout(2_500);
+
+/** Long enough for a text that waits for the next minute, in milliseconds. */
+const nextMinute = 75_000;
+
+/** Checks that the last remembered text was asked for at least 60 seconds after the first of `count`. */
+async function expectAMinuteApart(count: number): Promise<void> {
+  const times = await audioCallTimes();
+  expect(times).toHaveLength(count);
+  expect(times[count - 1].getTime() - times[0].getTime()).toBeGreaterThanOrEqual(60_000);
 }
 
 /** Checks that the browser can play each of the card's audios, which the voices read in 0.2 seconds. */
@@ -1312,7 +1339,7 @@ test("reads at most three texts at once, card by card", async ({ page }) => {
   await createBothVoices();
   await createReviewed({ ...verstehen, due: daysAgo(2) });
   await createReviewed({ ...sprechen, examples: [], due: daysAgo(1) });
-  const asked = async () => (await aiRequests()).map(({ body }) => String(body.text)).toSorted();
+  const asked = async () => (await textsAsked()).toSorted();
   await holdSpeech(testVoiceDe.id);
   await holdSpeech(testVoiceHu.id);
 
@@ -1435,6 +1462,206 @@ test("counts running and waiting texts", async ({ page }) => {
 
   await expect(finished(page, "2 / 2")).toBeVisible();
   await expectAudioCalls(page, 0, 0);
+});
+
+test("reads one text after the other", async ({ page }) => {
+  await createVoices([germanVoice]);
+  await setAudioLimits({ maxConcurrent: 1 });
+  await createMorgenAndAbend();
+  await refuseSpeech(["Guten Morgen!"]);
+  await holdSpeech("Guten Morgen!");
+  await holdSpeech("Guten Abend!");
+
+  await generateAudio(page, 2);
+
+  await expectAudioCalls(page, 1, 0);
+  await letWaitingTextsTryAgain(page);
+  expect(await textsAsked()).toEqual(["Guten Morgen!"]);
+  await expectAudioCalls(page, 1, 0);
+  await expect(mark(page, "Guten Abend!")).toHaveAccessibleDescription("Waiting. Guten Abend!: Queued");
+
+  await releaseSpeech("Guten Morgen!");
+
+  await expect.poll(textsAsked).toEqual(["Guten Morgen!", "Guten Abend!"]);
+  await expect(mark(page, "Guten Abend!")).toHaveAccessibleDescription(/^In progress\./);
+
+  await releaseSpeech("Guten Abend!");
+
+  await expectSuccess(page, 1);
+});
+
+test("reads all texts at once without a maximum", async ({ page }) => {
+  await createBothVoices();
+  await setAudioLimits({ maxConcurrent: 0 });
+  await createReviewed({ ...verstehen, due: daysAgo(2) });
+  await createReviewed({ ...sprechen, examples: [], due: daysAgo(1) });
+  await holdSpeech(testVoiceDe.id);
+  await holdSpeech(testVoiceHu.id);
+
+  await generateAudio(page, 2);
+
+  await expectAudioCalls(page, 6, 0);
+  await expect(mark(page, "verstehen")).toHaveAccessibleDescription(/^In progress\./);
+  await expect(mark(page, "sprechen")).toHaveAccessibleDescription(/^In progress\./);
+
+  await releaseSpeech(testVoiceDe.id);
+  await releaseSpeech(testVoiceHu.id);
+
+  await expectSuccess(page, 2);
+});
+
+test("two windows share the maximum", async ({ page, context }) => {
+  await createVoices([germanVoice]);
+  await setAudioLimits({ maxConcurrent: 1 });
+  await createReviewedSentences(morgen);
+  await refuseSpeech(["Guten Morgen!"]);
+  const second = await context.newPage();
+  await openReviewPage(page);
+  await openReviewPage(second);
+
+  // The first window's text is held back by its text alone, and the second one's by its voice, too.
+  await holdSpeech("Guten Morgen!");
+  await generateButton(page).click();
+  await expect.poll(textsAsked).toEqual(["Guten Morgen!"]);
+  await holdSpeech(testVoiceDe.id);
+  await generateButton(second).click();
+
+  await expectAudioCalls(page, 1, 0);
+  await letWaitingTextsTryAgain(second);
+  await expectAudioCalls(second, 0, 0);
+  await expect(mark(second, "Guten Morgen!")).toHaveAccessibleDescription("Waiting. Guten Morgen!: Queued");
+  expect(await textsAsked()).toEqual(["Guten Morgen!"]);
+
+  await releaseSpeech("Guten Morgen!");
+
+  await expect(mark(page, "Guten Morgen!")).toHaveAccessibleDescription(/^Failed\./);
+  await expectAudioCalls(second, 1, 0);
+  await expect.poll(textsAsked).toEqual(["Guten Morgen!", "Guten Morgen!"]);
+
+  await refuseSpeech([]);
+  await releaseSpeech(testVoiceDe.id);
+
+  await expectSuccess(second, 1);
+});
+
+test("the third card waits for the next minute", async ({ page }) => {
+  test.setTimeout(150_000);
+  // Texts of the tests before count for a minute.
+  await restart("server");
+  await createVoices([germanVoice]);
+  await setAudioLimits({ perMinute: 2 });
+  await createReviewedSentences(morgen, abend, nacht);
+
+  await generateAudio(page, 3);
+
+  await expect(finished(page, "2 / 3")).toBeVisible();
+  await letWaitingTextsTryAgain(page);
+  await expect(finished(page, "2 / 3")).toBeVisible();
+  await expectAudioCalls(page, 0, 0);
+  await expect(mark(page, "Gute Nacht!")).toHaveAccessibleDescription("Waiting. Gute Nacht!: Queued");
+  expect(await textsAsked()).toEqual(["Guten Morgen!", "Guten Abend!"]);
+
+  await expect(finished(page, "3 / 3")).toBeVisible({ timeout: nextMinute });
+
+  await expectSuccess(page, 3);
+  await expect(failures(page)).toHaveCount(0);
+  expect(await textsAsked()).toEqual(["Guten Morgen!", "Guten Abend!", "Gute Nacht!"]);
+  await expectAMinuteApart(3);
+});
+
+test("a text of a card waits for the next minute", async ({ page }) => {
+  test.setTimeout(150_000);
+  // Texts of the tests before count for a minute.
+  await restart("server");
+  await createVoices([germanVoice]);
+  await setAudioLimits({ perMinute: 1 });
+  await createReviewed({ id: "haus", word: "Haus", examples: [{ german: "Das Haus ist groß.", chosen: true }] });
+
+  await generateAudio(page, 1);
+
+  await expectAudioCalls(page, 0, 1);
+  await letWaitingTextsTryAgain(page);
+  await expectAudioCalls(page, 0, 1);
+  await expect(finished(page, "0 / 1")).toBeVisible();
+  await expect(mark(page, "Haus")).toHaveAccessibleDescription(/^In progress\./);
+  expect(await textsAsked()).toHaveLength(1);
+
+  await expect(finished(page, "1 / 1")).toBeVisible({ timeout: nextMinute });
+
+  expect(await readiness("haus")).toBe("READY");
+  expect(await readTexts("haus")).toEqual([
+    ["Das Haus ist groß.", "de"],
+    ["Haus", "de"],
+  ]);
+  await expectAMinuteApart(2);
+});
+
+test("a refused text counts for the minute", async ({ page }) => {
+  test.setTimeout(150_000);
+  // Texts of the tests before count for a minute.
+  await restart("server");
+  await createVoices([germanVoice]);
+  await setAudioLimits({ perMinute: 1 });
+  await createMorgenAndAbend();
+  await refuseSpeech(["Guten Morgen!"]);
+
+  await generateAudio(page, 2);
+  await expect.poll(textsAsked, { intervals: [50] }).toEqual(["Guten Morgen!"]);
+  // A refused text is not in the usage log.
+  const refusedAt = Date.now();
+
+  await expect(mark(page, "Guten Morgen!")).toHaveAccessibleDescription(/^Failed\./);
+  await letWaitingTextsTryAgain(page);
+  await expect(mark(page, "Guten Abend!")).toHaveAccessibleDescription("Waiting. Guten Abend!: Queued");
+  expect(await textsAsked()).toEqual(["Guten Morgen!"]);
+
+  await expect(mark(page, "Guten Abend!")).toHaveAccessibleDescription(/^Completed\./, { timeout: nextMinute });
+
+  const [readAt] = await audioCallTimes();
+  expect(readAt.getTime() - refusedAt).toBeGreaterThanOrEqual(60_000);
+});
+
+test("a preview is heard while cards wait", async ({ page, context }) => {
+  // Texts of the tests before count for a minute.
+  await restart("server");
+  await createVoices([germanVoice]);
+  await setAudioLimits({ perMinute: 1, maxConcurrent: 1 });
+  await createReviewed({ id: "haus", word: "Haus" });
+  await createReviewed({ id: "hund", word: "Hund" });
+  await generateAudio(page, 2);
+  await expect(finished(page, "1 / 2")).toBeVisible();
+  const waiting = marks(page).and(page.getByRole("button", { description: /^Waiting\./ }));
+  await expect(waiting).toHaveCount(1);
+
+  const voicesPage = await context.newPage();
+  const { heard } = await listen(voicesPage);
+  await voicesPage.goto("/settings/voices");
+  const word = await voicesPage
+    .getByRole("region", { name: "Preview", exact: true })
+    .getByRole("group", { name: "DE", exact: true })
+    .getByRole("heading")
+    .innerText();
+  await voicesPage.getByRole("button", { name: "Preview voice", exact: true }).click();
+
+  // Within the 5 seconds that checks wait at most.
+  await expectHeard(heard, [{ voiceId: 1, text: word }]);
+  await expect(waiting).toHaveCount(1);
+});
+
+test("a preview takes no turn from the cards", async ({ page }) => {
+  // Texts of the tests before count for a minute.
+  await restart("server");
+  await createVoices([germanVoice]);
+  await setAudioLimits({ perMinute: 1 });
+  await createReviewed({ id: "haus", word: "Haus" });
+  const { heard } = await listen(page);
+  await page.goto("/settings/voices");
+  await page.getByRole("button", { name: "Preview voice", exact: true }).click();
+  await expectHeard(heard, [{ voiceId: 1, text: "Haus", state: "ended" }]);
+
+  await generateAudio(page, 1);
+
+  await expect(notification(page, "Audio generated successfully for 1 card!")).toBeVisible({ timeout: 10_000 });
 });
 
 test("the dialog stays until all cards are finished", async ({ page }) => {
@@ -1602,7 +1829,7 @@ test("tells why cards could not be saved", async ({ page }) => {
 test("tells any failure of reading alike", async ({ page }) => {
   await createVoices([germanVoice]);
   await createReviewed({ id: "haus", word: "Haus" });
-  await page.route("**/api/voices/*/speech", (route) =>
+  await page.route("**/api/voices/readings", (route) =>
     route.fulfill({ status: 503, json: { error: "Service unavailable" } }),
   );
 
@@ -1637,18 +1864,15 @@ test("names billing when another text of the card failed for an ordinary reason"
   await createReviewed({ ...haus, examples: [{ german: sentence, chosen: true }] });
   await refuseSpeech(["Haus", sentence]);
   await refuseWork("ház", billingRefusals.ElevenLabs.quota_exceeded);
-  await holdSpeech("ház");
-  await holdSpeech(sentence);
-  const failedReading = (status: number) =>
-    page.waitForResponse((response) => response.url().endsWith("/speech") && response.status() === status);
+  for (const text of ["Haus", "ház", sentence]) await holdSpeech(text);
 
-  // An ordinary failure comes before the billing refusal, and another one after it.
-  const ordinaryFailure = failedReading(502);
   await generateAudio(page, 1);
-  await ordinaryFailure;
-  const billingFailure = failedReading(402);
+  await expectAudioCalls(page, 3, 0);
+  // An ordinary failure comes before the billing refusal, and another one after it.
+  await releaseSpeech("Haus");
+  await expectAudioCalls(page, 2, 0);
   await releaseSpeech("ház");
-  await billingFailure;
+  await expectAudioCalls(page, 1, 0);
   await releaseSpeech(sentence);
 
   await expect(mark(page, "Haus")).toHaveAccessibleDescription(
@@ -1663,10 +1887,11 @@ test("reads no further texts of a card that failed", async ({ page }) => {
   await createReviewed({ ...verstehen, due: daysAgo(2) });
   await createReviewed({ id: "haus", word: "Haus", due: daysAgo(1) });
   await refuseSpeech(["verstehen"]);
-  await holdSpeech("érteni");
-  await holdSpeech("Ich verstehe Deutsch.");
+  for (const text of ["verstehen", "érteni", "Ich verstehe Deutsch."]) await holdSpeech(text);
 
   await generateAudio(page, 2);
+  await expectAudioCalls(page, 3, 1);
+  await releaseSpeech("verstehen");
 
   // The next card gets its turn while the first one still waits for the texts being read.
   await expect(mark(page, "Haus")).toHaveAccessibleDescription("Completed. Haus: Done");
@@ -1893,6 +2118,31 @@ test("reloading ends the work and keeps finished cards", async ({ page }) => {
   expect(await readTexts("haus")).toEqual([["Haus", "de"]]);
   expect(await getCard("hund")).toEqual(before);
   expect(await cardAudio("hund")).toEqual([]);
+});
+
+test("reloading gives up the cards that wait", async ({ page }) => {
+  test.setTimeout(180_000);
+  // Texts of the tests before count for a minute.
+  await restart("server");
+  await createVoices([germanVoice]);
+  await setAudioLimits({ perMinute: 1 });
+  await createMorgenAndAbend();
+  const abendWaits = page.waitForRequest(
+    (request) => request.url().endsWith("/api/voices/readings") && request.postData()!.includes("Guten Abend!"),
+  );
+  await generateAudio(page, 2);
+  await expect(mark(page, "Guten Morgen!")).toHaveAccessibleDescription(/^Completed\./);
+  await abendWaits;
+
+  await page.reload();
+  // A fixed time, because nothing may happen in it: the limit allows the second text after one minute.
+  await page.waitForTimeout(120_000);
+
+  expect(await textsAsked()).toEqual(["Guten Morgen!"]);
+  expect(await rememberedCalls()).toHaveLength(1);
+  expect(await readiness("morgen")).toBe("READY");
+  expect(await readiness("abend")).toBe("REVIEWED");
+  expect(await cardAudio("abend")).toEqual([]);
 });
 
 test("going to another page ends the work without a message", async ({ page }) => {

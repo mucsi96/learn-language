@@ -5,9 +5,10 @@ use std::error::Error;
 use axum::extract::State;
 use axum::http::header;
 use axum::response::IntoResponse;
+use diesel_async::AsyncPgConnection;
 use serde::Deserialize;
 
-use super::store::StoredVoice;
+use super::models::VoiceModel;
 use super::{Language, models, sound, store};
 use crate::ai::AiClient;
 use crate::auth::CreateDeck;
@@ -15,6 +16,7 @@ use crate::db::{DbConn, DbPool};
 use crate::error::AppError;
 use crate::extract;
 use crate::model_usage;
+use crate::usage_limits::{Turn, Turns, Work};
 
 /// Why a text could not be read, for the server's log and `ai::billing_refusal`.
 type Failure = Box<dyn Error + Send + Sync>;
@@ -31,7 +33,7 @@ pub struct SpeechRequest {
 /// A text to read exactly as it is written, not blank.
 #[derive(Deserialize)]
 #[serde(try_from = "String")]
-struct SpokenText(String);
+pub struct SpokenText(String);
 
 impl TryFrom<String> for SpokenText {
     type Error = &'static str;
@@ -45,49 +47,100 @@ impl TryFrom<String> for SpokenText {
     }
 }
 
-/// Answers the text read by one of the learner's voices, also a disabled one or
-/// one without a gender, as a WAV file.
+/// A text that one of the learner's voices can read.
+pub struct ReadableText {
+    text: String,
+    /// Not blank.
+    context: Option<String>,
+    /// The voice's identifier at its provider.
+    voice_id: String,
+    model: &'static VoiceModel,
+    language: Language,
+}
+
+/// Finds what the learner's voice `voice_id` needs to read `text`, pronounced as
+/// in `context`. It may be disabled or without a gender. Fails when there is no
+/// such voice or it can read nothing, because what it needs is not offered.
+pub async fn prepare(
+    conn: &mut AsyncPgConnection,
+    voice_id: i32,
+    SpokenText(text): SpokenText,
+    context: Option<String>,
+) -> Result<ReadableText, AppError> {
+    let voice = store::find(conn, voice_id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let model =
+        models::find(&voice.model).ok_or_else(|| failed("the voice's model is not offered"))?;
+    let language = Language::parse(&voice.language)
+        .ok_or_else(|| failed("the voice's language is not offered"))?;
+    Ok(ReadableText {
+        text,
+        context: context.filter(|context| !context.trim().is_empty()),
+        voice_id: voice.voice_id,
+        model,
+        language,
+    })
+}
+
+/// What the caller is told when a text could not be read because of `source`.
+fn failed(source: impl Into<Failure>) -> AppError {
+    AppError::failed_ai_work("Audio generation failed", source.into())
+}
+
+/// Answers the text read by one of the learner's voices as a WAV file.
 pub async fn speech(
     _: CreateDeck,
     DbConn(mut conn): DbConn,
     State(pool): State<DbPool>,
     State(ai): State<AiClient>,
+    State(turns): State<Turns>,
     extract::Path(id): extract::Path<i32>,
-    extract::Json(request): extract::Json<SpeechRequest>,
+    extract::Json(SpeechRequest { text, context }): extract::Json<SpeechRequest>,
 ) -> Result<impl IntoResponse, AppError> {
-    let voice = store::find(&mut conn, id)
-        .await?
-        .ok_or(AppError::NotFound)?;
-    // Returned to the pool: a connection is not kept while the provider answers.
+    let text = prepare(&mut conn, id, text, context).await?;
+    // Returned to the pool: a connection is not kept while the text waits or the
+    // provider answers.
     drop(conn);
+    let turn = turns
+        .wait_for(Work::Listening, &pool)
+        .await
+        .map_err(|reason| AppError::Conflict(reason.into()))?;
     // In a task of its own: when the learner leaves, this handler is dropped, but
     // the call is paid for all the same and has to be logged.
-    let audio = tokio::spawn(async move { read_aloud(&ai, &pool, &voice, &request).await })
+    let audio = tokio::spawn(async move { read_aloud(&ai, &pool, &text, &turn).await })
         .await
-        .map_err(Failure::from)
-        .flatten()
-        .map_err(|source| AppError::failed_ai_work("Audio generation failed", source))?;
+        .map_err(failed)
+        .flatten()?;
     Ok(([(header::CONTENT_TYPE, "audio/wav")], audio))
 }
 
-/// Has `voice` read the requested text, logs the call, whether or not it brought
-/// audio, and returns a WAV file without silence.
-async fn read_aloud(
+/// Has the voice read `text`, logs the call, whether or not it brought audio, and
+/// returns a WAV file without silence. The caller lends the turn of this text and
+/// ends it afterwards, once it has dealt with the outcome.
+pub async fn read_aloud(
     ai: &AiClient,
     pool: &DbPool,
-    voice: &StoredVoice,
-    request: &SpeechRequest,
+    text: &ReadableText,
+    _turn: &Turn,
+) -> Result<Vec<u8>, AppError> {
+    record(ai, pool, text).await.map_err(failed)
+}
+
+async fn record(
+    ai: &AiClient,
+    pool: &DbPool,
+    ReadableText {
+        text,
+        context,
+        voice_id,
+        model,
+        language,
+    }: &ReadableText,
 ) -> Result<Vec<u8>, Failure> {
-    let text = request.text.0.as_str();
-    let context = request
-        .context
-        .as_deref()
-        .filter(|context| !context.trim().is_empty());
-    let model = models::find(&voice.model).ok_or("the voice's model is not offered")?;
-    let language = Language::parse(&voice.language).ok_or("the voice's language is not offered")?;
     let characters = u32::try_from(text.chars().count())?;
     let (answer, time) =
-        model_usage::timed(ai.speak(model, &voice.voice_id, language, text, context)).await;
+        model_usage::timed(ai.speak(model, voice_id, *language, text, context.as_deref())).await;
     let answer = answer?;
     // Only now: a connection is not kept while the provider answers.
     let mut conn = pool.get().await?;

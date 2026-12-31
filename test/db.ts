@@ -430,11 +430,17 @@ export async function rememberedCalls(): Promise<StoredCall[]> {
 }
 
 /** When each remembered picture was asked for, in that order. */
-export async function imageCallTimes(): Promise<Date[]> {
+export const imageCallTimes = (): Promise<Date[]> => callTimes("IMAGE");
+
+/** When each remembered text was asked to be read or transcribed, in that order. */
+export const audioCallTimes = (): Promise<Date[]> => callTimes("AUDIO");
+
+async function callTimes(type: string): Promise<Date[]> {
   // The column holds UTC without a time zone.
   const { rows } = await pool.query<{ madeAt: Date }>(
     `SELECT created_at AT TIME ZONE 'UTC' AS "madeAt" FROM learn_language.model_usage_logs
-     WHERE model_type = 'IMAGE' ORDER BY created_at`,
+     WHERE model_type = $1 ORDER BY created_at`,
+    [type],
   );
   return rows.map(({ madeAt }) => madeAt);
 }
