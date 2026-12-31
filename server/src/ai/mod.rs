@@ -77,16 +77,6 @@ pub fn billing_refusal(failure: &(dyn Error + Send + Sync + 'static)) -> Option<
     }
 }
 
-/// The provider whose billing trouble is told to the learner, if it is.
-fn billing_provider(provider: Provider) -> Option<BillingProvider> {
-    match provider {
-        Provider::OpenAi => Some(BillingProvider::OpenAi),
-        Provider::Anthropic => Some(BillingProvider::Anthropic),
-        Provider::Xai => Some(BillingProvider::Xai),
-        Provider::Google => None,
-    }
-}
-
 /// A number of tokens as a provider reports it, if it does.
 fn token_count(reported: &Value) -> Option<u32> {
     reported.as_u64()?.try_into().ok()
@@ -139,23 +129,19 @@ impl AiClient {
     /// Sends `request` to `provider`. The JSON of a successful answer.
     async fn answer(&self, provider: Provider, request: RequestBuilder) -> Result<Value, AiError> {
         let answer = request.send().await?;
-        let answer = self.accepted(billing_provider(provider), answer).await?;
+        let answer = self.accepted(provider.into(), answer).await?;
         Ok(answer.json().await?)
     }
 
     /// The `answer` if it is no refusal. A refusal for billing reasons is
-    /// remembered before the caller learns of it. `provider` is `None` for one
-    /// whose billing refusals are not told apart.
+    /// remembered before the caller learns of it.
     async fn accepted(
         &self,
-        provider: Option<BillingProvider>,
+        provider: BillingProvider,
         answer: Response,
     ) -> Result<Response, AiError> {
         let Err(source) = answer.error_for_status_ref() else {
             return Ok(answer);
-        };
-        let Some(provider) = provider else {
-            return Err(source.into());
         };
         let status = answer.status();
         // The status alone can tell the reason, so a body that cannot be read is no failure.

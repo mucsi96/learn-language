@@ -11,6 +11,7 @@ use uuid::Uuid;
 
 use crate::AppState;
 use crate::auth::{CreateDeck, DeckAccess};
+use crate::chat_model_settings::Provider;
 use crate::db::{DbConn, DbPool};
 use crate::error::AppError;
 use crate::extract;
@@ -29,11 +30,30 @@ pub enum BillingProvider {
     OpenAi,
     Anthropic,
     Xai,
+    /// For chat answers and audio alike.
+    Google,
     ElevenLabs,
 }
 
+impl From<Provider> for BillingProvider {
+    fn from(provider: Provider) -> Self {
+        match provider {
+            Provider::OpenAi => Self::OpenAi,
+            Provider::Anthropic => Self::Anthropic,
+            Provider::Xai => Self::Xai,
+            Provider::Google => Self::Google,
+        }
+    }
+}
+
 impl BillingProvider {
-    const ALL: [Self; 4] = [Self::OpenAi, Self::Anthropic, Self::Xai, Self::ElevenLabs];
+    const ALL: [Self; 5] = [
+        Self::OpenAi,
+        Self::Anthropic,
+        Self::Xai,
+        Self::Google,
+        Self::ElevenLabs,
+    ];
 
     /// The value it is stored as.
     fn as_str(self) -> &'static str {
@@ -41,6 +61,7 @@ impl BillingProvider {
             Self::OpenAi => "OPENAI",
             Self::Anthropic => "ANTHROPIC",
             Self::Xai => "XAI",
+            Self::Google => "GOOGLE",
             Self::ElevenLabs => "ELEVENLABS",
         }
     }
@@ -58,6 +79,7 @@ impl BillingProvider {
             Self::OpenAi => "OpenAI",
             Self::Anthropic => "Anthropic",
             Self::Xai => "xAI",
+            Self::Google => "Google Gemini",
             Self::ElevenLabs => "ElevenLabs",
         }
     }
@@ -68,6 +90,7 @@ impl BillingProvider {
             Self::OpenAi => "https://platform.openai.com/settings/organization/billing/",
             Self::Anthropic => "https://platform.claude.com/settings/billing",
             Self::Xai => "https://console.x.ai/team/default/billing",
+            Self::Google => "https://aistudio.google.com/usage?tab=billing",
             Self::ElevenLabs => "https://elevenlabs.io/app/subscription",
         }
     }
