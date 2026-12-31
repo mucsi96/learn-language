@@ -17,7 +17,7 @@ import {
 import { makePdf, pdfSaying } from "../pdf-making.ts";
 import { pictureContent } from "../pictures.ts";
 import { openAiRefusal } from "../provider-billing.ts";
-import { nextPage, pageContent, pageText } from "../source-pages.ts";
+import { addPdfButton, nextPage, pageContent, pageText } from "../source-pages.ts";
 
 const model = "gpt-5.6-sol";
 const noCard = "Card does not exist";
@@ -183,6 +183,75 @@ test("ignores printed hints and case", async ({ page }) => {
   await expect(highlighted(page)).toHaveText(["das Angebot, -e", "Aufzug (Lift)", "ANKOMMEN", "Kollege/Kollegin"]);
   for (const piece of await highlighted(page).all()) await expect(piece).toHaveAccessibleDescription(noCard);
   await expect(pageText(page, "-e")).toHaveAccessibleDescription("");
+});
+
+test("a piece for several words lists them", async ({ page }) => {
+  await findWords("fahren", "abfahren", "der Zug");
+  await createPdfSource({ id: "goethe-a1", name: "Goethe A1", pdf: pdfSaying("fahren") });
+  await openPage(page, "/sources/goethe-a1/pages/1", "Goethe A1");
+  const piece = pageContent(page).getByRole("button", { name: "fahren", exact: true });
+  const words = page.getByRole("dialog", { name: "Words for fahren", exact: true }).getByRole("listitem");
+
+  await confirmAround(page, "fahren");
+
+  await expect(piece).toHaveAccessibleDescription(noCard);
+  await expect(pageText(page, "fahren")).toHaveCSS("fill", await themeColor(page, "--warn-soft"));
+
+  await piece.click();
+
+  await expect(words).toHaveText(["fahren", "abfahren"]);
+  for (const word of await words.all()) await expect(word).toHaveAccessibleDescription(noCard);
+
+  // The same piece in another confirmed area also stands for the words found there, and with the keyboard it lists them too.
+  await page.keyboard.press("Escape");
+  await expect(words).toHaveCount(0);
+  await expect(piece).toBeFocused();
+  await findWords("fahren", "losfahren");
+  await confirmAround(page, "fahren");
+  await expect(extractedRegions(page)).toHaveCount(2);
+  await expect(loadingRegions(page)).toHaveCount(0);
+  await piece.press("Enter");
+
+  await expect(words).toHaveText(["fahren", "abfahren", "losfahren"]);
+
+  await page.keyboard.press("Shift+Tab");
+  await expect(words).toHaveCount(0);
+  await expect(addPdfButton(page)).toBeFocused();
+});
+
+test("finds the words of further areas", async ({ page }) => {
+  await findWords("aber", "abfahren", "die Abfahrt");
+  await createGoetheA1();
+  await openPage9(page);
+  await confirmAround(page, "aber", abfahrtExample);
+  await expect(pageText(page, "aber")).toHaveAccessibleDescription(noCard);
+  await findWords("der Absender", "Achtung", "die Adresse");
+
+  await dragAround(page, "der Absender", adresseExample);
+
+  await expectAround(selectedArea(page, 1), [pageText(page, "der Absender"), pageText(page, adresseExample)]);
+
+  await confirmSelection(page).click();
+
+  await expect(highlighted(page)).toHaveText([
+    "aber",
+    "abfahren",
+    "die Abfahrt",
+    "der Absender",
+    "Achtung",
+    "die Adresse",
+  ]);
+  for (const piece of await highlighted(page).all()) await expect(piece).toHaveAccessibleDescription(noCard);
+  await expect(extractedRegions(page)).toHaveCount(2);
+  const requests = await wordRequests();
+  expect(requests.map((request) => request.model)).toEqual([model, model]);
+  const colors = await Promise.all(
+    requests.map(({ pictures }) =>
+      Promise.all(pictures.map(async ({ data }) => (await pictureContent(page, data)).colors)),
+    ),
+  );
+  // The first area is printed in red and the second in blue.
+  expect(colors).toEqual([[["red"]], [["blue"]]]);
 });
 
 test("an area without vocabulary highlights nothing", async ({ page }) => {

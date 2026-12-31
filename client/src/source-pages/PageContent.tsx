@@ -1,8 +1,9 @@
 import { cn } from "cn"
 import type { Piece, SourcePage } from "./api"
-import { ascent, wordsFor } from "./found-words"
+import { ascent, noCard, wordsFor } from "./found-words"
 import { PageArea } from "./PageArea"
 import { SelectionBar } from "./SelectionBar"
+import { SeveralWords } from "./SeveralWords"
 import { useAreaDrag } from "./useAreaDrag"
 import { usePageWords } from "./usePageWords"
 
@@ -41,7 +42,7 @@ export function PageContent({
             <PrintedPiece
               key={index}
               piece={piece}
-              isFound={wordsFor(piece, confirmed).length > 0}
+              words={wordsFor(piece, confirmed)}
             />
           ))}
         </svg>
@@ -82,14 +83,20 @@ const descent = 0.3
 /** The space between the text and the frame's sides, in font sizes. */
 const padding = 0.2
 
-/** A piece of text. One that stands for a found word is highlighted. */
-function PrintedPiece({ piece, isFound }: { piece: Piece; isFound: boolean }) {
+/**
+ * A piece of text, highlighted when it stands for any of the found `words`. One
+ * that stands for several is a button that lists them.
+ */
+function PrintedPiece({ piece, words }: { piece: Piece; words: string[] }) {
   const { text, x, y, width, size, angle } = piece
-  return (
-    <g
-      transform={`translate(${x} ${y}) rotate(${angle})`}
-      className="cursor-auto"
-    >
+  const isFound = words.length > 0
+  const isButton = words.length > 1
+  const group = {
+    transform: `translate(${x} ${y}) rotate(${angle})`,
+    className: isButton ? "group cursor-pointer outline-none" : "cursor-auto",
+  }
+  const printed = (
+    <>
       <rect
         x={-padding * size}
         y={-ascent * size}
@@ -98,21 +105,31 @@ function PrintedPiece({ piece, isFound }: { piece: Piece; isFound: boolean }) {
         vectorEffect="non-scaling-stroke"
         // Also where it is not painted, so a drag from inside the frame starts on the text.
         pointerEvents="all"
-        className={cn("fill-none", isFound ? "stroke-warn" : "stroke-border")}
+        className={cn(
+          isButton
+            ? "fill-warn/20 group-focus-visible:stroke-ring group-focus-visible:stroke-2"
+            : "fill-none",
+          isFound ? "stroke-warn" : "stroke-border"
+        )}
       />
       {/* Squeezed or stretched to its printed width, so columns never overlap in the app's typeface. */}
       <text
         fontSize={size}
         textLength={width}
         lengthAdjust="spacingAndGlyphs"
-        {...(isFound && {
-          role: "mark",
-          "aria-description": "Card does not exist",
-        })}
+        {...(isFound &&
+          !isButton && { role: "mark", "aria-description": noCard })}
         className={isFound ? "fill-warn-soft" : "fill-foreground"}
       >
         {text}
       </text>
-    </g>
+    </>
+  )
+  return isButton ? (
+    <SeveralWords text={text} words={words} {...group}>
+      {printed}
+    </SeveralWords>
+  ) : (
+    <g {...group}>{printed}</g>
   )
 }
