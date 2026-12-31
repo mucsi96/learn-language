@@ -170,6 +170,8 @@ async function expectOffered(page: Page, entry: "Pause Pomodoro" | "Resume Pomod
 
 /** Checks that the profile menu offers no entry of the Pomodoro, and closes it. */
 async function expectNoPomodoroEntries(page: Page): Promise<void> {
+  // A menu that is still closing would take the Escape meant for this one.
+  await expect(page.getByRole("menu")).toHaveCount(0);
   await profileMenu(page).click();
   await expect(settingsEntry(page)).toBeVisible();
   await expect(pomodoroEntries(page)).toHaveCount(0);
@@ -1134,7 +1136,6 @@ test("the Pomodoro and its menu entries are out of sight on other pages", async 
   await expect(page.getByRole("heading", { name: "Sources", exact: true })).toHaveCount(0);
   await expect(pomodoro(page)).toHaveCount(0);
   await expect(breakAnnouncement(page)).toHaveCount(0);
-  await expect(page.getByRole("menu")).toHaveCount(0);
   await expectNoPomodoroEntries(page);
 
   await page.goBack();
