@@ -66,7 +66,11 @@ test("refuses to read a page without permission to create decks", async () => {
     pageCount: 29,
     width: 595,
     height: 842,
-    pieces: [{ text: "Seite 10", x: 280, y: 800, size: expect.closeTo(11), angle: 0 }],
+    pieces: [
+      { text: "ankommen", x: 60, y: 79 },
+      { text: "die Ankunft", x: 60, y: 100 },
+      { text: "Seite 10", x: 280, y: 800, size: expect.closeTo(11), angle: 0 },
+    ],
   });
   expect(await pdfSettings("goethe-a1")).toMatchObject({ lastVisitedPage: 10 });
 });

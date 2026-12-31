@@ -9,18 +9,21 @@ export type PdfText = { text: string; x: number; y: number; size?: number; color
 /** A4 in portrait, in points. */
 const a4 = { width: 595, height: 842 };
 
-/** A PDF file of A4 pages, each with its texts. */
-export function makePdf(pages: PdfText[][]): Buffer {
+/** A page of a PDF: its texts, and its width and height in points unless it is A4. */
+export type PdfPage = { texts: PdfText[]; width?: number; height?: number };
+
+/** A PDF file of these pages. */
+export function makePdf(pages: PdfPage[]): Buffer {
   // Objects 1 to 3 are the catalog, the page tree and the font; then each page is followed by its content.
   const pageId = (index: number) => 4 + 2 * index;
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
     `<< /Type /Pages /Count ${pages.length} /Kids [${pages.map((_, index) => `${pageId(index)} 0 R`).join(" ")}] >>`,
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
-    ...pages.flatMap((texts, index) => {
-      const content = texts.map(showText).join("\n");
+    ...pages.flatMap(({ texts, width = a4.width, height = a4.height }, index) => {
+      const content = texts.map((text) => showText(text, height)).join("\n");
       return [
-        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${a4.width} ${a4.height}]` +
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${width} ${height}]` +
           ` /Resources << /Font << /F1 3 0 R >> >> /Contents ${pageId(index) + 1} 0 R >>`,
         `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
       ];
@@ -42,15 +45,15 @@ export function makePdf(pages: PdfText[][]): Buffer {
   return Buffer.from(file, "latin1");
 }
 
-/** The instructions that print a text. A PDF measures from the bottom of the page. */
-function showText({ text, x, y, size = 11, color = "black" }: PdfText): string {
+/** The instructions that print a text on a page of this height. A PDF measures from the bottom of the page. */
+function showText({ text, x, y, size = 11, color = "black" }: PdfText, pageHeight: number): string {
   const escaped = text.replace(/[\\()]/g, "\\$&");
-  return `BT ${inks[color]} rg /F1 ${size} Tf ${x} ${a4.height - y} Td (${escaped}) Tj ET`;
+  return `BT ${inks[color]} rg /F1 ${size} Tf ${x} ${pageHeight - y} Td (${escaped}) Tj ET`;
 }
 
 /** A PDF of these pages, each with one text or with several below each other. */
 export const pdfSaying = (...pages: (string | string[])[]) =>
-  makePdf(pages.map((texts) => [texts].flat().map((text, line) => ({ text, x: 60, y: 100 + 30 * line }))));
+  makePdf(pages.map((texts) => ({ texts: [texts].flat().map((text, line) => ({ text, x: 60, y: 100 + 30 * line })) })));
 
 /** The words of page 9 of the textbook with their examples beside them, in two groups of different colours. */
 const wordsOfPage9: PdfText[] = [
@@ -67,7 +70,13 @@ const wordsOfPage9: PdfText[] = [
   ]),
 ];
 
-/** Lines of a word list from `top` down, each with a word, unless it is empty, and an example. */
+/** The words of page 10 of the textbook. */
+const wordsOfPage10 = entries("blue", 79, [
+  ["ankommen", ""],
+  ["die Ankunft", ""],
+]);
+
+/** Lines of a word list from `top` down, each with a word and an example, either of which may be empty. */
 function entries(color: PdfText["color"], top: number, lines: [word: string, example: string][]): PdfText[] {
   return lines.flatMap(([word, example], line) => {
     const y = top + 21 * line;
@@ -81,14 +90,15 @@ function entries(color: PdfText["color"], top: number, lines: [word: string, exa
 
 /**
  * A textbook of this many pages: page N ends with "Seite N", page 9 also has words and their examples side by side,
- * those from "aber" to "Vor der Abfahrt rufe ich an." in red and those from "der Absender" on in blue, and the last
- * page has no text.
+ * those from "aber" to "Vor der Abfahrt rufe ich an." in red and those from "der Absender" on in blue, page 10
+ * has "ankommen" and below it "die Ankunft" in blue, and the last page has no text.
  */
 export function textbook(pageCount: number): Buffer {
-  const pages = Array.from({ length: pageCount }, (_, index): PdfText[] => {
+  const words: Record<number, PdfText[]> = { 9: wordsOfPage9, 10: wordsOfPage10 };
+  const pages = Array.from({ length: pageCount }, (_, index): PdfPage => {
     const number = index + 1;
-    if (number === pageCount) return [];
-    return [...(number === 9 ? wordsOfPage9 : []), { text: `Seite ${number}`, x: 280, y: 800 }];
+    if (number === pageCount) return { texts: [] };
+    return { texts: [...(words[number] ?? []), { text: `Seite ${number}`, x: 280, y: 800 }] };
   });
   return makePdf(pages);
 }

@@ -4,6 +4,7 @@ import {
   aiRequests,
   answerText,
   answerWords,
+  findWords,
   type FoundWord,
   holdAnswers,
   refuseWork,
@@ -11,44 +12,36 @@ import {
   wordRequests,
 } from "../ai.ts";
 import { edges, themeColor } from "../app.ts";
-import {
-  addPdf,
-  createKnownWords,
-  createPdfSource,
-  disableModels,
-  enableModels,
-  rememberedCalls,
-} from "../db.ts";
+import { createKnownWords, createPdfSource, disableModels, enableModels, rememberedCalls } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import {
   cancelSelection,
+  confirmAround,
   confirmSelection,
   createGoetheA1,
+  createKursbuch,
   dragAround,
   expectAround,
   extractedRegions,
+  highlighted,
+  loadingRegions,
+  noCard,
   openPage,
   openPage9,
+  pictureColors,
   selectedArea,
 } from "../page-areas.ts";
-import { makePdf, pdfSaying } from "../pdf-making.ts";
+import { pdfSaying } from "../pdf-making.ts";
 import { pictureContent } from "../pictures.ts";
 import { billingAlert, billingReason, billingRefusals, openAiRefusal } from "../provider-billing.ts";
 import { addPdfButton, nextPage, pageContent, pageText } from "../source-pages.ts";
 
 const model = "gpt-5.6-sol";
-const noCard = "Card does not exist";
 const abfahrtExample = "Vor der Abfahrt rufe ich an.";
 const adresseExample = "Können Sie mir seine Adresse sagen?";
 const invalidInput = openAiRefusal(400, "invalid_request_error", null, "Invalid input");
 
-const loadingRegions = (page: Page) => page.getByRole("status", { name: "Loading regions", exact: true });
 const notifications = (page: Page) => page.getByRole("region", { name: /^Notifications/ }).getByRole("listitem");
-/** The highlighted pieces of text, line by line. Playwright knows their role `mark`, but its types leave it out. */
-const highlighted = (page: Page) => pageContent(page).getByRole("mark" as Parameters<Page["getByRole"]>[0]);
-
-/** Makes every model find exactly `words`. */
-const findWords = (...words: string[]) => answerWords(words.map((word) => ({ word })));
 
 /** Enables these models for tasks, and no others. */
 async function enableOnly(choices: Parameters<typeof enableModels>[0]): Promise<void> {
@@ -72,12 +65,6 @@ async function wordsInResponse(page: Page): Promise<FoundWord[]> {
     .getByRole("paragraph");
   const { words } = JSON.parse(await response.innerText()) as { words: FoundWord[] };
   return words;
-}
-
-/** Selects the area around the pieces from `first` to `last` and has the words in it found. */
-async function confirmAround(page: Page, first: string, last = first): Promise<void> {
-  await dragAround(page, first, last);
-  await confirmSelection(page).click();
 }
 
 /** Has "aber" found on page 9 and selects another area around "der Absender". */
@@ -125,18 +112,7 @@ test("two areas are one request with their pictures", async ({ page }) => {
 
 test("reads the PDF shown, not the one opened last", async ({ page, context }) => {
   await findWords();
-  const place = { x: 60, y: 100 };
-  await createPdfSource({
-    id: "kursbuch",
-    name: "Kursbuch",
-    fileName: "Teil 1.pdf",
-    pdf: makePdf([[{ text: "der Apfel", color: "red", ...place }]]),
-  });
-  await addPdf({
-    sourceId: "kursbuch",
-    fileName: "Teil 2.pdf",
-    pdf: makePdf([[{ text: "die Birne", color: "blue", ...place }]]),
-  });
+  await createKursbuch();
   await openPage(page, "/sources/kursbuch/pages/1?pdf=Teil+1.pdf", "Kursbuch");
   await expect(pageText(page, "der Apfel")).toBeVisible();
   const otherTab = await context.newPage();
@@ -147,9 +123,7 @@ test("reads the PDF shown, not the one opened last", async ({ page, context }) =
   await confirmAround(page, "der Apfel");
 
   await expect.poll(async () => (await wordRequests()).length).toBe(1);
-  const [{ pictures }] = await wordRequests();
-  expect(pictures).toHaveLength(1);
-  expect((await pictureContent(page, pictures[0].data)).colors).toEqual(["red"]);
+  expect(await pictureColors(page, (await wordRequests())[0])).toEqual([["red"]]);
 });
 
 test("the page stays usable while words are being found", async ({ page }) => {
@@ -287,11 +261,7 @@ test("finds the words of further areas", async ({ page }) => {
   await expect(extractedRegions(page)).toHaveCount(2);
   const requests = await wordRequests();
   expect(requests.map((request) => request.model)).toEqual([model, model]);
-  const colors = await Promise.all(
-    requests.map(({ pictures }) =>
-      Promise.all(pictures.map(async ({ data }) => (await pictureContent(page, data)).colors)),
-    ),
-  );
+  const colors = await Promise.all(requests.map((request) => pictureColors(page, request)));
   // The first area is printed in red and the second in blue.
   expect(colors).toEqual([[["red"]], [["blue"]]]);
 });
@@ -551,10 +521,7 @@ test("asks every enabled model and no other", async ({ page }) => {
   // Each provider gets the picture in a request of its own shape.
   const requests = await wordRequests();
   expect(requests.map((request) => request.model).sort()).toEqual(models);
-  for (const { pictures } of requests) {
-    expect(pictures).toHaveLength(1);
-    expect((await pictureContent(page, pictures[0].data)).colors).toEqual(["red"]);
-  }
+  for (const request of requests) expect(await pictureColors(page, request)).toEqual([["red"]]);
 });
 
 test("the primary model's words count", async ({ page }) => {
@@ -603,8 +570,7 @@ test("another model takes over from the primary one", async ({ page }) => {
   await expect(notifications(page)).toHaveCount(0);
   const askedClaude = (await wordRequests()).filter((request) => request.model === "claude-sonnet-5");
   expect(askedClaude).toHaveLength(1);
-  expect(askedClaude[0].pictures).toHaveLength(1);
-  expect((await pictureContent(page, askedClaude[0].pictures[0].data)).colors).toEqual(["red"]);
+  expect(await pictureColors(page, askedClaude[0])).toEqual([["red"]]);
 });
 
 test("tells that Extraction has no primary model", async ({ page }) => {
