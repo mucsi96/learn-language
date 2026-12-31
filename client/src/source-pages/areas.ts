@@ -4,8 +4,11 @@ export type Point = { x: number; y: number }
 /** A rectangle on a page. Its edges are in points, from the page's top left corner. */
 export type Area = { left: number; top: number; right: number; bottom: number }
 
+/** A page of one of a source's PDFs. */
+export type PagePlace = { fileName: string; page: number }
+
 /** An area with the page and the PDF of the source it is on. */
-export type PlacedArea = { fileName: string; page: number; edges: Area }
+export type PlacedArea = PagePlace & { edges: Area }
 
 /** The rectangle between two places, in whatever direction, without what is outside the page. */
 export function areaBetween(
@@ -23,10 +26,22 @@ export function areaBetween(
   }
 }
 
-/** Whether two areas have a part in common; touching each other is none. */
-export function overlap(a: Area, b: Area): boolean {
+export function isOnPage(
+  area: PlacedArea,
+  { fileName, page }: PagePlace
+): boolean {
+  return area.fileName === fileName && area.page === page
+}
+
+/** Whether two areas have a part of a page in common; touching each other is none. */
+export function overlap(one: PlacedArea, other: PlacedArea): boolean {
+  const [a, b] = [one.edges, other.edges]
   return (
-    a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+    isOnPage(one, other) &&
+    a.left < b.right &&
+    b.left < a.right &&
+    a.top < b.bottom &&
+    b.top < a.bottom
   )
 }
 

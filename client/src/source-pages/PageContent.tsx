@@ -1,78 +1,87 @@
 import { cn } from "cn"
 import type { Piece, SourcePage } from "./api"
+import { isOnPage, type PlacedArea } from "./areas"
 import { ascent, noCard, wordsFor } from "./found-words"
 import { PageArea } from "./PageArea"
-import { SelectionBar } from "./SelectionBar"
 import { SeveralWords } from "./SeveralWords"
+import type { ConfirmedRequest } from "./source-words"
 import { useAreaDrag } from "./useAreaDrag"
-import { usePageWords } from "./usePageWords"
 
 /**
  * The text of a page, each piece framed and where it is printed. An SVG scales
- * the text together with the page. With `offersSelecting` the learner can drag
- * areas over it and have the words in them found, which are then highlighted.
+ * the text together with the page. Of the source's `selected` and `confirmed`
+ * areas it shows those on this page, and highlights the words found in them.
+ * With `offersSelecting` the learner can drag further areas over it.
  */
 export function PageContent({
-  sourceId,
   page,
+  selected,
+  confirmed,
   offersSelecting,
+  onSelect,
+  onRemove,
 }: {
-  sourceId: string
   page: SourcePage
+  selected: PlacedArea[]
+  confirmed: ConfirmedRequest[]
   offersSelecting: boolean
+  onSelect: (area: PlacedArea) => void
+  onRemove: (area: PlacedArea) => void
 }) {
-  const { selected, confirmed, isFinding, select, remove, cancel, confirm } =
-    usePageWords(sourceId, page)
-  const { dragged, handlers } = useAreaDrag(page, select)
+  const { dragged, handlers } = useAreaDrag(page, (edges) =>
+    onSelect({ fileName: page.fileName, page: page.page, edges })
+  )
+  const confirmedHere = confirmed.map((request) => ({
+    ...request,
+    areas: request.areas
+      .filter((area) => isOnPage(area, page))
+      .map(({ edges }) => edges),
+  }))
+  const selectedHere = selected
+    // Numbered across all pages of the source.
+    .map((area, index) => ({ area, number: index + 1 }))
+    .filter(({ area }) => isOnPage(area, page))
   return (
-    <>
-      <section aria-label="Page content" className="relative border bg-card">
-        <svg
-          viewBox={`0 0 ${page.width} ${page.height}`}
-          className={cn(
-            "block h-auto w-full",
-            offersSelecting && "cursor-crosshair",
-            dragged && "select-none"
-          )}
-          {...(offersSelecting && handlers)}
-        >
-          {page.pieces.map((piece, index) => (
-            <PrintedPiece
-              key={index}
-              piece={piece}
-              words={wordsFor(piece, confirmed)}
-            />
-          ))}
-        </svg>
-        {confirmed.flatMap(({ id, areas }) =>
-          areas.map((area, index) => (
-            <PageArea
-              key={`${id} ${index}`}
-              page={page}
-              area={area}
-              state="confirmed"
-            />
-          ))
+    <section aria-label="Page content" className="relative border bg-card">
+      <svg
+        viewBox={`0 0 ${page.width} ${page.height}`}
+        className={cn(
+          "block h-auto w-full",
+          offersSelecting && "cursor-crosshair",
+          dragged && "select-none"
         )}
-        {selected.map((area, index) => (
-          <PageArea
+        {...(offersSelecting && handlers)}
+      >
+        {page.pieces.map((piece, index) => (
+          <PrintedPiece
             key={index}
-            page={page}
-            area={area}
-            state="selected"
-            number={index + 1}
-            onRemove={() => remove(area)}
+            piece={piece}
+            words={wordsFor(piece, confirmedHere)}
           />
         ))}
-        {dragged && <PageArea page={page} area={dragged} state="dragged" />}
-      </section>
-      <SelectionBar
-        selectedCount={selected.length}
-        isFinding={isFinding}
-        onCancel={cancel}
-        onConfirm={confirm}
-      />
-    </>
+      </svg>
+      {confirmedHere.flatMap(({ id, areas }) =>
+        areas.map((area, index) => (
+          <PageArea
+            key={`${id} ${index}`}
+            page={page}
+            area={area}
+            state="confirmed"
+          />
+        ))
+      )}
+      {selectedHere.map(({ area, number }) => (
+        <PageArea
+          key={number}
+          page={page}
+          area={area.edges}
+          state="selected"
+          number={number}
+          onRemove={() => onRemove(area)}
+        />
+      ))}
+      {dragged && <PageArea page={page} area={dragged} state="dragged" />}
+    </section>
   )
 }
 

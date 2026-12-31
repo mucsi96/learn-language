@@ -23,6 +23,7 @@ import {
   dragAround,
   expectAround,
   extractedRegions,
+  findAberAndSelectAbsender,
   highlighted,
   loadingRegions,
   noCard,
@@ -65,17 +66,6 @@ async function wordsInResponse(page: Page): Promise<FoundWord[]> {
     .getByRole("paragraph");
   const { words } = JSON.parse(await response.innerText()) as { words: FoundWord[] };
   return words;
-}
-
-/** Has "aber" found on page 9 and selects another area around "der Absender". */
-async function findAberAndSelectAbsender(page: Page): Promise<void> {
-  await findWords("aber");
-  await createGoetheA1();
-  await openPage9(page);
-  await confirmAround(page, "aber");
-  await expect(highlighted(page)).toHaveText(["aber"]);
-  await dragAround(page, "der Absender");
-  await expect(selectedArea(page, 1)).toBeVisible();
 }
 
 test.beforeEach(() => enableModels([{ model, task: "EXTRACTION", primary: true }]));
@@ -206,7 +196,8 @@ test("a piece for several words lists them", async ({ page }) => {
   await createPdfSource({ id: "goethe-a1", name: "Goethe A1", pdf: pdfSaying("fahren") });
   await openPage(page, "/sources/goethe-a1/pages/1", "Goethe A1");
   const piece = pageContent(page).getByRole("button", { name: "fahren", exact: true });
-  const words = page.getByRole("dialog", { name: "Words for fahren", exact: true }).getByRole("listitem");
+  const list = page.getByRole("dialog", { name: "Words for fahren", exact: true });
+  const words = list.getByRole("listitem");
 
   await confirmAround(page, "fahren");
 
@@ -229,6 +220,8 @@ test("a piece for several words lists them", async ({ page }) => {
   await piece.press("Enter");
 
   await expect(words).toHaveText(["fahren", "abfahren", "losfahren"]);
+  // The list gets the focus a moment after it is shown.
+  await expect(list).toBeFocused();
 
   await page.keyboard.press("Shift+Tab");
   await expect(words).toHaveCount(0);
@@ -323,7 +316,7 @@ test("another page starts without areas", async ({ page }) => {
   await expect(selectedArea(page, 1)).toHaveCount(0);
   await expect(extractedRegions(page)).toHaveCount(0);
   await expect(highlighted(page)).toHaveCount(0);
-  await expect(confirmSelection(page)).toHaveCount(0);
+  await expect(confirmSelection(page)).toContainText("1");
 });
 
 test("reloading clears the areas", async ({ page }) => {

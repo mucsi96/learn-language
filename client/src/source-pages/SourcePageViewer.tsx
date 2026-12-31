@@ -15,6 +15,8 @@ import { DocumentField } from "./DocumentField"
 import { PageContent } from "./PageContent"
 import { PageField } from "./PageField"
 import { useKeptScrollPosition } from "./scroll-position"
+import { SelectionBar } from "./SelectionBar"
+import { useSourceWords } from "./useSourceWords"
 
 /**
  * One page of the source's PDF that the address names, or of the one shown last
@@ -53,6 +55,8 @@ export function SourcePageViewer({
     navigate(sourcePagePath(sourceId, 1, fileName))
   const isForVocabularyOnly =
     source?.cardTypes.length === 1 && source.cardTypes[0] === "VOCABULARY"
+  const { selected, confirmed, select, remove, cancel, confirm } =
+    useSourceWords(sourceId)
   const [isFileRejected, setIsFileRejected] = useState(false)
   useKeptScrollPosition(shownPage !== undefined)
 
@@ -117,13 +121,23 @@ export function SourcePageViewer({
       )}
       {shownPage && (
         <PageContent
-          // What is being selected belongs to one page of one PDF.
+          // A drag belongs to one page of one PDF.
           key={`${shownPage.page} ${shownPage.fileName}`}
-          sourceId={sourceId}
           page={shownPage}
+          selected={selected}
+          confirmed={confirmed}
           offersSelecting={isForVocabularyOnly}
+          onSelect={select}
+          onRemove={remove}
         />
       )}
+      {/* For the areas of all pages, so also while none is shown. */}
+      <SelectionBar
+        selectedCount={selected.length}
+        isFinding={confirmed.some(({ words }) => words === null)}
+        onCancel={cancel}
+        onConfirm={confirm}
+      />
     </section>
   )
 }
