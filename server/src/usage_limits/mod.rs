@@ -18,7 +18,7 @@ use crate::model_usage::{self, CallType};
 mod store;
 mod turns;
 
-pub use turns::{ImageTurns, Next, Turn};
+pub use turns::{Next, Turn, Turns, Work};
 
 pub fn routes() -> Router<AppState> {
     Router::new()

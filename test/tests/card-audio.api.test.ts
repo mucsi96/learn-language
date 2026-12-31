@@ -43,6 +43,16 @@ const readCardsMissingAudio = (token: string) => send(token, "cards/missing-audi
 /** Has the first voice read "Haus". */
 const readHaus = (token: string) => send(token, "voices/1/speech", { text: "Haus" });
 
+/** Has `texts` of a card read. */
+const readCardTexts = (token: string, texts: { voiceId: number; text: string }[]) =>
+  send(token, "voices/readings", { texts });
+
+/** What a stream of events tells, in its order. */
+async function eventsOf(response: Response): Promise<Record<string, unknown>[]> {
+  const lines = (await response.text()).split("\n");
+  return lines.filter((line) => line.startsWith("data:")).map((line) => JSON.parse(line.slice("data:".length)));
+}
+
 /** Saves `audio` to the card `id` of Goethe A1. */
 const saveAudio = (token: string, id: string, audio: SentAudio[]) =>
   send(token, `card/audio?${new URLSearchParams({ sourceId: "goethe-a1", id })}`, { audio });
@@ -81,6 +91,7 @@ test("refuses to generate audio without permission to create decks", async () =>
   for (const refused of [
     await readCardsMissingAudio(reader),
     await readHaus(reader),
+    await readCardTexts(reader, [{ voiceId: 1, text: "Haus" }]),
     await saveAudio(reader, "haus", [{ voiceId: 1, text: "Haus", data: base64(wav(0.2)) }]),
   ]) {
     expect(refused.status).toBe(403);
@@ -107,12 +118,38 @@ test("refuses to generate audio without permission to create decks", async () =>
   const speech = await readHaus(token);
   expect(speech.status).toBe(200);
   const sound = Buffer.from(await speech.arrayBuffer());
+  const reading = await readCardTexts(token, [{ voiceId: 1, text: "Haus" }]);
+  expect(reading.status).toBe(200);
+  expect(await eventsOf(reading)).toEqual([
+    { type: "progress", reading: 1, unstarted: 0 },
+    { type: "read", index: 0, audio: base64(sound) },
+    { type: "progress", reading: 0, unstarted: 0 },
+    { type: "completed" },
+  ]);
   const saved = await saveAudio(token, "haus", [{ voiceId: 1, text: "Haus", data: base64(sound) }]);
   expect(saved.status).toBe(204);
   expect(await getCard("haus")).toEqual({ ...before, readiness: "READY" });
   expect(await cardAudio("haus")).toEqual([
     { text: "Haus", language: "de", voiceId: testVoiceDe.id, model: "eleven_v3", isSelected: true, sound },
   ]);
+});
+
+test("reads nothing of a card whose texts cannot all be read", async () => {
+  await answerSpeech();
+  await createVoices([{ voiceId: testVoiceDe.id, language: "de" }]);
+  const token = await getAccessToken();
+  const haus = { voiceId: 1, text: "Haus" };
+
+  for (const [texts, status, error] of [
+    [[], 400, "Bad request"],
+    [[haus, { voiceId: 1, text: " \n" }], 400, "Bad request"],
+    [[haus, { voiceId: 2, text: "ház" }], 404, "Not found"],
+  ] as const) {
+    const refused = await readCardTexts(token, [...texts]);
+    expect(refused.status).toBe(status);
+    expect(await refused.json()).toEqual({ error });
+  }
+  expect(await aiRequests()).toEqual([]);
 });
 
 test("refuses to have cards join a session without permission to create decks", async () => {

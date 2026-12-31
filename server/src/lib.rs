@@ -7,7 +7,7 @@ use crate::api_tokens::TokenCipher;
 use crate::auth::Auth;
 use crate::db::DbPool;
 use crate::images::RunningJobs;
-use crate::usage_limits::ImageTurns;
+use crate::usage_limits::Turns;
 
 pub mod ai;
 pub mod api_tokens;
@@ -49,7 +49,7 @@ pub struct AppState {
     pub auth: Auth,
     pub token_cipher: TokenCipher,
     pub ai: AiClient,
-    pub image_turns: ImageTurns,
+    pub turns: Turns,
     pub running_jobs: RunningJobs,
 }
 

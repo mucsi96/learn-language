@@ -69,7 +69,7 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
         pool,
         auth: Auth::connect(&config.oidc_issuer, &config.api_client_id).await?,
         token_cipher: TokenCipher::new(&config.token_encryption_key),
-        image_turns: Default::default(),
+        turns: Default::default(),
         running_jobs: Default::default(),
     };
     let app = app(state).layer(

@@ -22,6 +22,7 @@ pub use store::{StoredVoice, find, usable};
 mod gemini;
 mod models;
 mod preview;
+mod readings;
 mod sound;
 mod speech;
 mod store;
@@ -31,6 +32,7 @@ pub fn routes() -> Router<AppState> {
         .route("/voices", get(list).post(add))
         .route("/voices/offered", get(offered))
         .route("/voices/preview-cards", get(preview::cards))
+        .route("/voices/readings", post(readings::read))
         .route("/voices/{id}", patch(change).delete(remove))
         .route("/voices/{id}/speech", post(speech::speech))
 }

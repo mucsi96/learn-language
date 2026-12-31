@@ -6,7 +6,7 @@ import {
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query"
-import { fetchApi, fetchFile } from "@/lib/api"
+import { ApiError, fetchApi, fetchEvents, fetchFile } from "@/lib/api"
 import type { Gender as GrammaticalGender } from "@/study/api"
 
 /** A language voices are chosen for, by its code. */
@@ -208,6 +208,75 @@ export async function makeSpeech(
   })
   if (!file) throw new Error("Audio generation failed")
   return file.arrayBuffer()
+}
+
+/** A text of a card for the learner's voice `voiceId` to read, as `makeSpeech` does. */
+export type CardText = {
+  voiceId: number
+  text: string
+  context: string | null
+}
+
+/** How many of a card's texts are being read, and how many are not started yet. */
+export type ReadingProgress = { reading: number; unstarted: number }
+
+/** What the server tells about a card's texts; the last event is how it ended. */
+type ReadingEvent =
+  | ({ type: "progress" } & ReadingProgress)
+  /** The text at `index` was read; `audio` is the sound file in Base64. */
+  | { type: "read"; index: number; audio: string }
+  | { type: "completed" }
+  /** What an ordinary answer would have told. */
+  | { type: "failed"; status: number; reason: string }
+
+/**
+ * Has all `texts` of a card read, each as soon as the limits allow, and returns
+ * their sound files in the same order. `onProgress` is called whenever a text is
+ * started, has ended or is given up, and `onRead` with each text that was read.
+ * Once a text cannot be read, no further one is started. It fails when none is
+ * being read any more, as a request does. Giving up with `signal` ends the
+ * waiting, but texts being read are paid for.
+ */
+export async function readTexts(
+  texts: CardText[],
+  {
+    signal,
+    onProgress,
+    onRead,
+  }: {
+    signal: AbortSignal
+    onProgress: (progress: ReadingProgress) => void
+    onRead: (text: CardText) => void
+  }
+): Promise<ArrayBuffer[]> {
+  const files = new Array<ArrayBuffer>(texts.length)
+  const events = fetchEvents<ReadingEvent>("/api/voices/readings", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ texts }),
+    signal,
+  })
+  for await (const event of events) {
+    switch (event.type) {
+      case "progress":
+        onProgress({ reading: event.reading, unstarted: event.unstarted })
+        break
+      case "read":
+        files[event.index] = fromBase64(event.audio)
+        onRead(texts[event.index])
+        break
+      case "completed":
+        return files
+      case "failed":
+        throw new ApiError(event.status, event.reason, null)
+    }
+  }
+  throw new Error("The connection was lost")
+}
+
+function fromBase64(text: string): ArrayBuffer {
+  return Uint8Array.from(atob(text), (character) => character.charCodeAt(0))
+    .buffer
 }
 
 /** Applies what the server has just saved to the voices `useVoices` shows. */
