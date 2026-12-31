@@ -1,5 +1,6 @@
 //! What the server tells the platform that runs it: whether it is alive, and
-//! whether it is ready, for which it checks the voices regularly.
+//! whether it is ready. It also reports whether the voices load, which it checks
+//! regularly.
 
 use std::time::Duration;
 
@@ -47,7 +48,8 @@ async fn readyz(
     (readiness.status_code(), Json(readiness))
 }
 
-/// What being ready needs, each with its own status, so the answer names the cause.
+/// What the server needs from others, each with its own status. Only the data
+/// decides whether it is ready: without the voices most of the app still works.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Readiness {
@@ -57,9 +59,9 @@ struct Readiness {
 
 impl Readiness {
     fn status_code(&self) -> StatusCode {
-        match (self.voices, self.data) {
-            (VoicesStatus::Working, DataStatus::Working) => StatusCode::OK,
-            _ => StatusCode::SERVICE_UNAVAILABLE,
+        match self.data {
+            DataStatus::Working => StatusCode::OK,
+            DataStatus::Unreachable => StatusCode::SERVICE_UNAVAILABLE,
         }
     }
 }
@@ -91,4 +93,31 @@ async fn ask_database(pool: &DbPool) -> Result<(), AppError> {
     let mut conn = pool.get().await?;
     diesel::sql_query("SELECT 1").execute(&mut conn).await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_data_decides_whether_the_server_is_ready() {
+        for voices in [
+            VoicesStatus::Working,
+            VoicesStatus::Failed,
+            VoicesStatus::Unchecked,
+            VoicesStatus::Outdated,
+        ] {
+            let status_code = |data| Readiness { voices, data }.status_code();
+            assert_eq!(
+                status_code(DataStatus::Working),
+                StatusCode::OK,
+                "voices: {voices:?}"
+            );
+            assert_eq!(
+                status_code(DataStatus::Unreachable),
+                StatusCode::SERVICE_UNAVAILABLE,
+                "voices: {voices:?}"
+            );
+        }
+    }
 }
