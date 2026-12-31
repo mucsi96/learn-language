@@ -14,10 +14,15 @@ import {
   createSource,
   createVoices,
   forgetFrontAudioSetup,
+  forgetLimits,
+  forgetLimitSetup,
   forgetVoiceSetup,
   rememberedFrontAudio,
   rememberedVoices,
+  setAudioLimits,
   setFrontAudio,
+  setImageLimits,
+  storedLimits,
   voicesForAudio,
 } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
@@ -44,6 +49,9 @@ const voiceAddress = /\/api\/voices\/\d+$/;
 
 /** Where the app reads and changes whether front audio is on. */
 const frontAudioAddress = /\/api\/front-audio$/;
+
+/** Where the app reads and changes the audio limits. */
+const limitsAddress = /\/api\/audio-limits$/;
 
 /** The options of the Gemini voices, in the order they are offered. */
 const geminiOptions = [
@@ -112,6 +120,11 @@ const placeholderRows = (page: Page) =>
   page.getByRole("list", { name: "Loading voices", exact: true }).getByRole("listitem");
 const germanVoice = (page: Page) => page.getByText("German Voice", { exact: true });
 const emptyState = (page: Page) => page.getByText("No voice configurations yet", { exact: true });
+const limitsHeading = (page: Page) => page.getByRole("heading", { name: "Rate Limit", exact: true });
+const limitField = (page: Page, name: string) => page.getByRole("spinbutton", { name, exact: true });
+const perMinuteField = (page: Page) => limitField(page, "Audio rate limit per minute");
+const maxConcurrentField = (page: Page) => limitField(page, "Audio max concurrent requests");
+const dailyField = (page: Page) => limitField(page, "Audio daily limit");
 const errorNotification = (page: Page) =>
   page
     .getByRole("region", { name: /^Notifications/ })
@@ -142,6 +155,25 @@ async function failChanges(page: Page, address: RegExp): Promise<() => void> {
     await route.fulfill({ status: 503, json: { error: "Service unavailable" } });
   });
   return fail;
+}
+
+/** Checks what the fields of the three audio limits show. */
+async function expectLimits(page: Page, limits: { perMinute: number; maxConcurrent: number; daily: number }) {
+  await expect(perMinuteField(page)).toHaveValue(String(limits.perMinute));
+  await expect(maxConcurrentField(page)).toHaveValue(String(limits.maxConcurrent));
+  await expect(dailyField(page)).toHaveValue(String(limits.daily));
+}
+
+/** Checks that `field` has the visible label `label`, which leads to it when clicked. */
+async function expectLabelled(page: Page, field: Locator, label: string) {
+  await page.getByText(label, { exact: true }).click();
+  await expect(field).toBeFocused();
+}
+
+/** Enters `text` in the number field and leaves it. */
+async function enter(field: Locator, text: string) {
+  await field.fill(text);
+  await field.blur();
 }
 
 /** Opens the Voices page and its dialog for adding a voice. */
@@ -997,3 +1029,220 @@ for (const choice of ["off", "on"]) {
     await expect(frontAudioSwitch(page)).toBeChecked({ checked: choice === "on" });
   });
 }
+
+test("shows the audio rate limit without voices", async ({ page }) => {
+  await setAudioLimits({ perMinute: 20 });
+
+  await page.goto(address);
+
+  await expect(perMinuteField(page)).toHaveValue("20");
+  await expectLabelled(page, perMinuteField(page), "Requests per minute");
+  await expect(limitsHeading(page)).toBeVisible();
+  await expect(emptyState(page)).toBeVisible();
+  expect((await edges(limitsHeading(page))).bottom).toBeLessThanOrEqual((await edges(emptyState(page))).top);
+});
+
+test("shows the audio max concurrent requests above the voices", async ({ page }) => {
+  await createVoices([{ voiceId: "voice-1", displayName: "German Voice" }]);
+  await setAudioLimits({ maxConcurrent: 5 });
+
+  await page.goto(address);
+
+  await expect(maxConcurrentField(page)).toHaveValue("5");
+  await expectLabelled(page, maxConcurrentField(page), "Max concurrent requests");
+  await expect(languageHeading(page, "German")).toBeVisible();
+  expect((await edges(maxConcurrentField(page))).bottom).toBeLessThanOrEqual(
+    (await edges(languageHeading(page, "German"))).top,
+  );
+});
+
+test("shows the audio daily limit", async ({ page }) => {
+  await setAudioLimits({ daily: 100 });
+
+  await page.goto(address);
+
+  await expect(dailyField(page)).toHaveValue("100");
+  await expectLabelled(page, dailyField(page), "Daily limit (0 = no limit)");
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test("the audio limits fit a phone screen", async ({ page }) => {
+    await createVoices([{ voiceId: "voice-1", displayName: "German Voice" }]);
+
+    await page.goto(address);
+
+    await expect(germanVoice(page)).toBeVisible();
+    await expectWithinScreenWidth(page, [
+      limitsHeading(page),
+      page.getByText("Requests per minute", { exact: true }),
+      perMinuteField(page),
+      page.getByText("Max concurrent requests", { exact: true }),
+      maxConcurrentField(page),
+      page.getByText("Daily limit (0 = no limit)", { exact: true }),
+      dailyField(page),
+    ]);
+    await expectNoSidewaysScrolling(page);
+  });
+});
+
+test("a newly set up product reads three texts at a time", async ({ page }) => {
+  await forgetLimits();
+  await forgetLimitSetup();
+  await restart("server");
+
+  await page.goto(address);
+
+  await expectLimits(page, { perMinute: 0, maxConcurrent: 3, daily: 0 });
+});
+
+test("setting up keeps the audio limits already stored", async ({ page }) => {
+  await setAudioLimits({ perMinute: 20, maxConcurrent: 0, daily: 100 });
+  await forgetLimitSetup();
+  await restart("server");
+
+  await page.goto(address);
+
+  await expectLimits(page, { perMinute: 20, maxConcurrent: 0, daily: 100 });
+});
+
+test("the audio limits appear once they are known", async ({ page }) => {
+  await createVoices([{ voiceId: "voice-1", displayName: "German Voice" }]);
+  await setAudioLimits({ daily: 100 });
+  const answer = await holdBack(page, limitsAddress);
+
+  await page.goto(address);
+
+  await expect(germanVoice(page)).toBeVisible();
+  await expect(frontAudioSwitch(page)).toBeVisible();
+  await expect(page.getByRole("spinbutton")).toHaveCount(0);
+
+  answer();
+
+  await expect(dailyField(page)).toHaveValue("100");
+});
+
+test("audio limits that fail to load leave the voices alone", async ({ page }) => {
+  await createVoices([{ voiceId: "voice-1", displayName: "German Voice" }]);
+  await page.route(limitsAddress, (route) => route.fulfill({ status: 503, json: { error: "Service unavailable" } }));
+
+  await page.goto(address);
+
+  await expect(errorNotification(page)).toHaveText(/An error occurred\.\s*Service unavailable/);
+  await expect(germanVoice(page)).toBeVisible();
+  await expect(frontAudioSwitch(page)).toBeVisible();
+  await expect(page.getByRole("spinbutton")).toHaveCount(0);
+});
+
+test("changes only the audio rate limit", async ({ page }) => {
+  const imageLimits = { "image-per-minute": 6, "image-max-concurrent": 2, "image-daily-limit": 20 };
+  await setAudioLimits({ perMinute: 12, maxConcurrent: 3, daily: 40 });
+  await setImageLimits({ perMinute: 6, maxConcurrent: 2, daily: 20 });
+  await page.goto(address);
+
+  await enter(perMinuteField(page), "25");
+
+  await expect
+    .poll(storedLimits)
+    .toEqual({ "audio-per-minute": 25, "audio-max-concurrent": 3, "audio-daily-limit": 40, ...imageLimits });
+
+  await page.reload();
+
+  await expectLimits(page, { perMinute: 25, maxConcurrent: 3, daily: 40 });
+});
+
+test("Enter saves the audio max concurrent requests", async ({ page }) => {
+  await setAudioLimits({ maxConcurrent: 3 });
+  await page.goto(address);
+
+  await maxConcurrentField(page).fill("6");
+  await maxConcurrentField(page).press("Enter");
+
+  await expect.poll(storedLimits).toEqual({ "image-per-minute": 0, "audio-max-concurrent": 6 });
+  await expect(maxConcurrentField(page)).toHaveValue("6");
+});
+
+test("changes the audio daily limit", async ({ page }) => {
+  await setAudioLimits({ daily: 0 });
+  await page.goto(address);
+
+  await enter(dailyField(page), "75");
+
+  await expect.poll(storedLimits).toEqual({ "image-per-minute": 0, "audio-daily-limit": 75 });
+  await expect(dailyField(page)).toHaveValue("75");
+});
+
+test("audio limits changed in quick succession all take effect", async ({ page }) => {
+  await setAudioLimits({ perMinute: 12, maxConcurrent: 3, daily: 0 });
+  const stored = await storedLimits();
+  await page.goto(address);
+  await expectLimits(page, { perMinute: 12, maxConcurrent: 3, daily: 0 });
+  const answer = await holdBack(page, limitsAddress);
+  const saved: number[] = [];
+  page.on("response", (response) => {
+    if (response.request().method() === "PUT" && limitsAddress.test(response.url())) saved.push(response.status());
+  });
+
+  await enter(perMinuteField(page), "25");
+  await enter(maxConcurrentField(page), "6");
+  await enter(dailyField(page), "75");
+  await enter(perMinuteField(page), "30");
+
+  await expectLimits(page, { perMinute: 30, maxConcurrent: 6, daily: 75 });
+  expect(await storedLimits()).toEqual(stored);
+
+  answer();
+  await expect.poll(() => saved).toEqual([204, 204, 204, 204]);
+  await page.reload();
+
+  await expectLimits(page, { perMinute: 30, maxConcurrent: 6, daily: 75 });
+});
+
+test("an audio limit goes back when saving fails", async ({ page }) => {
+  await setAudioLimits({ perMinute: 12, daily: 40 });
+  const stored = await storedLimits();
+  const fail = await failChanges(page, limitsAddress);
+  await page.goto(address);
+
+  await enter(dailyField(page), "75");
+
+  await expect(dailyField(page)).toHaveValue("75");
+
+  fail();
+
+  await expect(errorNotification(page)).toHaveText(/An error occurred\.\s*Service unavailable/);
+  await expectLimits(page, { perMinute: 12, maxConcurrent: 3, daily: 40 });
+  expect(await storedLimits()).toEqual(stored);
+});
+
+test("an empty or negative audio limit goes back without being saved", async ({ page }) => {
+  await setAudioLimits({ daily: 40 });
+  const stored = await storedLimits();
+  const saves: (string | null)[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "PUT") saves.push(request.postData());
+  });
+  await page.goto(address);
+
+  await enter(dailyField(page), "");
+
+  await expect(dailyField(page)).toHaveValue("40");
+
+  await enter(dailyField(page), "-1");
+
+  await expect(dailyField(page)).toHaveValue("40");
+  expect(saves).toEqual([]);
+  expect(await storedLimits()).toEqual(stored);
+  await expect(errorNotification(page)).toHaveCount(0);
+});
+
+test("decimals of an audio limit are dropped", async ({ page }) => {
+  await setAudioLimits({ perMinute: 12 });
+  await page.goto(address);
+
+  await enter(perMinuteField(page), "25.7");
+
+  await expect(perMinuteField(page)).toHaveValue("25");
+  await expect.poll(storedLimits).toEqual({ "image-per-minute": 0, "audio-per-minute": 25 });
+});

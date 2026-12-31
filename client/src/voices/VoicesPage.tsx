@@ -16,6 +16,8 @@ import {
 } from "@/components/ui/tooltip"
 import { useAudioOutput } from "@/lib/sound"
 import { pageTitle } from "@/lib/title"
+import { useLimits } from "@/usage-limits/api"
+import { RateLimits } from "@/usage-limits/RateLimits"
 import { AddVoiceDialog } from "./AddVoiceDialog"
 import {
   languages,
@@ -75,6 +77,7 @@ export function VoicesPage() {
       <div className="grid grid-cols-[minmax(0,1fr)] gap-8 xl:grid-cols-[minmax(0,1fr)_18rem]">
         <div className="flex min-w-0 flex-col gap-6">
           <FrontAudioSwitch />
+          <AudioLimits />
           <VoiceGroups
             voices={voices}
             isPending={isPending}
@@ -110,6 +113,12 @@ export function VoicesPage() {
       </ConfirmationDialog>
     </section>
   )
+}
+
+/** The limits on texts read aloud. Nothing is shown until they are known, so nothing looks unlimited that is not. */
+function AudioLimits() {
+  const { limits } = useLimits("audio")
+  return limits && <RateLimits kind="audio" limits={limits} />
 }
 
 function AddButton({
