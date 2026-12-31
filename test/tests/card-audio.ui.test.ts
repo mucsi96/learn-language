@@ -10,6 +10,7 @@ import {
   releaseSpeech,
 } from "../ai.ts";
 import {
+  chooseOption,
   edges,
   expectNoSidewaysScrolling,
   expectNoSidewaysScrollingIn,
@@ -60,6 +61,7 @@ import {
   rememberedVoices,
   setAudioLimits,
   setFrontAudio,
+  storedLimits,
 } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { restart } from "../pod.ts";
@@ -1812,6 +1814,43 @@ test("checks the daily limit again after making audio", async ({ page }) => {
 
   await expectLimitReached(page, 1, "Daily audio limit reached (3/4 used, 2 needed)");
 });
+
+for (const { way, makeRoom } of [
+  { way: "raising the daily limit", makeRoom: (page: Page) => setDailyLimit(page, 3) },
+  { way: "removing the daily limit", makeRoom: (page: Page) => setDailyLimit(page, 0) },
+  { way: "clearing today's logs", makeRoom: clearTodaysLogs },
+]) {
+  test(`${way} makes room for audio`, async ({ page }) => {
+    await createVoices([germanVoice]);
+    await setAudioLimits({ daily: 2 });
+    await rememberAudioCalls(2);
+    await createReviewedSentences(morgen);
+    await openReviewPage(page);
+    await expectLimitReached(page, 1, "Daily audio limit reached (2/2 used, 1 needed)");
+
+    await makeRoom(page);
+    await openReviewPage(page, goWithinApp);
+
+    await expectAvailable(page, 1);
+  });
+}
+
+/** Sets the daily limit on the Voices page, without reloading the app. */
+async function setDailyLimit(page: Page, limit: number): Promise<void> {
+  await goWithinApp(page, "/settings/voices");
+  const dailyLimit = page.getByRole("spinbutton", { name: "Audio daily limit", exact: true });
+  await dailyLimit.fill(String(limit));
+  await dailyLimit.blur();
+  await expect.poll(async () => (await storedLimits())["audio-daily-limit"]).toBe(limit);
+}
+
+/** Clears the calls of today on the Model Usage page, without reloading the app. */
+async function clearTodaysLogs(page: Page): Promise<void> {
+  await goWithinApp(page, "/model-usage");
+  await chooseOption(page, page.getByRole("combobox", { name: "Filter by date", exact: true }), "Today");
+  await page.getByRole("button", { name: "Clear logs", exact: true }).click();
+  await expect.poll(rememberedCalls).toEqual([]);
+}
 
 test("the dialog stays until all cards are finished", async ({ page }) => {
   await createVoices([germanVoice]);

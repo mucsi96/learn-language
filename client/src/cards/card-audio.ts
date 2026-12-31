@@ -1,5 +1,5 @@
 import { queryOptions, useQuery } from "@tanstack/react-query"
-import type { Today } from "@/image-limits/api"
+import type { Today } from "@/usage-limits/api"
 import { fetchApi, fetchFile } from "@/lib/api"
 import type { Gender, Language } from "@/voices/api"
 

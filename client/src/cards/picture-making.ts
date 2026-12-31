@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useEffectEvent, useReducer } from "react"
-import { refreshDailyImageLimit } from "@/image-limits/api"
+import { refreshDailyImageLimit } from "@/usage-limits/api"
 import { fetchApi } from "@/lib/api"
 import { reportFailure } from "@/lib/query-client"
 import { refreshBillingIssues } from "@/provider-billing/api"
