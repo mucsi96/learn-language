@@ -14,6 +14,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
+import { useAudioOutput } from "@/lib/sound"
 import { pageTitle } from "@/lib/title"
 import { AddVoiceDialog } from "./AddVoiceDialog"
 import {
@@ -26,16 +27,29 @@ import {
   type Voice,
 } from "./api"
 import { FrontAudioSwitch } from "./FrontAudioSwitch"
-import { useVoicePreview, type VoicePreviewer } from "./useVoicePreview"
+import { useMadeSpeech } from "./useMadeSpeech"
+import { useVoicePreview } from "./useVoicePreview"
 import { VoicePreview } from "./VoicePreview"
-import { VoiceTable } from "./VoiceTable"
+import { VoiceTable, type VoicePreviewer } from "./VoiceTable"
 
 /** The settings page with the voices that read cards aloud. */
 export function VoicesPage() {
   const { voices, isPending } = useVoices()
   const previewCards = usePreviewCards()
   const [previewIndex, setPreviewIndex] = useState(0)
-  const previewer = useVoicePreview()
+  const { make } = useMadeSpeech()
+  const { preview, start, stop } = useVoicePreview(useAudioOutput())
+  const previewer: VoicePreviewer = {
+    preview,
+    start: (voiceId, texts) =>
+      void start(voiceId, () =>
+        make(
+          voiceId,
+          texts.map((text) => ({ text }))
+        )
+      ),
+    stop,
+  }
   const [adding, setAdding] = useState(false)
   const [deleting, setDeleting] = useState<Voice | null>(null)
   // Held here, not in the dialogs, which close before their requests finish.
@@ -44,7 +58,7 @@ export function VoicesPage() {
 
   function removeVoice({ id }: Voice) {
     // Its button to stop the preview goes with it.
-    if (previewer.preview?.voiceId === id) previewer.stop()
+    if (preview?.voiceId === id) stop()
     deleteVoice.mutate(id)
   }
 

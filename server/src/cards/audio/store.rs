@@ -100,6 +100,36 @@ pub async fn chosen_for(
         .await
 }
 
+/// An audio of a card, with who made it.
+#[derive(Queryable, Selectable)]
+#[diesel(table_name = card_audio)]
+pub struct VoicedAudio {
+    pub id: Uuid,
+    /// What it reads.
+    pub text: String,
+    /// The code of the language it is read in.
+    pub language: String,
+    /// The voice's identifier at its provider.
+    pub voice_id: String,
+    pub model: String,
+    /// Whether it is the one chosen for its text.
+    pub is_selected: bool,
+}
+
+/// All audio of the card `card_id`, chosen or not, newest first. The sound
+/// itself is not read, since it is large.
+pub async fn all_of(
+    conn: &mut AsyncPgConnection,
+    card_id: &str,
+) -> diesel::QueryResult<Vec<VoicedAudio>> {
+    card_audio::table
+        .filter(card_audio::card_id.eq(card_id))
+        .order((card_audio::created_at.desc(), card_audio::id))
+        .select(VoicedAudio::as_select())
+        .load(conn)
+        .await
+}
+
 /// The WAV file of the audio with the identifier `id`, if there is one.
 pub async fn sound(conn: &mut AsyncPgConnection, id: Uuid) -> diesel::QueryResult<Option<Vec<u8>>> {
     card_audio::table

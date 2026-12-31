@@ -265,7 +265,7 @@ function StudyTurn({
   audioOutput: () => AudioContext
 }) {
   const [revealed, setRevealed] = useState(false)
-  useCardReading({
+  const { silence } = useCardReading({
     audio: card.audio,
     revealed,
     frontAudio,
@@ -397,6 +397,8 @@ function StudyTurn({
         <VoiceSelectionDialog
           sourceId={sourceId}
           cardId={card.id}
+          audioOutput={audioOutput}
+          onHear={silence}
           onClose={() => setDialog(null)}
         />
       )}

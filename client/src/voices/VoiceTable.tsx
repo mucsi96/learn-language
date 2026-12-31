@@ -36,7 +36,14 @@ import {
   type PreviewCard,
   type Voice,
 } from "./api"
-import type { VoicePreviewer } from "./useVoicePreview"
+import type { Preview } from "./useVoicePreview"
+
+/** Has a voice read texts aloud, and silences it; `preview` is what is being read. */
+export type VoicePreviewer = {
+  preview: Preview | null
+  start: (voiceId: number, texts: string[]) => void
+  stop: () => void
+}
 
 /** The voices for one language, in the order given, under the language's name. */
 export function VoiceTable({
@@ -160,7 +167,7 @@ function PreviewButton({
             className="aria-disabled:opacity-50"
             onClick={() => {
               if (isPlaying) stop()
-              else void start(voice.id, texts)
+              else start(voice.id, texts)
             }}
           >
             {phase === "making" ? (

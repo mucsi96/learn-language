@@ -1,5 +1,5 @@
-import { useQuery } from "@tanstack/react-query"
-import { fetchApi } from "@/lib/api"
+import { queryOptions, useQuery } from "@tanstack/react-query"
+import { fetchApi, fetchFile } from "@/lib/api"
 import type { Gender, Language } from "@/voices/api"
 
 /** A text of a card that nobody has read yet. */
@@ -77,6 +77,19 @@ export function saveCardAudio(
       signal,
     }
   )
+}
+
+/** The sound of a card's audio `id`, a WAV file, which never changes. */
+export function cardSound(id: string) {
+  return queryOptions({
+    queryKey: ["card-audio", id],
+    queryFn: async () => {
+      const file = await fetchFile(`/api/card-audio/${encodeURIComponent(id)}`)
+      if (!file) throw new Error("The audio is empty")
+      return file
+    },
+    staleTime: Infinity,
+  })
 }
 
 function toBase64(bytes: ArrayBuffer): string {

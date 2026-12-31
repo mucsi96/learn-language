@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { fetchApi } from "@/lib/api"
 import type { Language } from "@/voices/api"
+import type { SpokenText } from "@/voices/useMadeSpeech"
 
 /** One of the learner's voices that can read a card. */
 export type CardVoice = {
@@ -8,10 +9,18 @@ export type CardVoice = {
   name: string
   /** What identifies its voice model, such as "eleven_v3". */
   model: string
+  /** What it has read of the card's texts in its language, at most one audio for each. */
+  audio: { id: string; text: string }[]
 }
 
-/** The voices to choose from in a language the card is read in, never none. */
-export type LanguageVoices = { language: Language; voices: CardVoice[] }
+/** A language the card is read in. */
+export type LanguageVoices = {
+  language: Language
+  /** What is read of the card, in this order, never nothing. */
+  texts: SpokenText[]
+  /** The voices to choose from, never none. */
+  voices: CardVoice[]
+}
 
 const alphabet = new Intl.Collator("de")
 
@@ -29,9 +38,11 @@ export function useCardVoices(sourceId: string, cardId: string) {
       const languages = await fetchApi<LanguageVoices[]>(
         `/api/card/voices?${query}`
       )
-      return languages.map(({ language, voices }) => ({
-        language,
-        voices: voices.toSorted((a, b) => alphabet.compare(a.name, b.name)),
+      return languages.map((language) => ({
+        ...language,
+        voices: language.voices.toSorted((a, b) =>
+          alphabet.compare(a.name, b.name)
+        ),
       }))
     },
     gcTime: 0,

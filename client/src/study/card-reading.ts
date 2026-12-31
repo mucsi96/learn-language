@@ -1,6 +1,6 @@
 import { useQueryClient, type QueryClient } from "@tanstack/react-query"
-import { useEffect, useRef } from "react"
-import { fetchFile } from "@/lib/api"
+import { useCallback, useEffect, useRef } from "react"
+import { cardSound } from "@/cards/card-audio"
 import { playSound } from "@/lib/sound"
 import type { CardAudio, SpokenText } from "./api"
 
@@ -21,7 +21,8 @@ type Reading = {
  * without audio and unless `frontAudio` is on; `undefined` stands for not known,
  * and a front still shown when it turns out to be on is read then. Audio that
  * cannot be fetched is reported as every failed query; it is left out, as is
- * audio that cannot be played. `output` gives the page's audio output.
+ * audio that cannot be played. `output` gives the page's audio output. `silence`
+ * ends the reading before its time.
  */
 export function useCardReading({
   audio,
@@ -67,6 +68,9 @@ export function useCardReading({
     },
     []
   )
+
+  const silence = useCallback(() => lastRef.current?.controller.abort(), [])
+  return { silence }
 }
 
 function haveSameTexts(one: SpokenText[], other: SpokenText[]): boolean {
@@ -102,12 +106,7 @@ async function loadSound(
   id: string
 ): Promise<AudioBuffer | undefined> {
   try {
-    const file = await queryClient.fetchQuery({
-      queryKey: ["card-audio", id],
-      queryFn: () => fetchSound(id),
-      // An audio never changes.
-      staleTime: Infinity,
-    })
+    const file = await queryClient.fetchQuery(cardSound(id))
     // Decoding takes the bytes away, so each time it gets its own copy.
     return await context.decodeAudioData(await file.arrayBuffer())
   } catch {
@@ -115,10 +114,4 @@ async function loadSound(
     // cannot be played is no matter for the learner.
     return undefined
   }
-}
-
-async function fetchSound(id: string): Promise<Blob> {
-  const file = await fetchFile(`/api/card-audio/${encodeURIComponent(id)}`)
-  if (!file) throw new Error("The audio is empty")
-  return file
 }
