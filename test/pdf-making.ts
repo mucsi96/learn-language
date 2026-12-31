@@ -45,8 +45,9 @@ function showText({ text, x, y, size = 11 }: PdfText): string {
   return `BT /F1 ${size} Tf ${x} ${a4.height - y} Td (${escaped}) Tj ET`;
 }
 
-/** A PDF of these pages, each with one text. */
-export const pdfSaying = (...pages: string[]) => makePdf(pages.map((text) => [{ text, x: 60, y: 100 }]));
+/** A PDF of these pages, each with one text or with several below each other. */
+export const pdfSaying = (...pages: (string | string[])[]) =>
+  makePdf(pages.map((texts) => [texts].flat().map((text, line) => ({ text, x: 60, y: 100 + 30 * line }))));
 
 /**
  * A textbook of this many pages: page N ends with "Seite N", page 9 also has a word and its example side by side,

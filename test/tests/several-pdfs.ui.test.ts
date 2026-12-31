@@ -1,12 +1,202 @@
 import type { Page } from "@playwright/test";
+import { expectNoSidewaysScrolling, expectWithinScreenWidth } from "../app.ts";
 import { addPdf, createPdfSource, lastVisited } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { pdfSaying, textbook } from "../pdf-making.ts";
-import { goToPage, loadingPage, nextPage, pageContent, pageField, pageText, previousPage } from "../source-pages.ts";
+import {
+  documentChoice,
+  goToPage,
+  loadingPage,
+  nextPage,
+  openPages,
+  pageContent,
+  pageField,
+  pageText,
+  previousPage,
+  scrollDownAndPress,
+  scrolledDown,
+  viewAllCards,
+} from "../source-pages.ts";
 
 const notifications = (page: Page) => page.getByRole("region", { name: /^Notifications/ }).getByRole("listitem");
 
 const teil2 = pdfSaying("Teil 2, Seite 1", "Teil 2, Seite 2", "Teil 2, Seite 3");
+
+const a1 = "A1_SD1_Wortliste_02.pdf";
+const a2 = "Goethe-Zertifikat_A2_Wortliste.pdf";
+
+/** Adds the PDF source "Goethe A1", last visited at page 9 of its first PDF, with a second one named `secondPdf`. */
+async function createGoetheA1({ secondPdf = a2 } = {}): Promise<void> {
+  await createPdfSource({ id: "goethe-a1", name: "Goethe A1", fileName: a1, pdf: textbook(29), lastVisitedPage: 9 });
+  await addPdf({
+    sourceId: "goethe-a1",
+    fileName: secondPdf,
+    pdf: pdfSaying(["GOETHE-ZERTIFIKAT A2", "DEUTSCHPRÜFUNG FÜR"], "Wortliste"),
+  });
+}
+
+/** Adds the PDF source "Kursbuch" with "Teil 1.pdf" of 29 pages and "Teil 2.pdf" of 3 pages. */
+async function createKursbuch(): Promise<void> {
+  await createPdfSource({ id: "kursbuch", name: "Kursbuch", fileName: "Teil 1.pdf", pdf: textbook(29) });
+  await addPdf({ sourceId: "kursbuch", fileName: "Teil 2.pdf", pdf: teil2 });
+}
+
+/** Opens page 9 of "Teil 1.pdf" by an address that names no PDF, and waits for the choice of the PDFs too. */
+async function openTeil1(page: Page): Promise<void> {
+  await page.goto("/sources/kursbuch/pages/9");
+  await expect(pageText(page, "Seite 9")).toBeVisible();
+  await expect(documentChoice(page)).toHaveValue("Teil 1.pdf");
+}
+
+test("Document offers the PDFs in the order they were added", async ({ page }) => {
+  await createGoetheA1();
+
+  await openPages(page, "Goethe A1");
+
+  await expect(documentChoice(page)).toHaveValue(a1);
+  const main = page.getByRole("main");
+  const controls = main.getByRole("combobox").or(main.getByRole("link")).or(main.getByRole("spinbutton"));
+  await expect(controls).toHaveCount(5);
+  for (const [index, name] of ["Document", "Previous page", "Page", "Next page", "View all cards"].entries()) {
+    await expect(controls.nth(index)).toBeVisible();
+    await expect(controls.nth(index)).toHaveAccessibleName(name);
+  }
+  await expect(documentChoice(page).getByRole("option")).toHaveText([a1, a2]);
+});
+
+test("Pages opens the PDF shown last", async ({ page }) => {
+  await createGoetheA1();
+  await openPages(page, "Goethe A1");
+  await documentChoice(page).selectOption(a2);
+  await expect(pageText(page, "GOETHE-ZERTIFIKAT A2")).toBeVisible();
+
+  await openPages(page, "Goethe A1");
+
+  await expect(pageText(page, "DEUTSCHPRÜFUNG FÜR")).toBeVisible();
+  await expect(documentChoice(page)).toHaveValue(a2);
+  expect(await lastVisited("goethe-a1")).toEqual({ page: 1, fileName: a2 });
+});
+
+test("a source that was never opened starts with its first PDF", async ({ page }) => {
+  await createPdfSource({
+    id: "kursbuch",
+    name: "Kursbuch",
+    fileName: "Teil 2.pdf",
+    pdf: textbook(10),
+    startPage: 3,
+  });
+  await addPdf({ sourceId: "kursbuch", fileName: "Teil 1.pdf", pdf: textbook(10) });
+
+  await openPages(page, "Kursbuch");
+
+  await expect(documentChoice(page)).toHaveValue("Teil 2.pdf");
+  await expect(pageField(page)).toHaveValue("3");
+});
+
+test("switching opens page 1 of the other PDF", async ({ page }) => {
+  await createGoetheA1();
+  await openPages(page, "Goethe A1");
+  await expect(pageText(page, "die Abfahrt")).toBeVisible();
+  await nextPage(page).click();
+  await expect(pageText(page, "Seite 10")).toBeVisible();
+  await expect(pageField(page)).toHaveValue("10");
+
+  await documentChoice(page).selectOption(a2);
+
+  await expect(pageText(page, "GOETHE-ZERTIFIKAT A2")).toBeVisible();
+  await expect(pageText(page, "die Abfahrt")).toHaveCount(0);
+  await expect(documentChoice(page)).toHaveValue(a2);
+  await expect(pageField(page)).toHaveValue("1");
+  await expect(page).toHaveURL(`/sources/goethe-a1/pages/1?pdf=${a2}`);
+  await expect(previousPage(page)).toBeDisabled();
+  await expect(page).toHaveTitle("1 / goethe-a1 | Learn language");
+  expect(await lastVisited("goethe-a1")).toEqual({ page: 1, fileName: a2 });
+});
+
+test("turning pages stays in the chosen PDF", async ({ page }) => {
+  await createKursbuch();
+  await openTeil1(page);
+
+  await nextPage(page).click();
+
+  await expect(pageText(page, "Seite 10")).toBeVisible();
+  await expect(page).toHaveURL("/sources/kursbuch/pages/10?pdf=Teil+1.pdf");
+
+  await documentChoice(page).selectOption("Teil 2.pdf");
+  await nextPage(page).click();
+
+  await expect(pageText(page, "Teil 2, Seite 2")).toBeVisible();
+  await expect(documentChoice(page)).toHaveValue("Teil 2.pdf");
+
+  await goToPage(page, "20");
+
+  await expect(pageField(page)).toHaveValue("3");
+  await expect(nextPage(page)).toBeDisabled();
+});
+
+test("going back to the first PDF starts at its page 1", async ({ page }) => {
+  await createKursbuch();
+  await openTeil1(page);
+  await documentChoice(page).selectOption("Teil 2.pdf");
+  await expect(pageText(page, "Teil 2, Seite 1")).toBeVisible();
+
+  await documentChoice(page).selectOption("Teil 1.pdf");
+
+  await expect(pageText(page, "Seite 1")).toBeVisible();
+  await expect(pageField(page)).toHaveValue("1");
+  await expect(documentChoice(page)).toHaveValue("Teil 1.pdf");
+});
+
+test("switching keeps the scroll position", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await createKursbuch();
+  await openTeil1(page);
+
+  await scrollDownAndPress(page, documentChoice(page), "ArrowDown");
+
+  await expect(pageText(page, "Teil 2, Seite 1")).toBeAttached();
+  await expect(documentChoice(page)).toHaveValue("Teil 2.pdf");
+  await expect(pageField(page)).toHaveValue("1");
+  expect(await scrolledDown(page)).toBe(400);
+});
+
+test("the address after switching leads to the same PDF", async ({ page }) => {
+  await createKursbuch();
+  await openTeil1(page);
+  await documentChoice(page).selectOption("Teil 2.pdf");
+  await expect(pageText(page, "Teil 2, Seite 1")).toBeVisible();
+
+  await page.reload();
+
+  await expect(pageText(page, "Teil 2, Seite 1")).toBeVisible();
+
+  const address = page.url();
+  await documentChoice(page).selectOption("Teil 1.pdf");
+  await expect(pageText(page, "Seite 1")).toBeVisible();
+  await page.goto(address);
+
+  await expect(pageText(page, "Teil 2, Seite 1")).toBeVisible();
+  await expect(documentChoice(page)).toHaveValue("Teil 2.pdf");
+});
+
+test("the controls fit a phone screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const secondPdf = "Goethe-Zertifikat_A2_Wortliste_mit_Beispielen_und_Formen_2016.pdf";
+  await createGoetheA1({ secondPdf });
+  await page.goto("/sources/goethe-a1/pages/9");
+
+  await documentChoice(page).selectOption(secondPdf);
+
+  await expect(pageText(page, "GOETHE-ZERTIFIKAT A2")).toBeVisible();
+  await expectNoSidewaysScrolling(page);
+  await expectWithinScreenWidth(page, [
+    documentChoice(page),
+    previousPage(page),
+    pageField(page),
+    nextPage(page),
+    viewAllCards(page),
+  ]);
+});
 
 test("an address without a PDF opens the PDF shown last", async ({ page }) => {
   await createPdfSource({ id: "kursbuch", name: "Kursbuch", fileName: "Teil 1.pdf", pdf: textbook(29) });
@@ -66,4 +256,19 @@ test("a PDF of another source is reported", async ({ page }) => {
   await expect(loadingPage(page)).toHaveCount(0);
   await expect(pageContent(page)).toHaveCount(0);
   expect(await lastVisited("goethe-a1")).toEqual({ page: 9, fileName: "A1_SD1_Wortliste_02.pdf" });
+});
+
+test("a PDF can be chosen when the address names one the source does not have", async ({ page }) => {
+  await createKursbuch();
+
+  await page.goto("/sources/kursbuch/pages/1?pdf=Teil+3.pdf");
+
+  await expect(notifications(page)).toHaveText(/^An error occurred\./);
+  await expect(documentChoice(page).getByRole("option")).toHaveText(["Teil 1.pdf", "Teil 2.pdf"]);
+  await expect(documentChoice(page)).toHaveValue("");
+
+  await documentChoice(page).selectOption("Teil 1.pdf");
+
+  await expect(pageText(page, "Seite 1")).toBeVisible();
+  await expect(documentChoice(page)).toHaveValue("Teil 1.pdf");
 });

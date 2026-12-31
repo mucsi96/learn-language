@@ -15,6 +15,9 @@ import {
   pageField,
   pageText,
   previousPage,
+  scrollDown,
+  scrollDownAndPress,
+  scrolledDown,
   viewAllCards,
 } from "../source-pages.ts";
 
@@ -30,23 +33,6 @@ const createGoetheA1 = () =>
 async function heightToWidth(locator: Locator): Promise<number> {
   const { top, bottom, width } = await edges(locator);
   return (bottom - top) / width;
-}
-
-/** How far down the window is scrolled, in pixels. */
-const scrolledDown = (page: Page) => page.evaluate(() => window.scrollY);
-
-/** Scrolls down by 400 pixels, as with the mouse wheel. */
-async function scrollDown(page: Page): Promise<void> {
-  await page.mouse.wheel(0, 400);
-  await expect.poll(() => scrolledDown(page)).toBe(400);
-}
-
-/** Follows `link` with the keyboard after scrolling down by 400 pixels, which may leave it out of view. */
-async function scrollDownAndFollow(page: Page, link: Locator): Promise<void> {
-  await link.focus();
-  await scrollDown(page);
-  // Pressed on the page: pressing it on the link would scroll back to it.
-  await page.keyboard.press("Enter");
 }
 
 /** Holds back the pages asked for from now on, until the returned function is called. */
@@ -240,7 +226,7 @@ test("turning the page keeps the scroll position", async ({ page }) => {
   await page.goto("/sources/goethe-a1/pages/9");
   await expect(pageText(page, "Seite 9")).toBeVisible();
 
-  await scrollDownAndFollow(page, nextPage(page));
+  await scrollDownAndPress(page, nextPage(page), "Enter");
 
   await expect(pageText(page, "Seite 10")).toBeVisible();
   expect(await scrolledDown(page)).toBe(400);
@@ -252,7 +238,7 @@ test("coming back from the cards keeps the scroll position", async ({ page }) =>
   await page.goto("/sources/goethe-a1/pages/9");
   await expect(pageText(page, "Seite 9")).toBeVisible();
 
-  await scrollDownAndFollow(page, viewAllCards(page));
+  await scrollDownAndPress(page, viewAllCards(page), "Enter");
   await expect(heading(page, "Cards")).toBeVisible();
   await page.goBack();
 

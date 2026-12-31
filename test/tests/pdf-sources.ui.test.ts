@@ -1,10 +1,10 @@
 import type { Page } from "@playwright/test";
 import { chooseOption, tableColumns } from "../app.ts";
 import { createVocabularyCard } from "../cards.ts";
-import { cardIds, createPdfSource, createSource, getSource, pdfSettings, sourceIds } from "../db.ts";
+import { addPdf, cardIds, createPdfSource, createSource, getSource, pdfSettings, sourceIds } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { pdfSaying, textbook } from "../pdf-making.ts";
-import { choosePages, openActions, openActionsMenu, openPages, pageText } from "../source-pages.ts";
+import { choosePages, documentChoice, openActions, openActionsMenu, openPages, pageText } from "../source-pages.ts";
 
 const addDialog = (page: Page) => page.getByRole("dialog", { name: "Add New Source", exact: true });
 const editDialog = (page: Page) => page.getByRole("dialog", { name: "Edit Source", exact: true });
@@ -462,6 +462,26 @@ test("a source added again keeps its first PDF and forgets its page", async ({ p
 
   await expect(page).toHaveURL("/sources/goethe-a1/pages/2");
   await expect(pageText(page, "Buch A")).toBeVisible();
+  await expect(documentChoice(page)).toHaveValue("A.pdf");
+  await expect(documentChoice(page).getByRole("option")).toHaveText(["A.pdf", "B.pdf"]);
+});
+
+test("a source added again forgets the PDF shown last", async ({ page }) => {
+  const pdfB = pdfSaying("Umschlag", "Buch B", "Lektion 1", "Lektion 2", "Lektion 3");
+  await createPdfSource({
+    id: "goethe-a1",
+    name: "Goethe A1",
+    pdf: pdfSaying("Umschlag", "Buch A"),
+    fileName: "A.pdf",
+  });
+  await addPdf({ sourceId: "goethe-a1", fileName: "B.pdf", pdf: pdfB, lastVisitedPage: 5 });
+
+  await addPdfSource(page, { name: "Goethe A1", fileName: "B.pdf", pdf: pdfB, startPage: "2" });
+  await openPages(page, "Goethe A1");
+
+  await expect(page).toHaveURL("/sources/goethe-a1/pages/2");
+  await expect(pageText(page, "Buch A")).toBeVisible();
+  await expect(documentChoice(page).getByRole("option")).toHaveText(["A.pdf", "B.pdf"]);
 });
 
 test("edits the start page and the format type", async ({ page }) => {
