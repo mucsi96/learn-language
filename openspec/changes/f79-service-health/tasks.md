@@ -1,6 +1,6 @@
 # Tasks
 
-`api` tests are in `test/tests/service-health.api.test.ts`, `ui` tests in `test/tests/service-health.ui.test.ts`. Each checkbox can be merged on its own.
+Each checkbox can be merged on its own. The `service-health` e2e tests that 1.1, 1.2 and 2.1 name, and their helpers, were dropped afterwards by the owner's decision (see `design.md`, "Scenario coverage").
 
 ## 1. Alive and ready
 
@@ -10,4 +10,4 @@
 ## 2. Only timely and recent results count
 
 - [x] 2.1 A check that takes longer than 3 seconds fails. Wrap the check in `tokio::time::timeout`; the learner's limit in `ai/voice.rs` stays. Add `voicesDelay` to `mock_ai` with `delayVoices` in `test/ai.ts`, and `restartNow` in `test/pod.ts`. Verify with "is not ready while the voices take 5 seconds" and "is not ready before the first check has ended", which needs the delay to see the service before its first result. Scenarios: The voices take too long; Not ready before the first check has ended.
-- [ ] 2.2 A result older than 45 seconds no longer counts. Add `outdated` and make the rule the pure function `status(latest, now)`, with a table-driven unit test of its edges. Verify with `cargo test` and "does not count a result older than 45 seconds". Scenario: A result that is too old.
+- [x] 2.2 A result older than 45 seconds no longer counts. Add `outdated` and make the rule the pure function `status(latest, now)`, with a table-driven unit test of its edges. Verify with `cargo test`. Scenario: A result that is too old.
