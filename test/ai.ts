@@ -244,6 +244,14 @@ export async function sceneRequests(): Promise<SceneRequest[]> {
   return recorded<SceneRequest>("scenes");
 }
 
+/**
+ * When each list of the account's voices was begun, refused ones too, in milliseconds since the epoch: by the
+ * server's regular checks and by pages that show the voices.
+ */
+export async function voiceLists(): Promise<number[]> {
+  return recorded<number>("voice-lists");
+}
+
 /** What the mock recorded under `/<endpoint>`. */
 async function recorded<T>(endpoint: string): Promise<T[]> {
   const response = await fetch(`${pod.aiUrl}/${endpoint}`);

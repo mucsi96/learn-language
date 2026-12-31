@@ -68,6 +68,12 @@ const elevenLabsRefusal = (status: number, code: string, message: string): Refus
   body: { detail: { status: code, message } },
 });
 
+/** ElevenLabs' answer to any request while it has a fault of its own. */
+export const providerUnavailable = elevenLabsRefusal(503, "service_unavailable", "Provider unavailable");
+
+/** ElevenLabs' refusal of a key it does not know, which names an account. */
+export const incorrectKey = elevenLabsRefusal(401, "invalid_api_key", "Incorrect key provided for account 4711");
+
 /** Refusals for billing reasons of each provider, by what tells the reason. */
 export const billingRefusals = {
   OpenAI: {

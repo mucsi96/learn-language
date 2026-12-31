@@ -6,6 +6,7 @@ use crate::ai::AiClient;
 use crate::api_tokens::TokenCipher;
 use crate::auth::Auth;
 use crate::db::DbPool;
+use crate::health::VoiceChecks;
 use crate::images::RunningJobs;
 use crate::usage_limits::Turns;
 
@@ -22,7 +23,7 @@ mod ebook_dictionary;
 pub mod error;
 pub mod extract;
 mod front_audio;
-mod health;
+pub mod health;
 mod identifier;
 mod image_model_settings;
 mod images;
@@ -49,6 +50,7 @@ pub struct AppState {
     pub auth: Auth,
     pub token_cipher: TokenCipher,
     pub ai: AiClient,
+    pub voice_checks: VoiceChecks,
     pub turns: Turns,
     pub running_jobs: RunningJobs,
 }

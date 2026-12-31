@@ -68,7 +68,7 @@ test/
   auth.ts                # real access token from the mock OIDC provider, signIn()/signOut()
   app.ts                 # tableData(), textLines(), expectNoSidewaysScrolling()
   pod.ts                 # the pod's addresses from .pod.env (`pod.baseUrl`, `pod.dbPort`, ...), pausing a container
-  health.ts              # whether the server is alive and ready, and waiting for either
+  health.ts              # whether the server is alive and ready, and waiting for either or for its checks
   <system>.ts            # one per mocked external system: reset, switching it into a scenario, the requests it saw
   tests/<feature>.ui.test.ts   # one file per feature or page
   tests/<feature>.api.test.ts  # only what no UI can reach (see "API tests")

@@ -1,14 +1,28 @@
 // What the service tells the platform that runs it, which no page shows.
+import { setTimeout as delay } from "node:timers/promises";
 import { expect, test } from "vitest";
-import { expectNotReady, expectReady, isAlive } from "../health.ts";
-import { startedAt, whilePaused } from "../pod.ts";
+import { acceptWork, failVoices, offerVoices, refuseWork, voiceLists } from "../ai.ts";
+import { ask, expectNotReady, expectReady, isAlive, readiness, waitForChecks } from "../health.ts";
+import { restart, startedAt, whilePaused } from "../pod.ts";
+import { incorrectKey, providerUnavailable } from "../provider-billing.ts";
+import { testVoiceDe, testVoiceHu } from "../voices.ts";
+
+test("is alive and ready when everything works", { timeout: 90_000 }, async () => {
+  await offerVoices([testVoiceDe, testVoiceHu]);
+
+  await waitForChecks(1);
+
+  expect(await isAlive()).toBe(true);
+  expect(await readiness()).toEqual({ status: 200, report: { voices: "working", data: "working" } });
+});
 
 test("is not ready while the data cannot be reached, and recovers", { timeout: 90_000 }, async () => {
+  await offerVoices([testVoiceDe, testVoiceHu]);
   await expectReady();
   const started = await startedAt("server");
 
   await whilePaused("db", async () => {
-    await expectNotReady({ data: "unreachable" });
+    await expectNotReady({ voices: "working", data: "unreachable" });
   });
 
   await expectReady();
@@ -21,7 +35,116 @@ test("is alive while the data cannot be reached", { timeout: 60_000 }, async () 
 
   await whilePaused("db", async () => {
     expect(await isAlive()).toBe(true);
-    await expectNotReady({ data: "unreachable" });
+    await expectNotReady({ voices: "working", data: "unreachable" });
     expect(await isAlive()).toBe(true);
   });
+});
+
+test("is not ready while the voices fail, and recovers", { timeout: 120_000 }, async () => {
+  await offerVoices([testVoiceDe, testVoiceHu]);
+  await expectReady();
+  const started = await startedAt("server");
+
+  await refuseWork("voices", providerUnavailable);
+
+  await expectNotReady({ voices: "failed", data: "working" });
+  expect(await isAlive()).toBe(true);
+
+  await acceptWork("voices");
+
+  await expectReady();
+  expect(await startedAt("server")).toBe(started);
+});
+
+test("is not ready when the key is refused", { timeout: 90_000 }, async () => {
+  await expectReady();
+
+  await refuseWork("voices", incorrectKey);
+
+  await expectNotReady({ voices: "failed", data: "working" });
+});
+
+test("is ready with an account without voices", { timeout: 90_000 }, async () => {
+  await offerVoices([]);
+
+  await waitForChecks(1);
+
+  expect(await readiness()).toEqual({ status: 200, report: { voices: "working", data: "working" } });
+});
+
+test("starts while the voices fail, and recovers", { timeout: 120_000 }, async () => {
+  await failVoices();
+
+  await restart("server");
+
+  const started = await startedAt("server");
+  await expectNotReady({ voices: "failed", data: "working" });
+  expect(await isAlive()).toBe(true);
+
+  await offerVoices([testVoiceDe, testVoiceHu]);
+
+  await expectReady();
+  expect(await startedAt("server")).toBe(started);
+});
+
+test("asking often triggers no checks", { timeout: 60_000 }, async () => {
+  await expectReady();
+  const checksBefore = (await voiceLists()).length;
+
+  const statuses: (number | undefined)[] = [];
+  for (let asked = 0; asked < 20; asked++) {
+    statuses.push((await readiness())?.status);
+    await delay(450);
+  }
+
+  expect(statuses).toEqual(Array(20).fill(200));
+  expect((await voiceLists()).length - checksBefore).toBeLessThanOrEqual(1);
+});
+
+test("stays alive during a minute of failing voices", { timeout: 120_000 }, async () => {
+  await failVoices();
+
+  const answers: boolean[] = [];
+  for (let seconds = 0; seconds <= 60; seconds += 5) {
+    answers.push(await isAlive());
+    if (seconds < 60) await delay(5_000);
+  }
+
+  expect(answers).toEqual(Array(13).fill(true));
+  expect(await readiness()).toEqual({ status: 503, report: { voices: "failed", data: "working" } });
+});
+
+test("names the voices as the only cause", { timeout: 60_000 }, async () => {
+  await refuseWork("voices", providerUnavailable);
+
+  await waitForChecks(1);
+
+  expect(await readiness()).toEqual({ status: 503, report: { voices: "failed", data: "working" } });
+});
+
+test("names the data as the only cause", { timeout: 90_000 }, async () => {
+  await offerVoices([testVoiceDe, testVoiceHu]);
+  // The check that begins as the wait ends succeeds within moments.
+  await waitForChecks(1);
+  await delay(5_000);
+
+  await whilePaused("db", async () => {
+    expect(await readiness()).toEqual({ status: 503, report: { voices: "working", data: "unreachable" } });
+  });
+});
+
+test("answers without sign-in and tells nothing of the provider's answer", { timeout: 60_000 }, async () => {
+  await refuseWork("voices", incorrectKey);
+  await waitForChecks(1);
+
+  const alive = await ask("/healthz");
+  const ready = await ask("/readyz");
+
+  expect(alive?.status).toBe(200);
+  expect(ready?.status).toBe(503);
+  for (const answer of [alive, ready]) {
+    const text = await answer?.text();
+    expect(text).not.toContain("Incorrect key provided");
+    expect(text).not.toContain("4711");
+  }
 });

@@ -1,3 +1,6 @@
+//! What the server tells the platform that runs it: whether it is alive, and
+//! whether it is ready, for which it checks the voices regularly.
+
 use std::time::Duration;
 
 use axum::extract::State;
@@ -10,6 +13,11 @@ use serde::Serialize;
 use crate::AppState;
 use crate::db::DbPool;
 use crate::error::AppError;
+
+mod voice_checks;
+
+pub use voice_checks::VoiceChecks;
+use voice_checks::VoicesStatus;
 
 /// How long the database may take to answer, with getting a connection.
 const DATA_TIMEOUT: Duration = Duration::from_secs(2);
@@ -28,8 +36,12 @@ async fn healthz() {}
 
 /// Whether the server is ready. The report is the regular answer also when it
 /// is not, so it replaces the error body.
-async fn readyz(State(pool): State<DbPool>) -> (StatusCode, Json<Readiness>) {
+async fn readyz(
+    State(voice_checks): State<VoiceChecks>,
+    State(pool): State<DbPool>,
+) -> (StatusCode, Json<Readiness>) {
     let readiness = Readiness {
+        voices: voice_checks.status(),
         data: data_status(&pool).await,
     };
     (readiness.status_code(), Json(readiness))
@@ -39,19 +51,20 @@ async fn readyz(State(pool): State<DbPool>) -> (StatusCode, Json<Readiness>) {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Readiness {
+    voices: VoicesStatus,
     data: DataStatus,
 }
 
 impl Readiness {
     fn status_code(&self) -> StatusCode {
-        match self.data {
-            DataStatus::Working => StatusCode::OK,
-            DataStatus::Unreachable => StatusCode::SERVICE_UNAVAILABLE,
+        match (self.voices, self.data) {
+            (VoicesStatus::Working, DataStatus::Working) => StatusCode::OK,
+            _ => StatusCode::SERVICE_UNAVAILABLE,
         }
     }
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Copy, Serialize)]
 #[serde(rename_all = "camelCase")]
 enum DataStatus {
     Working,
