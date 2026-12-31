@@ -14,6 +14,7 @@ import { navigate } from "@/lib/location"
 import { useAudioOutput } from "@/lib/sound"
 import { pageTitle } from "@/lib/title"
 import { type AiLanguage, useSource } from "@/sources/api"
+import { useStudyFrontAudio } from "@/voices/front-audio"
 import { AllCaughtUp } from "./AllCaughtUp"
 import {
   type Grade,
@@ -199,6 +200,7 @@ function StudySession({
 }) {
   const { data: card, isPending } = useNextCard(sourceId, sessionId)
   const { data: source } = useSource(sourceId)
+  const frontAudio = useStudyFrontAudio()
   // The last known queue, so the dots stay while the next card is fetched.
   const [queue, setQueue] = useState<QueuedCard[]>()
   if (card && card.queue !== queue) setQueue(card.queue)
@@ -223,6 +225,7 @@ function StudySession({
           sessionId={sessionId}
           card={card}
           aiLanguage={source?.aiLanguage}
+          frontAudio={frontAudio}
           audioOutput={audioOutput}
         />
       )}
@@ -241,24 +244,32 @@ function StudySession({
  * once revealed it can be graded, skipped, flagged, unflagged, asked about or
  * opened for editing. Flagging and asking keep the turn; a failed grading, skip
  * or flagging leaves it as it was, to try again. The card is read aloud until
- * the turn is over. It cannot be asked about before `aiLanguage`, the AI
- * interaction language of its source, is known.
+ * the turn is over, its front only while `frontAudio` is known to be on. It
+ * cannot be asked about before `aiLanguage`, the AI interaction language of its
+ * source, is known.
  */
 function StudyTurn({
   sourceId,
   sessionId,
   card,
   aiLanguage,
+  frontAudio,
   audioOutput,
 }: {
   sourceId: string
   sessionId: string
   card: NextCard
   aiLanguage?: AiLanguage
+  frontAudio: boolean | undefined
   audioOutput: () => AudioContext
 }) {
   const [revealed, setRevealed] = useState(false)
-  useCardReading({ audio: card.audio, revealed, output: audioOutput })
+  useCardReading({
+    audio: card.audio,
+    revealed,
+    frontAudio,
+    output: audioOutput,
+  })
   const [asking, setAsking] = useState(false)
   // The time to reveal runs from the card being shown to its last reveal.
   const [shownAt] = useState(() => Date.now())

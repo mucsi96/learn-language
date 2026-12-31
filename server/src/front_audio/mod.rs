@@ -6,7 +6,7 @@ use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 
 use crate::AppState;
-use crate::auth::CreateDeck;
+use crate::auth::{CreateDeck, ReadDecks};
 use crate::db::DbConn;
 use crate::error::AppError;
 use crate::extract;
@@ -16,10 +16,13 @@ mod store;
 pub use store::is_enabled;
 
 pub fn routes() -> Router<AppState> {
-    Router::new().route("/front-audio", get(show).put(change))
+    Router::new()
+        .route("/front-audio", get(show).put(change))
+        .route("/study/front-audio", get(show_while_studying))
 }
 
-/// The learner's choice, as the Voices page shows and changes it.
+/// The learner's choice, as the Voices page shows and changes it and the study
+/// page follows it.
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct FrontAudio {
@@ -27,6 +30,15 @@ struct FrontAudio {
 }
 
 async fn show(_: CreateDeck, DbConn(mut conn): DbConn) -> Result<Json<FrontAudio>, AppError> {
+    let is_enabled = store::is_enabled(&mut conn).await?;
+    Ok(Json(FrontAudio { is_enabled }))
+}
+
+/// The same choice for a learner who may study but not change it.
+async fn show_while_studying(
+    _: ReadDecks,
+    DbConn(mut conn): DbConn,
+) -> Result<Json<FrontAudio>, AppError> {
     let is_enabled = store::is_enabled(&mut conn).await?;
     Ok(Json(FrontAudio { is_enabled }))
 }
