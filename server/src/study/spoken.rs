@@ -79,8 +79,9 @@ fn is_blank(text: &str) -> bool {
     text.trim().is_empty()
 }
 
-/// Those of `texts` that are not blank and have audio in `language`, each with
-/// the newest `audio` that reads exactly it.
+/// Those of `texts` that are not blank and have audio, each with the newest
+/// `audio` that reads exactly it. Audio in `language` goes before audio in the
+/// other language, which only stands in for it.
 fn read_in(language: Language, texts: Vec<String>, audio: &[ChosenAudio]) -> Vec<SpokenText> {
     texts
         .into_iter()
@@ -88,7 +89,9 @@ fn read_in(language: Language, texts: Vec<String>, audio: &[ChosenAudio]) -> Vec
         .filter_map(|text| {
             audio
                 .iter()
-                .find(|audio| audio.text == text && audio.language == language.as_str())
+                .filter(|audio| audio.text == text)
+                // The first of equals, so the newest.
+                .min_by_key(|audio| audio.language != language.as_str())
                 .map(|audio| SpokenText { id: audio.id, text })
         })
         .collect()
@@ -194,6 +197,12 @@ mod tests {
                 vec![(2, "modern")],
             ),
             (
+                "several audios, all in the other language",
+                json!({ "word": "modern", "translation": { "hu": "modern" } }),
+                vec![audio(1, "modern", Hungarian), audio(2, "modern", Hungarian)],
+                vec![(1, "modern")],
+            ),
+            (
                 "audio of the text with spaces around it",
                 haus,
                 vec![audio(1, " Haus ", German)],
@@ -282,6 +291,24 @@ mod tests {
                 vec![(2, "modern")],
             ),
             (
+                "audio of the translation only in the other language",
+                json!({
+                    "word": "modern",
+                    "translation": { "hu": "modern" },
+                    "examples": [{
+                        "de": "Das ist modern.",
+                        "translation": { "hu": "Ez modern." },
+                        "isSelected": true,
+                    }],
+                }),
+                vec![
+                    audio(1, "Das ist modern.", German),
+                    audio(2, "Ez modern.", Hungarian),
+                    audio(3, "modern", German),
+                ],
+                vec![(3, "modern"), (2, "Ez modern.")],
+            ),
+            (
                 "no chosen example",
                 json!({
                     "word": "Haus",
@@ -353,6 +380,12 @@ mod tests {
                     audio(5, "Ich habe Pizza gegessen.", German),
                 ],
                 vec![(5, "Ich habe Pizza gegessen.")],
+            ),
+            (
+                "audio only in the other language",
+                json!({ "examples": [{ "de": "Der [Hund] läuft.", "isSelected": true }] }),
+                vec![audio(1, "Der Hund läuft.", Hungarian)],
+                vec![(1, "Der Hund läuft.")],
             ),
             (
                 "audio of the sentence with its brackets",
