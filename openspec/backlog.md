@@ -335,8 +335,8 @@ More control over images and audio, and hearing cards while studying.
   - Scope: on start the product deletes uploaded PDFs and page images that belong to no source; those of existing sources stay; when no source has any document, nothing is deleted.
   - Notes: Depends on: F80, F81, F95.
 - [ ] **F96 `page-card-extraction` (extend)** - Flowing text and known words on a page.
-  - Scope: for flowing text, extracted items appear as chips with "Add to known words" and "Ignore once".
-  - Notes: Depends on: F95, F83.
+  - Scope: for flowing text, extracted items appear as chips with "Add to known words" and "Ignore once"; they list the words found on all pages of the source, each once and in the order found, whichever page is shown; areas selected on several page images of an image collection source are extracted together.
+  - Notes: Depends on: F95, F84.
 - [ ] **F97 `photo-grammar` (new)** - Grammar cards from a phone photo.
   - Scope: "Capture photo" on grammar image sources; a pending photo kept for the learner for 24 hours; banner "Photo ready for grammar cards" with "How many cards?" (5–30, default 10), "Create grammar cards" and "Discard photo"; a sentence with a card in this source or its group counts as existing.
   - Notes: Depends on: F95, F93.

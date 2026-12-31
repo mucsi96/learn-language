@@ -14,7 +14,8 @@ several pages first and have all their words found together.
 - The numbers of the selected areas and the number on "Confirm selection" count across all pages of the source.
 - "Confirm selection" has the areas of all pages read together, as one request. "Cancel selection" clears all pages.
 - The learner can turn pages while words are being found; the result is there on return.
-- Each source keeps its own areas, and replacing a PDF drops the areas on it.
+- Each source keeps its own areas. This is a deliberate decision: areas of different sources are never counted, confirmed
+  or cancelled together, as their words belong to different sources. Replacing a PDF drops the areas on it.
 
 ## Capabilities
 
@@ -35,4 +36,5 @@ None.
   "Confirm selection" tells how many there are.
 - Areas and words still last only until the app is reloaded. Remembering the areas used for cards comes with F88.
 - The number of cards to create, counted over all pages, comes with F86, and keeping a chosen card type while turning
-  pages with F90. Both are added to the scope of these backlog items.
+  pages with F90. The list of the words found on all pages of a flowing text, and having areas of several page images of
+  an image collection source read together, come with F96. All are added to the scope of these backlog items.
