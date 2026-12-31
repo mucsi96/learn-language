@@ -32,6 +32,26 @@ export function useFrontAudio(): boolean | undefined {
   return saved === undefined ? undefined : (pendingChoices.at(-1) ?? saved)
 }
 
+/**
+ * Whether front audio is on, for studying: also for a learner who may not change
+ * it. Asked for once each time the component using it is mounted, so a choice
+ * changed since applies from the next time. `undefined` until it is known and
+ * when loading failed.
+ */
+export function useStudyFrontAudio(): boolean | undefined {
+  const { data } = useQuery({
+    queryKey: ["study-front-audio"],
+    queryFn: async () =>
+      (await fetchApi<FrontAudio>("/api/study/front-audio")).isEnabled,
+    gcTime: 0,
+    staleTime: Infinity,
+    // A choice that failed to load would be asked for again even so.
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  })
+  return data
+}
+
 /** Saves whether front audio is on, which `useFrontAudio` shows at once. */
 export function useChangeFrontAudio() {
   const queryClient = useQueryClient()

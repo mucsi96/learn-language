@@ -1,7 +1,7 @@
 // What is heard of the cards while they are studied.
 import type { Page } from "@playwright/test";
 import { createSpokenAudio, expectHeard, listen, type Reading } from "../audio.ts";
-import { anna } from "../auth.ts";
+import { anna, signInAsReader } from "../auth.ts";
 import { createGrammarCard, createVocabularyCard } from "../cards.ts";
 import {
   createCard,
@@ -10,6 +10,8 @@ import {
   createVoices,
   getPomodoro,
   getReviewLogs,
+  rememberedCalls,
+  rememberedFrontAudio,
   setDue,
   setFrontAudio,
   todaySessionCards,
@@ -23,10 +25,11 @@ const timezoneId = new Date().getUTCHours() >= 23 ? "Etc/GMT+12" : "UTC";
 test.use({ timezoneId });
 
 const startButton = (page: Page) => page.getByRole("button", { name: "Start study session", exact: true });
+const continueToStudy = (page: Page) => page.getByRole("button", { name: "Continue to study", exact: true });
 const continueButton = (page: Page) => page.getByRole("button", { name: "Continue study session", exact: true });
 const flashcard = (page: Page) => page.getByRole("region", { name: "Flashcard", exact: true });
 const cardHeading = (page: Page, name: string) => flashcard(page).getByRole("heading", { name, exact: true });
-const germanSentence = (page: Page) => flashcard(page).getByRole("paragraph");
+const shownSentence = (page: Page) => flashcard(page).getByRole("paragraph");
 const gaps = (page: Page) => flashcard(page).getByRole("img", { name: "Gap", exact: true });
 const correctButton = (page: Page) => page.getByRole("button", { name: "Correct", exact: true });
 const allCaughtUp = (page: Page) => page.getByText("All caught up!", { exact: true });
@@ -38,7 +41,8 @@ const errorNotification = (page: Page) =>
 const profileMenu = (page: Page) => page.getByRole("button", { name: "Profile menu", exact: true });
 const menuEntry = (page: Page, name: string) => page.getByRole("menuitem", { name, exact: true });
 
-const day = 24 * 60 * 60 * 1000;
+const hour = 60 * 60 * 1000;
+const day = 24 * hour;
 
 const studyPath = "/sources/goethe-a1/study";
 const goetheA1 = { id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" };
@@ -53,26 +57,79 @@ const inReview = {
   lastReview: new Date(Date.now() - 10 * day),
 };
 
+/** The vocabulary card haus-haz without examples. */
+const haus = { id: "haus-haz", word: "Haus", hungarian: "ház" };
+const hausWithExample = {
+  ...haus,
+  examples: [{ german: "Das Haus ist groß.", hungarian: "A ház nagy.", chosen: true }],
+};
+
 /**
- * Adds Goethe A1 with the card haus-haz in review, with audio for its four texts, of which "Haus" takes
- * `seconds`. Front audio is off, so that only the German side is heard.
+ * Adds audio for the four texts of haus-haz with its example, of which "Haus" takes `wordSeconds` and "ház"
+ * `translationSeconds`. Returns their ids, the German ones first.
  */
-async function createHaus(seconds: number): Promise<void> {
-  await setFrontAudio(false);
-  await createSource(goetheA1);
-  await createVocabularyCard({
-    id: "haus-haz",
-    word: "Haus",
-    hungarian: "ház",
-    examples: [{ german: "Das Haus ist groß.", hungarian: "A ház nagy.", chosen: true }],
-    ...inReview,
-  });
-  await createSpokenAudio("haus-haz", [
-    { text: "Haus", seconds },
+function createHausAudio({ wordSeconds = 0.2, translationSeconds = 0.2 } = {}): Promise<string[]> {
+  return createSpokenAudio("haus-haz", [
+    { text: "Haus", seconds: wordSeconds },
     { text: "Das Haus ist groß.", seconds: 1 },
-    { text: "ház", language: "hu" },
+    { text: "ház", language: "hu", seconds: translationSeconds },
     { text: "A ház nagy.", language: "hu" },
   ]);
+}
+
+/**
+ * Adds Goethe A1 with the card haus-haz in review, with audio for its four texts, of which "Haus" takes
+ * `seconds`. Front audio is off, so that only the German side is heard. Returns the ids of the audio, the
+ * German ones first.
+ */
+async function createHaus(seconds: number): Promise<string[]> {
+  await setFrontAudio(false);
+  await createSource(goetheA1);
+  await createVocabularyCard({ ...hausWithExample, ...inReview });
+  return createHausAudio({ wordSeconds: seconds });
+}
+
+/**
+ * Adds Goethe A1, which differs from the usual one by `source`, with the new card haus-haz without examples.
+ * Returns the ids of its audio for "Haus" and "ház".
+ */
+async function createPlainHaus(source: Partial<Parameters<typeof createSource>[0]> = {}): Promise<string[]> {
+  await createSource({ ...goetheA1, ...source });
+  await createVocabularyCard(haus);
+  return createSpokenAudio("haus-haz", [{ text: "Haus" }, { text: "ház", language: "hu" }]);
+}
+
+/** Where the study page asks whether front audio is on. */
+const frontAudioChoice = "**/api/study/front-audio";
+
+/** Starts studying Goethe A1 and waits until its card's front `heading` is shown and the front audio choice is known. */
+async function studyFront(page: Page, heading: string): Promise<void> {
+  await page.goto(studyPath);
+  const choice = page.waitForResponse(frontAudioChoice);
+  await startButton(page).click();
+  await (await choice).finished();
+  await expect(cardHeading(page, heading)).toBeVisible();
+}
+
+/** The ids of the audio the page asks for from now on, in that order. Audio is asked for before it can be heard. */
+function requestedAudio(page: Page): string[] {
+  const ids: string[] = [];
+  page.on("request", (request) => {
+    const id = /\/api\/card-audio\/([^/]+)$/.exec(request.url())?.[1];
+    if (id) ids.push(id);
+  });
+  return ids;
+}
+
+/** Holds back what the page asks for at `address` until the returned function is called. */
+async function holdBack(page: Page, address: string): Promise<() => void> {
+  let answer = () => {};
+  const answering = new Promise<void>((resolve) => (answer = resolve));
+  await page.route(address, async (route) => {
+    await answering;
+    await route.fallback();
+  });
+  return answer;
 }
 
 /** Starts studying Goethe A1 and reveals its card, which then has the heading `word`. */
@@ -107,6 +164,405 @@ async function expectSilenced(page: Page, heard: () => Reading[]): Promise<void>
     { text: "Haus", state: "playing" },
   ]);
 }
+
+/** The vocabulary card test-audio-card with a chosen example. */
+const hallo = {
+  id: "test-audio-card",
+  sourcePageNumber: 9,
+  word: "Hallo",
+  hungarian: "helló",
+  examples: [{ german: "Hallo, wie geht es dir?", hungarian: "Helló, hogy vagy?", chosen: true }],
+};
+
+test("reads both sides of a vocabulary card", async ({ page }) => {
+  await createSource(goetheA1);
+  await createVocabularyCard(hallo);
+  await createSpokenAudio("test-audio-card", [
+    { text: "Hallo" },
+    { text: "Hallo, wie geht es dir?" },
+    { text: "helló", language: "hu" },
+    { text: "Helló, hogy vagy?", language: "hu" },
+  ]);
+  const { heard } = await listen(page);
+  await page.goto(studyPath);
+  await expect(startButton(page)).toBeVisible();
+  expect(heard()).toEqual([]);
+
+  await startButton(page).click();
+
+  await expect(cardHeading(page, "helló")).toBeVisible();
+  const front = [
+    { text: "helló", language: "hu", state: "ended" },
+    { text: "Helló, hogy vagy?", language: "hu", state: "ended" },
+  ] as const;
+  await expectHeard(heard, [...front]);
+
+  await cardHeading(page, "helló").click();
+
+  await expect(cardHeading(page, "Hallo")).toBeVisible();
+  await expectHeard(heard, [
+    ...front,
+    { text: "Hallo", language: "de", state: "ended" },
+    { text: "Hallo, wie geht es dir?", language: "de", state: "ended" },
+  ]);
+  expect(await rememberedCalls()).toEqual([]);
+});
+
+test("reads the back when revealed with a key", async ({ page }) => {
+  await createPlainHaus();
+  const { heard } = await listen(page);
+  await studyFront(page, "ház");
+  await expectHeard(heard, [{ text: "ház", state: "ended" }]);
+
+  await page.keyboard.press("Enter");
+
+  await expectHeard(heard, [
+    { text: "ház", state: "ended" },
+    { text: "Haus", state: "ended" },
+  ]);
+});
+
+test("the preview of new cards is silent", async ({ page }) => {
+  await createPlainHaus({ newCardIntroduction: "TABLE" });
+  const { heard } = await listen(page);
+  const requested = requestedAudio(page);
+  await page.goto(studyPath);
+
+  await startButton(page).click();
+
+  await expect(page.getByRole("heading", { name: "Meet your new cards", exact: true })).toBeVisible();
+  expect(requested).toEqual([]);
+  expect(heard()).toEqual([]);
+
+  await continueToStudy(page).click();
+
+  await expect(cardHeading(page, "ház")).toBeVisible();
+  await expectHeard(heard, [{ text: "ház", state: "ended" }]);
+});
+
+test("reads only the chosen example", async ({ page }) => {
+  await createSource(goetheA1);
+  await createVocabularyCard({
+    ...haus,
+    forms: ["Häuser"],
+    examples: [{ german: "Wir kaufen ein Haus.", hungarian: "Házat veszünk." }, ...hausWithExample.examples],
+    ...inReview,
+  });
+  await createHausAudio();
+  await createSpokenAudio("haus-haz", [
+    { text: "Wir kaufen ein Haus." },
+    { text: "Házat veszünk.", language: "hu" },
+  ]);
+  const { heard } = await listen(page);
+
+  await studyFront(page, "ház");
+
+  const front = [
+    { text: "ház", state: "ended" },
+    { text: "A ház nagy.", state: "ended" },
+  ] as const;
+  await expectHeard(heard, [...front]);
+
+  await flashcard(page).click();
+
+  const both = [...front, { text: "Haus", state: "ended" }, { text: "Das Haus ist groß.", state: "ended" }] as const;
+  await expectHeard(heard, [...both]);
+  await correctButton(page).click();
+  await expect(allCaughtUp(page)).toBeVisible();
+  await expectHeard(heard, [...both]);
+});
+
+test("the front is silent without a Hungarian translation", async ({ page }) => {
+  await createSource(goetheA1);
+  await createVocabularyCard({ id: "satz-nur", word: "Haus", examples: hausWithExample.examples });
+  const [word, sentence] = await createSpokenAudio("satz-nur", [
+    { text: "Haus" },
+    { text: "Das Haus ist groß." },
+    { text: "A ház nagy.", language: "hu" },
+  ]);
+  const { heard } = await listen(page);
+  const requested = requestedAudio(page);
+  await page.goto(studyPath);
+  const choice = page.waitForResponse(frontAudioChoice);
+  await startButton(page).click();
+  await (await choice).finished();
+  await expect(shownSentence(page)).toHaveText("A ház nagy.");
+  expect(heard()).toEqual([]);
+
+  await flashcard(page).click();
+
+  await expectHeard(heard, [
+    { text: "Haus", state: "ended" },
+    { text: "Das Haus ist groß.", state: "ended" },
+  ]);
+  expect(requested).toEqual([word, sentence]);
+});
+
+test("leaves out texts without audio", async ({ page }) => {
+  await createSource(goetheA1);
+  await createVocabularyCard({ ...hausWithExample, ...inReview });
+  await createSpokenAudio("haus-haz", [{ text: "Haus" }, { text: "A ház nagy.", language: "hu" }]);
+  const { heard } = await listen(page);
+
+  await studyFront(page, "ház");
+
+  await expectHeard(heard, [{ text: "A ház nagy.", state: "ended" }]);
+
+  await flashcard(page).click();
+
+  const both = [
+    { text: "A ház nagy.", state: "ended" },
+    { text: "Haus", state: "ended" },
+  ] as const;
+  await expectHeard(heard, [...both]);
+  await correctButton(page).click();
+  await expect(allCaughtUp(page)).toBeVisible();
+  await expectHeard(heard, [...both]);
+  await expect(errorNotification(page)).toHaveCount(0);
+});
+
+test("turning a card over silences the other side", async ({ page }) => {
+  await createSource(goetheA1);
+  await createVocabularyCard(hausWithExample);
+  await createHausAudio({ wordSeconds: 3, translationSeconds: 3 });
+  const { heard } = await listen(page);
+  await studyFront(page, "ház");
+  await expectHeard(heard, [{ text: "ház", state: "playing" }]);
+
+  await flashcard(page).click();
+
+  await expectHeard(heard, [
+    { text: "ház", state: "stopped" },
+    { text: "Haus", state: "playing" },
+  ]);
+
+  await flashcard(page).click();
+
+  const interrupted = [
+    { text: "ház", state: "stopped" },
+    { text: "Haus", state: "stopped" },
+  ] as const;
+  await expectHeard(heard, [...interrupted, { text: "ház", state: "playing" }]);
+  const front = [
+    { text: "ház", state: "ended" },
+    { text: "A ház nagy.", state: "ended" },
+  ] as const;
+  await expectHeard(heard, [...interrupted, ...front]);
+
+  await flashcard(page).click();
+
+  await expectHeard(heard, [...interrupted, ...front, { text: "Haus", state: "playing" }]);
+  await expectHeard(heard, [
+    ...interrupted,
+    ...front,
+    { text: "Haus", state: "ended" },
+    { text: "Das Haus ist groß.", state: "ended" },
+  ]);
+});
+
+test("reads a card afresh when it comes back", async ({ page }) => {
+  await createPlainHaus();
+  const { heard } = await listen(page);
+  const front = { text: "ház", state: "ended" } as const;
+  const back = { text: "Haus", state: "ended" } as const;
+  await studyFront(page, "ház");
+  await expectHeard(heard, [front]);
+  await flashcard(page).click();
+  await expectHeard(heard, [front, back]);
+
+  await correctButton(page).click();
+
+  await expect(cardHeading(page, "ház")).toBeVisible();
+  await expectHeard(heard, [front, back, front]);
+
+  await flashcard(page).click();
+
+  await expectHeard(heard, [front, back, front, back]);
+});
+
+const waysToMoveOn: Record<string, (page: Page) => Promise<void>> = {
+  Correct: (page) => correctButton(page).click(),
+  "Skip Card": async (page) => {
+    await page.getByRole("button", { name: "Card actions", exact: true }).click();
+    await menuEntry(page, "Skip Card").click();
+  },
+};
+for (const [way, moveOn] of Object.entries(waysToMoveOn)) {
+  test(`moving on silences the card: ${way}`, async ({ page }) => {
+    await createSource(goetheA1);
+    await createVocabularyCard({ ...hausWithExample, due: new Date(Date.now() - 2 * hour) });
+    await createHausAudio({ wordSeconds: 5 });
+    await createVocabularyCard({
+      id: "baum-fa",
+      word: "Baum",
+      hungarian: "fa",
+      due: new Date(Date.now() - hour),
+    });
+    await createSpokenAudio("baum-fa", [{ text: "Baum" }, { text: "fa", language: "hu" }]);
+    const { heard } = await listen(page);
+    await studyFront(page, "ház");
+    const front = [
+      { text: "ház", state: "ended" },
+      { text: "A ház nagy.", state: "ended" },
+    ] as const;
+    await expectHeard(heard, [...front]);
+    await flashcard(page).click();
+    await expectHeard(heard, [...front, { text: "Haus", state: "playing" }]);
+
+    await moveOn(page);
+
+    await expect(cardHeading(page, "fa")).toBeVisible();
+    await expectHeard(heard, [...front, { text: "Haus", state: "stopped" }, { text: "fa", state: "ended" }]);
+  });
+}
+
+test("reads slow audio in order once it is there", async ({ page }) => {
+  await createSource(goetheA1);
+  await createVocabularyCard(hausWithExample);
+  const [, , translation, sentence] = await createHausAudio();
+  const answer = await holdBack(page, `**/api/card-audio/${translation}`);
+  const { heard } = await listen(page);
+  const sentenceAnswer = page.waitForResponse(`**/api/card-audio/${sentence}`);
+
+  await studyFront(page, "ház");
+
+  await (await sentenceAnswer).finished();
+  expect(heard()).toEqual([]);
+
+  answer();
+
+  await expectHeard(heard, [
+    { text: "ház", state: "ended" },
+    { text: "A ház nagy.", state: "ended" },
+  ]);
+});
+
+test("does not read a side that is gone", async ({ page }) => {
+  const [, translation] = await createPlainHaus();
+  const answer = await holdBack(page, "**/api/card-audio/*");
+  const { heard } = await listen(page);
+  const translationRequest = page.waitForRequest(`**/api/card-audio/${translation}`);
+  const translationAnswer = page.waitForResponse(`**/api/card-audio/${translation}`);
+  await studyFront(page, "ház");
+  await translationRequest;
+
+  await flashcard(page).click();
+
+  await expect(cardHeading(page, "Haus")).toBeVisible();
+  await expect(correctButton(page)).toBeVisible();
+  expect(heard()).toEqual([]);
+
+  answer();
+
+  await (await translationAnswer).finished();
+  await expectHeard(heard, [{ text: "Haus", state: "ended" }]);
+});
+
+test("reads only the back while front audio is off", async ({ page }) => {
+  const [word, sentence] = await createHaus(3);
+  const { heard } = await listen(page);
+  const requested = requestedAudio(page);
+  await studyFront(page, "ház");
+  expect(heard()).toEqual([]);
+
+  await flashcard(page).click();
+  await expectHeard(heard, [{ text: "Haus", state: "playing" }]);
+  await flashcard(page).click();
+
+  await expect(cardHeading(page, "ház")).toBeVisible();
+  await expectHeard(heard, [{ text: "Haus", state: "playing" }]);
+  const back = [
+    { text: "Haus", state: "ended" },
+    { text: "Das Haus ist groß.", state: "ended" },
+  ] as const;
+  await expectHeard(heard, [...back]);
+
+  await flashcard(page).click();
+
+  await expect(cardHeading(page, "Haus")).toBeVisible();
+  await correctButton(page).click();
+  await expect(allCaughtUp(page)).toBeVisible();
+  await expectHeard(heard, [...back]);
+  expect(requested).toEqual([word, sentence]);
+});
+
+test("front audio turned on applies to the session continued", async ({ page }) => {
+  await setFrontAudio(false);
+  await createPlainHaus();
+  const { heard } = await listen(page);
+  const requested = requestedAudio(page);
+  await studyFront(page, "ház");
+  expect(requested).toEqual([]);
+  expect(heard()).toEqual([]);
+
+  await profileMenu(page).click();
+  await menuEntry(page, "Settings").click();
+  await page.getByRole("switch", { name: "Front audio", exact: true }).click();
+  await expect.poll(rememberedFrontAudio).toBe(0);
+  await page.getByRole("link", { name: "Learn language", exact: true }).click();
+  await page.getByRole("link", { name: /^Goethe A1/ }).click();
+  await continueButton(page).click();
+
+  await expect(cardHeading(page, "ház")).toBeVisible();
+  await expectHeard(heard, [{ text: "ház", state: "ended" }]);
+});
+
+test("reads the front once the front audio choice has loaded", async ({ page }) => {
+  await createPlainHaus();
+  const answer = await holdBack(page, frontAudioChoice);
+  const { heard } = await listen(page);
+  const requested = requestedAudio(page);
+  await page.goto(studyPath);
+
+  await startButton(page).click();
+
+  await expect(cardHeading(page, "ház")).toBeVisible();
+  expect(requested).toEqual([]);
+  expect(heard()).toEqual([]);
+
+  answer();
+
+  await expectHeard(heard, [{ text: "ház", state: "ended" }]);
+});
+
+test("the front stays silent when the front audio choice cannot be loaded", async ({ page }) => {
+  const [word] = await createPlainHaus();
+  await page.route(frontAudioChoice, (route) =>
+    route.fulfill({ status: 503, json: { error: "Service unavailable" } }),
+  );
+  const { heard } = await listen(page);
+  const requested = requestedAudio(page);
+
+  await studyFront(page, "ház");
+
+  await expect(errorNotification(page)).toHaveText([/^An error occurred\.\s*Service unavailable$/]);
+  await expect(cardHeading(page, "ház")).toBeVisible();
+  expect(heard()).toEqual([]);
+
+  await flashcard(page).click();
+
+  await expectHeard(heard, [{ text: "Haus", state: "ended" }]);
+  expect(requested).toEqual([word]);
+});
+
+test("permission to read decks is enough to hear cards", async ({ page, context }) => {
+  await signInAsReader(context);
+  await setFrontAudio(false);
+  const [word] = await createPlainHaus();
+  const { heard } = await listen(page);
+  const requested = requestedAudio(page);
+
+  await studyFront(page, "ház");
+
+  expect(heard()).toEqual([]);
+  await expect(errorNotification(page)).toHaveCount(0);
+
+  await flashcard(page).click();
+
+  await expectHeard(heard, [{ text: "Haus", state: "ended" }]);
+  expect(requested).toEqual([word]);
+  await expect(errorNotification(page)).toHaveCount(0);
+});
 
 test("the sentence waits for the word", async ({ page }) => {
   // Longer than the sentence, which would end first if both were heard at the same time.
@@ -202,13 +658,7 @@ test("switching to another source silences the card", async ({ page }) => {
 
 test("studies a vocabulary card without audio", async ({ page }) => {
   await createSource(goetheA1);
-  await createVocabularyCard({
-    id: "test-audio-card",
-    sourcePageNumber: 9,
-    word: "Hallo",
-    hungarian: "helló",
-    examples: [{ german: "Hallo, wie geht es dir?", hungarian: "Helló, hogy vagy?", chosen: true }],
-  });
+  await createVocabularyCard(hallo);
   const { heard } = await listen(page);
   await page.goto(studyPath);
 
@@ -256,7 +706,7 @@ test("reads a grammar card only after the reveal", async ({ page }) => {
   await flashcard(page).click();
 
   await fetched;
-  await expect(germanSentence(page)).toHaveText(jedenTag);
+  await expect(shownSentence(page)).toHaveText(jedenTag);
   await expectHeard(heard, [{ text: jedenTag, language: "de", state: "ended" }]);
 });
 
@@ -280,7 +730,7 @@ test("does not read a grammar card twice", async ({ page }) => {
   await flashcard(page).click();
   await expect(gaps(page)).toHaveCount(1);
   await flashcard(page).click();
-  await expect(germanSentence(page)).toHaveText(jedenTag);
+  await expect(shownSentence(page)).toHaveText(jedenTag);
 
   await correctButton(page).click();
   await expect(allCaughtUp(page)).toBeVisible();

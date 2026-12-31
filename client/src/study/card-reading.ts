@@ -17,17 +17,21 @@ type Reading = {
  * Reads the shown side of a card aloud by itself, for as long as the component
  * using it is mounted: once for each showing of a card. Turning the card over
  * silences the side being read, except when the side now shown has the same
- * texts or is a front without audio: then what is being read goes on. Audio that
+ * texts or is a silent front: then what is being read goes on. A front is silent
+ * without audio and unless `frontAudio` is on; `undefined` stands for not known,
+ * and a front still shown when it turns out to be on is read then. Audio that
  * cannot be fetched is reported as every failed query; it is left out, as is
  * audio that cannot be played. `output` gives the page's audio output.
  */
 export function useCardReading({
   audio,
   revealed,
+  frontAudio,
   output,
 }: {
   audio: CardAudio
   revealed: boolean
+  frontAudio: boolean | undefined
   output: () => AudioContext
 }) {
   const queryClient = useQueryClient()
@@ -36,7 +40,7 @@ export function useCardReading({
   useEffect(() => {
     const texts = revealed ? audio.back : audio.front
     const last = lastRef.current
-    if (!revealed && texts.length === 0) return
+    if (!revealed && (!frontAudio || texts.length === 0)) return
     if (last && haveSameTexts(last.texts, texts)) return
     last?.controller.abort()
     if (texts.length === 0) {
@@ -54,7 +58,7 @@ export function useCardReading({
     void readAloud(queryClient, output(), texts, signal).then(() => {
       reading.finished = !signal.aborted
     })
-  }, [audio, revealed, output, queryClient])
+  }, [audio, revealed, frontAudio, output, queryClient])
 
   useEffect(
     () => () => {

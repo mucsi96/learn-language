@@ -27,57 +27,71 @@ struct SpokenText {
 /// What is read of each side of a card with this `content`, given the card's
 /// chosen `audio`, newest first.
 pub fn spoken(content: &CardContent, audio: &[ChosenAudio]) -> SpokenSides {
-    let back = match content {
-        CardContent::Vocabulary(data) => german_texts(data),
+    let (front, back) = match content {
+        CardContent::Vocabulary(data) => vocabulary_texts(data),
         // Only on the back, since it gives the words of the gaps away.
-        CardContent::Grammar(data) => chosen_sentence(&data.examples)
-            .map(without_gaps)
-            .into_iter()
-            .collect(),
-        CardContent::Simple(_) | CardContent::Speech(_) => Vec::new(),
+        CardContent::Grammar(data) => (
+            Vec::new(),
+            chosen(&data.examples)
+                .map(|example| without_gaps(&example.de))
+                .into_iter()
+                .collect(),
+        ),
+        CardContent::Simple(_) | CardContent::Speech(_) => (Vec::new(), Vec::new()),
     };
     SpokenSides {
-        front: Vec::new(),
-        back: back
+        front: read_in(Language::Hungarian, front, audio),
+        back: read_in(Language::German, back, audio),
+    }
+}
+
+/// The texts of a vocabulary card's front and back: its translation and its
+/// word, each followed by the chosen example's sentence in that language.
+fn vocabulary_texts(data: &VocabularyData) -> (Vec<String>, Vec<String>) {
+    let example = chosen(&data.examples);
+    (
+        with_sentence(
+            data.translation.hu.as_deref(),
+            example.and_then(|example| example.translation.hu.as_deref()),
+        ),
+        with_sentence(Some(&data.word), example.map(|example| example.de.as_str())),
+    )
+}
+
+/// The `word` and then the `sentence`, or nothing without the word.
+fn with_sentence(word: Option<&str>, sentence: Option<&str>) -> Vec<String> {
+    match word {
+        Some(word) if !is_blank(word) => [word]
             .into_iter()
-            .filter(|text| !is_blank(text))
-            .filter_map(|text| read_in(Language::German, text, audio))
+            .chain(sentence)
+            .map(str::to_owned)
             .collect(),
+        _ => Vec::new(),
     }
 }
 
-/// The German word and then the German sentence of the chosen example, or
-/// nothing without the word.
-fn german_texts(data: &VocabularyData) -> Vec<String> {
-    if is_blank(&data.word) {
-        return Vec::new();
-    }
-    [data.word.as_str()]
-        .into_iter()
-        .chain(chosen_sentence(&data.examples))
-        .map(str::to_owned)
-        .collect()
-}
-
-/// The German sentence of the chosen one of `examples`, if there is one.
-fn chosen_sentence(examples: &[StoredExample]) -> Option<&str> {
-    examples
-        .iter()
-        .find(|example| example.is_selected)
-        .map(|example| example.de.as_str())
+/// The chosen one of `examples`, if there is one.
+fn chosen(examples: &[StoredExample]) -> Option<&StoredExample> {
+    examples.iter().find(|example| example.is_selected)
 }
 
 fn is_blank(text: &str) -> bool {
     text.trim().is_empty()
 }
 
-/// The `text` with the newest `audio` that reads exactly it in `language`, if
-/// there is one.
-fn read_in(language: Language, text: String, audio: &[ChosenAudio]) -> Option<SpokenText> {
-    audio
-        .iter()
-        .find(|audio| audio.text == text && audio.language == language.as_str())
-        .map(|audio| SpokenText { id: audio.id, text })
+/// Those of `texts` that are not blank and have audio in `language`, each with
+/// the newest `audio` that reads exactly it.
+fn read_in(language: Language, texts: Vec<String>, audio: &[ChosenAudio]) -> Vec<SpokenText> {
+    texts
+        .into_iter()
+        .filter(|text| !is_blank(text))
+        .filter_map(|text| {
+            audio
+                .iter()
+                .find(|audio| audio.text == text && audio.language == language.as_str())
+                .map(|audio| SpokenText { id: audio.id, text })
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -103,17 +117,22 @@ mod tests {
         CardContent::Grammar(serde_json::from_value(data).expect("a grammar card's content"))
     }
 
+    /// A side read with these identifiers and texts.
+    fn side(texts: Vec<(u128, &str)>) -> Vec<SpokenText> {
+        texts
+            .into_iter()
+            .map(|(id, text)| SpokenText {
+                id: Uuid::from_u128(id),
+                text: text.to_owned(),
+            })
+            .collect()
+    }
+
     /// Sides of which only the back is read, with these identifiers and texts.
     fn only_back(texts: Vec<(u128, &str)>) -> SpokenSides {
         SpokenSides {
             front: vec![],
-            back: texts
-                .into_iter()
-                .map(|(id, text)| SpokenText {
-                    id: Uuid::from_u128(id),
-                    text: text.to_owned(),
-                })
-                .collect(),
+            back: side(texts),
         }
     }
 
@@ -209,7 +228,101 @@ mod tests {
             ),
         ];
         for (name, data, audio, back) in cases {
-            assert_eq!(spoken(&vocabulary(data), &audio), only_back(back), "{name}");
+            let sides = spoken(&vocabulary(data), &audio);
+            assert_eq!(sides.back, side(back), "{name}");
+        }
+    }
+
+    #[test]
+    fn reads_the_translation_and_the_chosen_sentence_on_the_front_of_a_vocabulary_card() {
+        use Language::{German, Hungarian};
+
+        let both = || {
+            vec![
+                audio(1, "A ház nagy.", Hungarian),
+                audio(2, "ház", Hungarian),
+            ]
+        };
+        let sentence = json!({
+            "de": "Das Haus ist groß.",
+            "translation": { "hu": "A ház nagy." },
+            "isSelected": true,
+        });
+        let cases = [
+            (
+                "audio for every text",
+                json!({
+                    "word": "Haus",
+                    "translation": { "hu": "ház", "en": "house" },
+                    "examples": [
+                        { "de": "Wir kaufen ein Haus.", "translation": { "hu": "Házat veszünk." } },
+                        sentence,
+                    ],
+                }),
+                vec![
+                    audio(1, "Házat veszünk.", Hungarian),
+                    audio(2, "A ház nagy.", Hungarian),
+                    audio(3, "Das Haus ist groß.", German),
+                    audio(4, "house", Hungarian),
+                    audio(5, "ház", Hungarian),
+                    audio(6, "Haus", German),
+                ],
+                vec![(5, "ház"), (2, "A ház nagy.")],
+            ),
+            (
+                "audio only for the sentence",
+                json!({ "word": "Haus", "translation": { "hu": "ház" }, "examples": [sentence] }),
+                vec![audio(1, "A ház nagy.", Hungarian)],
+                vec![(1, "A ház nagy.")],
+            ),
+            (
+                "audio in both languages",
+                json!({ "word": "modern", "translation": { "hu": "modern" } }),
+                vec![audio(1, "modern", German), audio(2, "modern", Hungarian)],
+                vec![(2, "modern")],
+            ),
+            (
+                "no chosen example",
+                json!({
+                    "word": "Haus",
+                    "translation": { "hu": "ház" },
+                    "examples": [{ "de": "Das Haus ist groß.", "translation": { "hu": "A ház nagy." } }],
+                }),
+                both(),
+                vec![(2, "ház")],
+            ),
+            (
+                "a sentence without a translation",
+                json!({
+                    "word": "Haus",
+                    "translation": { "hu": "ház" },
+                    "examples": [{ "de": "Das Haus ist groß.", "isSelected": true }],
+                }),
+                both(),
+                vec![(2, "ház")],
+            ),
+            (
+                "no translation",
+                json!({ "word": "Haus", "examples": [sentence] }),
+                both(),
+                vec![],
+            ),
+            (
+                "a blank translation",
+                json!({ "word": "Haus", "translation": { "hu": " " }, "examples": [sentence] }),
+                both(),
+                vec![],
+            ),
+            (
+                "a blank word",
+                json!({ "word": " ", "translation": { "hu": "ház" }, "examples": [sentence] }),
+                both(),
+                vec![(2, "ház"), (1, "A ház nagy.")],
+            ),
+        ];
+        for (name, data, audio, front) in cases {
+            let sides = spoken(&vocabulary(data), &audio);
+            assert_eq!(sides.front, side(front), "{name}");
         }
     }
 

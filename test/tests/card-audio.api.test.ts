@@ -150,6 +150,20 @@ test("refuses a card's audio without permission to read decks", async () => {
   expect(await unknown.json()).toEqual({ error: "Not found" });
 });
 
+test("refuses the front audio choice while studying without permission to read decks", async () => {
+  const readChoice = (token: string) => send(token, "study/front-audio");
+
+  const refused = await readChoice(await getCreatorAccessToken());
+
+  expect(refused.status).toBe(403);
+  expect(await refused.json()).toEqual({ error: "Forbidden" });
+
+  // With the permission, the same request is answered.
+  const answered = await readChoice(await getReaderAccessToken());
+  expect(answered.status).toBe(200);
+  expect(await answered.json()).toEqual({ isEnabled: true });
+});
+
 test("refuses audio that is no sound file", async () => {
   await createVoices([{ voiceId: testVoiceHu.id, language: "hu" }]);
   await createGoetheA1();
