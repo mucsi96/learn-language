@@ -16,7 +16,7 @@ SHALL start with an empty conversation, and no model is asked until the learner 
 
 - **GIVEN** a signed-in learner studying the source "Goethe A1" (identifier goethe-a1, card type Vocabulary) with the vocabulary card abfahren-elindulni for the verb "abfahren", translated as "elindulni", not flagged, shown and its answer revealed
 - **WHEN** the learner opens "Card actions"
-- **THEN** the menu offers, in this order, "Skip Card", "Flag Card", "Ask AI" and "Edit Card"
+- **THEN** the menu offers, in this order, "Skip Card", "Voice Selection", "Flag Card", "Ask AI" and "Edit Card"
 
 #### Scenario: The chat starts empty
 
