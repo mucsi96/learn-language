@@ -3,8 +3,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::cards::gaps::without_gaps;
-use crate::cards::{SpeakerGender, given};
+use crate::cards::{SpeakerGender, given, without_gaps};
 use crate::sources::CardType;
 use crate::voices::{Gender, Language};
 
