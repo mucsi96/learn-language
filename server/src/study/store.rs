@@ -500,15 +500,17 @@ pub struct QueuedCard {
 }
 
 /// A card to study: its identifier, whether it is flagged, whether its source
-/// has typing practice turned on, its content, what is read aloud of it, whose
-/// turn it is, no one's (`None`) in a session studied alone, and every card left
-/// in the session in its order, this one first.
+/// has typing practice turned on, its content, what is read aloud of it, whether
+/// it has a text that can be read aloud, also without audio, whose turn it is, no
+/// one's (`None`) in a session studied alone, and every card left in the session
+/// in its order, this one first.
 pub struct DueCard {
     pub id: String,
     pub flagged: bool,
     pub typing_practice: bool,
     pub content: CardContent,
     pub audio: SpokenSides,
+    pub has_spoken_text: bool,
     pub turn: Option<Turn>,
     pub queue: Vec<QueuedCard>,
 }
@@ -598,6 +600,9 @@ async fn due_card(
         StudyMode::Solo => None,
         StudyMode::WithPartner => Some(Turn::of(partner)),
     };
+    // A type the product does not know is refused right after.
+    let has_spoken_text = CardType::parse(&card_type)
+        .is_some_and(|card_type| audio::has_spoken_text(card_type, &data));
     let content = CardContent::parse(card_type, data)?;
     let audio = spoken(&content, &audio::chosen_for(conn, &card_id).await?);
     Ok(DueCard {
@@ -606,6 +611,7 @@ async fn due_card(
         typing_practice,
         content,
         audio,
+        has_spoken_text,
         turn,
         queue,
     })

@@ -413,11 +413,14 @@ fn chosen_example(examples: Vec<store::StoredExample>) -> Option<StudyExample> {
 
 /// The card to study next, with whose turn it is and the cards left.
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct NextCard {
     #[serde(flatten)]
     card: StudyCard,
     /// What is read aloud of its sides.
     audio: spoken::SpokenSides,
+    /// Whether it has a text that can be read aloud, also without audio.
+    has_spoken_text: bool,
     /// `null` in a session studied alone.
     turn: Option<WireTurn>,
     /// Every card left in the session in its order, this one first.
@@ -463,6 +466,7 @@ impl NextCard {
             typing_practice,
             content,
             audio,
+            has_spoken_text,
             turn,
             queue,
         }: store::DueCard,
@@ -477,6 +481,7 @@ impl NextCard {
                 content,
             ),
             audio,
+            has_spoken_text,
             turn: turn.map(WireTurn::from),
             queue: queue.into_iter().map(QueuedCard::from).collect(),
         }
