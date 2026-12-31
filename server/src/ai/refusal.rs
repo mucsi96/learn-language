@@ -29,7 +29,7 @@ const BILLING_PHRASES: [&str; 11] = [
     "billing hard limit",
 ];
 
-/// The codes with which `provider` names billing as its reason.
+/// The codes with which `provider` names billing as its reason, if it has any.
 fn billing_codes(provider: BillingProvider) -> &'static [&'static str] {
     match provider {
         BillingProvider::OpenAi => &[
@@ -43,6 +43,8 @@ fn billing_codes(provider: BillingProvider) -> &'static [&'static str] {
             "organization_usage_limit_exceeded",
         ],
         BillingProvider::Anthropic => &["billing_error", "enforced_spend_limit_reached"],
+        // Missing credits have the code of any missing permission.
+        BillingProvider::Xai => &[],
         BillingProvider::ElevenLabs => &[
             "quota_exceeded",
             "insufficient_credits",
@@ -60,6 +62,13 @@ fn own_billing_phrases(provider: BillingProvider) -> &'static [&'static str] {
         BillingProvider::OpenAi => &[],
         // A limit the owner has set for the account.
         BillingProvider::Anthropic => &["specified api usage limits"],
+        BillingProvider::Xai => &[
+            // After "doesn't", whose apostrophe can be of either kind.
+            "have any credits",
+            "exhausted your credits",
+            "used all available credits",
+            "run out of credits",
+        ],
         BillingProvider::ElevenLabs => &[
             "paid plan",
             "paid subscription",
@@ -83,7 +92,7 @@ pub fn is_billing(provider: BillingProvider, status: StatusCode, body: &Value) -
         return true;
     }
     let (codes, message) = reason(provider, body);
-    let has_code = |known: &[&str]| codes.iter().flatten().any(|code| known.contains(code));
+    let has_code = |known: &[&str]| codes.iter().any(|code| known.contains(code));
     if has_code(billing_codes(provider)) {
         return true;
     }
@@ -98,40 +107,53 @@ pub fn is_billing(provider: BillingProvider, status: StatusCode, body: &Value) -
 }
 
 /// The codes and the message with which `provider` explains a refusal.
-fn reason(provider: BillingProvider, body: &Value) -> ([Option<&str>; 3], Option<&str>) {
-    match provider {
+fn reason(provider: BillingProvider, body: &Value) -> (Vec<&str>, Option<&str>) {
+    let (codes, message) = match provider {
         BillingProvider::OpenAi | BillingProvider::Anthropic => {
             let error = &body["error"];
-            let codes = [
+            let codes = vec![
                 &error["code"],
                 &error["type"],
                 &error["details"]["error_code"],
             ];
-            (codes.map(Value::as_str), error["message"].as_str())
+            (codes, &error["message"])
+        }
+        BillingProvider::Xai => {
+            let error = &body["error"];
+            // Some of its APIs nest the message as OpenAI does.
+            let message = if error.is_string() {
+                error
+            } else {
+                &error["message"]
+            };
+            (vec![&body["code"]], message)
         }
         BillingProvider::ElevenLabs => {
             let detail = &body["detail"];
-            let codes = [&detail["code"], &detail["status"], &detail["type"]];
-            (codes.map(Value::as_str), detail["message"].as_str())
+            let codes = vec![&detail["code"], &detail["status"], &detail["type"]];
+            (codes, &detail["message"])
         }
-    }
+    };
+    let codes = codes.into_iter().filter_map(Value::as_str).collect();
+    (codes, message.as_str())
 }
 
 #[cfg(test)]
 mod tests {
     use serde_json::json;
 
-    use super::BillingProvider::{Anthropic, ElevenLabs, OpenAi};
+    use super::BillingProvider::{Anthropic, ElevenLabs, OpenAi, Xai};
     use super::*;
 
-    const PROVIDERS: [BillingProvider; 3] = [OpenAi, Anthropic, ElevenLabs];
+    const PROVIDERS: [BillingProvider; 4] = [OpenAi, Anthropic, Xai, ElevenLabs];
 
-    /// A refusal as `provider` words it, with its reason at `key`.
+    /// A refusal as `provider` words it, with its reason at `key`. xAI has only one place for it.
     fn refusal(provider: BillingProvider, key: &str, code: &str, message: &str) -> Value {
         let mut reason = json!({ "message": message });
         reason[key] = code.into();
         match provider {
             OpenAi | Anthropic => json!({ "error": reason }),
+            Xai => json!({ "code": code, "error": message }),
             ElevenLabs => json!({ "detail": reason }),
         }
     }
@@ -214,6 +236,14 @@ mod tests {
                 Anthropic,
                 "You have reached your specified API usage limits.",
             ),
+            (
+                Xai,
+                "Your team doesn't have any credits yet. Please purchase credits to use the API.",
+            ),
+            (Xai, "Your team doesn\u{2019}t have any credits yet."),
+            (Xai, "You have exhausted your credits."),
+            (Xai, "Your team has used all available credits."),
+            (Xai, "You have run out of credits."),
             (ElevenLabs, "This voice needs a paid plan."),
             (ElevenLabs, "This voice needs a paid subscription."),
             (ElevenLabs, "Please upgrade your plan to use this model."),
@@ -224,6 +254,22 @@ mod tests {
             assert!(is_billing_with(provider, 403, &body), "{message}");
             let body = refusal(OpenAi, "type", "invalid_request", message);
             assert!(!is_billing_with(OpenAi, 403, &body), "{message}");
+        }
+    }
+
+    #[test]
+    fn the_message_of_xai_counts_wherever_it_is() {
+        for (message, counts) in [
+            ("You have exhausted your credits.", true),
+            ("You have reached your spending limit.", true),
+            ("Permission denied", false),
+        ] {
+            for body in [
+                json!({ "code": "permission-denied", "error": message }),
+                json!({ "error": { "code": "permission-denied", "message": message } }),
+            ] {
+                assert_eq!(is_billing_with(Xai, 403, &body), counts, "{body}");
+            }
         }
     }
 
@@ -262,6 +308,11 @@ mod tests {
                 "Upgrade your plan for more requests at a time.",
             ),
             (ElevenLabs, "system_busy", "A paid plan has priority."),
+            (
+                Xai,
+                "rate_limit_exceeded",
+                "Raise your spending limit for a higher rate.",
+            ),
         ];
         for (provider, code, message) in cases {
             let body = refusal(provider, "code", code, message);
@@ -299,6 +350,7 @@ mod tests {
         for (provider, code) in [
             (OpenAi, "insufficient_quota"),
             (Anthropic, "billing_error"),
+            (Xai, "internal"),
             (ElevenLabs, "quota_exceeded"),
         ] {
             let body = refusal(provider, "code", code, "You have no credits remaining.");

@@ -54,6 +54,7 @@ const progressDialog = (page: Page) => page.getByRole("dialog", { name: "Creatin
 const refusedWork: Record<BillingProvider, string> = {
   OpenAI: "gpt-5.6-sol",
   Anthropic: "claude-sonnet-5",
+  xAI: "grok-4.6",
   ElevenLabs: testVoiceDe.id,
 };
 
@@ -64,6 +65,7 @@ const allFailed = (primary: string) => `Primary model ${primary} failed and no o
 const ordinaryReason: Record<BillingProvider, string> = {
   OpenAI: allFailed(refusedWork.OpenAI),
   Anthropic: allFailed(refusedWork.Anthropic),
+  xAI: allFailed(refusedWork.xAI),
   ElevenLabs: "Audio generation failed",
 };
 
@@ -80,6 +82,60 @@ for (const [provider, refusals] of Object.entries(billingRefusals) as [BillingPr
     });
   }
 }
+
+for (const { provider, refusal, url } of [
+  {
+    provider: "Anthropic",
+    refusal: billingRefusals.Anthropic["low credit balance"],
+    url: "https://platform.claude.com/settings/billing",
+  },
+  {
+    provider: "xAI",
+    refusal: billingRefusals.xAI["no credits yet"],
+    url: "https://console.x.ai/team/default/billing",
+  },
+] as const) {
+  test(`names the provider whose chat model was refused: ${provider}`, async ({ page }) => {
+    await enableModels([{ model: "gpt-5.6-sol", task: "CLASSIFICATION", primary: true }]);
+    await findNoSpeakers();
+    await arrangeWork(provider);
+    await refuseWork(refusedWork[provider], refusal);
+
+    await failWork(page, provider, billingReason(provider));
+    await page.goto("/sources");
+    await page.reload();
+
+    const alert = billingAlert(page, provider);
+    await expect(billingAlertHeadings(page)).toHaveText([`${provider} billing needs attention`]);
+    await expect(billingLink(alert, provider)).toHaveAttribute("href", url);
+
+    await resolveButton(alert).click();
+
+    await expect(alert).toHaveCount(0);
+    await reloadAndExpectNoAlert(page);
+  });
+}
+
+test("names only the provider with billing trouble", async ({ page }) => {
+  await enableModels([
+    { model: "gpt-5.6-sol", task: "CLASSIFICATION", primary: true },
+    { model: "gpt-5.6-sol", task: "TRANSLATION", primary: true },
+    { model: "grok-4.6", task: "TRANSLATION" },
+  ]);
+  await findNoSpeakers();
+  await createDraft("gehen", "Ich gehe.");
+  const message = "Rate limit reached for requests per minute. Please try again later.";
+  // Only translating, which leaves OpenAI to classify. What is arranged for a model comes first.
+  await refuseWork("hungarian", openAiRefusal(429, "requests", "rate_limit_exceeded", message));
+  await refuseWork("grok-4.6", billingRefusals.xAI["no credits yet"]);
+
+  await completeDraft(page);
+  await expectDraftFailed(page, "gehen", billingReason("xAI"));
+  await closeProgress(page);
+
+  await expect(billingAlertHeadings(page)).toHaveText(["xAI billing needs attention"]);
+  expect(await billingIssues()).toEqual([expect.objectContaining({ provider: "XAI" })]);
+});
 
 test("refusing the list of voices raises the alert", async ({ page }) => {
   await refuseWork("voices", billingRefusals.ElevenLabs.quota_exceeded);
@@ -131,14 +187,7 @@ for (const { work, refused } of [
   { work: "drawing the picture", refused: "gpt-image-2.6-sunburst" },
 ]) {
   test(`an alert stays until it is resolved: ${work}`, async ({ page }) => {
-    await setImageCounts([{ model: "gpt-image-2.6-sunburst-medium", count: 1 }]);
-    await enableModels([{ model: "gpt-5.6-sol", task: "IMAGE_DESCRIPTION", primary: true }]);
-    await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" });
-    await createVocabularyCard({
-      id: "abfahren-elindulni",
-      word: "abfahren",
-      examples: [{ german: "Wann fährt der Zug ab?", chosen: true }],
-    });
+    await arrangePictureWork("gpt-5.6-sol");
     await answerScenes(["A woman asks a conductor beside a waiting train"]);
     await refuseWork(refused, billingRefusals.OpenAI.insufficient_quota);
     const alert = billingAlert(page, "OpenAI");
@@ -167,6 +216,19 @@ for (const { work, refused } of [
     await expect(alert).toBeVisible();
   });
 }
+
+test("raises the alert of the provider that refused the scene: xAI", async ({ page }) => {
+  await arrangePictureWork("grok-4.6");
+  await refuseWork("grok-4.6", billingRefusals.xAI["no credits yet"]);
+  await page.clock.install();
+  await openEditCardWithoutTrouble(page);
+  await stopRegularChecks(page);
+
+  await addPictureButton(page).click();
+
+  await expectAlertAtOnce(page, "xAI");
+  await expect(billingAlertHeadings(page)).toHaveText(["xAI billing needs attention"]);
+});
 
 test("a later success does not hide the alert", async ({ page }) => {
   await enableModels([
@@ -375,6 +437,7 @@ test("links to the billing page of every provider", async ({ page }) => {
     last: new Date("2026-03-05T12:00:00Z"),
   });
   await createBillingIssue({ provider: "ANTHROPIC", last: new Date("2026-03-05T09:00:00Z") });
+  await createBillingIssue({ provider: "XAI", last: new Date("2026-03-05T09:30:00Z") });
   await createBillingIssue({ provider: "ELEVENLABS", last: new Date("2026-03-05T10:00:00Z") });
 
   await page.goto("/");
@@ -383,11 +446,13 @@ test("links to the billing page of every provider", async ({ page }) => {
   await expect(billingAlertHeadings(page)).toHaveText([
     "OpenAI billing needs attention",
     "Anthropic billing needs attention",
+    "xAI billing needs attention",
     "ElevenLabs billing needs attention",
   ]);
   for (const [provider, url] of [
     ["OpenAI", "https://platform.openai.com/settings/organization/billing/"],
     ["Anthropic", "https://platform.claude.com/settings/billing"],
+    ["xAI", "https://console.x.ai/team/default/billing"],
     ["ElevenLabs", "https://elevenlabs.io/app/subscription"],
   ] as const) {
     const link = billingLink(billingAlert(page, provider), provider);
@@ -635,6 +700,18 @@ test("being online again shows new trouble at once", async ({ context, page }) =
 
   await expectAlertAtOnce(page);
 });
+
+/** Adds the card abfahren-elindulni without pictures, to get one by GPT Image 2.6 Sunburst of a scene that `describer` describes. */
+async function arrangePictureWork(describer: string): Promise<void> {
+  await setImageCounts([{ model: "gpt-image-2.6-sunburst-medium", count: 1 }]);
+  await enableModels([{ model: describer, task: "IMAGE_DESCRIPTION", primary: true }]);
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" });
+  await createVocabularyCard({
+    id: "abfahren-elindulni",
+    word: "abfahren",
+    examples: [{ german: "Wann fährt der Zug ab?", chosen: true }],
+  });
+}
 
 /** Arranges the work that `failWork` asks of `provider`. */
 async function arrangeWork(provider: BillingProvider): Promise<void> {
