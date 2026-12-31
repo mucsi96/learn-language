@@ -1,11 +1,17 @@
-//! The voices the learner can choose from to read one card.
+//! The voices the learner can choose from to read one card, and their choice.
+
+use std::collections::HashSet;
 
 use axum::Json;
 use axum::extract::State;
-use serde::Serialize;
+use axum::http::StatusCode;
+use chrono::Utc;
+use diesel_async::AsyncConnection;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::store::{VoicedAudio, all_of};
+use super::Recording;
+use super::store::{VoicedAudio, all_of, replace_voice};
 use super::texts::{self, CardText};
 use crate::ai::AiClient;
 use crate::auth::CreateDeck;
@@ -74,6 +80,87 @@ pub async fn show(
     let catalogue = voices::catalogue(&ai).await?;
     let texts = texts::needed(card_type, &data, true);
     Ok(Json(by_language(&texts, &audio, &usable, &catalogue)))
+}
+
+/// The voices chosen to read a card.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChosenVoices {
+    /// The learner's voices, at most one for each language. A language without
+    /// one keeps its audio.
+    voice_ids: Vec<i32>,
+    /// What they read for it.
+    audio: Vec<Recording>,
+}
+
+/// Has the card read by the chosen voices from now on, all or nothing: in their
+/// languages it keeps only one audio of each text, the voice's own if there is
+/// one, else what was recorded for it. Any other recording is dropped. A voice
+/// that may not be used any more, or that has not read all the card's texts as
+/// they are now, is refused with the reason.
+pub async fn save(
+    _: CreateDeck,
+    DbConn(mut conn): DbConn,
+    extract::Query(CardQuery { source_id, id }): extract::Query<CardQuery>,
+    extract::Json(ChosenVoices { voice_ids, audio }): extract::Json<ChosenVoices>,
+) -> Result<StatusCode, AppError> {
+    let refused = |reason: &'static str| AppError::Conflict(reason.into());
+    let now = Utc::now().naive_utc();
+    conn.transaction(async |conn| {
+        // Locked, so its texts and its audio stay as they are read here.
+        let (card_type, data) = store::find_for_update(conn, &source_id, &id)
+            .await?
+            .ok_or_else(|| refused("The card no longer exists"))?;
+        let card_type = parse_card_type(card_type).map_err(AppError::internal)?;
+        let texts = texts::needed(card_type, &data, true);
+        let existing = all_of(conn, &id).await?;
+        let usable = voices::usable(conn).await?;
+        let chosen = voice_ids
+            .iter()
+            .map(|&voice_id| usable.iter().find(|voice| voice.id == voice_id))
+            .collect::<Option<Vec<_>>>()
+            .ok_or_else(|| refused("The voice can no longer be used"))?;
+        let languages: HashSet<_> = chosen.iter().map(|voice| &voice.language).collect();
+        if languages.len() < chosen.len() {
+            return Err(AppError::BadRequest);
+        }
+        for voice in chosen {
+            let (kept, recordings) = complete_reading(voice, &texts, &existing, &audio)
+                .ok_or_else(|| refused("The card was changed meanwhile"))?;
+            replace_voice(conn, &id, voice, &kept, &recordings, now).await?;
+        }
+        Ok(())
+    })
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// What has `voice` read each of the card's `texts` in its language: its own of
+/// the card's `existing` audio, and the `recordings` of the other texts. None
+/// when it has not read them all, or when there are none.
+fn complete_reading<'a>(
+    voice: &StoredVoice,
+    texts: &[CardText],
+    existing: &[VoicedAudio],
+    recordings: &'a [Recording],
+) -> Option<(Vec<Uuid>, Vec<&'a Recording>)> {
+    let mut kept = Vec::new();
+    let mut added = Vec::new();
+    for text in texts
+        .iter()
+        .filter(|text| voice.language == text.language.as_str())
+    {
+        if let Some(own) = own_audio(voice, &text.text, existing) {
+            kept.push(own.id);
+        } else {
+            added.push(
+                recordings.iter().find(|recording| {
+                    recording.voice_id == voice.id && recording.text == text.text
+                })?,
+            );
+        }
+    }
+    (!kept.is_empty() || !added.is_empty()).then_some((kept, added))
 }
 
 /// The `usable` voices for each language that any of the card's `texts` is in,
