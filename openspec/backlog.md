@@ -271,7 +271,7 @@ More control over images and audio, and hearing cards while studying.
 - [x] **F77 `card-management` (extend)** - Delete card audio.
   - Scope: "Delete audio N" for selected cards after confirmation.
   - Notes: Depends on: F59, F38.
-- [ ] **F78 `provider-billing-alerts` (extend)** - Billing alerts for every provider.
+- [~] **F78 `provider-billing-alerts` (extend)** - Billing alerts for every provider.
   - Scope: billing failures of every provider and kind (chat, image, audio) are attributed correctly; temporary quota errors are not alerts.
   - Notes: Depends on: F60, F53.
 - [ ] **F79 `service-health` (new)** - Readiness reflects the voice provider: the service reports itself not ready while it cannot load voices, and recovers by itself.
