@@ -70,22 +70,55 @@ async function createYellowFavouriteAndRed() {
   };
 }
 
-/** Deletes the cards `ids` on the Cards page of Goethe A1. */
-async function deleteCards(page: Page, ids: string[]): Promise<void> {
-  await page.goto(cardsPath);
-  for (const id of ids) {
-    await cardsTable(page)
-      .getByRole("row")
-      .filter({ hasText: id })
-      .getByRole("checkbox", { name: "Select card", exact: true })
-      .click();
-  }
-  await button(page, `Delete ${ids.length}`).click();
+/** Selects the card `id` on the open Cards page. */
+async function selectCard(page: Page, id: string): Promise<void> {
+  await cardsTable(page)
+    .getByRole("row")
+    .filter({ hasText: id })
+    .getByRole("checkbox", { name: "Select card", exact: true })
+    .click();
+}
+
+/** Answers the question of the open confirmation with "Yes". */
+async function confirm(page: Page): Promise<void> {
   await page
     .getByRole("dialog", { name: "Confirmation", exact: true })
     .getByRole("button", { name: "Yes", exact: true })
     .click();
+}
+
+/** Deletes the cards `ids` on the Cards page of Goethe A1. */
+async function deleteCards(page: Page, ids: string[]): Promise<void> {
+  await page.goto(cardsPath);
+  for (const id of ids) {
+    await selectCard(page, id);
+  }
+  await button(page, `Delete ${ids.length}`).click();
+  await confirm(page);
   await expect(notification(page, `${ids.length} card(s) deleted`)).toBeVisible();
+}
+
+/** Creates the card tisch, whose chosen example has a yellow favourite and a red picture, and returns their ids. */
+async function createTisch(readiness: "READY" | "KNOWN"): Promise<string[]> {
+  const { yellow, red, pictures } = await createYellowFavouriteAndRed();
+  await createVocabularyCard({
+    id: "tisch",
+    word: "Tisch",
+    wordType: "NOUN",
+    hungarian: "asztal",
+    english: "table",
+    readiness,
+    examples: [
+      {
+        german: "Der Tisch ist rund.",
+        hungarian: "Az asztal kerek.",
+        english: "The table is round.",
+        chosen: true,
+        pictures,
+      },
+    ],
+  });
+  return [yellow, red];
 }
 
 test.beforeEach(async () => {
@@ -296,6 +329,44 @@ test("reviewed and ready cards keep only their favourites", async ({ page }) => 
   await page.goto("/sources/speech-a1/cards/wetter-heute");
   await expectPictures(page, [greenPicture.color]);
   await expectFavourites(page, [true]);
+});
+
+test("a known card loses all its pictures at the next start, not before", async ({ page }) => {
+  const stored = await createTisch("READY");
+  await page.goto(cardsPath);
+  await selectCard(page, "tisch");
+  await button(page, "Mark 1 as known").click();
+  await expect(notification(page, "1 card(s) marked as known")).toBeVisible();
+
+  await page.goto(`${cardsPath}/tisch`);
+
+  await expectPictures(page, [yellowPicture.color, redPicture.color]);
+  expect((await exampleImageIds()).sort()).toEqual(stored.sort());
+
+  await startService();
+  await page.reload();
+
+  await expect(example(page, 1)).toBeVisible();
+  await expectPictures(page, []);
+  expect(await exampleImageIds()).toEqual([]);
+});
+
+test("a known card moved back to draft in time keeps its pictures", async ({ page }) => {
+  await createTisch("KNOWN");
+  await page.goto(cardsPath);
+  await page.getByRole("combobox", { name: "Filter by readiness", exact: true }).click();
+  await page.getByRole("option", { name: "KNOWN", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await selectCard(page, "tisch");
+  await button(page, "Move 1 to draft").click();
+  await confirm(page);
+  await expect(notification(page, "1 card(s) moved to draft")).toBeVisible();
+
+  await startService();
+  await page.goto(`${cardsPath}/tisch`);
+
+  await expectPictures(page, [yellowPicture.color, redPicture.color]);
+  await expectFavourites(page, [true, false]);
 });
 
 test("cards in review and drafts keep every picture", async ({ page }) => {

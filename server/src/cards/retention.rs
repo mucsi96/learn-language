@@ -77,12 +77,13 @@ pub async fn remove_unused_pictures(pool: &DbPool) -> Result<(), AppError> {
 
 /// The card's content without the pictures its readiness no longer needs, or
 /// `None` when it has none of those: a reviewed or ready card needs only its
-/// favourites.
+/// favourites, a known card none at all.
 fn without_unused_pictures(readiness: Readiness, data: &Value) -> Option<Value> {
-    match readiness {
-        Readiness::Reviewed | Readiness::Ready => {}
-        Readiness::Draft | Readiness::InReview | Readiness::Known => return None,
-    }
+    let is_needed: fn(&Value) -> bool = match readiness {
+        Readiness::Reviewed | Readiness::Ready => is_favourite,
+        Readiness::Known => |_| false,
+        Readiness::Draft | Readiness::InReview => return None,
+    };
     let mut cleaned = data.clone();
     cleaned
         .get_mut("examples")
@@ -90,7 +91,7 @@ fn without_unused_pictures(readiness: Readiness, data: &Value) -> Option<Value> 
         .into_iter()
         .flatten()
         .filter_map(|example| example.get_mut("images")?.as_array_mut())
-        .for_each(|pictures| pictures.retain(is_favourite));
+        .for_each(|pictures| pictures.retain(is_needed));
     (cleaned != *data).then_some(cleaned)
 }
 
@@ -151,14 +152,26 @@ mod tests {
                 { "de": "Der Bus fährt ab.", "images": [] },
             ],
         });
+        let without_pictures = json!({
+            "word": "abfahren",
+            "note": 1,
+            "examples": [
+                { "de": "Wir fahren ab.", "isSelected": true, "images": [] },
+                { "de": "Fährt er ab?" },
+                { "de": "Der Bus fährt ab.", "images": [] },
+            ],
+        });
         let without_examples = json!({ "frontText": "Q", "backText": "A" });
         let cases = [
             (Readiness::Reviewed, &with_all, Some(&with_favourites)),
             (Readiness::Ready, &with_all, Some(&with_favourites)),
+            (Readiness::Known, &with_all, Some(&without_pictures)),
             (Readiness::InReview, &with_all, None),
             (Readiness::Draft, &with_all, None),
             (Readiness::Ready, &with_favourites, None),
+            (Readiness::Known, &without_pictures, None),
             (Readiness::Ready, &without_examples, None),
+            (Readiness::Known, &without_examples, None),
         ];
 
         for (readiness, data, expected) in cases {
