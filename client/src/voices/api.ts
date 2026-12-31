@@ -7,6 +7,7 @@ import {
   type QueryClient,
 } from "@tanstack/react-query"
 import { ApiError, fetchApi, fetchEvents, fetchFile } from "@/lib/api"
+import { isBillingRefusal } from "@/provider-billing/api"
 import type { Gender as GrammaticalGender } from "@/study/api"
 
 /** A language voices are chosen for, by its code. */
@@ -277,6 +278,20 @@ export async function readTexts(
 function fromBase64(text: string): ArrayBuffer {
   return Uint8Array.from(atob(text), (character) => character.charCodeAt(0))
     .buffer
+}
+
+/**
+ * The one of the `failures` to read texts whose reason the learner is told in any
+ * case: a billing refusal, else that the daily limit is reached. `undefined` when
+ * there are only others.
+ */
+export function refusalToTell(failures: unknown[]): unknown {
+  return failures.find(isBillingRefusal) ?? failures.find(isDailyLimitReached)
+}
+
+/** Whether a text was not read because the daily limit is reached. */
+function isDailyLimitReached(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 409
 }
 
 /** Applies what the server has just saved to the voices `useVoices` shows. */
