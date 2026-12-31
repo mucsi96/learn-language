@@ -4,10 +4,12 @@ import { cardsPagePath } from "@/cards/api"
 import { AppLink } from "@/components/nav-link"
 import { buttonVariants } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
+import { navigate } from "@/lib/location"
 import { pageTitle } from "@/lib/title"
 import { useSource } from "@/sources/api"
 import { sourcePagePath, useSourcePage } from "./api"
 import { PageContent } from "./PageContent"
+import { PageField } from "./PageField"
 
 /**
  * One page of a source's PDF, and the way to the pages around it.
@@ -46,6 +48,11 @@ export function SourcePageViewer({
         >
           <HugeiconsIcon icon={ArrowLeft01Icon} strokeWidth={2} aria-hidden />
         </AppLink>
+        <PageField
+          page={pageNumber}
+          pageCount={data?.pageCount}
+          onGoTo={(page) => navigate(sourcePagePath(sourceId, page))}
+        />
         <AppLink
           href={sourcePagePath(sourceId, pageNumber + 1)}
           disabled={isLastPage}
