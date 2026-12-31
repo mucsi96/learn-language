@@ -1,8 +1,11 @@
-import { useId, useRef } from "react"
+import { useId, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
-import { Field, FieldDescription } from "@/components/ui/field"
+import { Field, FieldDescription, FieldError } from "@/components/ui/field"
 
-/** The choice of the PDF a source gets; `null` while none is chosen. */
+/**
+ * The choice of the PDF a source gets; `null` while none is chosen. A PDF can
+ * be dropped on the field at any time, also in place of the chosen one.
+ */
 export function PdfField({
   file,
   onFileChange,
@@ -10,41 +13,75 @@ export function PdfField({
   file: File | null
   onFileChange: (file: File | null) => void
 }) {
+  const [rejected, setRejected] = useState(false)
+
+  // A dropped file has not passed the file input's `accept`, and a file
+  // chooser may offer every file in spite of it.
+  function choose(files: FileList | null) {
+    const chosen = files?.[0]
+    if (!chosen) {
+      return
+    }
+    const isPdf = chosen.name.toLowerCase().endsWith(".pdf")
+    setRejected(!isPdf)
+    if (isPdf) {
+      onFileChange(chosen)
+    }
+  }
+
   return (
-    <Field className="rounded-lg border border-dashed p-4">
+    <Field
+      aria-label="PDF"
+      className="rounded-lg border border-dashed p-4"
+      // Without this the browser refuses the drop.
+      onDragOver={(event) => event.preventDefault()}
+      onDrop={(event) => {
+        // Otherwise the browser leaves the app to open the file.
+        event.preventDefault()
+        choose(event.dataTransfer.files)
+      }}
+    >
       {file === null ? (
-        <EmptyPdf onChoose={onFileChange} />
+        <EmptyPdf onChoose={choose} />
       ) : (
         <ChosenPdf file={file} onRemove={() => onFileChange(null)} />
+      )}
+      {rejected && (
+        <FieldError className="text-center text-destructive-soft">
+          Only PDF files are allowed
+        </FieldError>
       )}
     </Field>
   )
 }
 
-function EmptyPdf({ onChoose }: { onChoose: (file: File) => void }) {
+function EmptyPdf({
+  onChoose,
+}: {
+  onChoose: (files: FileList | null) => void
+}) {
   const hintId = useId()
   const input = useRef<HTMLInputElement>(null)
   return (
     <div className="flex flex-col items-center gap-2">
-      <Button
-        variant="outline"
-        aria-describedby={hintId}
-        onClick={() => input.current?.click()}
-      >
-        browse
-      </Button>
+      <p className="text-center text-sm">
+        Drag and drop a PDF file here or{" "}
+        <Button
+          variant="outline"
+          size="sm"
+          aria-describedby={hintId}
+          onClick={() => input.current?.click()}
+        >
+          browse
+        </Button>
+      </p>
       <FieldDescription id={hintId}>PDF files only</FieldDescription>
       <input
         ref={input}
         type="file"
         accept=".pdf"
         hidden
-        onChange={(event) => {
-          const chosen = event.target.files?.[0]
-          if (chosen) {
-            onChoose(chosen)
-          }
-        }}
+        onChange={(event) => onChoose(event.target.files)}
       />
     </div>
   )

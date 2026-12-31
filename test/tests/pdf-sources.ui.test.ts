@@ -20,6 +20,12 @@ const sourceType = (page: Page, name: string) => sourceDialog(page).getByRole("r
 const formatType = (page: Page) => sourceDialog(page).getByRole("combobox", { name: "Format Type", exact: true });
 const content = (page: Page) => sourceDialog(page).getByRole("group", { name: "Content", exact: true });
 const pdfHint = (page: Page) => sourceDialog(page).getByText("PDF files only", { exact: true });
+const dropText = (page: Page) =>
+  sourceDialog(page).getByText("Drag and drop a PDF file here or browse", { exact: true });
+const pdfArea = (page: Page) => content(page).getByRole("group", { name: "PDF", exact: true });
+const chosenFile = (page: Page, fileName: string) => pdfArea(page).getByText(fileName, { exact: true });
+const notAPdf = (page: Page) => pdfArea(page).getByRole("alert");
+const removeFile = (page: Page) => pdfArea(page).getByRole("button", { name: "Remove file", exact: true });
 const startPage = (page: Page) => content(page).getByRole("spinbutton", { name: "Start Page", exact: true });
 const typingPractice = (page: Page) =>
   sourceDialog(page).getByRole("checkbox", { name: "Practice typing the answer", exact: true });
@@ -37,12 +43,22 @@ async function openAdd(page: Page): Promise<void> {
   await expect(addDialog(page)).toBeVisible();
 }
 
-/** Picks a file with "browse". */
-async function browse(page: Page, fileName: string, pdf: Buffer): Promise<void> {
+/** Picks a file with "browse", whether or not the dialog takes it. */
+async function pickFile(page: Page, fileName: string, data: Buffer): Promise<void> {
   const choosing = page.waitForEvent("filechooser");
-  await content(page).getByRole("button", { name: "browse", exact: true }).click();
-  await (await choosing).setFiles({ name: fileName, mimeType: "application/pdf", buffer: pdf });
-  await expect(content(page).getByText(fileName, { exact: true })).toBeVisible();
+  await pdfArea(page).getByRole("button", { name: "browse", exact: true }).click();
+  await (await choosing).setFiles({ name: fileName, mimeType: "application/pdf", buffer: data });
+}
+
+/** Chooses a PDF with "browse". */
+async function browse(page: Page, fileName: string, pdf: Buffer): Promise<void> {
+  await pickFile(page, fileName, pdf);
+  await expect(chosenFile(page, fileName)).toBeVisible();
+}
+
+/** Drops a file on the area for the PDF. */
+async function dropFile(page: Page, fileName: string): Promise<void> {
+  await pdfArea(page).drop({ files: { name: fileName, mimeType: "application/pdf", buffer: textbook(2) } });
 }
 
 type NewPdfSource = {
@@ -155,6 +171,68 @@ test("a new source opens at its start page", async ({ page }) => {
   await expect(pageText(page, "Seite 9")).toBeVisible();
 });
 
+test("chooses and removes a file", async ({ page }) => {
+  await openAdd(page);
+  await sourceType(page, "PDF Document").check();
+
+  await expect(dropText(page)).toBeVisible();
+  await expect(pdfHint(page)).toBeVisible();
+
+  await browse(page, "Wortliste.pdf", Buffer.alloc(524_288));
+
+  await expect(pdfArea(page).getByText("0.50 MB", { exact: true })).toBeVisible();
+  await expect(removeFile(page)).toBeVisible();
+
+  await removeFile(page).click();
+
+  await expect(chosenFile(page, "Wortliste.pdf")).toHaveCount(0);
+  await expect(dropText(page)).toBeVisible();
+});
+
+test("drops a file and replaces it with another", async ({ page }) => {
+  await openAdd(page);
+  await sourceType(page, "PDF Document").check();
+  await dropFile(page, "Wortliste.pdf");
+
+  await expect(chosenFile(page, "Wortliste.pdf")).toBeVisible();
+
+  await dropFile(page, "Grammatik.pdf");
+
+  await expect(chosenFile(page, "Grammatik.pdf")).toBeVisible();
+  await expect(chosenFile(page, "Wortliste.pdf")).toHaveCount(0);
+});
+
+test("rejects a file that is not a PDF", async ({ page }) => {
+  await openAdd(page);
+  await sourceType(page, "PDF Document").check();
+  await dropFile(page, "notes.txt");
+
+  await expect(notAPdf(page)).toHaveText("Only PDF files are allowed");
+  await expect(chosenFile(page, "notes.txt")).toHaveCount(0);
+
+  await dropFile(page, "WORTLISTE.PDF");
+
+  await expect(chosenFile(page, "WORTLISTE.PDF")).toBeVisible();
+  await expect(notAPdf(page)).toHaveCount(0);
+
+  // The file chosen before stays.
+  await dropFile(page, "notes.txt");
+
+  await expect(notAPdf(page)).toHaveText("Only PDF files are allowed");
+  await expect(chosenFile(page, "WORTLISTE.PDF")).toBeVisible();
+
+  await dropFile(page, "Grammatik.pdf");
+
+  await expect(notAPdf(page)).toHaveCount(0);
+
+  // A browser's file chooser can offer other files too.
+  await removeFile(page).click();
+  await pickFile(page, "notes.txt", Buffer.from("Notizen"));
+
+  await expect(notAPdf(page)).toHaveText("Only PDF files are allowed");
+  await expect(chosenFile(page, "notes.txt")).toHaveCount(0);
+});
+
 test("format types are offered for vocabulary only", async ({ page }) => {
   await openAdd(page);
   await sourceType(page, "PDF Document").check();
@@ -244,9 +322,9 @@ test("Create needs a PDF and a valid start page", async ({ page }) => {
 
   await expect(createButton(page)).toBeEnabled();
 
-  await content(page).getByRole("button", { name: "Remove file", exact: true }).click();
+  await removeFile(page).click();
 
-  await expect(content(page).getByText("test.pdf", { exact: true })).toHaveCount(0);
+  await expect(chosenFile(page, "test.pdf")).toHaveCount(0);
   await expect(createButton(page)).toBeDisabled();
 });
 
@@ -271,7 +349,7 @@ test("a failed upload can be tried again", async ({ page }) => {
     /^An error occurred\.\s*Service unavailable$/,
   );
   await expect(nameField(page)).toHaveValue("Test Source");
-  await expect(content(page).getByText("test-file.pdf", { exact: true })).toBeVisible();
+  await expect(chosenFile(page, "test-file.pdf")).toBeVisible();
   expect(await sourceIds()).toEqual([]);
 
   await create(page);
