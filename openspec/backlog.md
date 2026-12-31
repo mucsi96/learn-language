@@ -275,7 +275,7 @@ More control over images and audio, and hearing cards while studying.
   - Scope: billing failures of every provider and kind (chat, image, audio) are attributed correctly; temporary quota errors are not alerts.
   - Notes: Depends on: F60, F53.
 - [x] **F79 `service-health` (new)** - Readiness reflects the voice provider: the service reports itself not ready while it cannot load voices, and recovers by itself.
-  - Scope: readiness checked about every 15 seconds; not ready when the check fails, takes over 3 seconds or is older than 45 seconds; liveness unaffected.
+  - Scope: readiness checked about every 15 seconds; not ready when the check fails, takes over 3 seconds or is older than 45 seconds; liveness unaffected. Changed since by the owner: a failing voice check is only reported, and only the remembered data decides about readiness.
   - Notes: Depends on: F54.
 - [~] **F80 `media-retention` (new)** - Remove unused audio and pictures.
   - Scope: on start the product deletes audio and pictures no card refers to, keeps only favourite pictures of reviewed and ready cards and none of known cards; cards in review and drafts keep all pictures. Uploaded documents come in F108.
