@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use learn_language_server::{
     AppState, ai::AiClient, api_tokens::TokenCipher, app, auth::Auth, config::Config, db,
+    health::VoiceChecks,
 };
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
@@ -64,8 +65,10 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
     // Before binding, so /healthz only answers once the migrations have run.
     db::migrate(&pool).await?;
 
+    let ai = AiClient::new(config.ai, pool.clone())?;
     let state = AppState {
-        ai: AiClient::new(config.ai, pool.clone())?,
+        voice_checks: VoiceChecks::start(ai.clone()),
+        ai,
         pool,
         auth: Auth::connect(&config.oidc_issuer, &config.api_client_id).await?,
         token_cipher: TokenCipher::new(&config.token_encryption_key),

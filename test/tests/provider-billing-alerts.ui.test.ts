@@ -183,11 +183,12 @@ test("names only the provider with billing trouble", async ({ page }) => {
 });
 
 test("refusing the list of voices raises the alert", async ({ page }) => {
-  await refuseWork("voices", billingRefusals.ElevenLabs.quota_exceeded);
   await page.clock.install();
   const heading = (name: string) => page.getByRole("heading", { level: 1, name, exact: true });
   await openWithoutTrouble(page, "/settings/data-models", heading("Data Models"));
   await stopRegularChecks(page);
+  // Only now: the server checks the voices by itself, which could raise the alert before.
+  await refuseWork("voices", billingRefusals.ElevenLabs.quota_exceeded);
 
   await page
     .getByRole("navigation", { name: "Settings navigation", exact: true })
