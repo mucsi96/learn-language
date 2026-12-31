@@ -157,7 +157,7 @@ jobs:
           SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
         run: |
           npm run test:api -- --shard="$SHARD"
-          npm run test:ui -- --shard="$SHARD"
+          ../scripts/test_ui_shard.sh "$SHARD"
       # Playwright traces and failure screenshots, and the HTML report.
       - name: Upload test artifacts
         uses: actions/upload-artifact@v7
