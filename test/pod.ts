@@ -63,9 +63,14 @@ export async function startedAt(container: string): Promise<string> {
   return stdout.trim();
 }
 
+/** Restarts a container without waiting until it is healthy again, to see how it starts. */
+export async function restartNow(container: string): Promise<void> {
+  await run("podman", ["restart", containerName(container)]);
+}
+
 /** Restarts a container and waits until it is healthy again, for at most 20 seconds. */
 export async function restart(container: string): Promise<void> {
-  await run("podman", ["restart", containerName(container)]);
+  await restartNow(container);
   const deadline = Date.now() + 20_000;
   while (!(await isHealthy(container))) {
     if (Date.now() > deadline) throw new Error(`${container} did not become healthy after its restart`);

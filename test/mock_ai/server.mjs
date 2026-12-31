@@ -7,8 +7,9 @@
 // refused with 503, and the account at ElevenLabs has no voices.
 // They can also have a call refused in the provider's own words, or not answered.
 // POST /hold and POST /release decide when a model or a voice answers, or when a
-// scene is drawn.
+// scene is drawn, and `voicesDelay` how late the list of voices is answered.
 import { createServer } from "node:http";
+import { setTimeout as delay } from "node:timers/promises";
 
 const port = 8154;
 
@@ -29,6 +30,7 @@ const port = 8154;
  *   transcription?: string,
  *   refusals: Record<string, { status: number, body: object } | "no answer" | null>,
  *   voices: { id: string, name: string, category: string, verifiedLanguages: string[], labelLanguage?: string }[] | null,
+ *   voicesDelay: number,
  * }}
  */
 let answers;
@@ -77,6 +79,7 @@ function reset() {
     refusedSpeech: [],
     refusals: {},
     voices: [],
+    voicesDelay: 0,
   };
   requests = [];
   translations = [];
@@ -216,10 +219,14 @@ const voicesPerPage = 2;
 
 /**
  * ElevenLabs' list of the account's voices, one page at a time. It is not among the recorded requests: of each
- * list, refused or not, only the time of its first page is kept.
+ * list, refused or not, only the time of its first page is kept. That page is also the one that comes
+ * `voicesDelay` seconds late, so the complete list is late by just that.
  */
-function elevenLabsVoices(headers, query) {
-  if (!query.has("next_page_token")) voiceLists.push(Date.now());
+async function elevenLabsVoices(headers, query) {
+  if (!query.has("next_page_token")) {
+    voiceLists.push(Date.now());
+    await delay(answers.voicesDelay * 1000);
+  }
   if (headers["xi-api-key"] !== "test-elevenlabs-key") return refusal(401, "Incorrect xi-api-key provided");
   const refused = arrangedRefusal("voices");
   if (refused) return refused;

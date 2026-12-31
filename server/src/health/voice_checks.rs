@@ -8,6 +8,10 @@ use crate::ai::AiClient;
 /// How long after a check has ended the next one begins.
 const PAUSE: Duration = Duration::from_secs(15);
 
+/// How long the complete list may take in a check, all its pages together.
+/// Learners who load the voices are given longer.
+const TIMEOUT: Duration = Duration::from_secs(3);
+
 /// The regular checks that the voices of the ElevenLabs account can be loaded.
 /// They run on their own, so asking for their result never triggers one.
 #[derive(Clone)]
@@ -46,10 +50,14 @@ impl VoiceChecks {
 
 /// An account without voices is as good as any: only loading them counts.
 async fn check(ai: &AiClient) -> VoicesStatus {
-    match ai.voices().await {
-        Ok(_) => VoicesStatus::Working,
-        Err(error) => {
+    match tokio::time::timeout(TIMEOUT, ai.voices()).await {
+        Ok(Ok(_)) => VoicesStatus::Working,
+        Ok(Err(error)) => {
             tracing::warn!(%error, "the voices cannot be loaded");
+            VoicesStatus::Failed
+        }
+        Err(_) => {
+            tracing::warn!("the voices do not load in time");
             VoicesStatus::Failed
         }
     }
