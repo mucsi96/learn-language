@@ -106,15 +106,18 @@ test("refuses to generate audio without permission to create decks", async () =>
   const token = await getAccessToken();
   const cards = await readCardsMissingAudio(token);
   expect(cards.status).toBe(200);
-  expect(await cards.json()).toEqual([
-    {
-      id: "haus",
-      sourceId: "goethe-a1",
-      name: "Haus",
-      languages: ["de"],
-      missing: [{ text: "Haus", language: "de", context: null, speaker: null }],
-    },
-  ]);
+  expect(await cards.json()).toEqual({
+    cards: [
+      {
+        id: "haus",
+        sourceId: "goethe-a1",
+        name: "Haus",
+        languages: ["de"],
+        missing: [{ text: "Haus", language: "de", context: null, speaker: null }],
+      },
+    ],
+    today: { calls: 0, limit: 0 },
+  });
   const speech = await readHaus(token);
   expect(speech.status).toBe(200);
   const sound = Buffer.from(await speech.arrayBuffer());

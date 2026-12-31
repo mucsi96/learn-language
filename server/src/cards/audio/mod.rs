@@ -18,6 +18,7 @@ use crate::error::AppError;
 use crate::extract;
 use crate::front_audio;
 use crate::sources::CardType;
+use crate::usage_limits::{self, Kind, Today};
 use crate::voices::Language;
 
 mod store;
@@ -69,19 +70,28 @@ impl CardMissingAudio {
     }
 }
 
-/// The reviewed and ready cards of all sources that miss audio, earliest due
-/// first.
+/// The cards that miss audio, and what the daily limit leaves for reading them.
+#[derive(Serialize)]
+pub struct MissingAudio {
+    /// Earliest due first.
+    cards: Vec<CardMissingAudio>,
+    today: Today,
+}
+
+/// The reviewed and ready cards of all sources that miss audio, with today's
+/// audio calls.
 pub async fn list_missing(
     _: CreateDeck,
     DbConn(mut conn): DbConn,
-) -> Result<Json<Vec<CardMissingAudio>>, AppError> {
+) -> Result<Json<MissingAudio>, AppError> {
     let front_audio = front_audio::is_enabled(&mut conn).await?;
     let cards = store::candidates(&mut conn)
         .await?
         .into_iter()
         .filter_map(|card| CardMissingAudio::new(card, front_audio))
         .collect();
-    Ok(Json(cards))
+    let today = usage_limits::today(&mut conn, Kind::Audio).await?;
+    Ok(Json(MissingAudio { cards, today }))
 }
 
 /// The sound of one audio, a WAV file.
