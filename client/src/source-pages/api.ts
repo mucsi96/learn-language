@@ -7,6 +7,7 @@ import {
 import { fetchApi } from "@/lib/api"
 import { sourceKey } from "@/sources/api"
 import type { PlacedArea } from "./areas"
+import { useForgetPdfAreas } from "./source-words"
 
 /** A piece of text on one line. Lengths are in points, from the page's top left corner. */
 export type Piece = {
@@ -93,10 +94,12 @@ export function useFindWords(sourceId: string) {
 
 /**
  * Adds a PDF to the source after those it has, or in place of the one with the
- * same name. It has succeeded once the source lists it.
+ * same name, whose areas are then forgotten. It has succeeded once the source
+ * lists it.
  */
 export function useAddPdf(sourceId: string) {
   const queryClient = useQueryClient()
+  const forgetPdfAreas = useForgetPdfAreas()
   return useMutation({
     mutationFn: (pdf: File) => {
       const query = new URLSearchParams({ id: sourceId, fileName: pdf.name })
@@ -107,6 +110,8 @@ export function useAddPdf(sourceId: string) {
     },
     onSuccess: async (_, pdf) => {
       await queryClient.invalidateQueries({ queryKey: sourceKey(sourceId) })
+      // Not before, as the replaced page could be selected on until now.
+      forgetPdfAreas(pdf.name)
       // When page 1 of the replaced PDF is open, opening it again would not
       // read it anew. Not awaited, as reading it is no part of adding the PDF.
       void queryClient.resetQueries({

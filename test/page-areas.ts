@@ -1,9 +1,14 @@
 // Selecting areas of a PDF source's page with the mouse, and what the page then shows.
 import { expect, type Locator, type Page } from "@playwright/test";
+import type { WordRequest } from "./ai.ts";
 import { edges } from "./app.ts";
-import { createPdfSource } from "./db.ts";
-import { textbook } from "./pdf-making.ts";
+import { addPdf, createPdfSource } from "./db.ts";
+import { makePdf, textbook } from "./pdf-making.ts";
+import { pictureContent } from "./pictures.ts";
 import { pageContent, pageText } from "./source-pages.ts";
+
+/** The description of a highlighted word. */
+export const noCard = "Card does not exist";
 
 export const selectedArea = (page: Page, number: number) =>
   pageContent(page).getByRole("region", { name: `Selected area ${number}`, exact: true });
@@ -13,12 +18,34 @@ export const extractedRegions = (page: Page) =>
   pageContent(page).getByRole("region", { name: "Extracted region", exact: true });
 export const confirmSelection = (page: Page) => page.getByRole("button", { name: /^Confirm selection/ });
 export const cancelSelection = (page: Page) => page.getByRole("button", { name: "Cancel selection", exact: true });
+export const loadingRegions = (page: Page) => page.getByRole("status", { name: "Loading regions", exact: true });
+/** The highlighted pieces of text, line by line. Playwright knows their role `mark`, but its types leave it out. */
+export const highlighted = (page: Page) => pageContent(page).getByRole("mark" as Parameters<Page["getByRole"]>[0]);
 
 /** A place on the screen, in pixels. */
 export type Place = { x: number; y: number };
 
 /** Adds the PDF source "Goethe A1" with 29 pages. */
 export const createGoetheA1 = () => createPdfSource({ id: "goethe-a1", name: "Goethe A1", pdf: textbook(29) });
+
+/**
+ * Adds the PDF source "Kursbuch" with "der Apfel" in red on page 1 of "Teil 1.pdf" and "die Birne" in blue at the same
+ * place of "Teil 2.pdf".
+ */
+export async function createKursbuch(): Promise<void> {
+  const place = { x: 60, y: 100 };
+  await createPdfSource({
+    id: "kursbuch",
+    name: "Kursbuch",
+    fileName: "Teil 1.pdf",
+    pdf: makePdf([{ texts: [{ text: "der Apfel", color: "red", ...place }] }]),
+  });
+  await addPdf({
+    sourceId: "kursbuch",
+    fileName: "Teil 2.pdf",
+    pdf: makePdf([{ texts: [{ text: "die Birne", color: "blue", ...place }] }]),
+  });
+}
 
 /** Opens a page by its address and waits for the name of its source, as selecting is offered only from then on. */
 export async function openPage(page: Page, path: string, sourceName: string): Promise<void> {
@@ -63,6 +90,16 @@ export async function dragAround(page: Page, first: PieceOrText, last = first): 
   const { start, end } = await cornersAround(page, first, last);
   await drag(page, start, end);
 }
+
+/** Selects the area around the pieces from `first` to `last` and has the words in it found. */
+export async function confirmAround(page: Page, first: string, last = first): Promise<void> {
+  await dragAround(page, first, last);
+  await confirmSelection(page).click();
+}
+
+/** The colours printed on each picture of a request for words, which tell the part of the page it shows. */
+export const pictureColors = (page: Page, { pictures }: WordRequest): Promise<string[][]> =>
+  Promise.all(pictures.map(async ({ data }) => (await pictureContent(page, data)).colors));
 
 /** Checks that `area` is shown around each of `texts`. */
 export async function expectAround(area: Locator, texts: Locator[]): Promise<void> {

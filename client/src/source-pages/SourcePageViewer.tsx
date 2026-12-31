@@ -117,7 +117,7 @@ export function SourcePageViewer({
       )}
       {shownPage && (
         <PageContent
-          // What was selected belongs to one page of one PDF.
+          // What is being selected belongs to one page of one PDF.
           key={`${shownPage.page} ${shownPage.fileName}`}
           sourceId={sourceId}
           page={shownPage}

@@ -19,6 +19,7 @@ import { startingFilters, type UsageFilters } from "@/model-usage/usage-filters"
 import { ProfileMenu } from "@/profile/ProfileMenu"
 import { BillingAlerts } from "@/provider-billing/BillingAlerts"
 import { isSettingsPath, SettingsPage } from "@/settings/SettingsPage"
+import { SourceWordsProvider } from "@/source-pages/source-words"
 import { SourcePageViewer } from "@/source-pages/SourcePageViewer"
 import { JsonSourcePage } from "@/sources/JsonSourcePage"
 import { SourcesPage } from "@/sources/SourcesPage"
@@ -45,73 +46,77 @@ export function App() {
   useUsageTelemetry()
 
   return (
-    <TurnSlotProvider>
-      <div
-        className={cn(
-          "flex flex-col pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]",
-          studyPageOf === null ? "min-h-svh" : "h-dvh"
-        )}
-      >
-        <header className="flex items-center justify-between gap-2 border-b px-4 py-4 sm:gap-4 sm:px-6">
-          <nav
-            aria-label="Main"
-            className="flex min-w-0 items-center gap-2 sm:gap-3"
-          >
-            <AppLink
-              href="/"
-              className="shrink-0 rounded-lg font-heading text-lg font-semibold text-strong-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-            >
-              Learn language
-            </AppLink>
-            {studyPageOf !== null && <SourceSwitcher sourceId={studyPageOf} />}
-          </nav>
-          <ProfileMenu>
-            {studyPageOf !== null && pomodoro.pomodoro !== null && (
-              <PomodoroEntries
-                pomodoro={pomodoro.pomodoro}
-                knownAt={pomodoro.knownAt}
-                disabled={pomodoro.saving}
-                onChange={pomodoro.change}
-              />
-            )}
-          </ProfileMenu>
-        </header>
+    <SourceWordsProvider>
+      <TurnSlotProvider>
         <div
           className={cn(
-            // However many alerts there are, the card and its controls keep
-            // the rest of the screen.
-            studyPageOf !== null && "max-h-[25dvh] shrink-0 overflow-y-auto"
+            "flex flex-col pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]",
+            studyPageOf === null ? "min-h-svh" : "h-dvh"
           )}
         >
-          <BillingAlerts />
+          <header className="flex items-center justify-between gap-2 border-b px-4 py-4 sm:gap-4 sm:px-6">
+            <nav
+              aria-label="Main"
+              className="flex min-w-0 items-center gap-2 sm:gap-3"
+            >
+              <AppLink
+                href="/"
+                className="shrink-0 rounded-lg font-heading text-lg font-semibold text-strong-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+              >
+                Learn language
+              </AppLink>
+              {studyPageOf !== null && (
+                <SourceSwitcher sourceId={studyPageOf} />
+              )}
+            </nav>
+            <ProfileMenu>
+              {studyPageOf !== null && pomodoro.pomodoro !== null && (
+                <PomodoroEntries
+                  pomodoro={pomodoro.pomodoro}
+                  knownAt={pomodoro.knownAt}
+                  disabled={pomodoro.saving}
+                  onChange={pomodoro.change}
+                />
+              )}
+            </ProfileMenu>
+          </header>
+          <div
+            className={cn(
+              // However many alerts there are, the card and its controls keep
+              // the rest of the screen.
+              studyPageOf !== null && "max-h-[25dvh] shrink-0 overflow-y-auto"
+            )}
+          >
+            <BillingAlerts />
+          </div>
+          {studyPageOf !== null && pomodoro.loadFailed && (
+            <PomodoroAlert onRetry={pomodoro.retry} />
+          )}
+          <main
+            className={
+              studyPageOf === null
+                ? "mx-auto w-full max-w-7xl p-6"
+                : // Positioned, so visually hidden texts scroll with it instead of
+                  // making the page higher.
+                  "relative min-h-0 flex-1 overflow-y-auto"
+            }
+          >
+            {page(
+              pathname,
+              studyPageOf,
+              () => pomodoro.change("start"),
+              usageFilters,
+              setUsageFilters
+            )}
+          </main>
+          <StudyPomodoro
+            pomodoro={pomodoro.pomodoro}
+            knownAt={pomodoro.knownAt}
+            visible={studyPageOf !== null}
+          />
         </div>
-        {studyPageOf !== null && pomodoro.loadFailed && (
-          <PomodoroAlert onRetry={pomodoro.retry} />
-        )}
-        <main
-          className={
-            studyPageOf === null
-              ? "mx-auto w-full max-w-7xl p-6"
-              : // Positioned, so visually hidden texts scroll with it instead of
-                // making the page higher.
-                "relative min-h-0 flex-1 overflow-y-auto"
-          }
-        >
-          {page(
-            pathname,
-            studyPageOf,
-            () => pomodoro.change("start"),
-            usageFilters,
-            setUsageFilters
-          )}
-        </main>
-        <StudyPomodoro
-          pomodoro={pomodoro.pomodoro}
-          knownAt={pomodoro.knownAt}
-          visible={studyPageOf !== null}
-        />
-      </div>
-    </TurnSlotProvider>
+      </TurnSlotProvider>
+    </SourceWordsProvider>
   )
 }
 

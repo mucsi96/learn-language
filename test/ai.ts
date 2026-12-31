@@ -33,6 +33,9 @@ export function answerWords(words: FoundWord[], model?: string): Promise<void> {
   return answerText(JSON.stringify({ words: complete }), model);
 }
 
+/** Makes every model find exactly `words`. */
+export const findWords = (...words: string[]) => answerWords(words.map((word) => ({ word })));
+
 /** Makes every chat model answer with exactly `verdict` as JSON when asked to judge the typed answer `typed`. */
 export function judgeAnswer(typed: string, verdict: { correct: boolean; explanation?: string }): Promise<void> {
   return post("control", { checks: { [typed]: JSON.stringify(verdict) } });
