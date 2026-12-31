@@ -67,16 +67,19 @@ export function saveCardAudio(
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        audio: recordings.map(({ voiceId, text, sound }) => ({
-          voiceId,
-          text,
-          data: toBase64(sound),
-        })),
-      }),
+      body: JSON.stringify({ audio: recordingsJson(recordings) }),
       signal,
     }
   )
+}
+
+/** The recordings as the server takes them. */
+export function recordingsJson(recordings: Recording[]) {
+  return recordings.map(({ voiceId, text, sound }) => ({
+    voiceId,
+    text,
+    data: toBase64(sound),
+  }))
 }
 
 /** The sound of a card's audio `id`, a WAV file, which never changes. */

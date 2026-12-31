@@ -45,11 +45,15 @@ struct SpokenText {
 
 /// A voice that can read a card.
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct CardVoice {
     id: i32,
     name: String,
     /// The model's name at its provider.
     model: String,
+    /// Whether the card is read by it now: any of its audio is the one chosen
+    /// for its text.
+    is_selected: bool,
     /// What it has read of the texts, at most one audio for each.
     audio: Vec<OwnAudio>,
 }
@@ -184,14 +188,24 @@ fn by_language(
                 voices: usable
                     .iter()
                     .filter(|voice| voice.language == language.as_str())
-                    .map(|voice| CardVoice {
-                        id: voice.id,
-                        name: voices::name(voice, catalogue),
-                        model: voice.model.clone(),
-                        audio: texts
+                    .map(|voice| {
+                        let own: Vec<_> = texts
                             .iter()
                             .filter_map(|text| own_audio(voice, &text.text, audio))
-                            .collect(),
+                            .collect();
+                        CardVoice {
+                            id: voice.id,
+                            name: voices::name(voice, catalogue),
+                            model: voice.model.clone(),
+                            is_selected: own.iter().any(|audio| audio.is_selected),
+                            audio: own
+                                .into_iter()
+                                .map(|audio| OwnAudio {
+                                    id: audio.id,
+                                    text: audio.text.clone(),
+                                })
+                                .collect(),
+                        }
                     })
                     .collect(),
                 texts: texts
@@ -210,7 +224,11 @@ fn by_language(
 /// The audio in which `voice` itself reads `text`: with its model and in its
 /// language, since a voice can be added with several of both. Of several, the
 /// one chosen for the text counts, else the newest, which is the first given.
-fn own_audio(voice: &StoredVoice, text: &str, audio: &[VoicedAudio]) -> Option<OwnAudio> {
+fn own_audio<'a>(
+    voice: &StoredVoice,
+    text: &str,
+    audio: &'a [VoicedAudio],
+) -> Option<&'a VoicedAudio> {
     audio
         .iter()
         .filter(|audio| {
@@ -220,10 +238,6 @@ fn own_audio(voice: &StoredVoice, text: &str, audio: &[VoicedAudio]) -> Option<O
                 && audio.language == voice.language
         })
         .min_by_key(|audio| !audio.is_selected)
-        .map(|audio| OwnAudio {
-            id: audio.id,
-            text: audio.text.clone(),
-        })
 }
 
 #[cfg(test)]
@@ -272,11 +286,12 @@ mod tests {
     }
 
     #[test]
-    fn gives_each_voice_the_audio_it_made_itself() {
+    fn tells_what_each_voice_has_read_and_whether_it_is_selected() {
         use Language::{German, Hungarian};
         let anna = || voice(1, "anna", "v3", German);
         // Each case: the card's texts, its audio, the voices, and for each voice
-        // in the order shown its identifier with those of its audio.
+        // in the order shown its identifier, those of its audio, and whether it
+        // is selected.
         let cases = [
             (
                 "audio that is not chosen, in the order of the texts",
@@ -286,21 +301,24 @@ mod tests {
                     audio(2, German, "Haus"),
                 ],
                 vec![anna()],
-                vec![(1, vec![2, 1])],
+                vec![(1, vec![2, 1], false)],
             ),
             (
                 "the same text in both languages, read by one voice in both",
                 vec![text(German, "modern"), text(Hungarian, "modern")],
-                vec![audio(1, German, "modern"), audio(2, Hungarian, "modern")],
+                vec![
+                    audio(1, German, "modern"),
+                    chosen(audio(2, Hungarian, "modern")),
+                ],
                 vec![anna(), voice(2, "anna", "v3", Hungarian)],
-                vec![(2, vec![2]), (1, vec![1])],
+                vec![(2, vec![2], true), (1, vec![1], false)],
             ),
             (
                 "a text read only in the other language",
                 vec![text(German, "modern"), text(Hungarian, "modern")],
-                vec![audio(1, Hungarian, "modern")],
+                vec![chosen(audio(1, Hungarian, "modern"))],
                 vec![anna()],
-                vec![(1, vec![])],
+                vec![(1, vec![], false)],
             ),
             (
                 "several audios of a text, of which an older one is chosen",
@@ -311,36 +329,50 @@ mod tests {
                     audio(3, German, "Haus"),
                 ],
                 vec![anna()],
-                vec![(1, vec![2])],
+                vec![(1, vec![2], true)],
+            ),
+            (
+                "several texts, of which only the last one's audio is chosen",
+                vec![text(German, "Haus"), text(German, "Das Haus ist groß.")],
+                vec![
+                    audio(1, German, "Haus"),
+                    chosen(audio(2, German, "Das Haus ist groß.")),
+                ],
+                vec![anna()],
+                vec![(1, vec![1, 2], true)],
             ),
             (
                 "several audios of a text, none chosen: the newest",
                 vec![text(German, "Haus")],
                 vec![audio(1, German, "Haus"), audio(2, German, "Haus")],
                 vec![anna()],
-                vec![(1, vec![1])],
+                vec![(1, vec![1], false)],
             ),
             (
-                "another voice, another model and a text no longer on the card",
+                "another voice and another model",
                 vec![text(German, "Haus")],
-                vec![
-                    chosen(audio(1, German, "Haus")),
-                    audio(2, German, "Häuschen"),
-                ],
+                vec![chosen(audio(1, German, "Haus"))],
                 vec![
                     voice(1, "bert", "v3", German),
                     voice(2, "anna", "v4", German),
                 ],
-                vec![(1, vec![]), (2, vec![])],
+                vec![(1, vec![], false), (2, vec![], false)],
+            ),
+            (
+                "a text no longer on the card",
+                vec![text(German, "Haus")],
+                vec![chosen(audio(1, German, "Häuschen"))],
+                vec![anna()],
+                vec![(1, vec![], false)],
             ),
         ];
         for (name, texts, audio, usable, expected) in cases {
-            let found: Vec<(i32, Vec<u128>)> = by_language(&texts, &audio, &usable, &[])
+            let found: Vec<(i32, Vec<u128>, bool)> = by_language(&texts, &audio, &usable, &[])
                 .iter()
                 .flat_map(|language| &language.voices)
                 .map(|voice| {
                     let audio = voice.audio.iter().map(|audio| audio.id.as_u128());
-                    (voice.id, audio.collect())
+                    (voice.id, audio.collect(), voice.is_selected)
                 })
                 .collect();
             assert_eq!(found, expected, "{name}");

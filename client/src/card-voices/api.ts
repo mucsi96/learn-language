@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
+import { type Recording, recordingsJson } from "@/cards/card-audio"
 import { fetchApi } from "@/lib/api"
 import type { Language } from "@/voices/api"
 import type { SpokenText } from "@/voices/useMadeSpeech"
@@ -9,6 +10,8 @@ export type CardVoice = {
   name: string
   /** What identifies its voice model, such as "eleven_v3". */
   model: string
+  /** Whether it reads any of the card's texts now. */
+  isSelected: boolean
   /** What it has read of the card's texts in its language, at most one audio for each. */
   audio: { id: string; text: string }[]
 }
@@ -20,6 +23,14 @@ export type LanguageVoices = {
   texts: SpokenText[]
   /** The voices to choose from, never none. */
   voices: CardVoice[]
+}
+
+/** The voices a card is to be read by from now on. */
+export type VoiceChoice = {
+  /** At most one for each language; a language without one stays as it is. */
+  voiceIds: number[]
+  /** What was made of the card's texts by these voices. */
+  recordings: Recording[]
 }
 
 const alphabet = new Intl.Collator("de")
@@ -34,9 +45,8 @@ export function useCardVoices(sourceId: string, cardId: string) {
   return useQuery({
     queryKey: ["card-voices", sourceId, cardId],
     queryFn: async () => {
-      const query = new URLSearchParams({ sourceId, id: cardId })
       const languages = await fetchApi<LanguageVoices[]>(
-        `/api/card/voices?${query}`
+        cardVoicesPath(sourceId, cardId)
       )
       return languages.map((language) => ({
         ...language,
@@ -51,4 +61,21 @@ export function useCardVoices(sourceId: string, cardId: string) {
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   })
+}
+
+/** Has the card read by the chosen voices, all or nothing. */
+export function saveCardVoices(
+  sourceId: string,
+  cardId: string,
+  { voiceIds, recordings }: VoiceChoice
+): Promise<void> {
+  return fetchApi<void>(cardVoicesPath(sourceId, cardId), {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ voiceIds, audio: recordingsJson(recordings) }),
+  })
+}
+
+function cardVoicesPath(sourceId: string, cardId: string): string {
+  return `/api/card/voices?${new URLSearchParams({ sourceId, id: cardId })}`
 }

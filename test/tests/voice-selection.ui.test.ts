@@ -5,23 +5,36 @@ import {
   failVoices,
   holdSpeech,
   offerVoices,
+  refuseSpeech,
   refuseWork,
   releaseSpeech,
 } from "../ai.ts";
-import { timeZoneWhereItIs } from "../app.ts";
-import { createSpokenAudio, expectHeard, listen } from "../audio.ts";
+import { expectNoSidewaysScrolling, expectNoSidewaysScrollingIn, timeZoneWhereItIs } from "../app.ts";
+import { createSpokenAudio, expectHeard, listen, playableSeconds } from "../audio.ts";
 import { createGrammarCard, createVocabularyCard, type CardExample } from "../cards.ts";
 import {
+  cardAudio,
   createCard,
   createSource,
   createVoices,
+  findCardAudio,
+  getCard,
   getReviewLogs,
   rememberedCalls,
   setFrontAudio,
+  todaySessionCards,
 } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { billingReason, billingRefusals } from "../provider-billing.ts";
-import { accountVoices, geminiModel, kore, multilingualVoice, testVoiceDe, testVoiceHu } from "../voices.ts";
+import {
+  accountVoices,
+  geminiModel,
+  kore,
+  labelVoice,
+  multilingualVoice,
+  testVoiceDe,
+  testVoiceHu,
+} from "../voices.ts";
 
 // The cards due now are then always due on the learner's today.
 test.use({ timezoneId: timeZoneWhereItIs(12).timezoneId });
@@ -50,9 +63,20 @@ const voice = (page: Page, name: string) => dialog(page).getByText(name, { exact
 /** The button that has the voice read the card. */
 const voiceButton = (page: Page, name: string) =>
   dialog(page).getByRole("button", { name: `Voice: ${name}`, exact: true });
+/** The voices marked as selected, from top to bottom. */
+const selectedVoices = (page: Page) =>
+  voices(page).filter({ has: page.getByRole("button", { name: "Selected", exact: true }) });
+/** The button that chooses the voice, by its hint: "Selected" when it is chosen already. */
+const choiceButton = (page: Page, name: string, hint: "Selected" | "Select this voice" = "Select this voice") =>
+  voices(page)
+    .filter({ has: page.getByRole("button", { name: `Voice: ${name}`, exact: true }) })
+    .getByRole("button", { name: hint, exact: true });
 const placeholders = (page: Page) => dialog(page).getByRole("status", { name: "Loading voices", exact: true });
 const failure = (page: Page) => dialog(page).getByText(loadingFailure, { exact: true });
 const cancelButton = (page: Page) => dialog(page).getByRole("button", { name: "Cancel", exact: true });
+const saveButton = (page: Page) => dialog(page).getByRole("button", { name: "Save", exact: true });
+
+const hour = 60 * 60 * 1000;
 
 const goetheA1 = { id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" };
 
@@ -68,6 +92,12 @@ function createVoiceA(): Promise<void> {
 async function createVoicesAAndB(): Promise<void> {
   await createVoiceA();
   await createVoices([{ voiceId: multilingualVoice.id, displayName: "Voice B" }]);
+}
+
+/** Adds "Voice A" and "Voice B" for German and then "Voice H", which is Test Voice HU, for Hungarian. */
+async function createVoicesABAndH(): Promise<void> {
+  await createVoicesAAndB();
+  await createVoices([{ voiceId: testVoiceHu.id, language: "hu", displayName: "Voice H" }]);
 }
 
 const hausSentence = { german: "Das Haus ist groß.", chosen: true };
@@ -92,8 +122,8 @@ async function revealCard(page: Page, sourceId: string, front: string): Promise<
   await expect(correctButton(page)).toBeVisible();
 }
 
-/** Studies the card haus and reveals it. */
-async function revealHaus(page: Page): Promise<void> {
+/** Studies Goethe A1 and reveals its only card, whose front may show nothing. */
+async function revealOnlyCard(page: Page): Promise<void> {
   await page.goto("/sources/goethe-a1/study");
   await page.getByRole("button", { name: "Start study session", exact: true }).click();
   await flashcard(page).click();
@@ -107,6 +137,21 @@ async function openVoiceSelection(page: Page): Promise<void> {
   await expect(dialog(page)).toBeVisible();
 }
 
+/** Chooses the voice and waits until it is selected, which its audio may have to be made for. */
+async function chooseVoice(page: Page, name: string): Promise<void> {
+  await choiceButton(page, name).click();
+  await expect(choiceButton(page, name, "Selected")).toBeVisible();
+}
+
+/** Clicks "Save" and waits until the choice is saved. */
+async function save(page: Page): Promise<void> {
+  const saved = page.waitForResponse(
+    (response) => response.url().includes("/api/card/voices?") && response.request().method() === "PUT",
+  );
+  await saveButton(page).click();
+  expect((await saved).ok()).toBe(true);
+}
+
 /** Holds back the voices for a card until the returned function is called. */
 async function holdBackCardVoices(page: Page): Promise<() => void> {
   let answer = () => {};
@@ -117,6 +162,28 @@ async function holdBackCardVoices(page: Page): Promise<() => void> {
   });
   return answer;
 }
+
+test("opens from the card actions", async ({ page }) => {
+  await createVoices([{ voiceId: testVoiceDe.id, displayName: "German Voice" }]);
+  await createHausHaz();
+  await revealCard(page, "goethe-a1", "ház");
+
+  await cardActions(page).click();
+
+  await expect(page.getByRole("menuitem")).toHaveText([
+    "Skip Card",
+    "Voice Selection",
+    "Flag Card",
+    "Ask AI",
+    "Edit Card",
+  ]);
+
+  await menuEntry(page, "Voice Selection").click();
+
+  await expect(dialog(page).getByRole("heading", { name: "Voice Selection", exact: true })).toBeVisible();
+  await expect(cancelButton(page)).toBeVisible();
+  await expect(saveButton(page)).toBeVisible();
+});
 
 test("a simple card has no voice to choose", async ({ page }) => {
   await createSource({ id: "ckad-prep", name: "CKAD Prep", languageLevel: "B1" });
@@ -247,12 +314,14 @@ test("placeholders stand in while the voices load", async ({ page }) => {
   await openVoiceSelection(page);
 
   await expect(placeholders(page)).toBeVisible();
+  await expect(saveButton(page)).toBeDisabled();
   await expect(cancelButton(page)).toBeEnabled();
 
   answer();
 
   await expect(voice(page, "German Voice")).toBeVisible();
   await expect(placeholders(page)).toHaveCount(0);
+  await expect(saveButton(page)).toBeEnabled();
 });
 
 test("tells that the voices cannot be loaded and tries again", async ({ page }) => {
@@ -266,6 +335,7 @@ test("tells that the voices cannot be loaded and tries again", async ({ page }) 
   await expect(failure(page)).toBeVisible();
   await expect(errorNotification(page)).toHaveText(/^An error occurred\./);
   await expect(voice(page, "German Voice")).toHaveCount(0);
+  await expect(saveButton(page)).toBeDisabled();
 
   await cancelButton(page).click();
   await expect(dialog(page)).toHaveCount(0);
@@ -308,7 +378,7 @@ test("names voices without a display name and tells which have audio", async ({ 
   ]);
   await createHaus();
   await createSpokenAudio("haus", [{ text: "Haus", voiceId: testVoiceDe.id, model: "eleven_v4" }]);
-  await revealHaus(page);
+  await revealOnlyCard(page);
 
   await openVoiceSelection(page);
 
@@ -350,6 +420,7 @@ test("a voice that has not read the card is heard", async ({ page }) => {
   await expect(voiceButton(page, "Voice B")).toContainText("Click to play");
   const call = { model: "eleven_v3", type: "AUDIO", task: "AUDIO_GENERATION" };
   expect(await rememberedCalls()).toEqual([call, call]);
+  await expect(selectedVoices(page)).toHaveText([/Voice A/]);
   await expect(errorNotification(page)).toHaveCount(0);
 });
 
@@ -359,7 +430,7 @@ test("a voice silences the card still being read", async ({ page }) => {
   await createSpokenAudio("haus", [{ text: "Haus", seconds: 10 }, { text: "Das Haus ist groß." }]);
   await answerSpeech();
   const { heard } = await listen(page);
-  await revealHaus(page);
+  await revealOnlyCard(page);
   await expectHeard(heard, [{ text: "Haus", voice: testVoiceDe.id, state: "playing" }]);
   await openVoiceSelection(page);
 
@@ -377,7 +448,7 @@ test("the card's own voice is heard without an AI call", async ({ page }) => {
   await createHaus(hausSentence);
   await createSpokenAudio("haus", [{ text: "Haus" }, { text: "Das Haus ist groß." }]);
   const { heard } = await listen(page);
-  await revealHaus(page);
+  await revealOnlyCard(page);
   const bothTexts = [
     { text: "Haus", voice: testVoiceDe.id, state: "ended" },
     { text: "Das Haus ist groß.", voice: testVoiceDe.id, state: "ended" },
@@ -399,7 +470,7 @@ test("makes only the audio that the voice is missing", async ({ page }) => {
   await createSpokenAudio("haus", [{ text: "Das Haus ist groß.", model: "eleven_v4" }]);
   await answerSpeech();
   const { heard } = await listen(page);
-  await revealHaus(page);
+  await revealOnlyCard(page);
   const sentence = { text: "Das Haus ist groß.", voice: testVoiceDe.id, state: "ended" } as const;
   await expectHeard(heard, [sentence]);
   await openVoiceSelection(page);
@@ -439,7 +510,7 @@ test("waits for all texts and stops at once", async ({ page }) => {
   await answerSpeech({ sound: 3 });
   await holdSpeech("Das Haus ist groß.");
   const { heard } = await listen(page);
-  await revealHaus(page);
+  await revealOnlyCard(page);
   await openVoiceSelection(page);
 
   const wordRead = page.waitForResponse("**/api/voices/*/speech");
@@ -475,7 +546,7 @@ test("another voice takes over", async ({ page }) => {
   await createHaus(hausSentence);
   await answerSpeech({ sound: 3 });
   const { heard } = await listen(page);
-  await revealHaus(page);
+  await revealOnlyCard(page);
   await openVoiceSelection(page);
   await voiceButton(page, "Voice A").click();
   await expectHeard(heard, [{ text: "Haus", voiceId: voiceA, state: "playing" }]);
@@ -497,7 +568,7 @@ test("a voice replaced while its audio is made is ready later", async ({ page })
   await answerSpeech();
   await holdSpeech(testVoiceDe.id);
   const { heard } = await listen(page);
-  await revealHaus(page);
+  await revealOnlyCard(page);
   await openVoiceSelection(page);
   await voiceButton(page, "Voice A").click();
   await expect(voiceButton(page, "Voice A")).toContainText("Making audio…");
@@ -521,7 +592,7 @@ test("closing silences the voice", async ({ page }) => {
   await createHaus(hausSentence);
   await answerSpeech({ sound: 10 });
   const { heard } = await listen(page);
-  await revealHaus(page);
+  await revealOnlyCard(page);
   await openVoiceSelection(page);
   await voiceButton(page, "Voice A").click();
   await expectHeard(heard, [{ text: "Haus", voiceId: voiceA, state: "playing" }]);
@@ -561,7 +632,7 @@ test("names billing as the reason", async ({ page }) => {
   await answerSpeech();
   await refuseWork(testVoiceDe.id, billingRefusals.ElevenLabs.quota_exceeded);
   const { heard } = await listen(page);
-  await revealHaus(page);
+  await revealOnlyCard(page);
   await openVoiceSelection(page);
 
   await voiceButton(page, "Voice A").click();
@@ -576,7 +647,7 @@ test("names billing as the reason", async ({ page }) => {
 test("study keys do nothing in the dialog", async ({ page }) => {
   await createVoiceA();
   await createHaus();
-  await revealHaus(page);
+  await revealOnlyCard(page);
   await openVoiceSelection(page);
   await voiceButton(page, "Voice A").focus();
 
@@ -588,4 +659,433 @@ test("study keys do nothing in the dialog", async ({ page }) => {
   await expect(flashcard(page).getByRole("heading", { name: "Haus", exact: true })).toBeVisible();
   await expect(correctButton(page)).toBeVisible();
   expect(await getReviewLogs("haus")).toEqual([]);
+});
+
+test("choosing a voice leaves the other language", async ({ page }) => {
+  await createVoicesABAndH();
+  await createHausHaz();
+  await createSpokenAudio("haus-haz", [{ text: "Haus" }, { text: "ház", language: "hu", voiceId: testVoiceHu.id }]);
+  await answerSpeech();
+  await revealCard(page, "goethe-a1", "ház");
+
+  await openVoiceSelection(page);
+
+  await expect(selectedVoices(page)).toHaveText([/Voice H/, /Voice A/]);
+
+  await choiceButton(page, "Voice B").click();
+
+  await expect(selectedVoices(page)).toHaveText([/Voice H/, /Voice B/]);
+
+  await choiceButton(page, "Voice B", "Selected").click();
+
+  await expect(selectedVoices(page)).toHaveText([/Voice H/, /Voice B/]);
+  expect(await aiRequests()).toHaveLength(1);
+});
+
+test("marks the voice with the model that read the card", async ({ page }) => {
+  await createVoices([
+    { voiceId: testVoiceDe.id, displayName: "Model three" },
+    { voiceId: testVoiceDe.id, model: "eleven_v4", displayName: "Model four" },
+  ]);
+  await createHaus();
+  await createSpokenAudio("haus", [{ text: "Haus", model: "eleven_v4" }]);
+  await revealOnlyCard(page);
+
+  await openVoiceSelection(page);
+
+  await expect(selectedVoices(page)).toHaveText([/Model four/]);
+  await expect(choiceButton(page, "Model three")).toBeVisible();
+});
+
+test("marks every voice that reads the card", async ({ page }) => {
+  await createVoices([
+    { voiceId: testVoiceDe.id, displayName: "Voice A", gender: "male" },
+    { voiceId: multilingualVoice.id, displayName: "Voice B", gender: "female" },
+    { voiceId: labelVoice.id, displayName: "Voice C", gender: "female" },
+  ]);
+  await createSource(goetheA1);
+  await createVocabularyCard({
+    id: "mutter",
+    word: "Mutter",
+    examples: [{ german: "Ich bin Mutter.", chosen: true, speaker: "FEMALE" }],
+  });
+  await createSpokenAudio("mutter", [
+    { text: "Mutter" },
+    { text: "Ich bin Mutter.", voiceId: multilingualVoice.id },
+  ]);
+  await answerSpeech();
+  await revealOnlyCard(page);
+
+  await openVoiceSelection(page);
+
+  await expect(selectedVoices(page)).toHaveText([/Voice A/, /Voice B/]);
+
+  await choiceButton(page, "Voice C").click();
+
+  await expect(selectedVoices(page)).toHaveText([/Voice C/]);
+});
+
+test("makes the audio of the chosen voice without playing it", async ({ page }) => {
+  await createVoicesAAndB();
+  await createHaus(hausSentence);
+  await createSpokenAudio("haus", [{ text: "Haus" }, { text: "Das Haus ist groß." }]);
+  await answerSpeech();
+  await holdSpeech(multilingualVoice.id);
+  const { heard } = await listen(page);
+  await revealOnlyCard(page);
+  const card = [
+    { text: "Haus", voice: testVoiceDe.id, state: "ended" },
+    { text: "Das Haus ist groß.", voice: testVoiceDe.id, state: "ended" },
+  ] as const;
+  await expectHeard(heard, [...card]);
+  await openVoiceSelection(page);
+
+  await choiceButton(page, "Voice B").click();
+
+  await expect(voiceButton(page, "Voice B")).toContainText("Making audio…");
+  await expect(selectedVoices(page)).toHaveText([/Voice A/]);
+  await expect(saveButton(page)).toBeDisabled();
+
+  await releaseSpeech(multilingualVoice.id);
+
+  await expect(selectedVoices(page)).toHaveText([/Voice B/]);
+  await expect(saveButton(page)).toBeEnabled();
+  const call = { model: "eleven_v3", type: "AUDIO", task: "AUDIO_GENERATION" };
+  expect(await rememberedCalls()).toEqual([call, call]);
+
+  await voiceButton(page, "Voice B").click();
+
+  // Anything played for the choice would be heard before.
+  await expectHeard(heard, [
+    ...card,
+    { text: "Haus", voiceId: voiceB, state: "ended" },
+    { text: "Das Haus ist groß.", voiceId: voiceB, state: "ended" },
+  ]);
+  expect(await rememberedCalls()).toEqual([call, call]);
+});
+
+test("the voice chosen last wins", async ({ page }) => {
+  await createVoicesAAndB();
+  await createHaus();
+  await answerSpeech();
+  await holdSpeech(testVoiceDe.id);
+  await revealOnlyCard(page);
+  await openVoiceSelection(page);
+
+  await choiceButton(page, "Voice A").click();
+  await choiceButton(page, "Voice B").click();
+
+  await expect(selectedVoices(page)).toHaveText([/Voice B/]);
+  await expect(voiceButton(page, "Voice A")).toContainText("Making audio…");
+
+  await releaseSpeech(testVoiceDe.id);
+
+  await expect(voiceButton(page, "Voice A")).toContainText("Click to play");
+  await expect(selectedVoices(page)).toHaveText([/Voice B/]);
+});
+
+test("a refused voice is not chosen", async ({ page }) => {
+  await createVoicesAAndB();
+  await createHaus();
+  await createSpokenAudio("haus", [{ text: "Haus" }]);
+  await answerSpeech();
+  await refuseSpeech([multilingualVoice.id]);
+  const { heard } = await listen(page);
+  await revealOnlyCard(page);
+  const card = { text: "Haus", voice: testVoiceDe.id, state: "ended" } as const;
+  await expectHeard(heard, [card]);
+  await openVoiceSelection(page);
+  const refusal = /^An error occurred\.\s*Audio generation failed$/;
+
+  await voiceButton(page, "Voice B").click();
+
+  await expect(errorNotification(page)).toHaveText([refusal]);
+
+  await choiceButton(page, "Voice B").click();
+
+  await expect(errorNotification(page)).toHaveText([refusal, refusal]);
+  await expect(selectedVoices(page)).toHaveText([/Voice A/]);
+  await expect(voiceButton(page, "Voice B")).toContainText("Click to preview");
+  await expect(saveButton(page)).toBeEnabled();
+  await expectHeard(heard, [card]);
+
+  await refuseSpeech([]);
+  await choiceButton(page, "Voice B").click();
+
+  await expect(selectedVoices(page)).toHaveText([/Voice B/]);
+});
+
+test("saving replaces the voice of one language of this card", async ({ page }) => {
+  await createVoicesABAndH();
+  await createSource(goetheA1);
+  await createVocabularyCard({
+    id: "haus-haz",
+    word: "Haus",
+    hungarian: "ház",
+    examples: [{ german: "Das Haus ist groß.", hungarian: "A ház nagy.", chosen: true }],
+    due: new Date(Date.now() - 2 * hour),
+  });
+  await createVocabularyCard({
+    id: "hund-kutya",
+    word: "Hund",
+    hungarian: "kutya",
+    due: new Date(Date.now() - hour),
+  });
+  const byVoiceA = await createSpokenAudio("haus-haz", [{ text: "Haus" }, { text: "Das Haus ist groß." }]);
+  await createSpokenAudio("haus-haz", [
+    { text: "ház", language: "hu" },
+    { text: "A ház nagy.", language: "hu" },
+  ]);
+  await createSpokenAudio("hund-kutya", [{ text: "Hund" }, { text: "kutya", language: "hu" }]);
+  const hungarian = (await cardAudio("haus-haz")).filter(({ language }) => language === "hu");
+  const hund = await cardAudio("hund-kutya");
+  await answerSpeech();
+  await revealCard(page, "goethe-a1", "ház");
+  await openVoiceSelection(page);
+  await chooseVoice(page, "Voice B");
+
+  await save(page);
+
+  await expect(dialog(page)).toHaveCount(0);
+  const byVoiceB = { language: "de", voiceId: multilingualVoice.id, model: "eleven_v3", isSelected: true };
+  const audio = await cardAudio("haus-haz");
+  expect(audio).toHaveLength(4);
+  expect(audio.filter(({ language }) => language === "de")).toMatchObject([
+    { ...byVoiceB, text: "Das Haus ist groß." },
+    { ...byVoiceB, text: "Haus" },
+  ]);
+  expect(audio.filter(({ language }) => language === "hu")).toEqual(hungarian);
+  for (const id of byVoiceA) expect(await findCardAudio(id)).toBeUndefined();
+  expect(await cardAudio("hund-kutya")).toEqual(hund);
+});
+
+test("chooses a voice for a card without audio", async ({ page }) => {
+  await createVoiceA();
+  await createHausHaz();
+  await answerSpeech();
+  await revealCard(page, "goethe-a1", "ház");
+  await openVoiceSelection(page);
+  await expect(selectedVoices(page)).toHaveCount(0);
+  await chooseVoice(page, "Voice A");
+
+  await save(page);
+
+  const audio = await cardAudio("haus-haz");
+  expect(audio).toMatchObject([{ text: "Haus", language: "de", voiceId: testVoiceDe.id, isSelected: true }]);
+  expect(await playableSeconds(page, audio[0].sound)).toBeCloseTo(0.2);
+});
+
+test("the noted speaker does not limit the choice", async ({ page }) => {
+  await createVoices([
+    { voiceId: testVoiceDe.id, displayName: "Voice A", gender: "male" },
+    { voiceId: multilingualVoice.id, displayName: "Voice B", gender: "female" },
+  ]);
+  await createSource(goetheA1);
+  await createVocabularyCard({
+    id: "mutter",
+    word: "Mutter",
+    examples: [{ german: "Ich bin Mutter.", chosen: true, speaker: "FEMALE" }],
+  });
+  await createSpokenAudio("mutter", [
+    { text: "Mutter", voiceId: multilingualVoice.id },
+    { text: "Ich bin Mutter.", voiceId: multilingualVoice.id },
+  ]);
+  await answerSpeech();
+  await revealOnlyCard(page);
+  await openVoiceSelection(page);
+  await chooseVoice(page, "Voice A");
+
+  await save(page);
+
+  const byVoiceA = { voiceId: testVoiceDe.id, isSelected: true };
+  expect(await cardAudio("mutter")).toMatchObject([
+    { ...byVoiceA, text: "Ich bin Mutter." },
+    { ...byVoiceA, text: "Mutter" },
+  ]);
+});
+
+const waysToClose = {
+  Cancel: (page: Page) => cancelButton(page).click(),
+  Escape: (page: Page) => page.keyboard.press("Escape"),
+  "click outside": (page: Page) => page.mouse.click(5, 5),
+};
+
+for (const [way, close] of Object.entries(waysToClose)) {
+  test(`closing without saving keeps the voice: ${way}`, async ({ page }) => {
+    await createVoicesAAndB();
+    await createHaus();
+    await createSpokenAudio("haus", [{ text: "Haus" }]);
+    const audio = await cardAudio("haus");
+    await answerSpeech();
+    await revealOnlyCard(page);
+    await openVoiceSelection(page);
+    await chooseVoice(page, "Voice B");
+
+    await close(page);
+
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(flashcard(page).getByRole("heading", { name: "Haus", exact: true })).toBeVisible();
+    await expect(correctButton(page)).toBeVisible();
+    expect(await cardAudio("haus")).toEqual(audio);
+
+    await openVoiceSelection(page);
+
+    await expect(selectedVoices(page)).toHaveText([/Voice A/]);
+  });
+}
+
+test("Escape closes the dialog also while a hint is shown", async ({ page }) => {
+  await createVoiceA();
+  await createHaus();
+  await revealOnlyCard(page);
+  await openVoiceSelection(page);
+  await expect(voiceButton(page, "Voice A")).toBeVisible();
+  await choiceButton(page, "Voice A").hover();
+  await expect(page.getByText("Select this voice", { exact: true })).toBeVisible();
+
+  await page.keyboard.press("Escape");
+
+  await expect(dialog(page)).toHaveCount(0);
+});
+
+for (const { id, word, texts } of [
+  { id: "haus", word: "Haus", texts: [{ text: "Haus" }] },
+  { id: "hund", word: "Hund", texts: [] },
+]) {
+  test(`saving after only listening changes nothing: ${id}`, async ({ page }) => {
+    await createVoicesAAndB();
+    await createSource(goetheA1);
+    await createVocabularyCard({ id, word });
+    await createSpokenAudio(id, texts);
+    const audio = await cardAudio(id);
+    expect(audio).toHaveLength(texts.length);
+    await answerSpeech();
+    const { heard } = await listen(page);
+    await revealOnlyCard(page);
+    const card = texts.map(({ text }) => ({ text, voice: testVoiceDe.id, state: "ended" as const }));
+    await expectHeard(heard, card);
+    await openVoiceSelection(page);
+    await voiceButton(page, "Voice B").click();
+    await expectHeard(heard, [...card, { text: word, voiceId: voiceB, state: "ended" }]);
+
+    await save(page);
+
+    await expect(dialog(page)).toHaveCount(0);
+    expect(await cardAudio(id)).toEqual(audio);
+  });
+}
+
+test("going back to the first voice changes nothing", async ({ page }) => {
+  await createVoicesAAndB();
+  await createHaus();
+  // Audio by "Voice B" that is not chosen, which another choice would delete.
+  await createSpokenAudio("haus", [{ text: "Haus" }, { text: "Haus", voiceId: multilingualVoice.id, isSelected: false }]);
+  const audio = await cardAudio("haus");
+  await revealOnlyCard(page);
+  await openVoiceSelection(page);
+  await chooseVoice(page, "Voice B");
+  await chooseVoice(page, "Voice A");
+
+  await save(page);
+
+  expect(await cardAudio("haus")).toEqual(audio);
+});
+
+test("the card starts anew with the chosen voice", async ({ page }) => {
+  await createVoicesABAndH();
+  await createSource(goetheA1);
+  const due = new Date(Date.now() - 2 * hour);
+  await createVocabularyCard({ id: "haus-haz", word: "Haus", hungarian: "ház", flagged: true, due });
+  await createVocabularyCard({
+    id: "hund-kutya",
+    word: "Hund",
+    hungarian: "kutya",
+    due: new Date(Date.now() - hour),
+  });
+  await createSpokenAudio("haus-haz", [{ text: "Haus" }, { text: "ház", language: "hu" }]);
+  await createSpokenAudio("hund-kutya", [{ text: "Hund" }, { text: "kutya", language: "hu" }]);
+  const before = await getCard("haus-haz");
+  await answerSpeech();
+  const { heard } = await listen(page);
+  await revealCard(page, "goethe-a1", "ház");
+  const front = { text: "ház", voice: testVoiceHu.id } as const;
+  await expectHeard(heard, [front, { text: "Haus", voice: testVoiceDe.id, state: "ended" }]);
+  await openVoiceSelection(page);
+  await chooseVoice(page, "Voice B");
+
+  await save(page);
+
+  await expect(flashcard(page).getByRole("heading", { name: "ház", exact: true })).toBeVisible();
+  await expect(correctButton(page)).toHaveCount(0);
+  await expectHeard(heard, [front, { voice: testVoiceDe.id }, { ...front, state: "ended" }]);
+
+  await flashcard(page).click();
+
+  await expectHeard(heard, [
+    front,
+    { voice: testVoiceDe.id },
+    front,
+    { text: "Haus", voice: multilingualVoice.id, state: "ended" },
+  ]);
+  expect(await getCard("haus-haz")).toEqual(before);
+  expect(before).toMatchObject({ readiness: "READY", flagged: true, due, state: "NEW", reps: 0 });
+  expect(await getReviewLogs("haus-haz")).toEqual([]);
+  expect(await todaySessionCards("goethe-a1")).toEqual(["haus-haz", "hund-kutya"]);
+});
+
+test("keeps the voice when saving fails", async ({ page }) => {
+  await createVoicesAAndB();
+  await createHaus();
+  await createSpokenAudio("haus", [{ text: "Haus" }]);
+  const audio = await cardAudio("haus");
+  await answerSpeech();
+  await page.route("**/api/card/voices?*", (route) =>
+    route.request().method() === "PUT"
+      ? route.fulfill({ status: 503, json: { error: "Service unavailable" } })
+      : route.fallback(),
+  );
+  await revealOnlyCard(page);
+  await openVoiceSelection(page);
+  await chooseVoice(page, "Voice B");
+
+  await saveButton(page).click();
+
+  await expect(errorNotification(page)).toHaveText(/^An error occurred\.\s*Service unavailable$/);
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(flashcard(page).getByRole("heading", { name: "Haus", exact: true })).toBeVisible();
+  await expect(correctButton(page)).toBeEnabled();
+  expect(await cardAudio("haus")).toEqual(audio);
+  expect(await playableSeconds(page, audio[0].sound)).toBeCloseTo(0.2);
+});
+
+test("many voices scroll inside the dialog on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await createVoices(
+    Array.from({ length: 12 }, (_, index) => ({
+      voiceId: `voice-${index + 1}`,
+      displayName: `Voice ${String(index + 1).padStart(2, "0")}`,
+    })),
+  );
+  await createHaus();
+  await revealOnlyCard(page);
+
+  await openVoiceSelection(page);
+
+  await expect(voices(page)).toHaveCount(12);
+  const alwaysInView = [
+    dialog(page).getByRole("heading", { name: "Voice Selection", exact: true }),
+    cancelButton(page),
+    saveButton(page),
+  ];
+  for (const part of alwaysInView) await expect(part).toBeInViewport({ ratio: 1 });
+  await expect(voiceButton(page, "Voice 12")).not.toBeInViewport();
+  await expectNoSidewaysScrolling(page);
+  await expectNoSidewaysScrollingIn(dialog(page));
+
+  await voiceButton(page, "Voice 01").hover();
+  await page.mouse.wheel(0, 5000);
+
+  await expect(voiceButton(page, "Voice 12")).toBeInViewport({ ratio: 1 });
+  await expect(choiceButton(page, "Voice 12")).toBeInViewport({ ratio: 1 });
+  for (const part of alwaysInView) await expect(part).toBeInViewport({ ratio: 1 });
 });
