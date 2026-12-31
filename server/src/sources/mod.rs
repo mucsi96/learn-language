@@ -12,6 +12,7 @@ use crate::AppState;
 use crate::auth::{CreateDeck, ReadDecks};
 use crate::cards;
 use crate::db::DbConn;
+use crate::documents;
 use crate::error::AppError;
 use crate::extract;
 use crate::identifier::readable_id;
@@ -198,6 +199,11 @@ async fn create(
     DbConn(mut conn): DbConn,
     extract::Json(source): extract::Json<NewSource>,
 ) -> Result<(StatusCode, Json<SourceSummary>), AppError> {
+    if let SourceContent::Pdf { file_name, .. } = &source.content
+        && !documents::file_exists(&mut conn, file_name).await?
+    {
+        return Err(AppError::Invalid("the PDF has not been uploaded".into()));
+    }
     let saved = store::save(&mut conn, &source)
         .await
         .map_err(reference_error)?;
@@ -274,7 +280,7 @@ pub(crate) async fn book_level(
     let new_book = NewSource {
         id: id.to_owned(),
         name: title.to_owned(),
-        source_type: SourceType::EbookDictionary,
+        content: SourceContent::EbookDictionary,
         card_types: vec![CardType::Vocabulary],
         language_level: LanguageLevel::A2,
         typing_practice: false,
@@ -294,17 +300,13 @@ pub(crate) async fn book_level(
 
 /// Where a source's cards come from.
 #[derive(Clone, Copy, Deserialize)]
-#[serde(rename_all = "UPPERCASE")]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 enum SourceType {
     /// Cards imported from a JSON array.
     Json,
-    /// Words looked up in an e-book. Only a lookup adds such a source, so no
-    /// request can name the type.
-    #[serde(skip_deserializing)]
+    /// Words looked up in an e-book.
     EbookDictionary,
-    /// Pages of a PDF. No request can name the type, as none can bring the PDF
-    /// along.
-    #[serde(skip_deserializing)]
+    /// Pages of a PDF.
     Pdf,
 }
 
@@ -314,6 +316,28 @@ impl SourceType {
             Self::Json => "JSON",
             Self::EbookDictionary => "EBOOK_DICTIONARY",
             Self::Pdf => "PDF",
+        }
+    }
+}
+
+/// A new source's type, with the settings only that type has.
+enum SourceContent {
+    Json,
+    EbookDictionary,
+    Pdf {
+        file_name: String,
+        /// The page the source opens at until one is visited.
+        start_page: i32,
+        format_type: Option<FormatType>,
+    },
+}
+
+impl SourceContent {
+    fn source_type(&self) -> SourceType {
+        match self {
+            Self::Json => SourceType::Json,
+            Self::EbookDictionary => SourceType::EbookDictionary,
+            Self::Pdf { .. } => SourceType::Pdf,
         }
     }
 }
@@ -479,7 +503,7 @@ pub(crate) const MAX_NAME_LEN: usize = 255;
 struct NewSource {
     id: String,
     name: String,
-    source_type: SourceType,
+    content: SourceContent,
     card_types: Vec<CardType>,
     language_level: LanguageLevel,
     typing_practice: bool,
@@ -501,6 +525,13 @@ struct NewSource {
 struct NewSourceInput {
     name: String,
     source_type: SourceType,
+    /// The name an uploaded PDF was stored under. Only for a PDF source, which
+    /// needs it.
+    file_name: Option<String>,
+    /// None, or missing, for the first page. Only for a PDF source.
+    start_page: Option<i32>,
+    /// None, or missing, for none chosen. Only for a PDF source.
+    format_type: Option<FormatType>,
     card_types: Vec<CardType>,
     language_level: LanguageLevel,
     /// None for no limit.
@@ -521,13 +552,30 @@ impl TryFrom<NewSourceInput> for NewSource {
 
     fn try_from(input: NewSourceInput) -> Result<Self, Self::Error> {
         let (name, card_types) = validated_name_and_card_types(input.name, input.card_types)?;
+        let content = match input.source_type {
+            SourceType::Pdf => SourceContent::Pdf {
+                file_name: input.file_name.ok_or("a PDF source needs a PDF")?,
+                start_page: validated_start_page(input.start_page)?.unwrap_or(1),
+                format_type: format_type_for(&card_types, input.format_type)?,
+            },
+            SourceType::EbookDictionary => return Err("only a lookup adds a book's source"),
+            SourceType::Json
+                if input.file_name.is_some()
+                    || input.start_page.is_some()
+                    || input.format_type.is_some() =>
+            {
+                return Err("only a PDF source has a PDF, a start page and a format type");
+            }
+            SourceType::Json => SourceContent::Json,
+        };
         Ok(Self {
             id: readable_id(&name),
             name,
-            source_type: input.source_type,
+            // The answers of a PDF source's cards are never typed.
+            typing_practice: input.typing_practice && !matches!(content, SourceContent::Pdf { .. }),
+            content,
             card_types,
             language_level: input.language_level,
-            typing_practice: input.typing_practice,
             card_limit: validated_limit(input.card_limit)?,
             new_card_limit: validated_limit(input.new_card_limit)?,
             new_card_introduction: input.new_card_introduction,

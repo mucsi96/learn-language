@@ -6,7 +6,8 @@ use diesel::{
 };
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 
-use super::{FormatType, NewSource, SourceChanges, stored_card_types};
+use super::{FormatType, NewSource, SourceChanges, SourceContent, stored_card_types};
+use crate::documents;
 use crate::schema::learn_language::{cards, review_logs, source_groups, sources};
 use crate::source_groups::SourceGroup;
 
@@ -71,14 +72,24 @@ struct SourceRow<'a> {
     ai_language: &'a str,
     learning_partner_id: Option<i32>,
     group_id: Option<&'a str>,
+    start_page: Option<i32>,
+    format_type: Option<&'a str>,
 }
 
 impl<'a> From<&'a NewSource> for SourceRow<'a> {
     fn from(source: &'a NewSource) -> Self {
+        let (start_page, format_type) = match source.content {
+            SourceContent::Pdf {
+                start_page,
+                format_type,
+                ..
+            } => (Some(start_page), format_type),
+            SourceContent::Json | SourceContent::EbookDictionary => (None, None),
+        };
         Self {
             id: &source.id,
             name: &source.name,
-            source_type: source.source_type.as_str(),
+            source_type: source.content.source_type().as_str(),
             card_types: stored_card_types(&source.card_types),
             language_level: source.language_level.as_str(),
             typing_practice: source.typing_practice,
@@ -88,33 +99,48 @@ impl<'a> From<&'a NewSource> for SourceRow<'a> {
             ai_language: source.ai_language.as_str(),
             learning_partner_id: source.learning_partner_id,
             group_id: source.group_id.as_deref(),
+            start_page,
+            format_type: format_type.map(FormatType::as_str),
         }
     }
 }
 
-/// Saves `source` under its identifier. A source that already has the
-/// identifier gets the new values; its other columns and its cards are kept.
+/// Saves `source` under its identifier, with its PDF if it has one. A source
+/// that already has the identifier gets the new values and forgets its last
+/// visited page; its other columns, its cards and its PDFs are kept.
 pub async fn save(conn: &mut AsyncPgConnection, source: &NewSource) -> diesel::QueryResult<Source> {
-    diesel::insert_into(sources::table)
-        .values(SourceRow::from(source))
-        .on_conflict(sources::id)
-        .do_update()
-        .set((
-            sources::name.eq(excluded(sources::name)),
-            sources::source_type.eq(excluded(sources::source_type)),
-            sources::card_types.eq(excluded(sources::card_types)),
-            sources::language_level.eq(excluded(sources::language_level)),
-            sources::typing_practice.eq(excluded(sources::typing_practice)),
-            sources::card_limit.eq(excluded(sources::card_limit)),
-            sources::new_card_limit.eq(excluded(sources::new_card_limit)),
-            sources::new_card_introduction.eq(excluded(sources::new_card_introduction)),
-            sources::ai_language.eq(excluded(sources::ai_language)),
-            sources::learning_partner_id.eq(excluded(sources::learning_partner_id)),
-            sources::group_id.eq(excluded(sources::group_id)),
-        ))
-        .returning(Source::as_returning())
-        .get_result(conn)
-        .await
+    conn.transaction(async |conn| {
+        let saved = diesel::insert_into(sources::table)
+            .values(SourceRow::from(source))
+            .on_conflict(sources::id)
+            .do_update()
+            .set((
+                sources::name.eq(excluded(sources::name)),
+                sources::source_type.eq(excluded(sources::source_type)),
+                sources::card_types.eq(excluded(sources::card_types)),
+                sources::language_level.eq(excluded(sources::language_level)),
+                sources::typing_practice.eq(excluded(sources::typing_practice)),
+                sources::card_limit.eq(excluded(sources::card_limit)),
+                sources::new_card_limit.eq(excluded(sources::new_card_limit)),
+                sources::new_card_introduction.eq(excluded(sources::new_card_introduction)),
+                sources::ai_language.eq(excluded(sources::ai_language)),
+                sources::learning_partner_id.eq(excluded(sources::learning_partner_id)),
+                sources::group_id.eq(excluded(sources::group_id)),
+                sources::start_page.eq(excluded(sources::start_page)),
+                sources::format_type.eq(excluded(sources::format_type)),
+                sources::bookmarked_page.eq(None::<i32>),
+            ))
+            .returning(Source::as_returning())
+            .get_result(conn)
+            .await?;
+        if let SourceContent::Pdf { file_name, .. } = &source.content {
+            // The source just saved stays locked, so no other request can attach
+            // the file at the same time.
+            documents::attach(conn, &source.id, file_name).await?;
+        }
+        Ok(saved)
+    })
+    .await
 }
 
 /// Adds `source`, unless a source already has its identifier. The source that

@@ -1,15 +1,19 @@
-// The upload route's own checks: files and learners the Add Source dialog never lets through.
+// The server's own checks of a PDF source: files, learners and settings the Add Source dialog never lets through.
 import { expect, test } from "vitest";
 import { getAccessToken, getReaderAccessToken } from "../auth.ts";
-import { createPdfSource } from "../db.ts";
-import { makePdf } from "../pdf-making.ts";
+import { createPdfSource, getSource, pdfSettings, sourceIds } from "../db.ts";
+import { makePdf, textbook } from "../pdf-making.ts";
 import { pod } from "../pod.ts";
 
 /** A PDF of one page with this text. */
 const pdfSaying = (text: string) => makePdf([[{ text, x: 60, y: 100 }]]);
 
 /** Sends a request as the app does, from its own site, signed in with `token`. */
-function sendFromApp(path: string, token: string, init: RequestInit): Promise<Response> {
+function sendFromApp(
+  path: string,
+  token: string,
+  init: RequestInit & { headers?: Record<string, string> },
+): Promise<Response> {
   return fetch(`${pod.baseUrl}/api${path}`, {
     ...init,
     headers: {
@@ -18,6 +22,7 @@ function sendFromApp(path: string, token: string, init: RequestInit): Promise<Re
       "sec-fetch-mode": "cors",
       "sec-fetch-dest": "empty",
       origin: pod.baseUrl,
+      ...init.headers,
     },
   });
 }
@@ -27,6 +32,33 @@ const upload = (fileName: string, file: Buffer, token: string) =>
   sendFromApp(`/documents?${new URLSearchParams({ fileName })}`, token, {
     method: "PUT",
     body: new Uint8Array(file),
+  });
+
+/** What the Add Source dialog sends for the PDF source "Goethe A1" with vocabulary cards. */
+const pdfSource = {
+  name: "Goethe A1",
+  sourceType: "PDF",
+  fileName: "Wortliste.pdf",
+  startPage: 2,
+  formatType: "FLOWING_TEXT",
+  cardTypes: ["VOCABULARY"],
+  languageLevel: "A1",
+  cardLimit: 50,
+  newCardLimit: 50,
+  newCardIntroduction: "DIRECT",
+  aiLanguage: "HUNGARIAN",
+  typingPractice: false,
+};
+
+/** The same source as a JSON source, which has none of a PDF source's settings. */
+const jsonSource = { ...pdfSource, sourceType: "JSON", fileName: null, startPage: null, formatType: null };
+
+/** Asks to add a source, as a learner allowed to create decks. */
+const addSource = async (source: Record<string, unknown>) =>
+  sendFromApp("/sources", await getAccessToken(), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(source),
   });
 
 /** The texts on page 1 of goethe-a1, as a learner allowed to create decks sees them. */
@@ -70,4 +102,67 @@ test("refuses to upload without permission to create decks", async () => {
 
   expect(allowed.status).toBe(204);
   expect(await textsOnPage1()).toEqual(["Ausgabe 2026"]);
+});
+
+test("refuses a PDF source that is not complete", async () => {
+  expect((await upload("Wortliste.pdf", textbook(2), await getAccessToken())).status).toBe(204);
+
+  for (const source of [
+    { ...pdfSource, fileName: null },
+    { ...pdfSource, fileName: "Grammatik.pdf" },
+    { ...pdfSource, startPage: 0 },
+    { ...pdfSource, formatType: null },
+    { ...jsonSource, fileName: "Wortliste.pdf" },
+    { ...jsonSource, startPage: 2 },
+    { ...jsonSource, formatType: "FLOWING_TEXT" },
+  ]) {
+    expect((await addSource(source)).status, JSON.stringify(source)).toBe(400);
+  }
+  expect(await sourceIds()).toEqual([]);
+
+  // Typing practice is always off for a PDF source.
+  const complete = await addSource({ ...pdfSource, typingPractice: true });
+
+  expect(complete.status).toBe(201);
+  expect(await getSource("goethe-a1")).toMatchObject({
+    name: "Goethe A1",
+    sourceType: "PDF",
+    cardTypes: "VOCABULARY",
+    typingPractice: false,
+  });
+  expect(await pdfSettings("goethe-a1")).toEqual({
+    startPage: 2,
+    formatType: "FLOWING_TEXT",
+    lastVisitedPage: null,
+    fileNames: ["Wortliste.pdf"],
+  });
+});
+
+test("a source added under a taken identifier takes the new settings and keeps its PDFs", async () => {
+  const visited = { id: "goethe-a1", name: "Goethe A1", startPage: 9, lastVisitedPage: 11 };
+  await createPdfSource({ ...visited, pdf: textbook(29), fileName: "A.pdf" });
+  expect((await upload("Wortliste.pdf", textbook(2), await getAccessToken())).status).toBe(204);
+
+  // Added twice, the PDF still belongs to the source only once.
+  for (const source of [pdfSource, pdfSource]) {
+    expect((await addSource(source)).status).toBe(201);
+    expect(await pdfSettings("goethe-a1")).toEqual({
+      startPage: 2,
+      formatType: "FLOWING_TEXT",
+      lastVisitedPage: null,
+      fileNames: ["A.pdf", "Wortliste.pdf"],
+    });
+  }
+
+  expect(await textsOnPage1()).toEqual(["Seite 1"]);
+  expect(await pdfSettings("goethe-a1")).toMatchObject({ lastVisitedPage: 1 });
+  expect((await addSource(jsonSource)).status).toBe(201);
+
+  expect(await getSource("goethe-a1")).toMatchObject({ sourceType: "JSON" });
+  expect(await pdfSettings("goethe-a1")).toEqual({
+    startPage: null,
+    formatType: null,
+    lastVisitedPage: null,
+    fileNames: ["A.pdf", "Wortliste.pdf"],
+  });
 });

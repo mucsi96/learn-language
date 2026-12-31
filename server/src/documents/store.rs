@@ -1,3 +1,4 @@
+use diesel::dsl::exists;
 use diesel::upsert::excluded;
 use diesel::{ExpressionMethods, JoinOnDsl, OptionalExtension, QueryDsl};
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
@@ -21,6 +22,42 @@ pub async fn save_file(
         .set(document_files::data.eq(excluded(document_files::data)))
         .execute(conn)
         .await?;
+    Ok(())
+}
+
+/// Whether a file has been stored under the name `file_name`.
+pub async fn file_exists(
+    conn: &mut AsyncPgConnection,
+    file_name: &str,
+) -> diesel::QueryResult<bool> {
+    diesel::select(exists(document_files::table.find(file_name)))
+        .get_result(conn)
+        .await
+}
+
+/// Gives the source `source_id` the file `file_name`, after those it already
+/// has, unless it is one of them. The caller holds a lock on the source.
+pub async fn attach(
+    conn: &mut AsyncPgConnection,
+    source_id: &str,
+    file_name: &str,
+) -> diesel::QueryResult<()> {
+    let attached: bool = diesel::select(exists(
+        documents::table
+            .filter(documents::source_id.eq(source_id))
+            .filter(documents::file_name.eq(file_name)),
+    ))
+    .get_result(conn)
+    .await?;
+    if !attached {
+        diesel::insert_into(documents::table)
+            .values((
+                documents::source_id.eq(source_id),
+                documents::file_name.eq(file_name),
+            ))
+            .execute(conn)
+            .await?;
+    }
     Ok(())
 }
 
