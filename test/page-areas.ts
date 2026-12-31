@@ -7,6 +7,8 @@ import { pageContent, pageText } from "./source-pages.ts";
 
 export const selectedArea = (page: Page, number: number) =>
   pageContent(page).getByRole("region", { name: `Selected area ${number}`, exact: true });
+export const removeSelection = (page: Page, number: number) =>
+  selectedArea(page, number).getByRole("button", { name: "Remove selection", exact: true });
 export const extractedRegions = (page: Page) =>
   pageContent(page).getByRole("region", { name: "Extracted region", exact: true });
 export const confirmSelection = (page: Page) => page.getByRole("button", { name: /^Confirm selection/ });

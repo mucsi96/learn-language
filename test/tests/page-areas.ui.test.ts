@@ -1,9 +1,10 @@
 import type { Page } from "@playwright/test";
 import { aiRequests } from "../ai.ts";
-import { edges } from "../app.ts";
+import { edges, expectWithinScreenWidth } from "../app.ts";
 import { createPdfSource } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import {
+  cancelSelection,
   confirmSelection,
   cornersAround,
   createGoetheA1,
@@ -12,14 +13,17 @@ import {
   expectAround,
   openPage,
   openPage9,
+  removeSelection,
   selectedArea,
   startDrag,
 } from "../page-areas.ts";
 import { pdfSaying } from "../pdf-making.ts";
-import { nextPage, pageContent, pageText, scrolledDown } from "../source-pages.ts";
+import { nextPage, pageContent, pageText, scrollDown, scrolledDown } from "../source-pages.ts";
 
 const aber = "aber";
 const abfahrtExample = "Vor der Abfahrt rufe ich an.";
+const absender = "der Absender";
+const adresseExample = "Können Sie mir seine Adresse sagen?";
 
 /** Where rectangles with a dashed outline are shown on the page. They are only for the eye, so no role finds them. */
 const dashedRectangles = (page: Page) =>
@@ -101,7 +105,7 @@ test("an overlapping area is not added", async ({ page }) => {
   const before = await edges(selectedArea(page, 1));
   const word = await edges(pageText(page, aber));
   const example = await edges(pageText(page, "Ab morgen muss ich arbeiten."));
-  const { end } = await cornersAround(page, "Können Sie mir seine Adresse sagen?");
+  const { end } = await cornersAround(page, adresseExample);
 
   await drag(page, { x: (word.right + example.left) / 2, y: word.bottom }, end);
 
@@ -137,6 +141,88 @@ test("an area follows the size of the page", async ({ page }) => {
 
   await expect.poll(async () => (await edges(selectedArea(page, 1))).width).toBeLessThan(before.width);
   await expectAround(selectedArea(page, 1), [pageText(page, aber), pageText(page, abfahrtExample)]);
+});
+
+test("selects several areas before confirming", async ({ page }) => {
+  await createGoetheA1();
+  await openPage9(page);
+  await expect(confirmSelection(page)).toHaveCount(0);
+  await expect(cancelSelection(page)).toHaveCount(0);
+
+  await dragAround(page, aber, abfahrtExample);
+
+  await expect(confirmSelection(page)).toContainText("1");
+  await expect(cancelSelection(page)).toBeVisible();
+
+  await dragAround(page, absender, adresseExample);
+
+  await expectAround(selectedArea(page, 1), [pageText(page, aber), pageText(page, abfahrtExample)]);
+  await expectAround(selectedArea(page, 2), [pageText(page, absender), pageText(page, adresseExample)]);
+  await expect(confirmSelection(page)).toContainText("2");
+  await expect(cancelSelection(page)).toBeVisible();
+  expect(await aiRequests()).toEqual([]);
+});
+
+test("the buttons stay in view while scrolling", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await createGoetheA1();
+  await openPage9(page);
+  await dragAround(page, aber);
+  await expect(selectedArea(page, 1)).toBeVisible();
+
+  await scrollDown(page);
+
+  await expect(confirmSelection(page)).toBeInViewport({ ratio: 1 });
+  await expect(cancelSelection(page)).toBeInViewport({ ratio: 1 });
+});
+
+test("the buttons leave the end of the page readable on a narrow screen", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 500 });
+  await createGoetheA1();
+  await openPage9(page);
+  await dragAround(page, aber);
+  await expectWithinScreenWidth(page, [cancelSelection(page), confirmSelection(page)]);
+
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+
+  await expect
+    .poll(async () => (await edges(cancelSelection(page))).top - (await edges(pageContent(page))).bottom)
+    .toBeGreaterThan(0);
+});
+
+test("removing an area renumbers the others", async ({ page }) => {
+  await createGoetheA1();
+  await openPage9(page);
+  await dragAround(page, aber);
+  await dragAround(page, absender);
+  await expect(selectedArea(page, 2)).toBeVisible();
+
+  await removeSelection(page, 1).click();
+
+  await expect(selectedArea(page, 2)).toHaveCount(0);
+  await expect(selectedArea(page, 1)).toHaveText("1");
+  await expectAround(selectedArea(page, 1), [pageText(page, absender)]);
+  await expect(confirmSelection(page)).toContainText("1");
+
+  await removeSelection(page, 1).click();
+
+  await expect(selectedArea(page, 1)).toHaveCount(0);
+  await expect(confirmSelection(page)).toHaveCount(0);
+  await expect(cancelSelection(page)).toHaveCount(0);
+});
+
+test("cancelling removes the areas", async ({ page }) => {
+  await createGoetheA1();
+  await openPage9(page);
+  await dragAround(page, aber, abfahrtExample);
+  await expect(confirmSelection(page)).toBeVisible();
+
+  await cancelSelection(page).click();
+
+  await expect(selectedArea(page, 1)).toHaveCount(0);
+  await expect(confirmSelection(page)).toHaveCount(0);
+  await expect(cancelSelection(page)).toHaveCount(0);
+  expect(await aiRequests()).toEqual([]);
 });
 
 test("a source for sentences offers no selecting", async ({ page }) => {

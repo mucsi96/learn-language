@@ -11,9 +11,13 @@ type State = {
 
 type Action =
   | { type: "selected"; area: Area }
+  | { type: "removed"; area: Area }
+  | { type: "cancelled" }
   | { type: "confirmed"; id: number }
   | { type: "found"; id: number; words: FoundWord[] }
   | { type: "failed"; id: number }
+
+const nothingSelected: State = { selected: [], confirmed: [] }
 
 function reduce(state: State, action: Action): State {
   const { selected, confirmed } = state
@@ -22,6 +26,13 @@ function reduce(state: State, action: Action): State {
       return selected.some((area) => overlap(area, action.area))
         ? state
         : { ...state, selected: [...selected, action.area] }
+    case "removed":
+      return {
+        ...state,
+        selected: selected.filter((area) => area !== action.area),
+      }
+    case "cancelled":
+      return nothingSelected
     case "confirmed":
       return {
         selected: [],
@@ -47,14 +58,16 @@ function reduce(state: State, action: Action): State {
 
 /**
  * The areas selected and confirmed on a page, and the words found in them.
- * `select` adds an area unless it overlaps a selected one. `confirm` has the
- * words in the selected areas found; when that fails, these areas are gone.
+ * `select` adds an area unless it overlaps a selected one, and `remove` takes a
+ * selected one away. `confirm` has the words in the selected areas found; when
+ * that fails, these areas are gone. `cancel` clears everything, also the areas
+ * whose words are still being found.
  */
 export function usePageWords(sourceId: string, page: SourcePage) {
-  const [{ selected, confirmed }, dispatch] = useReducer(reduce, {
-    selected: [],
-    confirmed: [],
-  })
+  const [{ selected, confirmed }, dispatch] = useReducer(
+    reduce,
+    nothingSelected
+  )
   const { mutateAsync: findWords } = useFindWords(sourceId, page)
   const lastId = useRef(0)
 
@@ -62,6 +75,8 @@ export function usePageWords(sourceId: string, page: SourcePage) {
     selected,
     confirmed,
     select: (area: Area) => dispatch({ type: "selected", area }),
+    remove: (area: Area) => dispatch({ type: "removed", area }),
+    cancel: () => dispatch({ type: "cancelled" }),
     confirm: () => {
       const id = ++lastId.current
       dispatch({ type: "confirmed", id })

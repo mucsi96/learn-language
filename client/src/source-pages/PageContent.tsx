@@ -20,7 +20,10 @@ export function PageContent({
   page: SourcePage
   offersSelecting: boolean
 }) {
-  const { selected, confirmed, select, confirm } = usePageWords(sourceId, page)
+  const { selected, confirmed, select, remove, cancel, confirm } = usePageWords(
+    sourceId,
+    page
+  )
   const { dragged, handlers } = useAreaDrag(page, select)
   return (
     <>
@@ -59,6 +62,7 @@ export function PageContent({
             area={area}
             state="selected"
             number={index + 1}
+            onRemove={() => remove(area)}
           />
         ))}
         {dragged && <PageArea page={page} area={dragged} state="dragged" />}
@@ -66,6 +70,7 @@ export function PageContent({
       <SelectionBar
         selectedCount={selected.length}
         isFinding={confirmed.some(({ words }) => words === null)}
+        onCancel={cancel}
         onConfirm={confirm}
       />
     </>

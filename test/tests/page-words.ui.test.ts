@@ -222,6 +222,17 @@ test("an area can be selected again after a failure", async ({ page }) => {
   await expect(highlighted(page)).toHaveText(["aber", "der Absender"]);
 });
 
+test("cancelling also clears the words found before", async ({ page }) => {
+  await findAberAndSelectAbsender(page);
+
+  await cancelSelection(page).click();
+
+  await expect(selectedArea(page, 1)).toHaveCount(0);
+  await expect(extractedRegions(page)).toHaveCount(0);
+  await expect(pageText(page, "aber")).toBeVisible();
+  await expect(pageText(page, "aber")).toHaveAccessibleDescription("");
+});
+
 test("another page starts without areas", async ({ page }) => {
   await findAberAndSelectAbsender(page);
 
