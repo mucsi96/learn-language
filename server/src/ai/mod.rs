@@ -82,7 +82,8 @@ fn billing_provider(provider: Provider) -> Option<BillingProvider> {
     match provider {
         Provider::OpenAi => Some(BillingProvider::OpenAi),
         Provider::Anthropic => Some(BillingProvider::Anthropic),
-        Provider::Xai | Provider::Google => None,
+        Provider::Xai => Some(BillingProvider::Xai),
+        Provider::Google => None,
     }
 }
 

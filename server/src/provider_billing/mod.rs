@@ -28,17 +28,19 @@ pub fn routes() -> Router<AppState> {
 pub enum BillingProvider {
     OpenAi,
     Anthropic,
+    Xai,
     ElevenLabs,
 }
 
 impl BillingProvider {
-    const ALL: [Self; 3] = [Self::OpenAi, Self::Anthropic, Self::ElevenLabs];
+    const ALL: [Self; 4] = [Self::OpenAi, Self::Anthropic, Self::Xai, Self::ElevenLabs];
 
     /// The value it is stored as.
     fn as_str(self) -> &'static str {
         match self {
             Self::OpenAi => "OPENAI",
             Self::Anthropic => "ANTHROPIC",
+            Self::Xai => "XAI",
             Self::ElevenLabs => "ELEVENLABS",
         }
     }
@@ -55,6 +57,7 @@ impl BillingProvider {
         match self {
             Self::OpenAi => "OpenAI",
             Self::Anthropic => "Anthropic",
+            Self::Xai => "xAI",
             Self::ElevenLabs => "ElevenLabs",
         }
     }
@@ -64,6 +67,7 @@ impl BillingProvider {
         match self {
             Self::OpenAi => "https://platform.openai.com/settings/organization/billing/",
             Self::Anthropic => "https://platform.claude.com/settings/billing",
+            Self::Xai => "https://console.x.ai/team/default/billing",
             Self::ElevenLabs => "https://elevenlabs.io/app/subscription",
         }
     }

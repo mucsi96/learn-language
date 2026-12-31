@@ -1088,7 +1088,7 @@ export async function getPomodoro(userId: string): Promise<StoredPomodoro | unde
 /** Billing trouble at an AI provider, as the product remembers it. */
 export type BillingIssueRow = {
   /** The provider as stored. */
-  provider: "OPENAI" | "ANTHROPIC" | "ELEVENLABS";
+  provider: "OPENAI" | "ANTHROPIC" | "XAI" | "ELEVENLABS";
   /** Names the last refusal; by default a new one. */
   occurrenceId?: string;
   /** When the trouble began; by default with the last refusal. */

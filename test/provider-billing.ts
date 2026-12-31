@@ -4,7 +4,7 @@ import type { Locator, Page } from "@playwright/test";
 import type { Refusal } from "./ai.ts";
 
 /** A provider whose billing trouble raises an alert, as the alert names it. */
-export type BillingProvider = "OpenAI" | "Anthropic" | "ElevenLabs";
+export type BillingProvider = "OpenAI" | "Anthropic" | "xAI" | "ElevenLabs";
 
 export const billingAlert = (page: Page, provider: BillingProvider) =>
   page.getByRole("alert", { name: `${provider} billing needs attention`, exact: true });
@@ -36,6 +36,15 @@ const anthropicRefusal = (status: number, type: string, message: string): Refusa
   status,
   body: { type: "error", error: { type, message }, request_id: "req_1" },
 });
+
+/** A refusal in xAI's shape. */
+const xaiRefusal = (status: number, code: string, message: string): Refusal => ({
+  status,
+  body: { code, error: message },
+});
+
+/** What xAI gives as its code when permission is missing, which includes missing credits. */
+const xaiNoPermission = "The caller does not have permission to execute the specified operation";
 
 /** A refusal in ElevenLabs' shape. */
 const elevenLabsRefusal = (status: number, code: string, message: string): Refusal => ({
@@ -72,6 +81,17 @@ export const billingRefusals = {
     ),
     "payment required": anthropicRefusal(402, "billing_error", "Check your payment method."),
   },
+  xAI: {
+    "no credits yet": xaiRefusal(
+      403,
+      xaiNoPermission,
+      "Your team doesn't have any credits yet. Please purchase credits to use the API.",
+    ),
+    "exhausted credits": xaiRefusal(403, xaiNoPermission, "You have exhausted your credits."),
+    "exceeded spending limit": xaiRefusal(403, xaiNoPermission, "You have exceeded your spending limit."),
+    "reached spending limit": xaiRefusal(403, xaiNoPermission, "You have reached your spending limit."),
+    "payment required": xaiRefusal(402, "Payment required", "Check your payment method."),
+  },
   ElevenLabs: {
     quota_exceeded: elevenLabsRefusal(401, "quota_exceeded", "This request exceeds your quota of characters."),
     subscription_required: elevenLabsRefusal(
@@ -105,6 +125,14 @@ export const otherFailures: Record<BillingProvider, Refusal[]> = {
     anthropicRefusal(400, "invalid_request_error", invalidInput),
     anthropicRefusal(429, "rate_limit_error", tooManyRequests),
     anthropicRefusal(500, "api_error", ownFault),
+    "no answer",
+  ],
+  xAI: [
+    xaiRefusal(401, "Unauthenticated", invalidKey),
+    xaiRefusal(403, xaiNoPermission, noPermission),
+    xaiRefusal(400, "Client specified an invalid argument", invalidInput),
+    xaiRefusal(429, "Too many requests", tooManyRequests),
+    xaiRefusal(500, "Internal error", ownFault),
     "no answer",
   ],
   ElevenLabs: [
