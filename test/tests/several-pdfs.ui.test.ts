@@ -10,6 +10,7 @@ import {
   loadingPage,
   nextPage,
   openPages,
+  openPdfChoice,
   pageContent,
   pageField,
   pageText,
@@ -22,6 +23,10 @@ import {
 
 const notifications = (page: Page) => page.getByRole("region", { name: /^Notifications/ }).getByRole("listitem");
 const uploading = (page: Page) => page.getByRole("status", { name: "Uploading", exact: true });
+
+const notAPdf = (page: Page) => page.getByRole("main").getByRole("alert");
+
+const megabyte = 1024 * 1024;
 
 const teil2 = pdfSaying("Teil 2, Seite 1", "Teil 2, Seite 2", "Teil 2, Seite 3");
 
@@ -389,4 +394,65 @@ test("a file that is not a readable PDF leaves the others usable", async ({ page
   await documentChoice(page).selectOption(a1);
 
   await expect(pageText(page, "Seite 1")).toBeVisible();
+});
+
+test("rejects a file that is not a PDF", async ({ page }) => {
+  await createGoetheA1WithOnePdf();
+  await page.goto("/sources/goethe-a1/pages/9");
+  await expect(pageText(page, "Seite 9")).toBeVisible();
+  const uploads: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/api/source-document")) uploads.push(request.url());
+  });
+
+  await pickPdf(page, "notes.txt", Buffer.from("Notizen"));
+
+  await expect(notAPdf(page)).toHaveText("Only PDF files are allowed");
+  await expect(pageField(page)).toHaveValue("9");
+  await expect(documentChoice(page)).toHaveCount(0);
+  expect(uploads).toEqual([]);
+  expect(await pdfSettings("goethe-a1")).toMatchObject({ fileNames: [a1] });
+
+  await pickPdf(page, "WORTLISTE.PDF", teil2);
+
+  await expect(documentChoice(page)).toHaveValue("WORTLISTE.PDF");
+  await expect(notAPdf(page)).toHaveCount(0);
+});
+
+test("a failed upload can be tried again", async ({ page }) => {
+  await createGoetheA1WithOnePdf();
+  await page.goto("/sources/goethe-a1/pages/9");
+  await expect(pageText(page, "Seite 9")).toBeVisible();
+  await page.route(
+    "**/api/source-document?*",
+    (route) => route.fulfill({ status: 503, json: { error: "Service unavailable" } }),
+    { times: 1 },
+  );
+
+  await pickPdf(page, "Teil 2.pdf", teil2);
+
+  await expect(notifications(page)).toHaveText(/^An error occurred\.\s*Service unavailable$/);
+  await expect(pageField(page)).toHaveValue("9");
+  await expect(documentChoice(page)).toHaveCount(0);
+  await expect(addPdfButton(page)).toBeEnabled();
+
+  const choice = await openPdfChoice(page);
+  // A browser ignores the choice of a file that is still chosen, which `setFiles` does not imitate.
+  expect(await choice.element().evaluate((input: HTMLInputElement) => input.files?.length)).toBe(0);
+  await choice.setFiles({ name: "Teil 2.pdf", mimeType: "application/pdf", buffer: teil2 });
+
+  await expect(documentChoice(page)).toHaveValue("Teil 2.pdf");
+  await expect(pageField(page)).toHaveValue("1");
+});
+
+test("a PDF that is too large is refused", async ({ page }) => {
+  await createGoetheA1WithOnePdf();
+  await page.goto("/sources/goethe-a1/pages/9");
+  await expect(pageText(page, "Seite 9")).toBeVisible();
+
+  await pickPdf(page, "big.pdf", Buffer.alloc(11 * megabyte));
+
+  await expect(notifications(page)).toHaveText(/^An error occurred\./);
+  await expect(pageField(page)).toHaveValue("9");
+  expect(await pdfSettings("goethe-a1")).toMatchObject({ fileNames: [a1] });
 });

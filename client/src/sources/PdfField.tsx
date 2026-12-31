@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldError } from "@/components/ui/field"
+import { isPdfFile } from "./api"
 
 /**
  * The choice of the PDF a source gets; `null` while none is chosen. A PDF can
@@ -22,7 +23,7 @@ export function PdfField({
     if (!chosen) {
       return
     }
-    const isPdf = chosen.name.toLowerCase().endsWith(".pdf")
+    const isPdf = isPdfFile(chosen)
     setRejected(!isPdf)
     if (isPdf) {
       onFileChange(chosen)

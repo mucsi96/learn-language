@@ -116,6 +116,11 @@ export function useSources() {
   })
 }
 
+/** Whether a source can get the file: PDFs are told by the ending of their name. */
+export function isPdfFile(file: File): boolean {
+  return file.name.toLowerCase().endsWith(".pdf")
+}
+
 /**
  * Uploads a PDF for a source to be added with its file name. It replaces the
  * PDF uploaded before under the same name, if any.
