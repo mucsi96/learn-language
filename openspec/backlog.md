@@ -265,7 +265,7 @@ More control over images and audio, and hearing cards while studying.
 - [x] **F75 `card-audio` (extend)** - Choose a card's voice.
   - Scope: "Voice Selection" in the card menu lists enabled voices per language with their model, previews them and saves the choice; empty and error states.
   - Notes: Depends on: F74.
-- [ ] **F76 `card-audio` (extend)** - Audio generation limits.
+- [~] **F76 `card-audio` (extend)** - Audio generation limits.
   - Scope: requests per minute, maximum concurrent requests and daily limit on the voices page; reaching the daily limit disables generating.
   - Notes: Depends on: F59.
 - [ ] **F77 `card-management` (extend)** - Delete card audio.
