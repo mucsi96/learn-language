@@ -265,7 +265,7 @@ test("the menu counts follow grading", async ({ page }) => {
   await expect(entry(page, "Goethe A1").getByRole("listitem")).toHaveCount(2);
 });
 
-test("choosing another source opens its study page", async ({ page }) => {
+test("choosing another source opens its study page with its start screen and name", async ({ page }) => {
   await createSource(goetheA1);
   await createSource(goetheA2);
   await createVocabularyCard({
@@ -295,27 +295,15 @@ test("choosing another source opens its study page", async ({ page }) => {
 
   await switchTo(page, "Goethe A1", "Goethe A2");
   await expect(page).toHaveURL("/sources/goethe-a2/study");
-
-  await startButton(page).click();
-  await expect(cardHeading(page, "írni")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "tanulni", exact: true })).toHaveCount(0);
-});
-
-test("switching shows the chosen source's start screen and name", async ({ page }) => {
-  await createSource(goetheA1);
-  await createSource(goetheA2);
-  await createLernen();
-
-  await page.goto("/sources/goethe-a1/study");
-  await startButton(page).click();
-  await expect(cardHeading(page, "tanulni")).toBeVisible();
-  await switchTo(page, "Goethe A1", "Goethe A2");
-
   await expect(readyToStudy(page)).toBeVisible();
   await expect(startButton(page)).toBeVisible();
   await expect(flashcard(page)).toHaveCount(0);
   await expect(switcher(page, "Goethe A2")).toBeVisible();
   await expect(page.getByRole("button", { name: "Goethe A1", exact: true })).toHaveCount(0);
+
+  await startButton(page).click();
+  await expect(cardHeading(page, "írni")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "tanulni", exact: true })).toHaveCount(0);
 });
 
 test("switching back continues the left session", async ({ page }) => {

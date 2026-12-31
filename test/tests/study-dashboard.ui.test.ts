@@ -76,14 +76,7 @@ const sectionTile = (page: Page, name: string, source: string) =>
 const secondLevelHeadings = (page: Page) => page.getByRole("main").getByRole("heading", { level: 2 });
 const groupHeading = (page: Page, name: string) => page.getByRole("heading", { level: 2, name, exact: true });
 
-test("welcomes the learner", async ({ page }) => {
-  await page.goto("/");
-
-  await expect(welcome(page)).toBeVisible();
-  await expect(selectSource(page)).toBeVisible();
-});
-
-test("shows only the welcome without sources", async ({ page }) => {
+test("welcomes the learner, with nothing else without sources", async ({ page }) => {
   await page.goto("/");
 
   await expect(welcome(page)).toBeVisible();
@@ -142,11 +135,12 @@ test("orders the tiles by source identifier", async ({ page }) => {
   await expect(tileHeadings(page)).toHaveText(["Alltag Deutsch", "Beruf", "Zahlen und Farben"]);
 });
 
-test("shows a section per source group", async ({ page }) => {
+test("shows a section per source group, and ungrouped sources in a section below", async ({ page }) => {
   await createSourceGroup(goethe);
   await createSource({ ...goetheA1, groupId: "goethe" });
   await createSource({ ...goetheA2, groupId: "goethe" });
   await createSource(goetheB1);
+  await createSource({ id: "goethe-b2", name: "Goethe B2", languageLevel: "B2" });
 
   await page.goto("/");
 
@@ -156,17 +150,7 @@ test("shows a section per source group", async ({ page }) => {
   for (const name of ["Goethe A1", "Goethe A2"]) {
     await expect(sectionTile(page, "Goethe sources", name)).toBeVisible();
   }
-});
-
-test("shows ungrouped sources in a section below the groups", async ({ page }) => {
-  await createSourceGroup(goethe);
-  await createSource({ ...goetheA1, groupId: "goethe" });
-  await createSource(goetheA2);
-  await createSource(goetheB1);
-
-  await page.goto("/");
-
-  await expect(sectionTileHeadings(page, "Ungrouped sources")).toHaveText(["Goethe A2", "Goethe B1"]);
+  await expect(sectionTileHeadings(page, "Ungrouped sources")).toHaveText(["Goethe B1", "Goethe B2"]);
   await expect(section(page, "Ungrouped sources").getByRole("link")).toHaveCount(2);
   await expect(groupHeading(page, "Ungrouped")).toBeVisible();
   const goetheSection = await edges(section(page, "Goethe sources"));
@@ -295,20 +279,11 @@ test("counts cards due later today but not tomorrow", async ({ page }) => {
   await expect(count(page, "Goethe A1", "Review")).toHaveCount(0);
 });
 
-test("does not count cards waiting in review", async ({ page }) => {
-  await createSource(goetheA1);
-  await createGoetheCard({ id: "waiting", readiness: "IN_REVIEW", state: "NEW", due: yesterday() });
-  await createGoetheCard({ id: "ready", state: "NEW", due: yesterday() });
-
-  await page.goto("/");
-
-  await expect(count(page, "Goethe A1", "New")).toHaveText("1");
-});
-
-test("does not count drafts", async ({ page }) => {
+test("does not count drafts or cards waiting in review", async ({ page }) => {
   await createSource(goetheA1);
   await createGoetheCard({ id: "draft-1", readiness: "DRAFT", state: "NEW", due: yesterday() });
   await createGoetheCard({ id: "draft-2", readiness: "DRAFT", state: "NEW", due: yesterday() });
+  await createGoetheCard({ id: "waiting", readiness: "IN_REVIEW", state: "NEW", due: yesterday() });
   await createGoetheCard({ id: "ready", state: "NEW", due: yesterday() });
 
   await page.goto("/");

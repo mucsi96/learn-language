@@ -124,15 +124,7 @@ const updateButton = (page: Page) => page.getByRole("button", { name: "Update", 
 const favouriteButtons = (page: Page) => page.getByRole("button", { name: "Toggle favorite", exact: true });
 const deleteButton = (page: Page) => page.getByRole("button", { name: "Delete card", exact: true });
 
-test("the Edit Card page opened by its address shows its title", async ({ page }) => {
-  await createAbfahren({ pictures: false });
-
-  await openCard(page, "goethe-a1", "abfahren-elindulni");
-
-  await expect(page).toHaveTitle("Edit Card | Learn language");
-});
-
-test("the Edit Card page survives a reload", async ({ page }) => {
+test("the Edit Card page opened by its address shows its title, also after a reload", async ({ page }) => {
   await createAbfahren({ pictures: false });
   await openCard(page, "goethe-a1", "abfahren-elindulni");
   await expect(field(page, "German translation")).toHaveValue("abfahren");
@@ -153,7 +145,9 @@ test("opening an unknown card reports an error and offers no buttons", async ({ 
   await expect(deleteButton(page)).toHaveCount(0);
 });
 
-test("shows the vocabulary card's word, translations, type, gender, forms and examples", async ({ page }) => {
+test("shows the vocabulary card's word, translations, type, gender, forms and examples, each with its own pictures", async ({
+  page,
+}) => {
   await createAbfahren({ pictures: true });
 
   await openCard(page, "goethe-a1", "abfahren-elindulni");
@@ -172,15 +166,6 @@ test("shows the vocabulary card's word, translations, type, gender, forms and ex
   await expect(exampleField(page, 1, "Example in Hungarian")).toHaveValue("Tizenkét órakor indulunk.");
   await expect(exampleField(page, 1, "Example in Swiss German")).toHaveValue("Mir fahred am zwöufi ab.");
   await expect(exampleField(page, 1, "Example in English")).toHaveValue("We leave at twelve o'clock.");
-  expect(await pictureColor(picture(page, "Wir fahren um zwölf Uhr ab."))).toBe(yellowPicture.color);
-  expect(await pictureColor(picture(page, "Wann fährt der Zug ab?"))).toBe(redPicture.color);
-});
-
-test("each example shows its own pictures", async ({ page }) => {
-  await createAbfahren({ pictures: true });
-
-  await openCard(page, "goethe-a1", "abfahren-elindulni");
-
   await expect(picture(page, "Wir fahren um zwölf Uhr ab.")).toBeVisible();
   await expect(pictures(page)).toHaveCount(2);
   await expect(example(page, 1).getByRole("img")).toHaveCount(1);
@@ -1361,14 +1346,6 @@ async function createTiredToday(card: Partial<Parameters<typeof createGrammarCar
   });
 }
 
-test("shows a grammar card's hint", async ({ page }) => {
-  await createTiredToday();
-
-  await openCard(page, "grammar-a1", "grammar-hint-edit-card");
-
-  await expect(field(page, "Hint in German")).toHaveValue("sein");
-});
-
 /** Adds Grammar A1 holding grammar-no-hint-edit-card from page 8, "Der Hund läuft durch den [Park]." without a hint. */
 async function createDogInThePark(): Promise<void> {
   await createSource(grammarA1);
@@ -1379,15 +1356,6 @@ async function createDogInThePark(): Promise<void> {
     hungarian: "A kutya átfut a parkon.",
   });
 }
-
-test("a grammar card without a hint shows an empty hint field", async ({ page }) => {
-  await createDogInThePark();
-
-  await openCard(page, "grammar-a1", "grammar-no-hint-edit-card");
-
-  await expect(field(page, "German sentence")).toHaveValue("Der Hund läuft durch den [Park].");
-  await expect(field(page, "Hint in German")).toHaveValue("");
-});
 
 test("the grammar preview follows the typed sentence before saving", async ({ page }) => {
   await createRunningDog();
@@ -1593,9 +1561,10 @@ test("saves a grammar card's new gap and translation", async ({ page }) => {
   expect(examples[0].translation).toEqual({ hu: "A gyerek éppen a kertben játszik." });
 });
 
-test("saves a grammar card's edited hint", async ({ page }) => {
+test("shows a grammar card's hint and saves it once edited", async ({ page }) => {
   await createTiredToday();
   await openCard(page, "grammar-a1", "grammar-hint-edit-card");
+  await expect(field(page, "Hint in German")).toHaveValue("sein");
 
   await field(page, "Hint in German").fill("sein / der");
   await updateButton(page).click();
@@ -1604,9 +1573,10 @@ test("saves a grammar card's edited hint", async ({ page }) => {
   expect((await storedGrammarCard("grammar-hint-edit-card")).hint).toBe("sein / der");
 });
 
-test("adds a hint to a grammar card without one", async ({ page }) => {
+test("a grammar card without a hint shows an empty hint field, and a hint can be added", async ({ page }) => {
   await createDogInThePark();
   await openCard(page, "grammar-a1", "grammar-no-hint-edit-card");
+  await expect(field(page, "German sentence")).toHaveValue("Der Hund läuft durch den [Park].");
   await expect(field(page, "Hint in German")).toHaveValue("");
 
   await field(page, "Hint in German").fill("der Park");
@@ -1845,18 +1815,7 @@ test("an unflagged card offers no Remove flag", async ({ page }) => {
   await expect(removeFlagButton(page)).toHaveCount(0);
 });
 
-test("Remove flag clears the card's flag", async ({ page }) => {
-  await createFlaggedLaufen();
-  await openCard(page, "goethe-a1", "flagged-card-unflag");
-
-  await removeFlagButton(page).click();
-
-  await expect(flagRemoved(page)).toBeVisible();
-  await expect(removeFlagButton(page)).toHaveCount(0);
-  expect(await getCard("flagged-card-unflag")).toMatchObject({ flagged: false });
-});
-
-test("Remove flag also saves the changes and keeps the progress", async ({ page }) => {
+test("Remove flag clears the card's flag, saves the changes and keeps the progress", async ({ page }) => {
   const due = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
   await createFlaggedLaufen({ state: "REVIEW", reps: 4, due });
   const before = await getCard("flagged-card-unflag");
@@ -1866,6 +1825,7 @@ test("Remove flag also saves the changes and keeps the progress", async ({ page 
   await removeFlagButton(page).click();
 
   await expect(flagRemoved(page)).toBeVisible();
+  await expect(removeFlagButton(page)).toHaveCount(0);
   const after = await getCard("flagged-card-unflag");
   expect(after?.flagged).toBe(false);
   expect((after?.data as StoredVocabulary).translation.hu).toBe("rohanni");

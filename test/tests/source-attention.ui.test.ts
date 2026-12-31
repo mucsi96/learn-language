@@ -160,27 +160,7 @@ test("counts only the source's own cards", async ({ page }) => {
   await expect(attentionCounts(page, "Docker Basics")).toHaveText(["1 unhealthy"]);
 });
 
-test("a count opens the cards it counts", async ({ page }) => {
-  await createSource(goetheA1);
-  await createVocabularyCard({
-    id: "flagged-link-card",
-    sourcePageNumber: 9,
-    word: "Hund",
-    wordType: "NOUN",
-    english: "dog",
-    flagged: true,
-  });
-  await page.goto("/sources");
-  const flagged = attentionLink(page, "Goethe A1", "1 flagged");
-  await expect(flagged).toHaveText("1 flagged");
-
-  await flagged.click();
-
-  await expect(page).toHaveURL("/sources/goethe-a1/cards?flag=flagged");
-  await expect.poll(() => tableColumns(cardsTable(page), ["ID"])).toEqual([{ ID: "flagged-link-card" }]);
-});
-
-test("every count opens its own view", async ({ page }) => {
+test("every count opens its own view with the cards it counts", async ({ page }) => {
   await createSource(ckadPrep);
   const complete = { sourceId: "ckad-prep", readiness: "READY", ...pod };
   await createCard({ id: "ckad-flag", ...complete, flagged: true });
@@ -201,7 +181,10 @@ test("every count opens its own view", async ({ page }) => {
     { reason: "1 suggested known", view: "suggestion=known", id: "ckad-known" },
     { reason: "1 unhealthy", view: "health=unhealthy", id: "ckad-gap" },
   ]) {
-    await attentionLink(page, "CKAD Prep", reason).click();
+    const link = attentionLink(page, "CKAD Prep", reason);
+    await expect(link).toHaveText(reason);
+
+    await link.click();
 
     await expect(page).toHaveURL(`/sources/ckad-prep/cards?${view}`);
     await expect.poll(() => tableColumns(cardsTable(page), ["ID"])).toEqual([{ ID: id }]);
@@ -402,13 +385,6 @@ test("the switch is off after a reload and on the next visit", async ({ page }) 
 
   await expect(attentionSwitch(page)).not.toBeChecked();
   await expect.poll(() => listedNames(page)).toEqual(["Goethe A1", "Goethe A2"]);
-});
-
-test("offers no switch without sources", async ({ page }) => {
-  await page.goto("/sources");
-
-  await expect(noSourcesYet(page)).toBeVisible();
-  await expect(attentionSwitch(page)).toHaveCount(0);
 });
 
 test("the switch fits a phone screen", async ({ page }) => {

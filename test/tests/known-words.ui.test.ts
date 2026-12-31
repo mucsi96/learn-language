@@ -93,12 +93,13 @@ test("the form explains what to paste", async ({ page }) => {
   await expect(importButton(page)).toHaveText("Import");
 });
 
-test("imports German words with Hungarian translations", async ({ page }) => {
+test("imports German words, in lowercase, with Hungarian translations and empties the field", async ({ page }) => {
   await page.goto(address);
 
   await importLines(page, ["Haus, ház", "Baum, fa", "Wasser, víz"]);
 
   await expect(importMessage(page)).toHaveText("3 new words imported");
+  await expect(wordsField(page)).toHaveValue("");
   await expect(listHeading(page, 3)).toBeVisible();
   await expect.poll(() => listedWords(page)).toEqual(["baum", "haus", "wasser"]);
   expect(await knownWords()).toEqual([
@@ -108,51 +109,17 @@ test("imports German words with Hungarian translations", async ({ page }) => {
   ]);
 });
 
-test("imports words without translations", async ({ page }) => {
+test("reads commas, spaces, incomplete lines and words without translations", async ({ page }) => {
   await page.goto(address);
 
-  await importLines(page, ["apple", "banana", "cherry"]);
+  await importLines(page, ["  gehen ,  menni, járni  ", "", ", semmi", "Tisch,", "der Hund, kutya", "apple"]);
 
-  await expect(importMessage(page)).toHaveText("3 new words imported");
+  await expect(importMessage(page)).toHaveText("4 new words imported");
   expect(await knownWords()).toEqual([
     { word: "apple", hungarianTranslation: null },
-    { word: "banana", hungarianTranslation: null },
-    { word: "cherry", hungarianTranslation: null },
-  ]);
-});
-
-test("empties the field after an import", async ({ page }) => {
-  await page.goto(address);
-
-  await importLines(page, ["test, teszt"]);
-
-  await expect(importMessage(page)).toHaveText("1 new words imported");
-  await expect(wordsField(page)).toHaveValue("");
-});
-
-test("reads commas, spaces and incomplete lines", async ({ page }) => {
-  await page.goto(address);
-
-  await importLines(page, ["  gehen ,  menni, járni  ", "", ", semmi", "Tisch,", "der Hund, kutya"]);
-
-  await expect(importMessage(page)).toHaveText("3 new words imported");
-  expect(await knownWords()).toEqual([
     { word: "der hund", hungarianTranslation: "kutya" },
     { word: "gehen", hungarianTranslation: "menni, járni" },
     { word: "tisch", hungarianTranslation: null },
-  ]);
-});
-
-test("keeps words in lowercase", async ({ page }) => {
-  await page.goto(address);
-
-  await importLines(page, ["HAUS, ház", "Baum, fa", "wasser, víz"]);
-
-  await expect(importMessage(page)).toHaveText("3 new words imported");
-  expect(await knownWords()).toEqual([
-    { word: "baum", hungarianTranslation: "fa" },
-    { word: "haus", hungarianTranslation: "ház" },
-    { word: "wasser", hungarianTranslation: "víz" },
   ]);
 });
 
@@ -270,34 +237,28 @@ test("a failed import keeps the text for another try", async ({ page }) => {
   await expect(listHeading(page, 2)).toBeVisible();
 });
 
-test("lists the known words with their translations", async ({ page }) => {
+test("lists the known words with their translations, or a dash for a missing one", async ({ page }) => {
   await createKnownWords([
     { word: "hello", hungarianTranslation: "helló" },
     { word: "world", hungarianTranslation: "világ" },
     { word: "test", hungarianTranslation: "teszt" },
+    { word: "apple" },
   ]);
 
   await page.goto(address);
 
-  await expect(listHeading(page, 3)).toBeVisible();
+  await expect(listHeading(page, 4)).toBeVisible();
   await expect
     .poll(() => tableData(wordTable(page)))
     .toEqual([
+      { German: "apple", Hungarian: "-", Actions: "" },
       { German: "hello", Hungarian: "helló", Actions: "" },
       { German: "test", Hungarian: "teszt", Actions: "" },
       { German: "world", Hungarian: "világ", Actions: "" },
     ]);
-  for (const word of ["hello", "test", "world"]) {
+  for (const word of ["apple", "hello", "test", "world"]) {
     await expect(wordRow(page, word).getByRole("cell").last().getByRole("button")).toHaveAccessibleName("Delete word");
   }
-});
-
-test("shows a dash for a missing translation", async ({ page }) => {
-  await createKnownWords([{ word: "apple" }]);
-
-  await page.goto(address);
-
-  await expect.poll(() => tableData(wordTable(page))).toEqual([{ German: "apple", Hungarian: "-", Actions: "" }]);
 });
 
 test("words starting with an umlaut come after z", async ({ page }) => {

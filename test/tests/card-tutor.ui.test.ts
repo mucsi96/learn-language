@@ -213,16 +213,7 @@ async function expectUnanswered(page: Page, count = 1): Promise<void> {
   await expect(questionField(page)).toBeFocused();
 }
 
-test("offers Ask AI before Edit Card", async ({ page }) => {
-  await createAbfahren();
-  await revealFirstCard(page, "goethe-a1", "elindulni");
-
-  await cardActions(page).click();
-
-  await expect(page.getByRole("menuitem")).toHaveText(["Skip Card", "Voice Selection", "Flag Card", "Ask AI", "Edit Card"]);
-});
-
-test("the chat starts empty and asks no model", async ({ page }) => {
+test("the chat starts empty with a hint in Hungarian and asks no model", async ({ page }) => {
   await createAbfahren();
   await revealFirstCard(page, "goethe-a1", "elindulni");
 
@@ -232,6 +223,7 @@ test("the chat starts empty and asks no model", async ({ page }) => {
   await expect(conversation(page)).toBeVisible();
   await expect(conversation(page)).toBeEmpty();
   await expect(questionField(page)).toHaveValue("");
+  await expect(questionField(page)).toHaveAttribute("placeholder", "Kérdezz valamit a kártyáról...");
   await expect(sendButton(page)).toBeVisible();
   expect(await rememberedCalls()).toEqual([]);
 });
@@ -343,15 +335,6 @@ test("a blank question cannot be sent", async ({ page }) => {
   await expect(conversation(page)).toBeEmpty();
   await expect(questionField(page)).toHaveValue("   ");
   expect(await rememberedCalls()).toEqual([]);
-});
-
-test("shows the hint in Hungarian", async ({ page }) => {
-  await createAbfahren();
-  await revealFirstCard(page, "goethe-a1", "elindulni");
-
-  await chooseAction(page, "Ask AI");
-
-  await expect(questionField(page)).toHaveAttribute("placeholder", "Kérdezz valamit a kártyáról...");
 });
 
 test("takes one question at a time", async ({ page }) => {

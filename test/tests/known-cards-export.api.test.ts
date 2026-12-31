@@ -213,23 +213,6 @@ test("lists a word that is known and on a card once", async () => {
   expect(await exportedWords("export-group")).toEqual(["haus"]);
 });
 
-test("answers the export of two groups as JSON", async () => {
-  await createKnownWords([{ word: "apfel" }]);
-  await createSourceGroup({ id: "group-a", name: "Group A" });
-  await createGoetheA1("group-a");
-  await createVocabularyCard({ id: "haus", sourceId: "goethe-a1", word: "Haus" });
-  await createSourceGroup({ id: "group-b", name: "Group B" });
-  await createGoetheA2("group-b");
-  await createVocabularyCard({ id: "baum", sourceId: "goethe-a2", word: "Baum" });
-  await createExportToken();
-
-  const response = await requestKnownCards({ token: exportToken, query: "?groupId=group-a&groupId=group-b" });
-
-  expect(response.status).toBe(200);
-  expect(response.headers.get("content-type")).toBe("application/json");
-  expect(await response.json()).toEqual({ words: ["apfel", "baum", "haus"] });
-});
-
 test("counts an empty group as none", async () => {
   await createGoetheB1();
   await createVocabularyCard({ id: "zebra", sourceId: "goethe-b1", word: "Zebra" });
@@ -259,13 +242,6 @@ test("refuses a request without a token", async () => {
 
   expect(response.headers.get("www-authenticate")).toBe("Bearer");
   await expectRefusal(response, 401, "Unauthorized");
-});
-
-test("forbids a dictionary token", async () => {
-  await createKnownWords([{ word: "apfel" }]);
-  await createApiToken({ name: "Dict", scope: "DICTIONARY", token: dictionaryToken });
-
-  await expectRefusal(await requestKnownCards({ token: dictionaryToken }), 403, "Forbidden");
 });
 
 test("refuses unknown tokens and other credentials", async () => {

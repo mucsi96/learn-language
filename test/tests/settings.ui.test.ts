@@ -30,46 +30,6 @@ test("the profile menu leads to the Settings area", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1, name: "Voice", exact: true })).toBeVisible();
 });
 
-test("the settings navigation starts with Voices and Data Models", async ({ page }) => {
-  await page.goto("/settings");
-
-  await expect(settingsNavigation(page)).toBeVisible();
-  await expect(voicesLink(page)).toBeVisible();
-  await expect(dataModelsLink(page)).toBeVisible();
-  await expect(settingsNavigation(page).getByRole("link").first()).toHaveText("Voices");
-  expect((await edges(voicesLink(page))).bottom).toBeLessThanOrEqual((await edges(dataModelsLink(page))).top);
-  await expect(voicesLink(page)).toHaveAttribute("aria-current", "page");
-});
-
-test("the settings navigation links to Data Models above Known Words", async ({ page }) => {
-  await page.goto("/settings");
-
-  await expect(settingsNavigation(page)).toBeVisible();
-  await expect(dataModelsLink(page)).toBeVisible();
-  expect((await edges(dataModelsLink(page))).bottom).toBeLessThanOrEqual((await edges(knownWordsLink(page))).top);
-
-  await dataModelsLink(page).click();
-
-  await expect(page).toHaveURL("/settings/data-models");
-  await expect(dataModelsHeading(page)).toBeVisible();
-  await expect(dataModelsLink(page)).toHaveAttribute("aria-current", "page");
-});
-
-test("the settings navigation links to Image Models between Data Models and Known Words", async ({ page }) => {
-  await page.goto("/settings");
-
-  await expect(imageModelsLink(page)).toBeVisible();
-  const { top, bottom } = await edges(imageModelsLink(page));
-  expect(top).toBeGreaterThanOrEqual((await edges(dataModelsLink(page))).bottom);
-  expect(bottom).toBeLessThanOrEqual((await edges(knownWordsLink(page))).top);
-
-  await imageModelsLink(page).click();
-
-  await expect(page).toHaveURL("/settings/image-models");
-  await expect(imageModelsHeading(page)).toBeVisible();
-  await expect(imageModelsLink(page)).toHaveAttribute("aria-current", "page");
-});
-
 test("the settings navigation links to Learning Partners and survives a reload", async ({ page }) => {
   await page.goto("/settings");
 
@@ -78,6 +38,7 @@ test("the settings navigation links to Learning Partners and survives a reload",
 
   await learningPartnersLink(page).click();
 
+  await expect(page).toHaveURL("/settings/learning-partners");
   await expect(heading(page)).toBeVisible();
   await expect(learningPartnersLink(page)).toHaveAttribute("aria-current", "page");
 
@@ -87,34 +48,11 @@ test("the settings navigation links to Learning Partners and survives a reload",
   await expect(heading(page)).toBeVisible();
 });
 
-test("the Learning Partners link opens its own address", async ({ page }) => {
+test("the settings navigation lists its pages from top to bottom and links to them", async ({ page }) => {
   await page.goto("/settings");
 
-  await learningPartnersLink(page).click();
-
-  await expect(page).toHaveURL("/settings/learning-partners");
-  await expect(learningPartnersLink(page)).toHaveAttribute("aria-current", "page");
-  await expect(heading(page)).toBeVisible();
-});
-
-test("the settings navigation links to Known Words above Learning Partners", async ({ page }) => {
-  await page.goto("/settings");
-
-  await expect(settingsNavigation(page)).toBeVisible();
-  await expect(knownWordsLink(page)).toBeVisible();
-  expect((await edges(knownWordsLink(page))).bottom).toBeLessThanOrEqual((await edges(learningPartnersLink(page))).top);
-
-  await knownWordsLink(page).click();
-
-  await expect(page).toHaveURL("/settings/known-words");
-  await expect(importKnownWordsHeading(page)).toBeVisible();
-  await expect(knownWordsLink(page)).toHaveAttribute("aria-current", "page");
-});
-
-test("the settings navigation links to Source Groups between Learning Partners and Daily Sessions", async ({ page }) => {
-  await page.goto("/settings");
-
-  await expect(settingsNavigation(page).getByRole("link")).toHaveText([
+  const links = settingsNavigation(page).getByRole("link");
+  await expect(links).toHaveText([
     "Voices",
     "Data Models",
     "Image Models",
@@ -124,28 +62,27 @@ test("the settings navigation links to Source Groups between Learning Partners a
     "API Tokens",
     "Daily Sessions",
   ]);
-  const sourceGroupsLink = settingsNavigation(page).getByRole("link", { name: "Source Groups", exact: true });
+  const places = await Promise.all((await links.all()).map(edges));
+  for (const [i, place] of places.slice(1).entries()) {
+    expect(place.top).toBeGreaterThanOrEqual(places[i].bottom);
+  }
+  await expect(voicesLink(page)).toHaveAttribute("aria-current", "page");
 
-  await sourceGroupsLink.click();
+  for (const { name, address, level, title } of [
+    { name: "Data Models", address: "/settings/data-models", level: 1, title: "Data Models" },
+    { name: "Image Models", address: "/settings/image-models", level: 1, title: "Image Models" },
+    { name: "Known Words", address: "/settings/known-words", level: 2, title: "Import Known Words" },
+    { name: "Source Groups", address: "/settings/source-groups", level: 1, title: "Source Groups" },
+    { name: "API Tokens", address: "/settings/api-tokens", level: 1, title: "API Tokens" },
+  ]) {
+    const link = settingsNavigation(page).getByRole("link", { name, exact: true });
 
-  await expect(page.getByRole("heading", { level: 1, name: "Source Groups", exact: true })).toBeVisible();
-  await expect(sourceGroupsLink).toHaveAttribute("aria-current", "page");
-});
+    await link.click();
 
-test("the settings navigation links to API Tokens between Source Groups and Daily Sessions", async ({ page }) => {
-  await page.goto("/settings");
-
-  const settingsLink = (name: string) => settingsNavigation(page).getByRole("link", { name, exact: true });
-  const apiTokensLink = settingsLink("API Tokens");
-  await expect(apiTokensLink).toBeVisible();
-  const { top, bottom } = await edges(apiTokensLink);
-  expect(top).toBeGreaterThanOrEqual((await edges(settingsLink("Source Groups"))).bottom);
-  expect(bottom).toBeLessThanOrEqual((await edges(settingsLink("Daily Sessions"))).top);
-
-  await apiTokensLink.click();
-
-  await expect(page.getByRole("heading", { level: 1, name: "API Tokens", exact: true })).toBeVisible();
-  await expect(apiTokensLink).toHaveAttribute("aria-current", "page");
+    await expect(page).toHaveURL(address);
+    await expect(page.getByRole("heading", { level, name: title, exact: true })).toBeVisible();
+    await expect(link).toHaveAttribute("aria-current", "page");
+  }
 });
 
 test("the Voices page and its dialog fit a phone screen", async ({ page }) => {
@@ -361,16 +298,8 @@ function voicesLink(page: Page) {
   return settingsNavigation(page).getByRole("link", { name: "Voices", exact: true });
 }
 
-function dataModelsLink(page: Page) {
-  return settingsNavigation(page).getByRole("link", { name: "Data Models", exact: true });
-}
-
 function dataModelsHeading(page: Page) {
   return page.getByRole("heading", { level: 1, name: "Data Models", exact: true });
-}
-
-function imageModelsLink(page: Page) {
-  return settingsNavigation(page).getByRole("link", { name: "Image Models", exact: true });
 }
 
 function imageModelsHeading(page: Page) {
@@ -379,14 +308,6 @@ function imageModelsHeading(page: Page) {
 
 function modelSwitch(page: Page, name: string) {
   return page.getByRole("switch", { name, exact: true });
-}
-
-function knownWordsLink(page: Page) {
-  return settingsNavigation(page).getByRole("link", { name: "Known Words", exact: true });
-}
-
-function importKnownWordsHeading(page: Page) {
-  return page.getByRole("heading", { level: 2, name: "Import Known Words", exact: true });
 }
 
 function learningPartnersLink(page: Page) {

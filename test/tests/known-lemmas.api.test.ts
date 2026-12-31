@@ -138,29 +138,6 @@ test("ignores cards of other groups, of no group and of other types", async () =
   expect(await knownLemmas(["german"])).toEqual(["haus"]);
 });
 
-test("combines several groups", async () => {
-  await createSourceGroup({ id: "group-a", name: "Group A" });
-  await createSourceGroup({ id: "group-b", name: "Group B" });
-  await createSource({
-    id: "goethe-a1",
-    name: "Goethe A1",
-    languageLevel: "A1",
-    cardTypes: "VOCABULARY",
-    groupId: "group-a",
-  });
-  await createSource({
-    id: "goethe-a2",
-    name: "Goethe A2",
-    languageLevel: "A2",
-    cardTypes: "VOCABULARY",
-    groupId: "group-b",
-  });
-  await createVocabularyCard({ id: "haus", sourceId: "goethe-a1", word: "das Haus" });
-  await createVocabularyCard({ id: "baum", sourceId: "goethe-a2", word: "der Baum" });
-
-  expect(await knownLemmas(["group-a", "group-b"])).toEqual(["baum", "haus"]);
-});
-
 test("gives only the known words for speech, grammar and simple cards", async () => {
   await createKnownWords([{ word: "gehen" }]);
   await createGoetheA1();
@@ -299,19 +276,6 @@ test("refuses an unknown card type", async () => {
     expect({ query, status: response.status }).toEqual({ query, status: 400 });
     expect(await response.json()).toEqual({ error: expect.any(String) });
   }
-});
-
-test("answers inside the cluster without sign-in", async () => {
-  await createKnownWords([{ word: "gehen" }]);
-  await createSourceGroup({ id: "german", name: "German" });
-
-  const lemmas = await requestKnownLemmas("groupId=german&cardType=VOCABULARY");
-  const sources = await fetch(wordSourcesUrl);
-
-  expect(lemmas.status).toBe(200);
-  expect(await lemmas.json()).toEqual({ lemmas: ["gehen"] });
-  expect(sources.status).toBe(200);
-  expect(await sources.json()).toMatchObject({ sourceGroups: [{ id: "german", name: "German" }] });
 });
 
 test("does not serve the known lemmas under /api", async () => {

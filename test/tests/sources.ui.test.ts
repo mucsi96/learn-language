@@ -119,24 +119,7 @@ async function openEdit(page: Page, name: string): Promise<void> {
   await expect(editNameInput(page)).toHaveValue(name);
 }
 
-test("lists every source with its level", async ({ page }) => {
-  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1" });
-  await createSource({ id: "goethe-a2", name: "Goethe A2", languageLevel: "A2" });
-  await createSource({ id: "goethe-b1", name: "Goethe B1", languageLevel: "B1" });
-
-  await page.goto("/sources");
-
-  await expect(heading(page)).toBeVisible();
-  await expect
-    .poll(() => listedSources(page))
-    .toEqual([
-      { Name: "Goethe A1", Level: "A1" },
-      { Name: "Goethe A2", Level: "A2" },
-      { Name: "Goethe B1", Level: "B1" },
-    ]);
-});
-
-test("lists sources in order of their identifiers", async ({ page }) => {
+test("lists sources with their levels in order of their identifiers", async ({ page }) => {
   await createSource({ id: "zahlen-und-farben", name: "Zahlen und Farben", languageLevel: "A1" });
   await createSource({ id: "alltag-deutsch", name: "Alltag Deutsch", languageLevel: "B2" });
   await createSource({ id: "beruf", name: "Beruf", languageLevel: "C1" });
@@ -277,7 +260,7 @@ test("opening the Sources page by its address shows its title, heading and Add S
   await expect(addSourceButton(page)).toBeVisible();
 });
 
-test("shows the empty state without sources", async ({ page }) => {
+test("shows the empty state, with no switch, without sources", async ({ page }) => {
   await page.goto("/sources");
 
   await expect(page.getByRole("heading", { name: "No sources yet" })).toBeVisible();
@@ -286,9 +269,10 @@ test("shows the empty state without sources", async ({ page }) => {
   ).toBeVisible();
   await expect(addSourceButton(page)).toBeVisible();
   await expect(sourcesTable(page)).toHaveCount(0);
+  await expect(page.getByRole("switch", { name: "Needs attention only", exact: true })).toHaveCount(0);
 });
 
-test("creates a JSON source with simple cards", async ({ page }) => {
+test("creates a JSON source with simple cards and an identifier from its name", async ({ page }) => {
   await openSourcesPage(page);
 
   await addSourceButton(page).click();
@@ -312,35 +296,6 @@ test("creates a JSON source with simple cards", async ({ page }) => {
     languageLevel: "A1",
     typingPractice: true,
   });
-});
-
-test("the Add Source dialog offers all four card types in order", async ({ page }) => {
-  await openSourcesPage(page);
-  await addSourceButton(page).click();
-
-  const cardTypes = cardTypesGroup(page).getByRole("checkbox");
-
-  await expect(cardTypes).toHaveCount(4);
-  for (const [index, name] of ["Vocabulary", "Speech", "Grammar", "Simple"].entries()) {
-    await expect(cardTypes.nth(index)).toHaveAccessibleName(name);
-  }
-});
-
-test("creates a JSON source with vocabulary cards", async ({ page }) => {
-  await openSourcesPage(page);
-
-  await addSourceButton(page).click();
-  await nameInput(page).fill("JSON Vocabulary");
-  await jsonRadio(page).check();
-  await cardTypeCheckbox(page, "Vocabulary").check();
-  await chooseLevel(page, "A1 - Beginner");
-  await createButton(page).click();
-
-  await expect(dialog(page)).toHaveCount(0);
-  await expect
-    .poll(() => listedSources(page))
-    .toEqual([{ Name: "JSON Vocabulary", Level: "A1" }]);
-  expect(await getSource("json-vocabulary")).toMatchObject({ cardTypes: "VOCABULARY" });
 });
 
 test("remembers several card types in the offered order", async ({ page }) => {
@@ -382,25 +337,20 @@ test("offers all six language levels", async ({ page }) => {
   await expect.poll(() => listedSources(page)).toEqual([{ Name: "Profi Deutsch", Level: "C2" }]);
 });
 
-test("typing practice is off unless chosen", async ({ page }) => {
-  await openSourcesPage(page);
-
-  await fillInSource(page, { name: "Kubernetes Basics", level: "B2 - Upper Intermediate" });
-  await expect(typingCheckbox(page)).not.toBeChecked();
-  await createButton(page).click();
-
-  await expect(dialog(page)).toHaveCount(0);
-  await expect
-    .poll(() => listedSources(page))
-    .toEqual([{ Name: "Kubernetes Basics", Level: "B2" }]);
-  expect(await getSource("kubernetes-basics")).toMatchObject({ typingPractice: false });
-});
-
-test("typing practice is offered only once JSON is chosen", async ({ page }) => {
+test("before a source type is chosen, offers all four card types and the introduction but no typing practice", async ({
+  page,
+}) => {
   await openSourcesPage(page);
   await addSourceButton(page).click();
 
   await expect(dialog(page)).toBeVisible();
+  const cardTypes = cardTypesGroup(page).getByRole("checkbox");
+  await expect(cardTypes).toHaveCount(4);
+  for (const [index, name] of ["Vocabulary", "Speech", "Grammar", "Simple"].entries()) {
+    await expect(cardTypes.nth(index)).toHaveAccessibleName(name);
+  }
+  await expect(introductionSelect(page)).toHaveText(startImmediately);
+  await expect(jsonRadio(page)).not.toBeChecked();
   await expect(typingCheckbox(page)).toHaveCount(0);
   await expect(dialog(page).getByText(contentText, { exact: true })).toHaveCount(0);
 
@@ -410,9 +360,8 @@ test("typing practice is offered only once JSON is chosen", async ({ page }) => 
   await expect(dialog(page).getByText(contentText, { exact: true })).toBeVisible();
 });
 
-test("Create is enabled only when the required fields are filled", async ({ page }) => {
+test("Create is enabled only when the required fields are filled, and each of them is needed", async ({ page }) => {
   await openSourcesPage(page);
-
   await addSourceButton(page).click();
 
   await expect(createButton(page)).toBeDisabled();
@@ -425,12 +374,6 @@ test("Create is enabled only when the required fields are filled", async ({ page
   await nameInput(page).fill("Test Name");
   await chooseLevel(page, "A1 - Beginner");
 
-  await expect(createButton(page)).toBeEnabled();
-});
-
-test("each required field is needed", async ({ page }) => {
-  await openSourcesPage(page);
-  await fillInSource(page, { name: "Test Name", level: "A1 - Beginner" });
   await expect(createButton(page)).toBeEnabled();
 
   await nameInput(page).clear();
@@ -461,15 +404,6 @@ test("cancelling creates nothing", async ({ page }) => {
   expect(await getSource("test-cancelled")).toBeUndefined();
 });
 
-test("identifier from a simple name", async ({ page }) => {
-  await openSourcesPage(page);
-
-  await addSource(page, { name: "CKAD Prep", level: "A1 - Beginner" });
-
-  await expect.poll(() => listedSources(page)).toEqual([{ Name: "CKAD Prep", Level: "A1" }]);
-  expect(await sourceIds()).toEqual(["ckad-prep"]);
-});
-
 test("the actions menu opens a new JSON source's page", async ({ page }) => {
   await openSourcesPage(page);
   await addSource(page, { name: "CKAD Prep", level: "A1 - Beginner" });
@@ -489,7 +423,7 @@ test("the actions menu opens a new JSON source's page", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Import JSON", exact: true })).toBeVisible();
 });
 
-test("the actions menu offers Cards before Pages and opens the Cards page", async ({ page }) => {
+test("the actions menu offers Cards, Pages, Edit and Delete in order and opens the Cards page", async ({ page }) => {
   await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1" });
   await openSourcesPage(page);
 
@@ -569,17 +503,29 @@ test("a source that could not be created is reported and the dialog keeps its va
   expect(await sourceIds()).toEqual([]);
 });
 
-test("a new source gets the default study settings", async ({ page }) => {
+test("a new source gets the default study settings, talks Hungarian and has no typing practice, partner or group", async ({
+  page,
+}) => {
+  await createLearningPartner("Alice");
+  await createSourceGroup({ id: "goethe", name: "Goethe" });
   await openSourcesPage(page);
 
-  await addSource(page, { name: "CKAD Prep", level: "A1 - Beginner" });
+  await fillInSource(page, { name: "Kubernetes Basics", level: "B2 - Upper Intermediate" });
+  await expect(typingCheckbox(page)).not.toBeChecked();
+  await createButton(page).click();
 
-  await expect.poll(() => listedSources(page)).toEqual([{ Name: "CKAD Prep", Level: "A1" }]);
-  expect(await getSource("ckad-prep")).toMatchObject({
+  await expect(dialog(page)).toHaveCount(0);
+  await expect
+    .poll(() => listedSources(page))
+    .toEqual([{ Name: "Kubernetes Basics", Level: "B2" }]);
+  expect(await getSource("kubernetes-basics")).toMatchObject({
     cardLimit: 50,
     newCardLimit: 50,
     newCardIntroduction: "DIRECT",
     aiLanguage: "HUNGARIAN",
+    typingPractice: false,
+    learningPartnerId: null,
+    groupId: null,
   });
 });
 
@@ -607,15 +553,6 @@ test("a new source can talk to the learner in English", async ({ page }) => {
   await expect(dialog(page)).toHaveCount(0);
   await expect.poll(() => listedSources(page)).toEqual([{ Name: "English Talk", Level: "B1" }]);
   expect(await getSource("english-talk")).toMatchObject({ id: "english-talk", aiLanguage: "ENGLISH" });
-});
-
-test("a new source talks Hungarian unless chosen otherwise", async ({ page }) => {
-  await openSourcesPage(page);
-
-  await addSource(page, { name: "Magyar Talk", level: "A2 - Elementary" });
-
-  await expect.poll(() => listedSources(page)).toEqual([{ Name: "Magyar Talk", Level: "A2" }]);
-  expect(await getSource("magyar-talk")).toMatchObject({ id: "magyar-talk", aiLanguage: "HUNGARIAN" });
 });
 
 test("the Add Source dialog fits a phone screen", async ({ page }) => {
@@ -658,20 +595,8 @@ test("edits an existing source's name and AI interaction language", async ({ pag
     .poll(() => listedSources(page))
     .toEqual([{ Name: "Goethe A1 Updated", Level: "A1" }]);
   expect(await getSource("goethe-a1")).toMatchObject({ name: "Goethe A1 Updated", aiLanguage: "ENGLISH" });
-});
 
-test("editing a source again starts from its updated settings", async ({ page }) => {
-  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" });
-  await openSourcesPage(page);
-
-  await openEdit(page, "Goethe A1");
-  await editNameInput(page).fill("Goethe A1 Updated");
-  await updateButton(page).click();
-  await expect(editDialog(page)).toHaveCount(0);
-  await expect
-    .poll(() => listedSources(page))
-    .toEqual([{ Name: "Goethe A1 Updated", Level: "A1" }]);
-
+  // Editing it again starts from the updated settings.
   await openEdit(page, "Goethe A1 Updated");
   await expect(editNameInput(page)).toHaveValue("Goethe A1 Updated");
 });
@@ -689,31 +614,28 @@ test("editing a source that no longer exists says so", async ({ page }) => {
   await expect(updateButton(page)).toHaveCount(0);
 });
 
-test("adds a card type to an existing source", async ({ page }) => {
-  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" });
+test("adds a card type to an existing source and turns its typing practice off", async ({ page }) => {
+  await createSource({
+    id: "goethe-a1",
+    name: "Goethe A1",
+    languageLevel: "A1",
+    cardTypes: "VOCABULARY",
+    typingPractice: true,
+  });
   await openSourcesPage(page);
 
   await openEdit(page, "Goethe A1");
-  await editCardTypeCheckbox(page, "Grammar").check();
-  await updateButton(page).click();
-
-  await expect(editDialog(page)).toHaveCount(0);
-  await expect.poll(async () => (await getSource("goethe-a1"))?.cardTypes).toBe("VOCABULARY,GRAMMAR");
-});
-
-test("typing practice can be turned off when editing", async ({ page }) => {
-  await createSource({ id: "ckad-toggle", name: "CKAD Toggle", languageLevel: "A1", typingPractice: true });
-  await openSourcesPage(page);
-
-  await openEdit(page, "CKAD Toggle");
 
   await expect(editTypingCheckbox(page)).toBeChecked();
 
+  await editCardTypeCheckbox(page, "Grammar").check();
   await editTypingCheckbox(page).uncheck();
   await updateButton(page).click();
 
   await expect(editDialog(page)).toHaveCount(0);
-  await expect.poll(async () => (await getSource("ckad-toggle"))?.typingPractice).toBe(false);
+  await expect
+    .poll(() => getSource("goethe-a1"))
+    .toMatchObject({ cardTypes: "VOCABULARY,GRAMMAR", typingPractice: false });
 });
 
 test("the Edit Source dialog shows the current settings with a fixed source type", async ({ page }) => {
@@ -811,8 +733,15 @@ test("renaming keeps the identifier and the cards", async ({ page }) => {
   expect(await getSource("kubernetes-prep")).toBeUndefined();
 });
 
-test("Update is enabled only with a name and a card type", async ({ page }) => {
-  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardTypes: "VOCABULARY" });
+test("Update is enabled only with a name, a card type and limits of at least 1", async ({ page }) => {
+  await createSource({
+    id: "goethe-a1",
+    name: "Goethe A1",
+    languageLevel: "A1",
+    cardTypes: "VOCABULARY",
+    cardLimit: 50,
+    newCardLimit: 50,
+  });
   await openSourcesPage(page);
   await openEdit(page, "Goethe A1");
 
@@ -830,20 +759,38 @@ test("Update is enabled only with a name and a card type", async ({ page }) => {
   await editCardTypeCheckbox(page, "Vocabulary").check();
 
   await expect(updateButton(page)).toBeEnabled();
+
+  await editCardLimitInput(page).fill("0");
+
+  await expect(updateButton(page)).toBeDisabled();
+
+  await editCardLimitInput(page).fill("1");
+  await editNewCardLimitInput(page).fill("0");
+
+  await expect(updateButton(page)).toBeDisabled();
+
+  await editNewCardLimitInput(page).fill("1");
+
+  await expect(updateButton(page)).toBeEnabled();
 });
 
-test("cancelling an edit changes nothing", async ({ page }) => {
-  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1" });
+test("cancelling an edit changes nothing and keeps the introduction", async ({ page }) => {
+  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", newCardIntroduction: "DIRECT" });
   await openSourcesPage(page);
 
   await openEdit(page, "Goethe A1");
   await editNameInput(page).fill("Something Else");
+  await chooseOption(page, editIntroductionSelect(page), previewInTable);
   await editCancelButton(page).click();
 
   await expect(editDialog(page)).toHaveCount(0);
   await expect.poll(() => listedSources(page)).toEqual([{ Name: "Goethe A1", Level: "A1" }]);
   await expect(page.getByText("Something Else")).toHaveCount(0);
-  expect(await getSource("goethe-a1")).toMatchObject({ name: "Goethe A1" });
+  expect(await getSource("goethe-a1")).toMatchObject({
+    id: "goethe-a1",
+    name: "Goethe A1",
+    newCardIntroduction: "DIRECT",
+  });
 });
 
 test("a failed update is reported and the source stays", async ({ page }) => {
@@ -886,17 +833,6 @@ test("the Edit Source dialog fits a phone screen", async ({ page }) => {
   await expect(editNameInput(page)).not.toBeInViewport();
 });
 
-test("the Edit Source dialog shows the card limit and the new-card limit", async ({ page }) => {
-  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardLimit: 50, newCardLimit: 50 });
-  await openSourcesPage(page);
-
-  await openEdit(page, "Goethe A1");
-
-  await expect(editDialog(page)).toBeVisible();
-  await expect(editCardLimitInput(page)).toHaveValue("50");
-  await expect(editNewCardLimitInput(page)).toHaveValue("50");
-});
-
 test("the Edit Source dialog shows 50 for a limit the source lacks", async ({ page }) => {
   await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardLimit: 20, newCardLimit: null });
   await openSourcesPage(page);
@@ -907,11 +843,15 @@ test("the Edit Source dialog shows 50 for a limit the source lacks", async ({ pa
   await expect(editNewCardLimitInput(page)).toHaveValue("50");
 });
 
-test("edits the card limit and the new-card limit", async ({ page }) => {
+test("shows and edits the card limit and the new-card limit", async ({ page }) => {
   await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardLimit: 50, newCardLimit: 50 });
   await openSourcesPage(page);
 
   await openEdit(page, "Goethe A1");
+
+  await expect(editCardLimitInput(page)).toHaveValue("50");
+  await expect(editNewCardLimitInput(page)).toHaveValue("50");
+
   await editCardLimitInput(page).fill("30");
   await editNewCardLimitInput(page).fill("10");
   await updateButton(page).click();
@@ -948,12 +888,15 @@ test("a book's source gets limits only when they are saved", async ({ page }) =>
     .toMatchObject({ sourceType: "EBOOK_DICTIONARY", cardLimit: 50, newCardLimit: 50 });
 });
 
-test("creates a source with its own limits", async ({ page }) => {
+test("creates a source with its own limits, a learning partner and a group", async ({ page }) => {
+  const alice = await createLearningPartner("Alice");
+  await createSourceGroup({ id: "kubernetes", name: "Kubernetes" });
   await openSourcesPage(page);
   await addSourceButton(page).click();
 
   await expect(cardLimitInput(page)).toHaveValue("50");
   await expect(newCardLimitInput(page)).toHaveValue("50");
+  await expect(partnerSelect(page)).toHaveText("");
   // Under "Study Settings", in this order.
   const studyFields = studySettings(page).getByRole("spinbutton").or(studySettings(page).getByRole("combobox"));
   await expect(studyFields).toHaveCount(6);
@@ -970,34 +913,21 @@ test("creates a source with its own limits", async ({ page }) => {
   await chooseLevel(page, "A1 - Beginner");
   await cardLimitInput(page).fill("20");
   await newCardLimitInput(page).fill("5");
+  await chooseOption(page, partnerSelect(page), "Alice");
+  await chooseOption(page, groupSelect(page), "Kubernetes");
   await createButton(page).click();
 
   await expect(dialog(page)).toHaveCount(0);
-  await expect.poll(() => getSource("ckad-prep")).toMatchObject({ id: "ckad-prep", cardLimit: 20, newCardLimit: 5 });
+  await expect.poll(() => getSource("ckad-prep")).toMatchObject({
+    id: "ckad-prep",
+    cardLimit: 20,
+    newCardLimit: 5,
+    learningPartnerId: alice,
+    groupId: "kubernetes",
+  });
 });
 
-test("Update is disabled while a limit is below 1", async ({ page }) => {
-  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardLimit: 50, newCardLimit: 50 });
-  await openSourcesPage(page);
-  await openEdit(page, "Goethe A1");
-
-  await expect(updateButton(page)).toBeEnabled();
-
-  await editCardLimitInput(page).fill("0");
-
-  await expect(updateButton(page)).toBeDisabled();
-
-  await editCardLimitInput(page).fill("1");
-  await editNewCardLimitInput(page).fill("0");
-
-  await expect(updateButton(page)).toBeDisabled();
-
-  await editNewCardLimitInput(page).fill("1");
-
-  await expect(updateButton(page)).toBeEnabled();
-});
-
-test("Create is disabled while a limit is below 1", async ({ page }) => {
+test("Create is disabled while a limit is below 1 or not a whole number", async ({ page }) => {
   await openSourcesPage(page);
   await fillInSource(page, { name: "CKAD Prep", level: "A1 - Beginner" });
 
@@ -1010,11 +940,6 @@ test("Create is disabled while a limit is below 1", async ({ page }) => {
   await newCardLimitInput(page).fill("5");
 
   await expect(createButton(page)).toBeEnabled();
-});
-
-test("a limit that is not a whole number disables Create", async ({ page }) => {
-  await openSourcesPage(page);
-  await fillInSource(page, { name: "CKAD Prep", level: "A1 - Beginner" });
 
   await cardLimitInput(page).fill("2.5");
 
@@ -1025,8 +950,21 @@ test("a limit that is not a whole number disables Create", async ({ page }) => {
   await expect(createButton(page)).toBeEnabled();
 });
 
-test("saving other changes keeps the limits", async ({ page }) => {
-  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", cardLimit: 30, newCardLimit: 10 });
+test("saving other changes keeps the limits, partner, group, introduction and cards", async ({ page }) => {
+  const alice = await createLearningPartner("Alice");
+  await createSourceGroup({ id: "goethe", name: "Goethe" });
+  await createSource({
+    id: "goethe-a1",
+    name: "Goethe A1",
+    languageLevel: "A1",
+    cardTypes: "VOCABULARY",
+    cardLimit: 30,
+    newCardLimit: 10,
+    learningPartnerId: alice,
+    groupId: "goethe",
+    newCardIntroduction: "TABLE",
+  });
+  await createVocabularyCard({ id: "lernen-tanulni", sourceId: "goethe-a1", word: "lernen" });
   await openSourcesPage(page);
 
   await openEdit(page, "Goethe A1");
@@ -1042,7 +980,11 @@ test("saving other changes keeps the limits", async ({ page }) => {
     name: "Goethe A1 Updated",
     cardLimit: 30,
     newCardLimit: 10,
+    learningPartnerId: alice,
+    groupId: "goethe",
+    newCardIntroduction: "TABLE",
   });
+  expect(await cardIds("goethe-a1")).toEqual(["lernen-tanulni"]);
 });
 
 test("creating with an empty limit leaves the source without it", async ({ page }) => {
@@ -1081,19 +1023,6 @@ async function openDelete(page: Page, name: string): Promise<void> {
   await page.getByRole("menu").getByRole("menuitem", { name: "Delete", exact: true }).click();
   await expect(confirmation(page)).toBeVisible();
 }
-
-test("the actions menu offers Cards, Pages, Edit and Delete in order", async ({ page }) => {
-  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1" });
-  await openSourcesPage(page);
-
-  await sourcesTable(page).getByRole("button", { name: "Actions for Goethe A1", exact: true }).click();
-
-  const items = page.getByRole("menu").getByRole("menuitem");
-  for (const name of ["Pages", "Cards", "Edit", "Delete"]) {
-    await expect(page.getByRole("menu").getByRole("menuitem", { name, exact: true })).toBeVisible();
-  }
-  await expect(items).toHaveText(["Cards", "Pages", "Edit", "Delete"]);
-});
 
 test("the actions menu of a book offers no Pages", async ({ page }) => {
   await createBookSource({ id: "level-book", name: "Level Book" });
@@ -1261,20 +1190,7 @@ async function chooseOption(page: Page, select: Locator, option: string): Promis
   await expect(select).toHaveText(option);
 }
 
-test("assigns a learning partner to a source", async ({ page }) => {
-  const alice = await createLearningPartner("Alice");
-  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1" });
-  await openSourcesPage(page);
-
-  await openEdit(page, "Goethe A1");
-  await chooseOption(page, editPartnerSelect(page), "Alice");
-  await updateButton(page).click();
-
-  await expect(editDialog(page)).toHaveCount(0);
-  await expect.poll(async () => (await getSource("goethe-a1"))?.learningPartnerId).toBe(alice);
-});
-
-test("removes a source's learning partner with None", async ({ page }) => {
+test("assigns a learning partner to a source and removes it with None", async ({ page }) => {
   const alice = await createLearningPartner("Alice");
   await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1" });
   await openSourcesPage(page);
@@ -1318,48 +1234,6 @@ test("the Learning Partner choice offers None and every partner in order", async
   await expect(page.getByRole("option")).toHaveText(["None", "Bob", "Alice"]);
 });
 
-test("creates a source with a learning partner", async ({ page }) => {
-  const alice = await createLearningPartner("Alice");
-  await openSourcesPage(page);
-  await addSourceButton(page).click();
-
-  await expect(partnerSelect(page)).toHaveText("");
-
-  await nameInput(page).fill("CKAD Prep");
-  await jsonRadio(page).check();
-  await simpleCheckbox(page).check();
-  await chooseLevel(page, "A1 - Beginner");
-  await chooseOption(page, partnerSelect(page), "Alice");
-  await createButton(page).click();
-
-  await expect(dialog(page)).toHaveCount(0);
-  await expect.poll(() => getSource("ckad-prep")).toMatchObject({ id: "ckad-prep", learningPartnerId: alice });
-});
-
-test("a new source has no learning partner unless chosen", async ({ page }) => {
-  await createLearningPartner("Alice");
-  await openSourcesPage(page);
-
-  await addSource(page, { name: "Magyar Talk", level: "A2 - Elementary" });
-
-  await expect.poll(() => getSource("magyar-talk")).toMatchObject({ id: "magyar-talk", learningPartnerId: null });
-});
-
-test("saving other changes keeps the learning partner", async ({ page }) => {
-  const alice = await createLearningPartner("Alice");
-  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", learningPartnerId: alice });
-  await openSourcesPage(page);
-
-  await openEdit(page, "Goethe A1");
-  await editNameInput(page).fill("Goethe A1 Updated");
-  await updateButton(page).click();
-
-  await expect(editDialog(page)).toHaveCount(0);
-  await expect
-    .poll(() => getSource("goethe-a1"))
-    .toMatchObject({ id: "goethe-a1", name: "Goethe A1 Updated", learningPartnerId: alice });
-});
-
 test("the Group choice offers None and every group by name", async ({ page }) => {
   await createSourceGroup({ id: "menschen", name: "Menschen" });
   await createSourceGroup({ id: "goethe", name: "Goethe" });
@@ -1394,7 +1268,7 @@ test("the Group choice offers only None without groups", async ({ page }) => {
   await expect(page.getByRole("option")).toHaveText(["None"]);
 });
 
-test("assigns a source to a group", async ({ page }) => {
+test("assigns a source to a group and removes it with None", async ({ page }) => {
   await createSourceGroup({ id: "goethe", name: "Goethe" });
   await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1" });
   await openSourcesPage(page);
@@ -1406,31 +1280,15 @@ test("assigns a source to a group", async ({ page }) => {
 
   await expect(editDialog(page)).toHaveCount(0);
   await expect.poll(() => getSource("goethe-a1")).toMatchObject({ id: "goethe-a1", groupId: "goethe" });
-});
 
-test("removes a source from its group with None", async ({ page }) => {
-  await createSourceGroup({ id: "goethe", name: "Goethe" });
-  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", groupId: "goethe" });
   await openSourcesPage(page);
-
   await openEdit(page, "Goethe A1");
+  await expect(editGroupSelect(page)).toHaveText("Goethe");
   await chooseOption(page, editGroupSelect(page), "None");
   await updateButton(page).click();
 
   await expect(editDialog(page)).toHaveCount(0);
   await expect.poll(() => getSource("goethe-a1")).toMatchObject({ id: "goethe-a1", groupId: null });
-});
-
-test("creates a source in a group", async ({ page }) => {
-  await createSourceGroup({ id: "kubernetes", name: "Kubernetes" });
-  await openSourcesPage(page);
-
-  await fillInSource(page, { name: "CKAD Prep", level: "A1 - Beginner" });
-  await chooseOption(page, groupSelect(page), "Kubernetes");
-  await createButton(page).click();
-
-  await expect(dialog(page)).toHaveCount(0);
-  await expect.poll(() => getSource("ckad-prep")).toMatchObject({ id: "ckad-prep", groupId: "kubernetes" });
 });
 
 test("a group named None can be chosen", async ({ page }) => {
@@ -1466,38 +1324,6 @@ test("a long group name fits the Edit Source dialog on a phone screen", async ({
   await editGroupSelect(page).click();
 
   await expect(page.getByRole("option").getByText(name, { exact: true })).toBeInViewport({ ratio: 1 });
-});
-
-test("a new source has no group unless chosen", async ({ page }) => {
-  await createSourceGroup({ id: "goethe", name: "Goethe" });
-  await openSourcesPage(page);
-
-  await addSource(page, { name: "Magyar Talk", level: "A2 - Elementary" });
-
-  await expect.poll(() => getSource("magyar-talk")).toMatchObject({ id: "magyar-talk", groupId: null });
-});
-
-test("saving other changes keeps the group and the cards", async ({ page }) => {
-  await createSourceGroup({ id: "goethe", name: "Goethe" });
-  await createSource({
-    id: "goethe-a1",
-    name: "Goethe A1",
-    languageLevel: "A1",
-    cardTypes: "VOCABULARY",
-    groupId: "goethe",
-  });
-  await createVocabularyCard({ id: "lernen-tanulni", sourceId: "goethe-a1", word: "lernen" });
-  await openSourcesPage(page);
-
-  await openEdit(page, "Goethe A1");
-  await editNameInput(page).fill("Goethe A1 Updated");
-  await updateButton(page).click();
-
-  await expect(editDialog(page)).toHaveCount(0);
-  await expect
-    .poll(() => getSource("goethe-a1"))
-    .toMatchObject({ id: "goethe-a1", name: "Goethe A1 Updated", groupId: "goethe" });
-  expect(await cardIds("goethe-a1")).toEqual(["lernen-tanulni"]);
 });
 
 test("a source is not changed when its chosen group was deleted in another tab", async ({ page, context }) => {
@@ -1592,15 +1418,6 @@ for (const screen of [
   });
 }
 
-test("the new card introduction is offered before a source type is chosen", async ({ page }) => {
-  await openSourcesPage(page);
-
-  await addSourceButton(page).click();
-
-  await expect(introductionSelect(page)).toHaveText(startImmediately);
-  await expect(jsonRadio(page)).not.toBeChecked();
-});
-
 test("the preview setting persists", async ({ page }) => {
   await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1" });
   await openSourcesPage(page);
@@ -1651,7 +1468,7 @@ test("a book can preview its new cards", async ({ page }) => {
   await expect(editSourceTypeRadios(page)).toBeChecked();
 });
 
-test("creates a source that previews its new cards", async ({ page }) => {
+test("creates a JSON source with vocabulary cards that previews its new cards", async ({ page }) => {
   await openSourcesPage(page);
 
   await addSourceButton(page).click();
@@ -1663,35 +1480,13 @@ test("creates a source that previews its new cards", async ({ page }) => {
   await createButton(page).click();
 
   await expect(dialog(page)).toHaveCount(0);
+  await expect
+    .poll(() => listedSources(page))
+    .toEqual([{ Name: "Preview on creation", Level: "A1" }]);
+  expect(await getSource("preview-on-creation")).toMatchObject({ cardTypes: "VOCABULARY" });
 
   await page.reload();
   await openEdit(page, "Preview on creation");
 
   await expect(editIntroductionSelect(page)).toHaveText(previewInTable);
-});
-
-test("saving other changes keeps the introduction", async ({ page }) => {
-  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", newCardIntroduction: "TABLE" });
-  await openSourcesPage(page);
-
-  await openEdit(page, "Goethe A1");
-  await editNameInput(page).fill("Goethe A1 Updated");
-  await updateButton(page).click();
-
-  await expect(editDialog(page)).toHaveCount(0);
-  await expect
-    .poll(() => getSource("goethe-a1"))
-    .toMatchObject({ id: "goethe-a1", name: "Goethe A1 Updated", newCardIntroduction: "TABLE" });
-});
-
-test("cancelling keeps the introduction", async ({ page }) => {
-  await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1", newCardIntroduction: "DIRECT" });
-  await openSourcesPage(page);
-
-  await openEdit(page, "Goethe A1");
-  await chooseOption(page, editIntroductionSelect(page), previewInTable);
-  await editCancelButton(page).click();
-
-  await expect(editDialog(page)).toHaveCount(0);
-  expect(await getSource("goethe-a1")).toMatchObject({ id: "goethe-a1", newCardIntroduction: "DIRECT" });
 });

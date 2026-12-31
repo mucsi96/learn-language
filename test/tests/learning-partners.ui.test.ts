@@ -5,7 +5,7 @@ import { expect, test } from "../fixtures.ts";
 const description =
   "Add learning partners who study with you. Assign a partner to a source to study together - cards will alternate between you and your partner.";
 
-test("opening the Learning Partners page by its address shows its title, heading and description", async ({
+test("opening the Learning Partners page by its address shows its title, heading, description and empty state", async ({
   page,
 }) => {
   await page.goto("/settings/learning-partners");
@@ -13,6 +13,9 @@ test("opening the Learning Partners page by its address shows its title, heading
   await expect(heading(page)).toBeVisible();
   await expect(page).toHaveTitle("Learning Partners | Learn language");
   await expect(page.getByText(description, { exact: true })).toBeVisible();
+  await expect(emptyState(page)).toBeVisible();
+  await expect(page.getByText("Add a partner to study together", { exact: true })).toBeVisible();
+  await expect(partnerList(page)).toHaveCount(0);
 });
 
 test("three placeholder rows stand in while the partners load", async ({ page }) => {
@@ -36,16 +39,7 @@ test("three placeholder rows stand in while the partners load", async ({ page })
   await expect(placeholders(page)).toHaveCount(0);
 });
 
-test("shows the empty state without learning partners", async ({ page }) => {
-  await page.goto("/settings/learning-partners");
-
-  await expect(heading(page)).toBeVisible();
-  await expect(emptyState(page)).toBeVisible();
-  await expect(page.getByText("Add a partner to study together", { exact: true })).toBeVisible();
-  await expect(partnerList(page)).toHaveCount(0);
-});
-
-test("adds a learning partner", async ({ page }) => {
+test("adds a learning partner, then another one", async ({ page }) => {
   await page.goto("/settings/learning-partners");
   await expect(emptyState(page)).toBeVisible();
 
@@ -55,14 +49,6 @@ test("adds a learning partner", async ({ page }) => {
   await expect(partnerList(page).getByRole("listitem")).toHaveText(["Alice"]);
   await expect(emptyState(page)).toHaveCount(0);
   await expect.poll(() => partnerNames()).toEqual(["Alice"]);
-});
-
-test("adds several learning partners", async ({ page }) => {
-  await page.goto("/settings/learning-partners");
-
-  await nameField(page).fill("Alice");
-  await addButton(page).click();
-  await expect(partnerList(page).getByText("Alice", { exact: true })).toBeVisible();
 
   await nameField(page).fill("Bob");
   await addButton(page).click();
@@ -107,25 +93,6 @@ test("lists partners in the order they were added", async ({ page }) => {
   await expect(emptyState(page)).toHaveCount(0);
 });
 
-test("deletes a learning partner after confirmation", async ({ page }) => {
-  await createLearningPartner("Alice");
-
-  await page.goto("/settings/learning-partners");
-  await expect(partnerList(page).getByText("Alice", { exact: true })).toBeVisible();
-
-  await deleteButton(page, "Alice").click();
-
-  const dialog = confirmation(page);
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByText('Delete learning partner "Alice"?', { exact: true })).toBeVisible();
-
-  await dialog.getByRole("button", { name: "Yes", exact: true }).click();
-
-  await expect(emptyState(page)).toBeVisible();
-  await expect(page.getByText("Alice", { exact: true })).toHaveCount(0);
-  await expect.poll(() => learningPartners()).toEqual([]);
-});
-
 test("answering No keeps the partner", async ({ page }) => {
   await createLearningPartner("Alice");
   await page.goto("/settings/learning-partners");
@@ -138,7 +105,7 @@ test("answering No keeps the partner", async ({ page }) => {
   expect(await partnerNames()).toEqual(["Alice"]);
 });
 
-test("deleting a partner leaves their sources without a partner", async ({ page }) => {
+test("deletes a learning partner after confirmation, leaving their sources without a partner", async ({ page }) => {
   const alice = await createLearningPartner("Alice");
   await createSource({
     id: "goethe-a1",
@@ -155,11 +122,20 @@ test("deleting a partner leaves their sources without a partner", async ({ page 
     data: { word: "lernen", wordType: "VERB", translation: { hu: "tanulni" }, examples: [] },
   });
   await page.goto("/settings/learning-partners");
+  await expect(partnerList(page).getByText("Alice", { exact: true })).toBeVisible();
 
   await deleteButton(page, "Alice").click();
+
+  await expect(confirmation(page)).toBeVisible();
+  await expect(
+    confirmation(page).getByText('Delete learning partner "Alice"?', { exact: true }),
+  ).toBeVisible();
+
   await confirmation(page).getByRole("button", { name: "Yes", exact: true }).click();
 
   await expect(emptyState(page)).toBeVisible();
+  await expect(page.getByText("Alice", { exact: true })).toHaveCount(0);
+  await expect.poll(() => learningPartners()).toEqual([]);
   await expect.poll(async () => (await getSource("goethe-a1"))?.learningPartnerId).toBeNull();
   expect(await cardIds("goethe-a1")).toEqual(["lernen-tanulni"]);
 

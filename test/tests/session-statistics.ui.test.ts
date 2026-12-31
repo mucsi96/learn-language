@@ -502,26 +502,21 @@ test("only the first time a card is answered counts", async ({ page }) => {
   await expectTimes(page, { total: "12s", average: "6s" });
 });
 
-test("times of a minute or more show minutes and seconds", async ({ page }) => {
-  await createSource(ckadPrep);
-  await createFinishedSession({ id: "3f4e5d6c-7b8a-4c9d-9e0f-2a3b4c5d6e7f", sourceId: "ckad-prep" }, [
-    { rating: 3, reviewDuration: 95_000 },
-    { rating: 3, reviewDuration: 30_000 },
-  ]);
-
-  await continueStudying(page, "ckad-prep");
-
-  await expectTimes(page, { total: "2m 5s", average: "1m 3s" });
-});
-
-test("full minutes and more than an hour are written in minutes", async ({ page }) => {
+test("times of a minute or more show minutes and seconds, also full minutes and more than an hour", async ({
+  page,
+}) => {
   await createSource(ckadPrep);
   await createSource(goetheA1);
+  await createSource({ ...goetheA1, id: "goethe-a2", name: "Goethe A2", languageLevel: "A2" });
   await createFinishedSession({ id: "4a5f6e7d-8c9b-4d0e-8f1a-3b4c5d6e7f80", sourceId: "ckad-prep" }, [
     { rating: 3, reviewDuration: 59_600 },
   ]);
   await createFinishedSession({ id: "5b6a7f8e-9d0c-4e1f-9a2b-4c5d6e7f8091", sourceId: "goethe-a1" }, [
     { rating: 3, reviewDuration: 3_665_000 },
+  ]);
+  await createFinishedSession({ id: "3f4e5d6c-7b8a-4c9d-9e0f-2a3b4c5d6e7f", sourceId: "goethe-a2" }, [
+    { rating: 3, reviewDuration: 95_000 },
+    { rating: 3, reviewDuration: 30_000 },
   ]);
 
   await continueStudying(page, "ckad-prep");
@@ -529,6 +524,9 @@ test("full minutes and more than an hour are written in minutes", async ({ page 
 
   await continueStudying(page, "goethe-a1");
   await expect(figure(page, "Total time").getByText("61m 5s", { exact: true })).toBeVisible();
+
+  await continueStudying(page, "goethe-a2");
+  await expectTimes(page, { total: "2m 5s", average: "1m 3s" });
 });
 
 /** Adds the learning partner "Alice" and Goethe A1 with "Alice" as its partner. Her identifier. */

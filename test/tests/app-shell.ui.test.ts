@@ -18,20 +18,11 @@ test("header links to the home page", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1, name: "Welcome to Learn Language", exact: true })).toBeVisible();
 });
 
-test("home page title", async ({ page }) => {
+test("home page title, the learner's initials and, in the profile menu, their full name", async ({ page }) => {
   await page.goto("/");
 
   await expect(page).toHaveTitle("Learn language");
-});
-
-test("profile menu button shows the learner's initials", async ({ page }) => {
-  await page.goto("/");
-
   await expect(profileMenuButton(page)).toHaveText("TU");
-});
-
-test("profile menu shows the learner's full name", async ({ page }) => {
-  await page.goto("/");
 
   await profileMenuButton(page).click();
 

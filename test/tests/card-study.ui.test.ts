@@ -1647,21 +1647,6 @@ const abfahrenExamples: CardExample[] = [
   { german: "Wann fährt der Zug ab?", hungarian: "Mikor indul a vonat?", chosen: true },
 ];
 
-test("lists a vocabulary card's forms in their order", async ({ page }) => {
-  await createSource(goetheA1);
-  await createVocabularyCard({
-    id: "abfahren-elindulni",
-    word: "abfahren",
-    hungarian: "elindulni",
-    forms: ["fährt ab", "fuhr ab", "abgefahren"],
-  });
-  await startStudying(page, "goethe-a1");
-
-  await flashcard(page).getByRole("heading", { name: "elindulni", exact: true }).click();
-
-  await expect(flashcard(page).getByText("fährt ab, fuhr ab, abgefahren", { exact: true })).toBeVisible();
-});
-
 test("hiding a vocabulary card's answer shows the Hungarian front again", async ({ page }) => {
   await createSource(goetheA1);
   await createVocabularyCard({
@@ -1681,26 +1666,6 @@ test("hiding a vocabulary card's answer shows the Hungarian front again", async 
   await expect(page.getByText("abfahren")).toHaveCount(0);
   await expect(page.getByText("Wann fährt der Zug ab?")).toHaveCount(0);
   await expect(gradingButtons(page)).toHaveCount(0);
-});
-
-test("shows only the chosen example's sentences", async ({ page }) => {
-  await createSource(goetheA1);
-  await createVocabularyCard({
-    id: "abfahren-elindulni",
-    word: "abfahren",
-    hungarian: "elindulni",
-    examples: abfahrenExamples,
-  });
-
-  await startStudying(page, "goethe-a1");
-
-  await expect(flashcard(page).getByText("Mikor indul a vonat?", { exact: true })).toBeVisible();
-  await expect(page.getByText("Tizenkét órakor indulunk.")).toHaveCount(0);
-
-  await flashcard(page).click();
-
-  await expect(flashcard(page).getByText("Wann fährt der Zug ab?", { exact: true })).toBeVisible();
-  await expect(page.getByText("Wir fahren um zwölf Uhr ab.")).toHaveCount(0);
 });
 
 test("a vocabulary card is graded and the next one shown", async ({ page }) => {
@@ -1921,7 +1886,7 @@ async function createAbfahrenWithPictures(card: Partial<Parameters<typeof create
 const pictures = (page: Page) => flashcard(page).getByRole("img");
 const picture = (page: Page, name: string) => flashcard(page).getByRole("img", { name, exact: true });
 
-test("a vocabulary card's front shows the Hungarian meaning and the chosen example", async ({ page }) => {
+test("a vocabulary card's front shows the Hungarian meaning and only the chosen example", async ({ page }) => {
   await createAbfahrenWithPictures();
 
   await startStudying(page, "goethe-a1");
@@ -1942,7 +1907,9 @@ test("a vocabulary card's front shows the Hungarian meaning and the chosen examp
   expect(await pictureColor(picture(page, "Mikor indul a vonat?"))).toBe(greenPicture.color);
 });
 
-test("a vocabulary card's back shows the German word with gender, forms and example", async ({ page }) => {
+test("a vocabulary card's back shows the German word with gender, forms in order and only the chosen example", async ({
+  page,
+}) => {
   await createAbfahrenWithPictures({
     state: "LEARNING",
     learningSteps: 1,
@@ -2723,25 +2690,6 @@ async function expectFlagged(id: string, flagged: boolean): Promise<void> {
   await expect.poll(async () => (await storedCard(id)).flagged).toBe(flagged);
 }
 
-test("the card actions offer Flag Card for an unflagged card", async ({ page }) => {
-  await createSource(goetheA1);
-  await createVocabularyCard({
-    id: "testen-tesztelni",
-    sourcePageNumber: 15,
-    word: "testen",
-    wordType: "VERB",
-    forms: ["testet", "testete", "getestet"],
-    hungarian: "tesztelni",
-    english: "to test",
-    swissGerman: "teste",
-    examples: [{ german: "Wir testen das System.", chosen: true }],
-  });
-
-  await openCardActions(page, "tesztelni");
-
-  await expect(flagCard(page)).toBeVisible();
-});
-
 test("Flag Card flags the card and keeps it ready", async ({ page }) => {
   await createSource(goetheA1);
   await createMarkieren();
@@ -2814,26 +2762,6 @@ test("a failed flagging keeps the card unflagged", async ({ page }) => {
 });
 
 const editCard = (page: Page) => page.getByRole("menuitem", { name: "Edit Card", exact: true });
-
-test("the card actions offer Edit Card", async ({ page }) => {
-  await createSource(goetheA1);
-  await createVocabularyCard({
-    id: "bearbeiten-szerkeszteni",
-    sourcePageNumber: 20,
-    word: "bearbeiten",
-    wordType: "VERB",
-    forms: ["bearbeitet", "bearbeitete", "bearbeitet"],
-    hungarian: "szerkeszteni",
-    english: "to edit",
-    swissGerman: "bearbeite",
-    examples: [{ german: "Ich bearbeite das Dokument.", chosen: true }],
-    state: "LEARNING",
-  });
-
-  await openCardActions(page, "szerkeszteni");
-
-  await expect(editCard(page)).toBeVisible();
-});
 
 test("the card actions are Skip Card, Voice Selection, Flag Card, Ask AI and Edit Card in order", async ({ page }) => {
   await createSource(goetheA1);

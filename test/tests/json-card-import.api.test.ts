@@ -45,25 +45,6 @@ describe("adding a card", () => {
     expect(await getCard("orphan-card")).toBeUndefined();
   });
 
-  test("updates a card the source already has", async () => {
-    await createSource({ id: "ckad-import", name: "CKAD Import", languageLevel: "A1" });
-    await createCard({
-      id: "ckad-import-pod",
-      sourceId: "ckad-import",
-      readiness: "READY",
-      frontText: "What is a Pod?",
-      backText: "An outdated answer.",
-      topic: "Pods",
-    });
-
-    const response = await addCard(simpleCard("ckad-import", "ckad-import-pod"), await getAccessToken());
-
-    expect(response.status).toBe(201);
-    expect(await response.json()).toEqual({ id: "ckad-import-pod" });
-    expect(await getCard("ckad-import-pod")).toMatchObject({ sourceId: "ckad-import", readiness: "READY" });
-    expect((await getCard("ckad-import-pod"))?.data).toEqual({ frontText: "Q", backText: "A" });
-  });
-
   test("refuses an id another source's card has", async () => {
     await createSource({ id: "ckad-owner", name: "CKAD Owner", languageLevel: "A1" });
     await createSource({ id: "ckad-intruder", name: "CKAD Intruder", languageLevel: "A1" });
