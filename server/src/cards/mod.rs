@@ -25,9 +25,11 @@ mod completion;
 mod edit;
 mod gaps;
 mod health;
+mod retention;
 pub mod store;
 
 pub(crate) use gaps::{blank_gaps, without_gaps};
+pub use retention::remove_unused_pictures;
 
 pub fn routes() -> Router<AppState> {
     // The source identifier travels in the query: an empty one is allowed,

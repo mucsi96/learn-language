@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use learn_language_server::{
     AppState, ai::AiClient, api_tokens::TokenCipher, app, auth::Auth, config::Config, db,
-    health::VoiceChecks, usage_limits::Turns,
+    health::VoiceChecks, remove_unused_pictures, usage_limits::Turns,
 };
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
@@ -64,6 +64,11 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
     let pool = db::connect(&config.database_url).await?;
     // Before binding, so /healthz only answers once the migrations have run.
     db::migrate(&pool).await?;
+    // Before binding, too, so no request changes cards or makes pictures meanwhile.
+    // Leftover pictures do no harm, so a failure waits for the next start.
+    if let Err(error) = remove_unused_pictures(&pool).await {
+        tracing::error!(%error, "cannot remove unused pictures");
+    }
 
     let ai = AiClient::new(config.ai, pool.clone())?;
     let state = AppState {
