@@ -2618,6 +2618,8 @@ test("coming back from a card ends the sorting", async ({ page }) => {
 
 const deleteButton = (page: Page, count: number) =>
   page.getByRole("button", { name: `Delete ${count}`, exact: true });
+const deleteAudioButton = (page: Page, count: number) =>
+  page.getByRole("button", { name: `Delete audio ${count}`, exact: true });
 const knownButton = (page: Page, count: number) =>
   page.getByRole("button", { name: `Mark ${count} as known`, exact: true });
 const draftButton = (page: Page, count: number) =>
@@ -2782,7 +2784,12 @@ test("the actions stay visible at the end of a large source", async ({ page }) =
   await cardRow(page, "big-250").scrollIntoViewIfNeeded();
   await rowCheckbox(page, "big-250").click();
 
-  for (const button of [deleteButton(page, 1), knownButton(page, 1), draftButton(page, 1)]) {
+  for (const button of [
+    deleteButton(page, 1),
+    deleteAudioButton(page, 1),
+    knownButton(page, 1),
+    draftButton(page, 1),
+  ]) {
     await expect(button).toBeInViewport({ ratio: 1 });
   }
   await expect(cardRow(page, "big-250")).toBeInViewport();
@@ -2924,6 +2931,7 @@ test("selecting a draft outside the draft view offers completion", async ({ page
   await rowCheckbox(page, "draft-in-mixed").click();
 
   await expect(completeButton(page)).toBeVisible();
+  await expect(deleteAudioButton(page, 1)).toHaveCount(0);
   await expect(knownButton(page, 1)).toHaveCount(0);
 });
 
@@ -2938,12 +2946,14 @@ test("one draft in the selection limits the actions", async ({ page }) => {
 
   await expect(deleteButton(page, 2)).toBeVisible();
   await expect(completeButton(page)).toHaveText("Complete 2 cards");
+  await expect(deleteAudioButton(page, 2)).toHaveCount(0);
   await expect(knownButton(page, 2)).toHaveCount(0);
   await expect(draftButton(page, 2)).toHaveCount(0);
 
   await rowCheckbox(page, "entwurf").click();
 
   await expect(deleteButton(page, 1)).toBeVisible();
+  await expect(deleteAudioButton(page, 1)).toBeVisible();
   await expect(knownButton(page, 1)).toBeVisible();
   await expect(draftButton(page, 1)).toBeVisible();
   await expect(completeButton(page)).toHaveCount(0);
@@ -3012,24 +3022,21 @@ test("a card deleted meanwhile does not stop the others", async ({ page }) => {
   expect(await getCard("katze")).toBeUndefined();
 });
 
-test("selecting ready cards offers deleting, marking as known and moving to draft", async ({ page }) => {
+test("selecting ready cards offers every action but completion", async ({ page }) => {
   await createCardsByReadiness({ hund: "READY", katze: "READY" });
   await openGoetheA1(page, ["hund", "katze"]);
 
-  await expect(page.getByRole("button", { name: /^(Delete|Mark|Move)/ })).toHaveCount(0);
+  const actions = page.getByRole("button", { name: /^(Delete|Mark|Move)/ });
+  await expect(actions).toHaveCount(0);
 
   await selectAll(page, 2).click();
 
-  await expect(deleteButton(page, 2)).toBeVisible();
-  await expect(knownButton(page, 2)).toBeVisible();
-  await expect(draftButton(page, 2)).toBeVisible();
+  await expect(actions).toHaveText(["Delete 2", "Delete audio 2", "Mark 2 as known", "Move 2 to draft"]);
   await expect(completeButton(page)).toHaveCount(0);
 
   await rowCheckbox(page, "hund").click();
 
-  await expect(deleteButton(page, 1)).toBeVisible();
-  await expect(knownButton(page, 1)).toBeVisible();
-  await expect(draftButton(page, 1)).toBeVisible();
+  await expect(actions).toHaveText(["Delete 1", "Delete audio 1", "Mark 1 as known", "Move 1 to draft"]);
 });
 
 test("selecting a draft offers only deletion and completion", async ({ page }) => {
@@ -3048,6 +3055,7 @@ test("selecting a draft offers only deletion and completion", async ({ page }) =
 
   await expect(deleteButton(page, 1)).toBeVisible();
   await expect(completeButton(page)).toBeVisible();
+  await expect(deleteAudioButton(page, 1)).toHaveCount(0);
   await expect(knownButton(page, 1)).toHaveCount(0);
   await expect(draftButton(page, 1)).toHaveCount(0);
 });
@@ -3060,7 +3068,12 @@ test("the actions fit a phone screen", async ({ page }) => {
 
   await rowCheckbox(page, "hund").click();
 
-  for (const button of [deleteButton(page, 1), knownButton(page, 1), draftButton(page, 1)]) {
+  for (const button of [
+    deleteButton(page, 1),
+    deleteAudioButton(page, 1),
+    knownButton(page, 1),
+    draftButton(page, 1),
+  ]) {
     await expect(button).toBeVisible();
     const { left, right } = await edges(button);
     expect(left).toBeGreaterThanOrEqual(0);
@@ -3068,6 +3081,25 @@ test("the actions fit a phone screen", async ({ page }) => {
   }
   await expectNoSidewaysScrolling(page);
 });
+
+for (const width of [390, 640, 768]) {
+  test(`selecting a hundred cards leaves the table in place, ${width} pixels wide`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await createSource(goetheA1);
+    for (let i = 1; i <= 100; i++) {
+      await createReadyCard("goethe-a1", `hund-${i}`);
+    }
+    await page.goto("/sources/goethe-a1/cards");
+    await expect(selectAll(page, 100)).toBeVisible();
+    const { top } = await edges(cardsTable(page));
+
+    await selectAll(page, 100).click();
+
+    await expect(deleteAudioButton(page, 100)).toBeVisible();
+    await expect(draftButton(page, 100)).toBeVisible();
+    expect((await edges(cardsTable(page))).top).toBe(top);
+  });
+}
 
 /** The schedule of a card never studied, apart from when it is due. */
 const neverStudied = {

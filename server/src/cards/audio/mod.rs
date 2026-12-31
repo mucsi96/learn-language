@@ -25,7 +25,7 @@ mod store;
 mod texts;
 pub mod voice_selection;
 
-pub use store::{ChosenAudio, chosen_for};
+pub use store::{ChosenAudio, chosen_for, delete_all_of};
 
 /// Whether a card with the stored content `data` has any text that can be read
 /// aloud, whether front audio is on or off.

@@ -38,6 +38,7 @@ pub fn routes() -> Router<AppState> {
         .route("/cards", get(list).post(create))
         .route("/cards/complete", post(completion::complete))
         .route("/cards/delete", post(delete_all))
+        .route("/cards/delete-audio", post(delete_audio))
         .route("/cards/in-review", get(list_in_review))
         .route("/cards/mark-known", post(mark_known))
         .route("/cards/mark-suggested-known", post(mark_suggested_known))
@@ -284,6 +285,17 @@ async fn delete_all(
     extract::Json(SelectedCards { ids }): extract::Json<SelectedCards>,
 ) -> Result<StatusCode, AppError> {
     store::delete(&mut conn, &ids).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Deletes all audio of the selected cards for good, all or nothing, touching
+/// nothing else of them. A card that no longer exists does not stop the others.
+async fn delete_audio(
+    _: CreateDeck,
+    DbConn(mut conn): DbConn,
+    extract::Json(SelectedCards { ids }): extract::Json<SelectedCards>,
+) -> Result<StatusCode, AppError> {
+    audio::delete_all_of(&mut conn, &ids).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

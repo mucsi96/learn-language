@@ -3,7 +3,8 @@
 // here.
 import { describe, expect, test } from "vitest";
 import { getAccessTokenWithoutRoles, getReaderAccessToken } from "../auth.ts";
-import { createCard, createReviewLog, createSource, getCard, getReviewLogs } from "../db.ts";
+import { createWithAudio } from "../audio-making.ts";
+import { cardAudio, createCard, createReviewLog, createSource, getCard, getReviewLogs } from "../db.ts";
 import { pod } from "../pod.ts";
 
 /** The headers of a request from the app's own site, signed in with `token`. */
@@ -65,7 +66,7 @@ describe("completing cards", () => {
 
 /** Asks for an action on cards as the app does, from its own site, signed in with `token`. */
 function changeCards(
-  action: "delete" | "mark-known" | "move-to-draft",
+  action: "delete" | "delete-audio" | "mark-known" | "move-to-draft",
   ids: string[],
   token: string,
 ): Promise<Response> {
@@ -116,6 +117,17 @@ describe("changing the selected cards", () => {
     expect(await response.json()).toEqual({ error: "Forbidden" });
     expect(await getCard("hund")).toMatchObject({ readiness: "READY", state: "REVIEW", reps: 3 });
     expect(await getReviewLogs("hund")).toMatchObject([{ rating: 3 }]);
+  });
+
+  test("refuses to delete audio without permission to create decks", async () => {
+    await createSource({ id: "goethe-a1", name: "Goethe A1", languageLevel: "A1" });
+    await createWithAudio({ id: "haus", word: "Haus" });
+
+    const response = await changeCards("delete-audio", ["haus"], await getReaderAccessToken());
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "Forbidden" });
+    expect(await cardAudio("haus")).toMatchObject([{ text: "Haus" }]);
   });
 
   test("refuses to mark cards as known without permission to create decks", async () => {

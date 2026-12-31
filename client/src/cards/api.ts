@@ -463,12 +463,25 @@ export function useDeleteReviewCard(sourceId: string, cardId: string) {
   })
 }
 
-/** What can be done with the selected cards: its route, and what it did, as told to the learner. */
+/** What can be done with the selected cards: its route, and the message once it is done to `count` cards. */
 const cardActions = {
-  delete: { path: "/api/cards/delete", done: "deleted" },
-  "mark-known": { path: "/api/cards/mark-known", done: "marked as known" },
-  "move-to-draft": { path: "/api/cards/move-to-draft", done: "moved to draft" },
-} as const
+  delete: {
+    path: "/api/cards/delete",
+    done: (count: number) => `${count} card(s) deleted`,
+  },
+  "delete-audio": {
+    path: "/api/cards/delete-audio",
+    done: (count: number) => `Audio deleted for ${count} card(s)`,
+  },
+  "mark-known": {
+    path: "/api/cards/mark-known",
+    done: (count: number) => `${count} card(s) marked as known`,
+  },
+  "move-to-draft": {
+    path: "/api/cards/move-to-draft",
+    done: (count: number) => `${count} card(s) moved to draft`,
+  },
+}
 
 type CardAction = keyof typeof cardActions
 
@@ -487,13 +500,13 @@ export function useChangeCards(sourceId: string) {
         body: JSON.stringify({ ids }),
       }),
     onSuccess: (_, { action, ids }) => {
-      toast.success(`${ids.length} card(s) ${cardActions[action].done}`, notice)
+      toast.success(cardActions[action].done(ids.length), notice)
       queryClient.removeQueries({ queryKey: ["card", sourceId] })
       return Promise.all([
         queryClient.invalidateQueries({ queryKey: ["cards", sourceId] }),
         // The Sources page and the source's own page count its cards.
         queryClient.invalidateQueries({ queryKey: ["sources"] }),
-        // The cards may no longer be studied or counted as due.
+        // The cards may no longer be studied, counted as due or heard.
         queryClient.invalidateQueries({ queryKey: ["study"] }),
       ])
     },
