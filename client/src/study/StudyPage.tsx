@@ -9,6 +9,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { CardChat } from "@/card-tutor/CardChat"
+import { VoiceSelectionDialog } from "@/card-voices/VoiceSelectionDialog"
 import { cardPagePath } from "@/cards/api"
 import { navigate } from "@/lib/location"
 import { useAudioOutput } from "@/lib/sound"
@@ -242,11 +243,11 @@ function StudySession({
 /**
  * One showing of a card, laid out by `StudyLayout`: it starts hidden, and
  * once revealed it can be graded, skipped, flagged, unflagged, asked about or
- * opened for editing. Flagging and asking keep the turn; a failed grading, skip
- * or flagging leaves it as it was, to try again. The card is read aloud until
- * the turn is over, its front only while `frontAudio` is known to be on. It
- * cannot be asked about before `aiLanguage`, the AI interaction language of its
- * source, is known.
+ * opened for editing, and its voices can be compared. Flagging, asking and
+ * comparing keep the turn; a failed grading, skip or flagging leaves it as it
+ * was, to try again. The card is read aloud until the turn is over, its front
+ * only while `frontAudio` is known to be on. It cannot be asked about before
+ * `aiLanguage`, the AI interaction language of its source, is known.
  */
 function StudyTurn({
   sourceId,
@@ -270,7 +271,7 @@ function StudyTurn({
     frontAudio,
     output: audioOutput,
   })
-  const [asking, setAsking] = useState(false)
+  const [dialog, setDialog] = useState<"chat" | "voices" | null>(null)
   // The time to reveal runs from the card being shown to its last reveal.
   const [shownAt] = useState(() => Date.now())
   const revealedAt = useRef(shownAt)
@@ -298,8 +299,8 @@ function StudyTurn({
     setRevealed(!revealed)
   }
   useStudyKeys({
-    // The keys work on the whole page, so also behind the chat.
-    enabled: !busy && !asking,
+    // The keys work on the whole page, so also behind a dialog.
+    enabled: !busy && dialog === null,
     revealed,
     onToggle: toggle,
     onGrade: grade,
@@ -353,6 +354,14 @@ function StudyTurn({
               >
                 Skip Card
               </DropdownMenuItem>
+              {card.hasSpokenText && (
+                <DropdownMenuItem
+                  disabled={busy}
+                  onClick={() => setDialog("voices")}
+                >
+                  Voice Selection
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem
                 disabled={busy || flagCard.isPending}
                 onClick={() =>
@@ -363,7 +372,7 @@ function StudyTurn({
               </DropdownMenuItem>
               <DropdownMenuItem
                 disabled={busy || aiLanguage === undefined}
-                onClick={() => setAsking(true)}
+                onClick={() => setDialog("chat")}
               >
                 Ask AI
               </DropdownMenuItem>
@@ -376,12 +385,19 @@ function StudyTurn({
           </DropdownMenu>
         </div>
       )}
-      {asking && aiLanguage !== undefined && (
+      {dialog === "chat" && aiLanguage !== undefined && (
         <CardChat
           sourceId={sourceId}
           card={card}
           language={aiLanguage}
-          onClose={() => setAsking(false)}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog === "voices" && (
+        <VoiceSelectionDialog
+          sourceId={sourceId}
+          cardId={card.id}
+          onClose={() => setDialog(null)}
         />
       )}
     </>

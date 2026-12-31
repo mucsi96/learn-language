@@ -17,7 +17,7 @@ use crate::extract;
 use gemini::GeminiVoice;
 use models::{ChosenModel, MODELS};
 pub use models::{VoiceModel, VoiceProvider};
-pub use store::find;
+pub use store::{StoredVoice, find, usable};
 
 mod gemini;
 mod models;
@@ -110,7 +110,7 @@ impl Gender {
 /// A voice as its provider knows it.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct ProviderVoice {
+pub struct ProviderVoice {
     /// Its identifier at the provider.
     voice_id: String,
     name: String,
@@ -147,11 +147,29 @@ impl From<&GeminiVoice> for ProviderVoice {
 
 /// Every voice of the ElevenLabs account, in ElevenLabs' order and whatever it
 /// speaks, and then the Gemini voices.
-async fn catalogue(ai: &AiClient) -> Result<Vec<ProviderVoice>, AiError> {
+pub async fn catalogue(ai: &AiClient) -> Result<Vec<ProviderVoice>, AiError> {
     let account = ai.voices().await?.into_iter().map(ProviderVoice::from);
     Ok(account
         .chain(gemini::VOICES.iter().map(ProviderVoice::from))
         .collect())
+}
+
+/// What `catalogue` tells about the `stored` voice, if it is still offered.
+fn listed<'a>(stored: &StoredVoice, catalogue: &'a [ProviderVoice]) -> Option<&'a ProviderVoice> {
+    catalogue
+        .iter()
+        .find(|voice| voice.voice_id == stored.voice_id)
+}
+
+/// What the learner knows the `stored` voice by: its display name, else its name
+/// in the `catalogue`, else its identifier.
+pub fn name(stored: &StoredVoice, catalogue: &[ProviderVoice]) -> String {
+    stored
+        .display_name
+        .as_ref()
+        .or_else(|| listed(stored, catalogue).map(|voice| &voice.name))
+        .unwrap_or(&stored.voice_id)
+        .clone()
 }
 
 /// One of the learner's voices as the Voices page shows it.
@@ -173,19 +191,13 @@ struct Voice {
 impl Voice {
     /// The `stored` voice, which is for `language`, with what the `catalogue`
     /// tells about it.
-    fn new(stored: store::StoredVoice, language: Language, catalogue: &[ProviderVoice]) -> Self {
-        let listed = catalogue
-            .iter()
-            .find(|voice| voice.voice_id == stored.voice_id);
+    fn new(stored: StoredVoice, language: Language, catalogue: &[ProviderVoice]) -> Self {
         let model = models::find(&stored.model);
         Self {
             id: stored.id,
             language,
-            name: stored
-                .display_name
-                .or_else(|| listed.map(|voice| voice.name.clone()))
-                .unwrap_or(stored.voice_id),
-            category: listed.and_then(|voice| voice.category.clone()),
+            name: name(&stored, catalogue),
+            category: listed(&stored, catalogue).and_then(|voice| voice.category.clone()),
             model: model.map_or(stored.model, |model| model.label.to_owned()),
             gender: stored.gender.as_deref().and_then(Gender::parse),
             is_enabled: stored.is_enabled,

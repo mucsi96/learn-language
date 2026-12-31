@@ -217,7 +217,7 @@ test("offers Ask AI before Edit Card", async ({ page }) => {
 
   await cardActions(page).click();
 
-  await expect(page.getByRole("menuitem")).toHaveText(["Skip Card", "Flag Card", "Ask AI", "Edit Card"]);
+  await expect(page.getByRole("menuitem")).toHaveText(["Skip Card", "Voice Selection", "Flag Card", "Ask AI", "Edit Card"]);
 });
 
 test("the chat starts empty and asks no model", async ({ page }) => {

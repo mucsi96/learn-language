@@ -7,6 +7,7 @@ use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use uuid::Uuid;
 
 use self::texts::CardText;
@@ -16,12 +17,20 @@ use crate::db::DbConn;
 use crate::error::AppError;
 use crate::extract;
 use crate::front_audio;
+use crate::sources::CardType;
 use crate::voices::Language;
 
 mod store;
 mod texts;
+pub mod voice_selection;
 
 pub use store::{ChosenAudio, chosen_for};
+
+/// Whether a card with the stored content `data` has any text that can be read
+/// aloud, whether front audio is on or off.
+pub fn has_spoken_text(card_type: CardType, data: &Value) -> bool {
+    !texts::needed(card_type, data, true).is_empty()
+}
 
 /// A card with texts that nobody has read yet.
 #[derive(Serialize)]

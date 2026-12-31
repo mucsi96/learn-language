@@ -30,6 +30,18 @@ pub async fn list(conn: &mut AsyncPgConnection) -> diesel::QueryResult<Vec<Store
         .await
 }
 
+/// The voices that may be used to read cards, in the order they were added:
+/// those that are enabled and have a gender.
+pub async fn usable(conn: &mut AsyncPgConnection) -> diesel::QueryResult<Vec<StoredVoice>> {
+    voice_configurations::table
+        .filter(voice_configurations::is_enabled.eq(true))
+        .filter(voice_configurations::gender.is_not_null())
+        .order(voice_configurations::id)
+        .select(StoredVoice::as_select())
+        .load(conn)
+        .await
+}
+
 /// The voice `id`, if there is one.
 pub async fn find(
     conn: &mut AsyncPgConnection,

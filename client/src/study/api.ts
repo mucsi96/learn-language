@@ -114,6 +114,8 @@ export type CardAudio = { front: SpokenText[]; back: SpokenText[] }
 /** The card to study next, with whose turn it is and the cards left. */
 export type NextCard = StudyCard & {
   audio: CardAudio
+  /** Whether it has a text that can be read aloud, also without audio. */
+  hasSpokenText: boolean
   /** `null` when studying alone. */
   turn: Turn | null
   /** Every card left in the session in its order, this one first. */
