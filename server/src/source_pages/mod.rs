@@ -1,5 +1,5 @@
 //! Reading the pages of a PDF source: the text of one page, each piece where it
-//! is printed.
+//! is printed, and the words that chat models find in areas of it.
 
 use axum::routing::post;
 use axum::{Json, Router};
@@ -15,6 +15,7 @@ use crate::{documents, sources};
 
 mod pdf_page;
 mod pieces;
+mod words;
 
 use pdf_page::{PdfPage, Unreadable};
 use pieces::Piece;
@@ -22,7 +23,9 @@ use pieces::Piece;
 pub fn routes() -> Router<AppState> {
     // POST, because reading a page also remembers it. The Fetch Metadata layer
     // lets a link on another site open a GET route, but never a POST route.
-    Router::new().route("/source-page", post(read))
+    Router::new()
+        .route("/source-page", post(read))
+        .route("/source-page/words", post(words::find))
 }
 
 #[derive(Deserialize)]
@@ -67,11 +70,15 @@ async fn read(
     let pdf = documents::content(&mut conn, &document.file_name)
         .await?
         .ok_or(AppError::NotFound)?;
-    let source_page = spawn_blocking(move || extract_page(document.file_name, pdf, page))
-        .await?
-        .map_err(|Unreadable| AppError::Conflict("The file is not a readable PDF".into()))?;
+    let source_page = spawn_blocking(move || extract_page(document.file_name, pdf, page)).await??;
     sources::remember_page(&mut conn, &id, document.id, source_page.page).await?;
     Ok(Json(source_page))
+}
+
+impl From<Unreadable> for AppError {
+    fn from(_: Unreadable) -> Self {
+        Self::Conflict("The file is not a readable PDF".into())
+    }
 }
 
 fn extract_page(file_name: String, pdf: Vec<u8>, requested: i64) -> Result<SourcePage, Unreadable> {

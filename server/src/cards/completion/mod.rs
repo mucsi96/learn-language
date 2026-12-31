@@ -416,8 +416,5 @@ async fn ask<T: Send + 'static>(
 ) -> Result<BestAnswer<T>, AppError> {
     chat_answers::best_answer(ai, pool, models, task, question, read)
         .await
-        .map_err(|failed| match failed.billing {
-            Some(provider) => AppError::ProviderBilling(provider),
-            None => AppError::Conflict(failed.to_string().into()),
-        })
+        .map_err(AppError::from)
 }

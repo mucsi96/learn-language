@@ -60,7 +60,11 @@ pub fn question(subject: &Subject, count: usize) -> Question {
         "required": ["scenes"],
         "additionalProperties": false,
     });
-    Question { prompt, schema }
+    Question {
+        prompt,
+        pictures: Vec::new(),
+        schema,
+    }
 }
 
 #[derive(Deserialize)]

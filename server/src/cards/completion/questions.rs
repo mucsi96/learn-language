@@ -227,6 +227,7 @@ fn question(instructions: &str, card: &Value, property: &str, schema: &Value) ->
              \n\
              {card}"
         ),
+        pictures: Vec::new(),
         schema: json!({
             "type": "object",
             "properties": { property: schema },
