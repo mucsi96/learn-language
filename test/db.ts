@@ -946,16 +946,23 @@ export async function deleteStudySessions(sourceId: string): Promise<void> {
   await pool.query(`DELETE FROM learn_language.study_sessions WHERE source_id = $1`, [sourceId]);
 }
 
-/** A picture of an example as the tests arrange it: PNG bytes under the identifier `id` (a UUID). */
-export type ExampleImageRow = { id: string; png: Buffer };
+/** A picture of an example as the tests arrange it: PNG bytes under the identifier `id` (a UUID), by default a new one. */
+export type ExampleImageRow = { id?: string; png: Buffer };
 
-/** Stores the PNG picture `png` under `id`, for a vocabulary card's example to refer to. */
-export async function createExampleImage({ id, png }: ExampleImageRow): Promise<void> {
+/** Stores the PNG picture `png` under `id`, for a card's example to refer to. Returns its id. */
+export async function createExampleImage({ id = randomUUID(), png }: ExampleImageRow): Promise<string> {
   await pool.query(
     `INSERT INTO learn_language.example_images (id, content_type, data, created_at)
      VALUES ($1, 'image/png', $2, now() AT TIME ZONE 'UTC')`,
     [id, png],
   );
+  return id;
+}
+
+/** The identifiers of every stored picture, in no particular order. */
+export async function exampleImageIds(): Promise<string[]> {
+  const { rows } = await pool.query<{ id: string }>("SELECT id FROM learn_language.example_images");
+  return rows.map(({ id }) => id);
 }
 
 /** Makes the product remember whether front audio is on: whether the Hungarian texts of cards need audio. */

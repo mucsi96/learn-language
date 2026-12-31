@@ -43,6 +43,8 @@ mod typing_practice;
 pub mod usage_limits;
 mod voices;
 
+pub use cards::remove_unused_pictures;
+
 /// What handlers share. Each field is extracted on its own with `State<T>`.
 #[derive(Clone, FromRef)]
 pub struct AppState {

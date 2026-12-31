@@ -19,7 +19,7 @@ mod store;
 
 pub use generation::RunningJobs;
 pub use illustration::{ImageCalls, NewPicture, illustrate, pictures_to_make};
-pub use store::add;
+pub use store::{add, delete_all_but};
 
 pub fn routes() -> Router<AppState> {
     Router::new().route("/images/{id}", get(picture)).route(

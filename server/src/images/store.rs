@@ -51,6 +51,17 @@ pub async fn add(
     Ok(())
 }
 
+/// Deletes every picture but those with the identifiers `kept` for good. Returns
+/// how many it deleted.
+pub async fn delete_all_but(
+    conn: &mut AsyncPgConnection,
+    kept: &[Uuid],
+) -> diesel::QueryResult<usize> {
+    diesel::delete(example_images::table.filter(example_images::id.ne_all(kept)))
+        .execute(conn)
+        .await
+}
+
 /// A picture asked for, and what became of it.
 #[derive(Queryable, Selectable)]
 #[diesel(table_name = image_generation_jobs)]
