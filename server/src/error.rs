@@ -10,6 +10,7 @@ use serde::Serialize;
 use tokio::task::JoinError;
 
 use crate::ai::{self, AiError};
+use crate::chat_answers::AllFailed;
 use crate::provider_billing::BillingProvider;
 
 type Source = Box<dyn std::error::Error + Send + Sync>;
@@ -117,6 +118,15 @@ impl From<AiError> for AppError {
         match error {
             AiError::Billing { provider, .. } => Self::ProviderBilling(provider),
             AiError::Unanswered(_) => Self::unavailable(error),
+        }
+    }
+}
+
+impl From<AllFailed> for AppError {
+    fn from(failed: AllFailed) -> Self {
+        match failed.billing {
+            Some(provider) => Self::ProviderBilling(provider),
+            None => Self::Conflict(failed.to_string().into()),
         }
     }
 }

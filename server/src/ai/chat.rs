@@ -1,8 +1,11 @@
+use std::iter;
 use std::time::Duration;
 
+use base64::Engine;
+use base64::prelude::BASE64_STANDARD;
 use serde_json::{Value, json};
 
-use super::{AiClient, AiError, token_count};
+use super::{AiClient, AiError, Picture, token_count};
 use crate::chat_model_settings::{ChatModel, Provider};
 
 /// Leaves room for models that think before they answer.
@@ -29,18 +32,25 @@ pub struct Tokens {
 }
 
 impl AiClient {
-    /// Asks `model` for JSON that follows `schema`. The answered text can
-    /// still be anything, so the caller has to parse it.
+    /// Asks `model` for JSON that follows `schema`. It sees the `pictures` before
+    /// it reads the `prompt`. The answered text can still be anything, so the
+    /// caller has to parse it.
     pub(crate) async fn ask(
         &self,
         model: &ChatModel,
         prompt: &str,
+        pictures: &[Picture],
         schema: &Value,
     ) -> Result<ChatAnswer, AiError> {
         match model.provider {
-            Provider::OpenAi | Provider::Xai => self.ask_responses(model, prompt, schema).await,
-            Provider::Anthropic => self.ask_messages(model, prompt, schema).await,
-            Provider::Google => self.ask_generate_content(model, prompt, schema).await,
+            Provider::OpenAi | Provider::Xai => {
+                self.ask_responses(model, prompt, pictures, schema).await
+            }
+            Provider::Anthropic => self.ask_messages(model, prompt, pictures, schema).await,
+            Provider::Google => {
+                self.ask_generate_content(model, prompt, pictures, schema)
+                    .await
+            }
         }
     }
 
@@ -49,6 +59,7 @@ impl AiClient {
         &self,
         model: &ChatModel,
         prompt: &str,
+        pictures: &[Picture],
         schema: &Value,
     ) -> Result<ChatAnswer, AiError> {
         let mut format = json!({ "type": "json_schema", "name": "answer", "schema": schema });
@@ -59,7 +70,7 @@ impl AiClient {
         // Not stored at the provider: the prompts hold the learner's sentences.
         let request = json!({
             "model": model.name,
-            "input": prompt,
+            "input": responses_input(prompt, pictures),
             "store": false,
             "text": { "format": format },
         });
@@ -82,12 +93,13 @@ impl AiClient {
         &self,
         model: &ChatModel,
         prompt: &str,
+        pictures: &[Picture],
         schema: &Value,
     ) -> Result<ChatAnswer, AiError> {
         let request = json!({
             "model": model.name,
             "max_tokens": ANTHROPIC_MAX_TOKENS,
-            "messages": [{ "role": "user", "content": prompt }],
+            "messages": [{ "role": "user", "content": messages_content(prompt, pictures) }],
             "output_config": { "format": { "type": "json_schema", "schema": schema } },
         });
         let answer = self
@@ -105,10 +117,11 @@ impl AiClient {
         &self,
         model: &ChatModel,
         prompt: &str,
+        pictures: &[Picture],
         schema: &Value,
     ) -> Result<ChatAnswer, AiError> {
         let request = json!({
-            "contents": [{ "role": "user", "parts": [{ "text": prompt }] }],
+            "contents": [{ "role": "user", "parts": generate_content_parts(prompt, pictures) }],
             "generationConfig": {
                 "responseFormat": {
                     "text": { "mimeType": "APPLICATION_JSON", "schema": schema },
@@ -124,6 +137,58 @@ impl AiClient {
             tokens: generate_content_tokens(&answer["usageMetadata"]),
         })
     }
+}
+
+/// The question for the Responses API: a plain text, or a message with pictures.
+fn responses_input(prompt: &str, pictures: &[Picture]) -> Value {
+    if pictures.is_empty() {
+        return json!(prompt);
+    }
+    let images = pictures.iter().map(|picture| {
+        let Picture { content_type, .. } = picture;
+        let data = base64(picture);
+        json!({
+            "type": "input_image",
+            "image_url": format!("data:{content_type};base64,{data}"),
+            "detail": "high",
+        })
+    });
+    let text = json!({ "type": "input_text", "text": prompt });
+    let content: Vec<Value> = images.chain(iter::once(text)).collect();
+    json!([{ "role": "user", "content": content }])
+}
+
+/// The question for the Messages API: a plain text, or blocks with pictures.
+fn messages_content(prompt: &str, pictures: &[Picture]) -> Value {
+    if pictures.is_empty() {
+        return json!(prompt);
+    }
+    let images = pictures.iter().map(|picture| {
+        let source = json!({
+            "type": "base64",
+            "media_type": picture.content_type,
+            "data": base64(picture),
+        });
+        json!({ "type": "image", "source": source })
+    });
+    let text = json!({ "type": "text", "text": prompt });
+    images.chain(iter::once(text)).collect()
+}
+
+/// The question for the Gemini API, which always has parts.
+fn generate_content_parts(prompt: &str, pictures: &[Picture]) -> Value {
+    let images = pictures.iter().map(|picture| {
+        json!({
+            "inlineData": { "mimeType": picture.content_type, "data": base64(picture) },
+        })
+    });
+    images
+        .chain(iter::once(json!({ "text": prompt })))
+        .collect()
+}
+
+fn base64(picture: &Picture) -> String {
+    BASE64_STANDARD.encode(&picture.data)
 }
 
 /// The items of a list in an answer, none when there is no list.

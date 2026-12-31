@@ -68,7 +68,11 @@ pub fn question(lookup: &Lookup, level: LanguageLevel) -> Question {
         "required": ["baseForm", "translation", "example", "exampleTranslation", "forms"],
         "additionalProperties": false,
     });
-    Question { prompt, schema }
+    Question {
+        prompt,
+        pictures: Vec::new(),
+        schema,
+    }
 }
 
 /// What a model tells about a word.

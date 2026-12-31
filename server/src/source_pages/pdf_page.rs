@@ -1,16 +1,27 @@
-//! Finds the glyphs of one page of a PDF. The only module that knows the PDF
-//! library.
+//! Finds the glyphs of one page of a PDF, and draws areas of it. The only module
+//! that knows the PDF library.
 
-use hayro_interpret::font::GlyphRun;
-use hayro_interpret::hayro_cmap::BfString;
-use hayro_interpret::hayro_syntax::Pdf;
-use hayro_interpret::kurbo::{Affine, BezPath, Rect};
-use hayro_interpret::{
+use hayro::hayro_interpret::font::GlyphRun;
+use hayro::hayro_interpret::hayro_cmap::BfString;
+use hayro::hayro_interpret::hayro_syntax::Pdf;
+use hayro::hayro_interpret::hayro_syntax::page::Page;
+use hayro::hayro_interpret::kurbo::{Affine, BezPath, Rect};
+use hayro::hayro_interpret::{
     BlendMode, ClipPath, Context, Device, DrawMode, DrawProps, Image, ImageDrawProps,
     InterpreterCache, InterpreterSettings, SoftMask, TransformExt, font, interpret_page,
 };
+use hayro::vello_cpu::color::palette::css::WHITE;
+use hayro::vello_cpu::{Pixmap, RasterizerSettings, RenderContext, Resources, TargetInit};
+use hayro::{RenderCache, RenderSettings, render_into};
+use serde::Deserialize;
 
 use super::pieces::Glyph;
+use crate::ai::Picture;
+
+/// How large areas are drawn: print stays sharp, and a chat model can read it.
+const PIXELS_PER_POINT: f32 = 4.0;
+/// The longest side of a picture. Chat models scale larger ones down.
+const MAX_PICTURE_SIDE: f32 = 2048.0;
 
 /// The file cannot be parsed, needs a password or has no pages.
 #[derive(Debug)]
@@ -57,6 +68,89 @@ pub fn read(pdf: Vec<u8>, requested: i64) -> Result<PdfPage, Unreadable> {
         height,
         glyphs: collector.glyphs,
     })
+}
+
+/// A part of a page that is not empty. Its edges are in points, from the page's
+/// top left corner, in the precision of the page's own size.
+#[derive(Clone, Copy, Deserialize)]
+#[serde(try_from = "Edges")]
+pub struct Area(Edges);
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Edges {
+    left: f32,
+    top: f32,
+    right: f32,
+    bottom: f32,
+}
+
+impl TryFrom<Edges> for Area {
+    type Error = &'static str;
+
+    fn try_from(edges: Edges) -> Result<Self, Self::Error> {
+        if edges.left < edges.right && edges.top < edges.bottom {
+            Ok(Self(edges))
+        } else {
+            Err("the area is empty")
+        }
+    }
+}
+
+/// Why areas of a page cannot be drawn.
+pub enum Undrawable {
+    /// The file cannot be parsed or needs a password.
+    Unreadable,
+    NoSuchPage,
+    /// An area reaches beyond the page.
+    OutsidePage,
+}
+
+/// Draws each of the `areas` of the page `number` of `pdf` as it is printed, and
+/// nothing of what is around it.
+pub fn pictures(pdf: Vec<u8>, number: usize, areas: &[Area]) -> Result<Vec<Picture>, Undrawable> {
+    let pdf = Pdf::new(pdf).map_err(|_| Undrawable::Unreadable)?;
+    let page = number
+        .checked_sub(1)
+        .and_then(|index| pdf.pages().get(index))
+        .ok_or(Undrawable::NoSuchPage)?;
+    let (width, height) = page.render_dimensions();
+    let is_on_page = |Area(edges): &Area| {
+        edges.left >= 0.0 && edges.top >= 0.0 && edges.right <= width && edges.bottom <= height
+    };
+    if !areas.iter().all(is_on_page) {
+        return Err(Undrawable::OutsidePage);
+    }
+    let cache = RenderCache::new();
+    Ok(areas.iter().map(|area| draw(page, &cache, area)).collect())
+}
+
+/// Draws the `area` on a white canvas of its size, with its corner at the origin.
+fn draw<'a>(page: &'a Page<'a>, cache: &RenderCache<'a>, Area(edges): &Area) -> Picture {
+    let (width, height) = (edges.right - edges.left, edges.bottom - edges.top);
+    let scale = PIXELS_PER_POINT.min(MAX_PICTURE_SIDE / width.max(height));
+    let pixels = |length: f32| (length * scale).round().max(1.0) as u16;
+    let mut canvas = RenderContext::new(pixels(width), pixels(height));
+    let to_corner = Affine::translate((-f64::from(edges.left), -f64::from(edges.top)));
+    render_into(
+        page,
+        cache,
+        &InterpreterSettings::default(),
+        &RenderSettings::default(),
+        &mut canvas,
+        Affine::scale(scale.into()) * to_corner * page.initial_transform(true).to_kurbo(),
+    );
+    canvas.flush();
+    let mut pixmap = Pixmap::new(canvas.width(), canvas.height());
+    let on_white = RasterizerSettings {
+        target_init: TargetInit::Clear(WHITE),
+        ..RasterizerSettings::default()
+    };
+    canvas.render_with(&mut pixmap, &mut Resources::default(), on_white);
+    Picture {
+        content_type: "image/png".to_owned(),
+        data: pixmap.into_png().expect("a PNG is written to memory"),
+    }
 }
 
 fn page_number(index: usize) -> Result<i32, Unreadable> {

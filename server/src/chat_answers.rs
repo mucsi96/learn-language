@@ -8,7 +8,7 @@ use serde::Serializer;
 use serde_json::{Map, Value};
 use uuid::Uuid;
 
-use crate::ai::{self, AiClient};
+use crate::ai::{self, AiClient, Picture};
 use crate::chat_model_settings::{ChatModel, ChatTask, TaskModels};
 use crate::db::DbPool;
 use crate::model_usage;
@@ -17,6 +17,8 @@ use crate::provider_billing::BillingProvider;
 /// What a chat model is asked, and the JSON schema its answer follows.
 pub struct Question {
     pub prompt: String,
+    /// What the prompt is about, in this order. Most questions need none.
+    pub pictures: Vec<Picture>,
     pub schema: Value,
 }
 
@@ -49,7 +51,12 @@ async fn answer_to_request<T>(
     question: &Question,
     read: impl FnOnce(&str) -> Option<T>,
 ) -> Result<T, Failure> {
-    let call = ai.ask(model, &question.prompt, &question.schema);
+    let call = ai.ask(
+        model,
+        &question.prompt,
+        &question.pictures,
+        &question.schema,
+    );
     let (answer, time) = model_usage::timed(call).await;
     let answer = answer?;
     let text = answer

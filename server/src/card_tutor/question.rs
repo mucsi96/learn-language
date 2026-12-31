@@ -89,7 +89,11 @@ pub fn question(
         "required": ["explanation"],
         "additionalProperties": false,
     });
-    Question { prompt, schema }
+    Question {
+        prompt,
+        pictures: Vec::new(),
+        schema,
+    }
 }
 
 /// Everything said so far, in its order, ending with what is `asked` now. A

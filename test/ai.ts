@@ -24,6 +24,14 @@ export function answerText(text: string, model?: string): Promise<void> {
   return post("control", model === undefined ? { text } : { modelTexts: { [model]: text } });
 }
 
+/** A word that a model finds in pictures of a page. */
+export type FoundWord = { word: string };
+
+/** Makes every chat model find these words in pictures of a page, or only `model`, by the provider's name for it. */
+export function answerWords(words: FoundWord[], model?: string): Promise<void> {
+  return answerText(JSON.stringify({ words }), model);
+}
+
 /** Makes every chat model answer with exactly `verdict` as JSON when asked to judge the typed answer `typed`. */
 export function judgeAnswer(typed: string, verdict: { correct: boolean; explanation?: string }): Promise<void> {
   return post("control", { checks: { [typed]: JSON.stringify(verdict) } });
@@ -242,6 +250,14 @@ export type SceneRequest = { material: { sentence: string } | { context: string 
 /** Every question for scenes the chat models were asked, in the order the requests came. */
 export async function sceneRequests(): Promise<SceneRequest[]> {
   return recorded<SceneRequest>("scenes");
+}
+
+/** A question for the words in pictures of a page: who was asked, the whole prompt, and the pictures, each as base64. */
+export type WordRequest = { model: string; prompt: string; pictures: { mimeType: string; data: string }[] };
+
+/** Every question for words in pictures the chat models were asked, one per model, in the order the requests came. */
+export async function wordRequests(): Promise<WordRequest[]> {
+  return recorded<WordRequest>("word-requests");
 }
 
 /** What the mock recorded under `/<endpoint>`. */

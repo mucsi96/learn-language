@@ -62,7 +62,11 @@ pub fn question(front: &str, back: &str, answer: &TypedAnswer, language: AiLangu
         "required": ["correct", "explanation"],
         "additionalProperties": false,
     });
-    Question { prompt, schema }
+    Question {
+        prompt,
+        pictures: Vec::new(),
+        schema,
+    }
 }
 
 /// The verdict in the answered `text`. `None` when it does not tell whether the

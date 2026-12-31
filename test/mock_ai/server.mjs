@@ -2,8 +2,8 @@
 // answers. Each provider is served under its own name, such as /openai. The
 // tests say what is answered (POST /control) and read what was asked
 // (GET /requests, GET /translations for the drafts' texts, GET /speakers for who
-// says their sentences, and GET /scenes for what pictures show); until they say
-// it, a call is refused with 503, and the account at ElevenLabs has no voices.
+// says their sentences, GET /scenes for what pictures show, and GET /word-requests
+// for the words in pictures of a page); until they say it, a call is refused with 503, and the account at ElevenLabs has no voices.
 // They can also have a call refused in the provider's own words, or not answered.
 // POST /hold and POST /release decide when a model or a voice answers, or when a
 // scene is drawn.
@@ -39,6 +39,8 @@ let translations;
 let speakerRequests;
 /** @type {{ material: { sentence: string } | { context: string }, prompt: string }[]} */
 let sceneRequests;
+/** @type {{ model: string, prompt: string, pictures: { mimeType: string, data: string }[] }[]} */
+let wordRequests;
 /**
  * What is held back until it is released: the answers of a model or a voice, by
  * the provider's name for it, what any voice reads, by the text, what any image
@@ -76,6 +78,7 @@ function reset() {
   translations = [];
   speakerRequests = [];
   sceneRequests = [];
+  wordRequests = [];
   [...held.keys()].forEach(release);
 }
 reset();
@@ -305,22 +308,48 @@ async function openAiTranscription({ model }) {
 const ok = (body) => ({ status: 200, body });
 const refusal = (status, message) => ({ status, body: { error: { message } } });
 
+// A question with pictures has them before its text, each as base64.
+
 /** A question to OpenAI or xAI. */
-const responsesQuestion = ({ model, input, text }) => ({ model, prompt: input, schema: text.format.schema });
+function responsesQuestion({ model, input, text }) {
+  const parts = typeof input === "string" ? [{ type: "input_text", text: input }] : input[0].content;
+  return {
+    model,
+    prompt: parts.find(({ type }) => type === "input_text").text,
+    pictures: parts
+      .filter(({ type }) => type === "input_image")
+      .map(({ image_url }) => {
+        const [, mimeType, data] = image_url.match(/^data:([^;]+);base64,(.+)$/);
+        return { mimeType, data };
+      }),
+    schema: text.format.schema,
+  };
+}
 
 /** A question to Anthropic. */
-const messagesQuestion = ({ model, messages, output_config }) => ({
-  model,
-  prompt: messages[0].content,
-  schema: output_config.format.schema,
-});
+function messagesQuestion({ model, messages, output_config }) {
+  const { content } = messages[0];
+  const blocks = typeof content === "string" ? [{ type: "text", text: content }] : content;
+  return {
+    model,
+    prompt: blocks.find(({ type }) => type === "text").text,
+    pictures: blocks
+      .filter(({ type }) => type === "image")
+      .map(({ source }) => ({ mimeType: source.media_type, data: source.data })),
+    schema: output_config.format.schema,
+  };
+}
 
 /** A question to Google, which has the model in the path. */
-const generateContentQuestion = ({ contents, generationConfig }, { path }) => ({
-  model: path.match(/([^/]+):generateContent$/)[1],
-  prompt: contents[0].parts[0].text,
-  schema: generationConfig.responseFormat.text.schema,
-});
+function generateContentQuestion({ contents, generationConfig }, { path }) {
+  const { parts } = contents[0];
+  return {
+    model: path.match(/([^/]+):generateContent$/)[1],
+    prompt: parts.find(({ text }) => text !== undefined).text,
+    pictures: parts.flatMap(({ inlineData }) => (inlineData ? [inlineData] : [])),
+    schema: generationConfig.responseFormat.text.schema,
+  };
+}
 
 /** What a question is about: its last line, if that is JSON. */
 function materialOf(prompt) {
@@ -360,13 +389,14 @@ function arrangedAnswer(model, { property, texts, isTranslation }) {
  * tests have said what the chat models answer.
  */
 const arranged = (read, chat) => async (body, address) => {
-  const { model, prompt, schema } = read(body, address);
+  const { model, prompt, pictures, schema } = read(body, address);
   const material = materialOf(prompt);
   // Only a question to judge a typed answer has one.
   const typed = material?.learnerAnswer;
   // Other questions can be about a sentence, too, so the answer asked for tells them apart.
   const asksForScenes = "scenes" in schema.properties;
   if (asksForScenes) sceneRequests.push({ material, prompt });
+  if ("words" in schema.properties) wordRequests.push({ model, prompt, pictures });
   const asked = material && typed === undefined && !asksForScenes ? draftAsked(material, schema) : undefined;
   if (asked?.isTranslation) translations.push({ language: asked.property, texts: asked.texts, prompt });
   if (asked?.property === "speaker") speakerRequests.push({ sentence: asked.texts[0], prompt });
@@ -449,6 +479,8 @@ function answer(method, url, headers, body) {
       return ok(speakerRequests);
     case "GET /scenes":
       return ok(sceneRequests);
+    case "GET /word-requests":
+      return ok(wordRequests);
     case "POST /reset":
       reset();
       return ok({});

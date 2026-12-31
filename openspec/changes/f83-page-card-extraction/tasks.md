@@ -5,7 +5,7 @@
 
 ## 1. Finding the words in areas of a page
 
-- [ ] 1.1 The server finds the words in areas of a page. `hayro` in place of `hayro-interpret`; `pdf_page::pictures`; `pictures` in `Question` and `ai::ask`, in the request shapes of all four providers; `From<AllFailed> for AppError`, also used by `cards/completion`; `POST /api/source-page/words` with a question for the dictionary forms (`word` only; forms and examples follow in group 3). Mock and helpers: requests with pictures, `wordRequests`, `answerWords`. Verify in words api with "refuses to find words without permission to create decks", which also finds the words as a learner who may, and "refuses requests that make no sense". Scenarios: Finding words requires permission to create decks; Requests that make no sense.
+- [x] 1.1 The server finds the words in areas of a page. `hayro` in place of `hayro-interpret`; `pdf_page::pictures`; `pictures` in `Question` and `ai::ask`, in the request shapes of all four providers; `From<AllFailed> for AppError`, also used by `cards/completion`; `POST /api/source-page/words` with a question for the dictionary forms (`word` only; forms and examples follow in group 3). Mock and helpers: requests with pictures, `wordRequests`, `answerWords`. Verify in words api with "refuses to find words without permission to create decks", which also finds the words as a learner who may, and "refuses requests that make no sense". Scenarios: Finding words requires permission to create decks; Requests that make no sense.
 
 ## 2. Selecting areas and seeing the words found
 
