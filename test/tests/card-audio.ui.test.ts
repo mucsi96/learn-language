@@ -53,6 +53,7 @@ import {
   deleteCard,
   getCard,
   rememberAudioCalls,
+  rememberCalls,
   rememberedCalls,
   rememberedFrontAudio,
   rememberedUsage,
@@ -78,6 +79,8 @@ const reviewCard = (page: Page, word: string) => page.getByRole("article", { nam
 const approveButton = (page: Page, word: string) =>
   reviewCard(page, word).getByRole("button", { name: "Mark as reviewed", exact: true });
 const counter = (page: Page) => page.getByRole("status", { name: /^Remaining cards/ });
+/** The text that says why no audio can be made today. */
+const limitReached = (page: Page) => page.getByText(/^Daily audio limit reached/);
 
 /** The moment `days` days ago, or to come when negative. */
 const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
@@ -91,6 +94,21 @@ async function openReviewPage(page: Page, open = load): Promise<void> {
   await open(page, reviewAddress);
   await (await counting).finished();
   await expect(page.getByRole("heading", { level: 1, name: "Cards In Review", exact: true })).toBeVisible();
+}
+
+/** Checks that audio for `count` cards is offered but unavailable, and that `notice` says why. */
+async function expectLimitReached(page: Page, count: number, notice: string): Promise<void> {
+  await expect(generateButton(page)).toHaveText(`Generate audio for ${count} cards`);
+  await expect(generateButton(page)).toBeDisabled();
+  await expect(limitReached(page)).toHaveText(notice);
+  await expect(generateButton(page)).toHaveAccessibleDescription(notice);
+}
+
+/** Checks that audio for `count` cards is offered and available. */
+async function expectAvailable(page: Page, count: number): Promise<void> {
+  await expect(generateButton(page)).toHaveText(`Generate audio for ${count} cards`);
+  await expect(generateButton(page)).toBeEnabled();
+  await expect(limitReached(page)).toHaveCount(0);
 }
 
 /** Checks how many texts are being read and how many wait for their turn. */
@@ -487,6 +505,8 @@ test("the button appears once the last card left to approve is deleted", async (
 test("reports that counting failed and keeps the page", async ({ page }) => {
   await createVocabularyCard({ id: "sehen", readiness: "IN_REVIEW", word: "sehen" });
   await createReviewed({ id: "hoeren", word: "hören" });
+  await createReviewedSentences(morgen);
+  await setAudioLimits({ daily: 2 });
   await page.route("**/api/cards/missing-audio", (route) =>
     route.fulfill({ status: 503, json: { error: "Service unavailable" } }),
   );
@@ -496,6 +516,7 @@ test("reports that counting failed and keeps the page", async ({ page }) => {
   await expect(notifications(page).getByRole("listitem")).toHaveText(/^An error occurred\.\s*Service unavailable$/);
   await expect(germanWords(page)).toHaveValue("sehen");
   await expect(generateButton(page)).toHaveCount(0);
+  await expect(limitReached(page)).toHaveCount(0);
 });
 
 test("all four texts of a card get audio", async ({ page }) => {
@@ -1709,6 +1730,89 @@ test("a refused text leaves room in the daily limit", async ({ page }) => {
   expect(await audioCallTimes()).toHaveLength(2);
 });
 
+test("makes audio that just fits the daily limit", async ({ page }) => {
+  await createBothVoices();
+  await setAudioLimits({ daily: 5 });
+  await rememberAudioCalls(1);
+  await createReviewed(verstehen);
+
+  await openReviewPage(page);
+
+  await expectAvailable(page, 1);
+
+  await generateButton(page).click();
+
+  await expectSuccess(page, 1);
+  expect(await audioCallTimes()).toHaveLength(5);
+});
+
+test("offers no audio when one text is too many", async ({ page }) => {
+  await createBothVoices();
+  await setAudioLimits({ daily: 5 });
+  await rememberAudioCalls(2);
+  await createReviewed(verstehen);
+
+  await openReviewPage(page);
+
+  await expectLimitReached(page, 1, "Daily audio limit reached (2/5 used, 4 needed)");
+});
+
+test("needs room only for texts that would be read", async ({ page }) => {
+  await createVoices([germanVoice]);
+  await setFrontAudio(false);
+  await setAudioLimits({ daily: 2 });
+  await rememberAudioCalls(2);
+  await createReviewed({
+    ...haus,
+    examples: [{ german: "Das Haus ist groß.", hungarian: "A ház nagy.", chosen: true }],
+  });
+  await createCardAudio({ cardId: "haus-haz", text: "Haus", language: "de" });
+  await createReviewed(hund);
+
+  await openReviewPage(page);
+
+  await expectLimitReached(page, 2, "Daily audio limit reached (2/2 used, 2 needed)");
+});
+
+test("the daily limit counts audio calls since midnight UTC", async ({ page }) => {
+  await createVoices([germanVoice]);
+  await createReviewedSentences(morgen);
+  const midnight = new Date(new Date().setUTCHours(0, 0, 0, 0));
+  const lastMinuteOfYesterday = new Date(midnight.getTime() - 60_000);
+  const reading = { model: "eleven_v3", type: "AUDIO", task: "AUDIO_GENERATION", createdAt: lastMinuteOfYesterday };
+  const picture = { model: "gpt-image-2.6-flare-medium", type: "IMAGE", task: "IMAGE_GENERATION" };
+  await rememberCalls([
+    reading,
+    reading,
+    { model: "gpt-transcribe", type: "AUDIO", task: "TRANSCRIPTION", createdAt: midnight },
+    ...Array(10).fill({ model: "gpt-5.6-sol", createdAt: midnight }),
+    ...Array(3).fill({ ...picture, createdAt: midnight }),
+  ]);
+
+  await setAudioLimits({ daily: 2 });
+  await openReviewPage(page);
+
+  await expectAvailable(page, 1);
+
+  await setAudioLimits({ daily: 1 });
+  await openReviewPage(page);
+
+  await expectLimitReached(page, 1, "Daily audio limit reached (1/1 used, 1 needed)");
+});
+
+test("checks the daily limit again after making audio", async ({ page }) => {
+  await createBothVoices();
+  await setAudioLimits({ daily: 4 });
+  await createReviewed({ ...haus, due: daysAgo(2) });
+  await createReviewed({ ...hund, due: daysAgo(1) });
+  await refuseSpeech(["kutya"]);
+
+  await generateAudio(page, 2);
+  await closeDialog(page);
+
+  await expectLimitReached(page, 1, "Daily audio limit reached (3/4 used, 2 needed)");
+});
+
 test("the dialog stays until all cards are finished", async ({ page }) => {
   await createVoices([germanVoice]);
   await createReviewed({ id: "haus", word: "Haus" });
@@ -2314,5 +2418,31 @@ test.describe("on a phone", () => {
     await closeButton(page).tap();
 
     await expect(audioDialog(page)).toHaveCount(0);
+  });
+
+  test("the daily limit's notice fits a phone screen", async ({ page }) => {
+    await createVoices([germanVoice]);
+    await setAudioLimits({ daily: 1 });
+    await rememberAudioCalls(1);
+    await createInReview({ id: "sehen", word: "sehen" });
+    await createReviewedSentences(morgen);
+
+    await openReviewPage(page);
+
+    await expectLimitReached(page, 1, "Daily audio limit reached (1/1 used, 1 needed)");
+    await expect(counter(page)).toHaveText("1");
+    for (const element of [generateButton(page), limitReached(page), counter(page)]) {
+      await expect(element).toBeInViewport({ ratio: 1 });
+    }
+    await expectReadableTogether([limitReached(page), counter(page)]);
+    const button = await edges(generateButton(page));
+    const notice = await edges(limitReached(page));
+    const { left } = await edges(counter(page));
+    expect(button.bottom).toBeLessThanOrEqual(notice.top);
+    expect(button.right).toBeLessThanOrEqual(left);
+    expect(notice.right).toBeLessThanOrEqual(left);
+    // Both in the row that stays at the top, which is as high as without the notice.
+    expect(notice.bottom - button.top).toBeLessThanOrEqual(56);
+    await expectNoSidewaysScrolling(page);
   });
 });

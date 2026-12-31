@@ -79,33 +79,31 @@ export function useSaveImageLimit() {
   })
 }
 
-/** How many pictures were made today, since midnight UTC, and how many may be; 0 is no limit. */
-type DailyImages = {
+/** How many pictures or texts were made today, since midnight UTC, and how many may be; 0 is no limit. */
+export type Today = {
   calls: number
   limit: number
 }
 
-const dailyImagesKey = ["image-limits", "today"]
+const todayKey = ["image-limits", "today"]
 
 /**
  * Today's pictures and their limit once it is reached, else `undefined`, also
  * while that is not known: the server refuses pictures beyond the limit anyway.
  */
-export function useDailyImageLimit(): DailyImages | undefined {
+export function useDailyImageLimit(): Today | undefined {
   const { data } = useQuery({
-    queryKey: dailyImagesKey,
-    queryFn: () => fetchApi<DailyImages>("/api/image-limits/today"),
+    queryKey: todayKey,
+    queryFn: () => fetchApi<Today>("/api/image-limits/today"),
     // A page opened later must not start with what was true before.
     gcTime: 0,
     // Learners who may only read decks are refused, which is no matter for them.
     meta: { silent: true },
   })
-  return data && data.limit > 0 && data.calls >= data.limit
-    ? data
-    : undefined
+  return data && data.limit > 0 && data.calls >= data.limit ? data : undefined
 }
 
 /** Checks now, for when pictures were made or refused. */
 export function refreshDailyImageLimit(queryClient: QueryClient) {
-  return queryClient.invalidateQueries({ queryKey: dailyImagesKey })
+  return queryClient.invalidateQueries({ queryKey: todayKey })
 }

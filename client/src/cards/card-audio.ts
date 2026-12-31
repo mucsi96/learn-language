@@ -1,4 +1,5 @@
 import { queryOptions, useQuery } from "@tanstack/react-query"
+import type { Today } from "@/image-limits/api"
 import { fetchApi, fetchFile } from "@/lib/api"
 import type { Gender, Language } from "@/voices/api"
 
@@ -24,6 +25,14 @@ export type CardMissingAudio = {
   missing: MissingText[]
 }
 
+/** What was counted at one moment. */
+type MissingAudio = {
+  /** Earliest due first. */
+  cards: CardMissingAudio[]
+  /** Today's audio calls and their limit. */
+  today: Today
+}
+
 /** A text of a card as the learner's voice `voiceId` has read it. */
 export type Recording = {
   voiceId: number
@@ -33,22 +42,22 @@ export type Recording = {
 }
 
 /**
- * The cards of all sources that miss audio, earliest due first. They are asked
- * for each time the page is opened, again once no listed card is left to
- * approve, and again with `countAgain`. `cards` is `undefined` while they are
+ * The cards of all sources that miss audio, with today's audio calls. They are
+ * asked for each time the page is opened, again once no listed card is left to
+ * approve, and again with `countAgain`. `counted` is `undefined` while they are
  * loading and when loading failed, also again.
  */
 export function useCardsMissingAudio() {
   const { data, isFetching, isError, refetch } = useQuery({
     // Not below `["cards", …]`, the lists of one source each.
     queryKey: ["cards-missing-audio"],
-    queryFn: () => fetchApi<CardMissingAudio[]>("/api/cards/missing-audio"),
+    queryFn: () => fetchApi<MissingAudio>("/api/cards/missing-audio"),
     staleTime: Infinity,
     gcTime: 0,
   })
   return {
-    // The query keeps the cards it had before, which are outdated by then.
-    cards: isFetching || isError ? undefined : data,
+    // The query keeps what it had before, which is outdated by then.
+    counted: isFetching || isError ? undefined : data,
     countAgain: () => void refetch(),
   }
 }

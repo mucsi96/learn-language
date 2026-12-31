@@ -1,3 +1,4 @@
+import { useId } from "react"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { Spinner } from "@/components/ui/spinner"
@@ -62,18 +63,42 @@ export function CardsInReviewPage() {
 
 /**
  * Offers to generate audio while cards miss it, and shows how far that is. It
- * is not offered before the cards are counted, nor when counting failed.
+ * is not offered before the cards are counted, nor when counting failed. When the
+ * texts to be read are more than the daily limit leaves, the button is
+ * unavailable and a text below it says why; both fit the height of the row.
  */
 function AudioGeneration() {
-  const { cards, countAgain } = useCardsMissingAudio()
+  const noticeId = useId()
+  const { counted, countAgain } = useCardsMissingAudio()
   const { progress, start, close } = useAudioMaking(countAgain)
 
   if (progress) return <AudioDialog progress={progress} onClose={close} />
-  if (!cards?.length) return null
+  if (!counted?.cards.length) return null
+  const { cards, today } = counted
+  const needed = cards.reduce((sum, { missing }) => sum + missing.length, 0)
+  const isBeyondLimit = today.limit > 0 && today.calls + needed > today.limit
   return (
-    <Button aria-label="Generate audio for cards" onClick={() => start(cards)}>
-      Generate audio for {cards.length} cards
-    </Button>
+    <div className="flex min-w-0 flex-col items-start gap-0.5">
+      <Button
+        aria-label="Generate audio for cards"
+        aria-describedby={isBeyondLimit ? noticeId : undefined}
+        size={isBeyondLimit ? "sm" : "default"}
+        disabled={isBeyondLimit}
+        onClick={() => start(cards)}
+      >
+        Generate audio for {cards.length} cards
+      </Button>
+      {isBeyondLimit && (
+        // So small that numbers of three digits still fit one line on a phone.
+        <p
+          id={noticeId}
+          className="text-[0.6875rem] leading-4 tracking-tight text-muted-foreground"
+        >
+          Daily audio limit reached ({today.calls}/{today.limit} used, {needed}{" "}
+          needed)
+        </p>
+      )}
+    </div>
   )
 }
 
