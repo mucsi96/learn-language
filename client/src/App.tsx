@@ -19,6 +19,7 @@ import { startingFilters, type UsageFilters } from "@/model-usage/usage-filters"
 import { ProfileMenu } from "@/profile/ProfileMenu"
 import { BillingAlerts } from "@/provider-billing/BillingAlerts"
 import { isSettingsPath, SettingsPage } from "@/settings/SettingsPage"
+import { SourcePageViewer } from "@/source-pages/SourcePageViewer"
 import { JsonSourcePage } from "@/sources/JsonSourcePage"
 import { SourcesPage } from "@/sources/SourcesPage"
 import { usePomodoro } from "@/study/pomodoro"
@@ -149,6 +150,17 @@ function page(
   if (cardsPageOf !== null) {
     return <CardsPage key={cardsPageOf} sourceId={cardsPageOf} />
   }
+  const sourcePage = sourcePageIn(pathname)
+  if (sourcePage !== null) {
+    const { sourceId, page } = sourcePage
+    return (
+      <SourcePageViewer
+        key={sourceId}
+        sourceId={sourceId}
+        requestedPage={page}
+      />
+    )
+  }
   const cardPageOf = cardIn(pathname)
   if (cardPageOf !== null) {
     const { sourceId, cardId } = cardPageOf
@@ -195,6 +207,29 @@ function cardIn(pathname: string): { sourceId: string; cardId: string } | null {
     pathname
   )
   return segments && { sourceId: segments[0], cardId: segments[1] }
+}
+
+/**
+ * The page of a source's PDF that the path `/sources/<sourceId>/pages/<page>`
+ * names, or `null` when it is not such a path or the identifier is not validly
+ * encoded. The page is any whole number, also one outside the PDF, cut to those
+ * JavaScript counts exactly.
+ */
+function sourcePageIn(
+  pathname: string
+): { sourceId: string; page: number } | null {
+  const segments = decodedSegments(
+    /^\/sources\/([^/]*)\/pages\/(-?\d+)$/,
+    pathname
+  )
+  if (!segments) {
+    return null
+  }
+  const page = Math.min(
+    Math.max(Number(segments[1]), Number.MIN_SAFE_INTEGER),
+    Number.MAX_SAFE_INTEGER
+  )
+  return { sourceId: segments[0], page }
 }
 
 /**
