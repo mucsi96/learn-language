@@ -1,9 +1,10 @@
 # The app as it runs in production, behind Traefik, the only entry point for
-# the tests, except for the server's /internal routes: apps in the same cluster
-# call those on the server itself, so its port is published too. PostgreSQL and
-# the mocks (OIDC and AI providers) are also published on the host, for the
-# test helpers only. scripts/pod_up.sh renders this file with a pod name per
-# checkout and publishes each containerPort on a host port Podman picks.
+# the tests, except for the server's /internal and health routes: apps in the
+# same cluster and the platform call those on the server itself, so its port is
+# published too. PostgreSQL and the mocks (OIDC and AI providers) are also
+# published on the host, for the test helpers only. scripts/pod_up.sh renders
+# this file with a pod name per checkout and publishes each containerPort on a
+# host port Podman picks.
 apiVersion: v1
 kind: Pod
 metadata:

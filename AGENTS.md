@@ -75,6 +75,10 @@ When filling in its templates, use these Learn Language values:
 - Pushes to `main` and `rewrite` write the caches; pull requests only read them. Playwright's
   browser isn't cached.
 
+The server answers "alive" and "ready" separately, where the skill describes `/healthz` for both:
+`/healthz` asks nothing else, not even the database, and `/readyz` reports what the server needs from
+others. `scripts/deploy.sh` sets `health.readinessPath=/readyz` for it.
+
 Releases and deployment are switched off: every job that can publish or deploy is gated by
 `if: vars.DEPLOY_ENABLED == 'true'`, a repository variable only the owner sets.
 
