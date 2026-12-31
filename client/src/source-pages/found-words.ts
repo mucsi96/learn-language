@@ -4,6 +4,9 @@ import { contains, type Area, type Point } from "./areas"
 /** Areas confirmed together, and the words found in them; `null` until they are. */
 export type ConfirmedAreas = { areas: Area[]; words: FoundWord[] | null }
 
+/** What assistive technology says about a found word. */
+export const noCard = "Card does not exist"
+
 /** How far a text reaches above its baseline, in font sizes. */
 export const ascent = 0.95
 
