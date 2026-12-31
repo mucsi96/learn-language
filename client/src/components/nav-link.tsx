@@ -4,14 +4,20 @@ import { navigate } from "@/lib/location"
 
 /**
  * A link to a page of the app, followed without a reload. `state` is kept
- * with the history entry it adds.
+ * with the history entry it adds. A `disabled` link leads nowhere but keeps its
+ * role and the keyboard focus.
  */
 export function AppLink({
   href,
   state,
+  disabled = false,
   onClick,
   ...props
-}: ComponentProps<"a"> & { href: string; state?: unknown }) {
+}: ComponentProps<"a"> & {
+  href: string
+  state?: unknown
+  disabled?: boolean
+}) {
   function followInApp(event: MouseEvent<HTMLAnchorElement>) {
     onClick?.(event)
     // Let the browser handle new tabs and windows.
@@ -28,6 +34,9 @@ export function AppLink({
     navigate(href, { state })
   }
 
+  if (disabled) {
+    return <a {...props} role="link" aria-disabled="true" tabIndex={0} />
+  }
   return <a {...props} href={href} onClick={followInApp} />
 }
 

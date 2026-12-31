@@ -1,0 +1,80 @@
+import { ArrowLeft01Icon, ArrowRight01Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
+import { cardsPagePath } from "@/cards/api"
+import { AppLink } from "@/components/nav-link"
+import { buttonVariants } from "@/components/ui/button"
+import { Spinner } from "@/components/ui/spinner"
+import { pageTitle } from "@/lib/title"
+import { useSource } from "@/sources/api"
+import { sourcePagePath, useSourcePage } from "./api"
+import { PageContent } from "./PageContent"
+
+/**
+ * One page of a source's PDF, and the way to the pages around it.
+ * `requestedPage` may be outside the PDF, which shows its first or last page.
+ */
+export function SourcePageViewer({
+  sourceId,
+  requestedPage,
+}: {
+  sourceId: string
+  requestedPage: number
+}) {
+  const { data: source } = useSource(sourceId)
+  const { data, isPending, isPlaceholderData } = useSourcePage(
+    sourceId,
+    requestedPage
+  )
+  // While a page loads, the one before only tells how many pages there are.
+  const shownPage = isPlaceholderData ? undefined : data
+  const pageNumber = shownPage?.page ?? requestedPage
+  const isLastPage = data !== undefined && pageNumber >= data.pageCount
+
+  return (
+    <section className="flex flex-col gap-6">
+      <title>{pageTitle(`${pageNumber} / ${sourceId}`)}</title>
+      {/* Until the source is read, and for an unknown one, the identifier names the page. */}
+      <h1 className="font-heading text-2xl font-semibold break-words text-strong-foreground">
+        {source?.name ?? sourceId}
+      </h1>
+      <div className="flex items-center gap-2">
+        <AppLink
+          href={sourcePagePath(sourceId, pageNumber - 1)}
+          disabled={pageNumber <= 1}
+          aria-label="Previous page"
+          className={turnClassName}
+        >
+          <HugeiconsIcon icon={ArrowLeft01Icon} strokeWidth={2} aria-hidden />
+        </AppLink>
+        <AppLink
+          href={sourcePagePath(sourceId, pageNumber + 1)}
+          disabled={isLastPage}
+          aria-label="Next page"
+          className={turnClassName}
+        >
+          <HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} aria-hidden />
+        </AppLink>
+        <AppLink
+          href={cardsPagePath(sourceId)}
+          aria-label="View all cards"
+          className={buttonVariants({
+            variant: "outline",
+            className: "ml-auto",
+          })}
+        >
+          Cards
+        </AppLink>
+      </div>
+      {(isPending || isPlaceholderData) && (
+        <Spinner aria-label="Loading page" className="size-6 self-center" />
+      )}
+      {shownPage && <PageContent page={shownPage} />}
+    </section>
+  )
+}
+
+const turnClassName = buttonVariants({
+  variant: "outline",
+  size: "icon-lg",
+  className: "aria-disabled:pointer-events-none aria-disabled:opacity-50",
+})
