@@ -560,19 +560,6 @@ test("tells that the answer could not be checked", async ({ page }) => {
   expect(await rememberedCalls()).toEqual([]);
 });
 
-test("shows no notice with a primary model", async ({ page }) => {
-  await arrangeModel();
-  await judgeAnswer("The smallest deployable unit.", { correct: true });
-  await createCkadTyping();
-  await startStudying(page, "ckad-typing");
-
-  await enterAnswer(page, "The smallest deployable unit.");
-
-  await expect(tick(page)).toBeVisible();
-  await expect(typedText(page)).toHaveText("The smallest deployable unit.");
-  await expect(notice(page)).toHaveCount(0);
-});
-
 test("spaces alone are not checked", async ({ page }) => {
   await arrangeModel();
   await answerText(JSON.stringify({ correct: true }));
@@ -634,7 +621,7 @@ test("checks a corrected answer again", async ({ page }) => {
   await expect(page.getByText("A virtual machine is not a Pod.")).toHaveCount(0);
 });
 
-test("a right answer gets a green tick", async ({ page }) => {
+test("a right answer gets a green tick and no notice", async ({ page }) => {
   await arrangeModel();
   await judgeAnswer("the smallest deployable unit", { correct: true, explanation: "Both mean the same." });
   await createTypingSource("ckad-check-ok", "CKAD Check Ok");
@@ -650,6 +637,7 @@ test("a right answer gets a green tick", async ({ page }) => {
   expect(mark.left).toBeGreaterThanOrEqual(text.right);
   expect(mark.top).toBeLessThan(text.bottom);
   expect(mark.bottom).toBeGreaterThan(text.top);
+  await expect(notice(page)).toHaveCount(0);
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(page.getByText("Both mean the same.")).toHaveCount(0);
 });

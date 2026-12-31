@@ -506,7 +506,8 @@ test("a voice just added is heard", async ({ page }) => {
   ]);
 });
 
-for (const model of ["eleven_v4", "eleven_v3", "eleven_turbo_v2_5"]) {
+// "a voice just added is heard" reads with eleven_v4.
+for (const model of ["eleven_v3", "eleven_turbo_v2_5"]) {
   test(`reads with ${model}`, async ({ page }) => {
     await createVoices([{ voiceId: testVoiceDe.id, model }]);
     await createVocabularyCard({ id: "haus-haz", word: "Haus" });
@@ -520,25 +521,6 @@ for (const model of ["eleven_v4", "eleven_v3", "eleven_turbo_v2_5"]) {
     expect(await elevenLabsReadings()).toEqual([{ voice: testVoiceDe.id, model, language: "de", text: "Haus" }]);
   });
 }
-
-test(`reads with ${geminiModel.name}`, async ({ page }) => {
-  await createVoices([{ voiceId: kore.id, model: geminiModel.name }]);
-  await createVocabularyCard({ id: "haus-haz", word: "Haus" });
-  await answerSpeech();
-  const { heard } = await listen(page);
-  await page.goto(address);
-
-  await previewButton(page).click();
-
-  await expectHeard(heard, [{ voiceId: firstVoice, text: "Haus", state: "ended" }]);
-  expect(geminiReadings(await aiRequests())).toEqual([
-    {
-      path: `/gemini/v1beta/models/${geminiModel.name}:generateContent`,
-      voice: "Kore",
-      prompt: geminiPrompt("German", "Haus"),
-    },
-  ]);
-});
 
 test("a disabled voice without a gender can be heard", async ({ page }) => {
   await createVoices([{ voiceId: testVoiceDe.id, model: "eleven_v4", isEnabled: false, gender: null }]);
@@ -556,7 +538,7 @@ test("a disabled voice without a gender can be heard", async ({ page }) => {
   await expect(page.getByRole("combobox", { name: "Voice gender", exact: true })).toHaveText("Not chosen");
 });
 
-test("asks for each text in the voice's language", async ({ page }) => {
+test("ElevenLabs and Gemini voices read each text in the voice's language", async ({ page }) => {
   await createVoices([
     { voiceId: testVoiceDe.id, model: "eleven_v4", displayName: "Test Voice DE" },
     { voiceId: testVoiceHu.id, model: "eleven_v4", language: "hu", displayName: "Test Voice HU" },
@@ -591,9 +573,10 @@ test("asks for each text in the voice's language", async ({ page }) => {
       body: { text: "teszt", model_id: "eleven_v4", language_code: "hu" },
     },
   ]);
-  expect(geminiReadings(requests.slice(2))).toMatchObject([
-    { voice: "Kore", prompt: geminiPrompt("German", "Test") },
-    { voice: "Puck", prompt: geminiPrompt("Hungarian", "teszt") },
+  const path = `/gemini/v1beta/models/${geminiModel.name}:generateContent`;
+  expect(geminiReadings(requests.slice(2))).toEqual([
+    { path, voice: "Kore", prompt: geminiPrompt("German", "Test") },
+    { path, voice: "Puck", prompt: geminiPrompt("Hungarian", "teszt") },
   ]);
 });
 

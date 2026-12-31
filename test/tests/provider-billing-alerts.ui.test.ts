@@ -100,8 +100,17 @@ const usedUpQuota = geminiRefusal(
   "You exceeded your current quota, please check your plan and billing details. Retry in 30 seconds.",
 );
 
+/** The refusals that "names the provider whose chat model was refused" checks, and more than the alert. */
+const refusedChats = [
+  { provider: "Anthropic", reason: "low credit balance" },
+  { provider: "xAI", reason: "no credits yet" },
+  { provider: "Google Gemini", reason: "billing disabled" },
+] as const;
+
 for (const [provider, refusals] of Object.entries(billingRefusals) as [BillingProvider, Record<string, Refusal>][]) {
   for (const [reason, refusal] of Object.entries(refusals)) {
+    if (refusedChats.some((chat) => chat.provider === provider && chat.reason === reason)) continue;
+
     test(`a refusal raises one alert: ${provider}, ${reason}`, async ({ page }) => {
       await arrangeWork(provider);
       await refuseWork(refusedWork[provider], refusal);
@@ -114,16 +123,13 @@ for (const [provider, refusals] of Object.entries(billingRefusals) as [BillingPr
   }
 }
 
-for (const { provider, refusal } of [
-  { provider: "Anthropic", refusal: billingRefusals.Anthropic["low credit balance"] },
-  { provider: "xAI", refusal: billingRefusals.xAI["no credits yet"] },
-  { provider: "Google Gemini", refusal: billingRefusals["Google Gemini"]["billing disabled"] },
-] as const) {
-  test(`names the provider whose chat model was refused: ${provider}`, async ({ page }) => {
+for (const { provider, reason } of refusedChats) {
+  test(`names the provider whose chat model was refused: ${provider}, ${reason}`, async ({ page }) => {
+    const refusals: Record<string, Refusal> = billingRefusals[provider];
     await enableModels([{ model: "gpt-5.6-sol", task: "CLASSIFICATION", primary: true }]);
     await findNoSpeakers();
     await arrangeWork(provider);
-    await refuseWork(refusedWork[provider], refusal);
+    await refuseWork(refusedWork[provider], refusals[reason]);
 
     await failWork(page, provider, billingReason(provider));
 

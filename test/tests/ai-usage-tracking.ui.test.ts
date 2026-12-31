@@ -251,7 +251,7 @@ test("requests and ratings survive a restart", async ({ page }) => {
   await expectRating(callRow(page, "grok-4.6"), 2);
 });
 
-test("shows and remembers the cost of a picture", async ({ page }) => {
+test("shows and remembers the cost of a picture by each image model", async ({ page }) => {
   const imageModels = ["gpt-image-2.5-flare", "gpt-image-2.5-sunburst", "gpt-image-2.6-flare", "gpt-image-2.6-sunburst"];
   const scenes = [
     "A woman asks a conductor beside a waiting train",
@@ -329,34 +329,32 @@ async function addExampleImage(page: Page, imageModels: string[]): Promise<void>
   await page.getByRole("button", { name: "Add example image", exact: true }).click();
 }
 
-for (const version of ["2.6", "2.5"]) {
-  test(`logs the calls that make pictures with version ${version}`, async ({ page }) => {
-    const flare = `gpt-image-${version}-flare`;
-    const sunburst = `gpt-image-${version}-sunburst`;
-    const scenes = ["A woman asks a conductor beside a waiting train", "A man checks his watch on an empty platform"];
-    await answerScenes(scenes);
-    await drawPicture(flare, redPicture);
-    await drawPicture(sunburst, redPicture);
+test("logs the calls that make pictures", async ({ page }) => {
+  const flare = "gpt-image-2.6-flare";
+  const sunburst = "gpt-image-2.6-sunburst";
+  const scenes = ["A woman asks a conductor beside a waiting train", "A man checks his watch on an empty platform"];
+  await answerScenes(scenes);
+  await drawPicture(flare, redPicture);
+  await drawPicture(sunburst, redPicture);
 
-    await addExampleImage(page, [sunburst, flare]);
-    await expect(page.getByRole("img", { name: "Wann fährt der Zug ab?", exact: true })).toHaveCount(2);
-    await page.goto(address);
-    await sortButton(page, "Model").click();
+  await addExampleImage(page, [sunburst, flare]);
+  await expect(page.getByRole("img", { name: "Wann fährt der Zug ab?", exact: true })).toHaveCount(2);
+  await page.goto(address);
+  await sortButton(page, "Model").click();
 
-    await expect
-      .poll(() => tableColumns(usageTable(page), ["Type", "Model", "Operation"]))
-      .toEqual([
-        { Type: "CHAT", Model: "gpt-5.6-sol", Operation: "Image Description" },
-        { Type: "IMAGE", Model: `${flare}-medium`, Operation: "Image Generation" },
-        { Type: "IMAGE", Model: `${sunburst}-medium`, Operation: "Image Generation" },
-      ]);
-    expect((await column(page, "Usage")).slice(1)).toEqual(["1 image(s)", "1 image(s)"]);
+  await expect
+    .poll(() => tableColumns(usageTable(page), ["Type", "Model", "Operation"]))
+    .toEqual([
+      { Type: "CHAT", Model: "gpt-5.6-sol", Operation: "Image Description" },
+      { Type: "IMAGE", Model: `${flare}-medium`, Operation: "Image Generation" },
+      { Type: "IMAGE", Model: `${sunburst}-medium`, Operation: "Image Generation" },
+    ]);
+  expect((await column(page, "Usage")).slice(1)).toEqual(["1 image(s)", "1 image(s)"]);
 
-    await expandButton(callRow(page, "gpt-5.6-sol")).click();
+  await expandButton(callRow(page, "gpt-5.6-sol")).click();
 
-    for (const scene of scenes) await expect(response(page)).toContainText(scene);
-  });
-}
+  for (const scene of scenes) await expect(response(page)).toContainText(scene);
+});
 
 test("logs an unreadable answer with an empty response", async ({ page }) => {
   await answerText("Sorry, I cannot help with that.");

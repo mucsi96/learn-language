@@ -140,7 +140,7 @@ test("opening the Data Models page by its address shows its title and heading", 
   await expect(heading(page)).toBeVisible();
 });
 
-test("the matrix has a column for every chat model task", async ({ page }) => {
+test("the matrix has a column for every task and a row for every chat model", async ({ page }) => {
   await page.goto(address);
 
   const columnHeadings = matrix(page).getByRole("columnheader");
@@ -148,11 +148,6 @@ test("the matrix has a column for every chat model task", async ({ page }) => {
   for (const other of ["Source Content Extraction", "Image Generation", "Audio Generation", "Transcription"]) {
     await expect(columnHeadings.filter({ hasText: other })).toHaveCount(0);
   }
-});
-
-test("the matrix has a row for every chat model", async ({ page }) => {
-  await page.goto(address);
-
   await expect(modelNames(page)).toHaveText(models);
 });
 

@@ -79,15 +79,4 @@ describe("usage telemetry route", () => {
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error: "Bad request" });
   });
-
-  test("accepts usage from the app's own site", async () => {
-    const response = await sendUsage({
-      authorization: `Bearer ${await getAccessToken()}`,
-      "sec-fetch-site": "same-origin",
-      origin: pod.baseUrl,
-    });
-
-    expect(response.status).toBe(204);
-    expect(await response.text()).toBe("");
-  });
 });

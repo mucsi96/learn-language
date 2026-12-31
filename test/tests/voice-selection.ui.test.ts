@@ -165,7 +165,7 @@ async function holdBackCardVoices(page: Page): Promise<() => void> {
   return answer;
 }
 
-test("opens from the card actions", async ({ page }) => {
+test("opens from the card actions, which offer Ask AI before Edit Card", async ({ page }) => {
   await createVoices([{ voiceId: testVoiceDe.id, displayName: "German Voice" }]);
   await createHausHaz();
   await revealCard(page, "goethe-a1", "ház");

@@ -19,27 +19,18 @@ const attentionSwitch = (page: Page) => page.getByRole("switch", { name: "Needs 
 const listedNames = async (page: Page, name: string) =>
   (await tableColumns(table(page, name), ["Name"])).map((row) => row.Name);
 
-test("shows a table per source group", async ({ page }) => {
+test("shows a table per source group, and ungrouped sources in a table below", async ({ page }) => {
   await createSourceGroup(goethe);
   await createSource({ ...goetheA1, groupId: "goethe" });
   await createSource({ ...goetheA2, groupId: "goethe" });
   await createSource(goetheB1);
+  await createSource({ id: "goethe-b2", name: "Goethe B2", languageLevel: "B2" });
 
   await page.goto("/sources");
 
   await expect(sectionHeading(page, "Goethe")).toBeVisible();
   await expect.poll(() => listedNames(page, "Goethe sources")).toEqual(["Goethe A1", "Goethe A2"]);
-});
-
-test("shows ungrouped sources in a table below the groups", async ({ page }) => {
-  await createSourceGroup(goethe);
-  await createSource({ ...goetheA1, groupId: "goethe" });
-  await createSource(goetheA2);
-  await createSource(goetheB1);
-
-  await page.goto("/sources");
-
-  await expect.poll(() => listedNames(page, "Ungrouped sources")).toEqual(["Goethe A2", "Goethe B1"]);
+  await expect.poll(() => listedNames(page, "Ungrouped sources")).toEqual(["Goethe B1", "Goethe B2"]);
   await expect(sectionHeading(page, "Ungrouped")).toBeVisible();
   const goetheTable = await edges(table(page, "Goethe sources"));
   const ungrouped = await edges(sectionHeading(page, "Ungrouped"));
@@ -62,18 +53,9 @@ test("orders the groups by name with Ungrouped last", async ({ page }) => {
   await expect(sectionHeadings(page)).toHaveText(["deutsch aktuell", "Menschen", "Zertifikat", "Ungrouped"]);
 });
 
-test("shows no Ungrouped section when every source is grouped", async ({ page }) => {
-  await createSourceGroup(goethe);
-  await createSource({ ...goetheA1, groupId: "goethe" });
-
-  await page.goto("/sources");
-
-  await expect(sectionHeadings(page)).toHaveText(["Goethe"]);
-  await expect.poll(() => listedNames(page, "Goethe sources")).toEqual(["Goethe A1"]);
-  await expect(table(page, "Ungrouped sources")).toHaveCount(0);
-});
-
-test("a source moves to its new section without reloading", async ({ page }) => {
+test("a source moves to its new section without reloading, with no Ungrouped section once every source is grouped", async ({
+  page,
+}) => {
   await createSourceGroup(goethe);
   await createSource({ ...goetheA1, groupId: "goethe" });
   await createSource(goetheB1);
@@ -91,6 +73,7 @@ test("a source moves to its new section without reloading", async ({ page }) => 
 
   await expect(sectionHeadings(page)).toHaveText(["Goethe"]);
   await expect.poll(() => listedNames(page, "Goethe sources")).toEqual(["Goethe A1", "Goethe B1"]);
+  await expect(table(page, "Ungrouped sources")).toHaveCount(0);
   expect(loads).toBe(0);
 });
 

@@ -222,7 +222,7 @@ test("opening the Voices page by its address survives a reload", async ({ page }
   await expect(heading(page)).toBeVisible();
 });
 
-test("lists the voices grouped by language", async ({ page }) => {
+test("lists the voices with their models, grouped by language", async ({ page }) => {
   await offerVoices(accountVoices);
   await createVoices([
     { voiceId: testVoiceDe.id, displayName: "German Voice" },
@@ -283,7 +283,7 @@ test("names voices with and without a display name", async ({ page }) => {
     .toEqual([{ Name: "Morning voice" }, { Name: "Multilingual Voice" }, { Name: "retired-voice" }]);
 });
 
-test("names Gemini voices with their style", async ({ page }) => {
+test("names Gemini voices with their style and shows no category", async ({ page }) => {
   await createVoices([
     { voiceId: kore.id, model: geminiModel.name },
     { voiceId: puck.id, model: geminiModel.name, displayName: "Cheerful voice" },
@@ -292,8 +292,11 @@ test("names Gemini voices with their style", async ({ page }) => {
   await page.goto(address);
 
   await expect
-    .poll(() => tableColumns(group(page, "German"), ["Name"]))
-    .toEqual([{ Name: "Kore (Firm)" }, { Name: "Cheerful voice" }]);
+    .poll(() => tableColumns(group(page, "German"), ["Name", "Type"]))
+    .toEqual([
+      { Name: "Kore (Firm)", Type: "" },
+      { Name: "Cheerful voice", Type: "" },
+    ]);
 });
 
 test("shows the category of each voice", async ({ page }) => {
@@ -315,27 +318,6 @@ test("shows the category of each voice", async ({ page }) => {
       { Name: "Test Voice HU", Type: "cloned" },
       { Name: "retired-voice", Type: "" },
     ]);
-});
-
-test("shows no category for a Gemini voice", async ({ page }) => {
-  await createVoices([{ voiceId: kore.id, model: geminiModel.name }]);
-
-  await page.goto(address);
-
-  await expect
-    .poll(() => tableColumns(group(page, "German"), ["Name", "Type"]))
-    .toEqual([{ Name: "Kore (Firm)", Type: "" }]);
-});
-
-test("shows the model of a voice", async ({ page }) => {
-  await offerVoices(accountVoices);
-  await createVoices([{ voiceId: testVoiceDe.id, model: "eleven_v3" }]);
-
-  await page.goto(address);
-
-  await expect
-    .poll(() => tableColumns(group(page, "German"), ["Name", "Model"]))
-    .toEqual([{ Name: "Test Voice DE", Model: "Eleven v3" }]);
 });
 
 test("setting up keeps the voices already stored", async ({ page }) => {
@@ -916,18 +898,7 @@ test("shows above the voices that front audio is off", async ({ page }) => {
   );
 });
 
-test("the front audio switch fits a phone screen", async ({ page }) => {
-  await createVoices([{ voiceId: "voice-1", displayName: "German Voice" }]);
-  await page.setViewportSize({ width: 390, height: 844 });
-
-  await page.goto(address);
-
-  await expect(germanVoice(page)).toBeVisible();
-  await expectWithinScreenWidth(page, [frontAudioSwitch(page), page.getByText("Front audio", { exact: true })]);
-  await expectNoSidewaysScrolling(page);
-});
-
-test("front audio stays off", async ({ page }) => {
+test("front audio stays off until it is turned on again", async ({ page }) => {
   await page.goto(address);
 
   await frontAudioSwitch(page).click();
@@ -937,12 +908,6 @@ test("front audio stays off", async ({ page }) => {
 
   await page.reload();
 
-  await expect(frontAudioSwitch(page)).not.toBeChecked();
-});
-
-test("turns front audio on again", async ({ page }) => {
-  await setFrontAudio(false);
-  await page.goto(address);
   await expect(frontAudioSwitch(page)).not.toBeChecked();
 
   await frontAudioSwitch(page).click();
@@ -1030,13 +995,15 @@ for (const choice of ["off", "on"]) {
   });
 }
 
-test("shows the audio rate limit without voices", async ({ page }) => {
-  await setAudioLimits({ perMinute: 20 });
+test("shows the audio rate limit and daily limit without voices", async ({ page }) => {
+  await setAudioLimits({ perMinute: 20, daily: 100 });
 
   await page.goto(address);
 
   await expect(perMinuteField(page)).toHaveValue("20");
   await expectLabelled(page, perMinuteField(page), "Requests per minute");
+  await expect(dailyField(page)).toHaveValue("100");
+  await expectLabelled(page, dailyField(page), "Daily limit (0 = no limit)");
   await expect(limitsHeading(page)).toBeVisible();
   await expect(emptyState(page)).toBeVisible();
   expect((await edges(limitsHeading(page))).bottom).toBeLessThanOrEqual((await edges(emptyState(page))).top);
@@ -1056,25 +1023,18 @@ test("shows the audio max concurrent requests above the voices", async ({ page }
   );
 });
 
-test("shows the audio daily limit", async ({ page }) => {
-  await setAudioLimits({ daily: 100 });
-
-  await page.goto(address);
-
-  await expect(dailyField(page)).toHaveValue("100");
-  await expectLabelled(page, dailyField(page), "Daily limit (0 = no limit)");
-});
-
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-  test("the audio limits fit a phone screen", async ({ page }) => {
+  test("the front audio switch and the audio limits fit a phone screen", async ({ page }) => {
     await createVoices([{ voiceId: "voice-1", displayName: "German Voice" }]);
 
     await page.goto(address);
 
     await expect(germanVoice(page)).toBeVisible();
     await expectWithinScreenWidth(page, [
+      frontAudioSwitch(page),
+      page.getByText("Front audio", { exact: true }),
       limitsHeading(page),
       page.getByText("Requests per minute", { exact: true }),
       perMinuteField(page),

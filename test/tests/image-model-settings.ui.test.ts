@@ -360,33 +360,17 @@ test("counts of models that are not offered are not shown", async ({ page }) => 
   await expectCounts(page, [0, 0, 0, 0]);
 });
 
-test("shows the image rate limit below the table", async ({ page }) => {
-  await setImageLimits({ perMinute: 10 });
+test("shows the image rate limit, max concurrent requests and daily limit below the table", async ({ page }) => {
+  await setImageLimits({ perMinute: 10, maxConcurrent: 5, daily: 50 });
 
   await page.goto(address);
 
-  await expect(perMinuteField(page)).toHaveValue("10");
+  await expectLimits(page, { perMinute: 10, maxConcurrent: 5, daily: 50 });
   await expectLabelled(page, perMinuteField(page), "Requests per minute");
+  await expectLabelled(page, maxConcurrentField(page), "Max concurrent requests");
+  await expectLabelled(page, dailyField(page), "Daily limit (0 = no limit)");
   await expect(limitsHeading(page)).toBeVisible();
   expect((await edges(limitsHeading(page))).top).toBeGreaterThanOrEqual((await edges(table(page))).bottom);
-});
-
-test("shows the image max concurrent requests", async ({ page }) => {
-  await setImageLimits({ maxConcurrent: 5 });
-
-  await page.goto(address);
-
-  await expect(maxConcurrentField(page)).toHaveValue("5");
-  await expectLabelled(page, maxConcurrentField(page), "Max concurrent requests");
-});
-
-test("shows the image daily limit", async ({ page }) => {
-  await setImageLimits({ daily: 50 });
-
-  await page.goto(address);
-
-  await expect(dailyField(page)).toHaveValue("50");
-  await expectLabelled(page, dailyField(page), "Daily limit (0 = no limit)");
 });
 
 test.describe("on a phone", () => {

@@ -266,7 +266,7 @@ test("valid simple cards are imported as drafts", async ({ page }) => {
   await expect(cardsSection(page).getByText("0 cards in this source", { exact: true })).toBeVisible();
 });
 
-test("wrong shapes and missing required fields are reported", async ({ page }) => {
+test("wrong shapes, missing required fields and unknown fields are reported in order", async ({ page }) => {
   await openImportDialogOfNewSource(page);
 
   await cardsJson(page).fill('{"frontText": "not an array"}');
@@ -287,40 +287,20 @@ test("wrong shapes and missing required fields are reported", async ({ page }) =
   await expect(problems(page)).toContainText('Card 1: "backText" must be a non-empty string.');
   await expect(problems(page)).toContainText('Card 2: "frontText" must be a non-empty string.');
   await expect(importButton(page)).toBeDisabled();
-});
-
-test("unknown fields are rejected", async ({ page }) => {
-  await openImportDialogOfNewSource(page);
 
   await cardsJson(page).fill('[{"id":"card-1","frontText":"Q","backText":"A","hint":"H"}]');
-
   await expect(problems(page)).toHaveText('Card 1: unexpected field "hint".');
   await expect(importButton(page)).toBeDisabled();
-});
-
-test("a required field of only white space is missing", async ({ page }) => {
-  await openImportDialogOfNewSource(page);
 
   await cardsJson(page).fill('[{"id":"card-1","frontText":"   ","backText":"A"}]');
-
   await expect(problems(page)).toHaveText('Card 1: "frontText" must be a non-empty string.');
   await expect(importButton(page)).toBeDisabled();
-});
-
-test("an entry that is not an object is reported", async ({ page }) => {
-  await openImportDialogOfNewSource(page);
 
   await cardsJson(page).fill('[{"id":"card-1","frontText":"Q","backText":"A"},"card-2"]');
-
   await expect(problems(page)).toHaveText("Card 2: expected an object.");
   await expect(importButton(page)).toBeDisabled();
-});
-
-test("several problems of one card are listed in order", async ({ page }) => {
-  await openImportDialogOfNewSource(page);
 
   await cardsJson(page).fill('[{"id":"","frontText":"Q","topic":null,"level":"easy"}]');
-
   await expect.poll(() => textLines(problems(page))).toEqual([
     'Card 1: "id" must be a non-empty string.',
     'Card 1: "backText" must be a non-empty string.',
@@ -350,24 +330,7 @@ test("duplicate ids are rejected", async ({ page }) => {
   await expect(importButton(page)).toBeEnabled();
 });
 
-test("an imported card is new and never studied", async ({ page }) => {
-  await createSource({ id: "ckad-new", name: "CKAD New", languageLevel: "A1" });
-  await openImportDialog(page, "ckad-new", "CKAD New");
-
-  await cardsJson(page).fill(
-    '[{"id":"ckad-new-pod","frontText":"What is a Pod?","backText":"The smallest deployable unit."}]',
-  );
-  await importButton(page).click();
-
-  await expect(notification(page, "Imported 1 cards as drafts")).toBeVisible();
-  const importedBy = new Date();
-  const card = await getCard("ckad-new-pod");
-  expect(card).toMatchObject({ readiness: "DRAFT", state: "NEW", reps: 0, lapses: 0, lastReview: null });
-  expect(card!.due.getTime()).toBeLessThanOrEqual(importedBy.getTime());
-  await expect(cardsSection(page).getByText("0 cards in this source", { exact: true })).toBeVisible();
-});
-
-test("texts are trimmed and empty optional fields left out", async ({ page }) => {
+test("an imported card is new, its texts trimmed and empty optional fields left out", async ({ page }) => {
   await createSource({ id: "ckad-trim", name: "CKAD Trim", languageLevel: "A1" });
   await openImportDialog(page, "ckad-trim", "CKAD Trim");
 
@@ -377,16 +340,24 @@ test("texts are trimmed and empty optional fields left out", async ({ page }) =>
   await importButton(page).click();
 
   await expect(notification(page, "Imported 1 cards as drafts")).toBeVisible();
+  const importedBy = new Date();
   expect(await cardIds("ckad-trim")).toEqual(["ckad-trim-pod"]);
-  expect(await getCard("ckad-trim-pod")).toMatchObject({
+  const card = await getCard("ckad-trim-pod");
+  expect(card).toMatchObject({
     readiness: "DRAFT",
+    state: "NEW",
+    reps: 0,
+    lapses: 0,
+    lastReview: null,
     data: { frontText: "What is a Pod?", backText: "The smallest deployable unit.", category: "Workloads" },
   });
-  expect((await getCard("ckad-trim-pod"))?.data).toEqual({
+  expect(card!.data).toEqual({
     frontText: "What is a Pod?",
     backText: "The smallest deployable unit.",
     category: "Workloads",
   });
+  expect(card!.due.getTime()).toBeLessThanOrEqual(importedBy.getTime());
+  await expect(cardsSection(page).getByText("0 cards in this source", { exact: true })).toBeVisible();
 });
 
 test("cards that fail to save are reported", async ({ page }) => {
@@ -464,18 +435,11 @@ test("the import dialog fits a phone screen", async ({ page }) => {
   await expect(dialog(page)).toHaveCount(0);
 });
 
-test("the introduction names every card type's required fields", async ({ page }) => {
+test("the introduction names the required fields, and a single card type is chosen from the start", async ({ page }) => {
   await createSource({ id: "json-vocabulary", name: "JSON Vocabulary", languageLevel: "A1", cardTypes: "VOCABULARY" });
-
   await openImportDialog(page, "json-vocabulary", "JSON Vocabulary");
 
   await expect(dialog(page).getByText(introduction, { exact: true })).toBeVisible();
-});
-
-test("a single card type is chosen from the start", async ({ page }) => {
-  await createSource({ id: "json-vocabulary", name: "JSON Vocabulary", languageLevel: "A1", cardTypes: "VOCABULARY" });
-  await openImportDialog(page, "json-vocabulary", "JSON Vocabulary");
-
   await expect(cardTypeChoice(page)).toHaveText("Vocabulary");
 
   await cardTypeChoice(page).click();
@@ -483,7 +447,7 @@ test("a single card type is chosen from the start", async ({ page }) => {
   await expect(cardTypeOptions(page)).toHaveText(["Vocabulary"]);
 });
 
-test("the vocabulary structure is shown", async ({ page }) => {
+test("the vocabulary structure is shown, and problems and other types' fields are listed in order", async ({ page }) => {
   await openImportDialogOfNewSource(page, "VOCABULARY");
 
   await expect(expectedStructure(page)).toBeVisible();
@@ -503,6 +467,20 @@ test("the vocabulary structure is shown", async ({ page }) => {
       2,
     ),
   );
+
+  await cardsJson(page).fill('[{"id":"v-1","word":"Haus","frontText":"Q"}]');
+  await expect(problems(page)).toHaveText('Card 1: unexpected field "frontText".');
+  await expect(importButton(page)).toBeDisabled();
+
+  await cardsJson(page).fill('[{"sentence":"Das Haus ist groß.","example":7,"hu":false}]');
+  await expect.poll(() => textLines(problems(page))).toEqual([
+    'Card 1: "id" must be a non-empty string.',
+    'Card 1: "word" must be a non-empty string.',
+    'Card 1: "hu" must be a string.',
+    'Card 1: "example" must be a string.',
+    'Card 1: unexpected field "sentence".',
+  ]);
+  await expect(importButton(page)).toBeDisabled();
 });
 
 test("a vocabulary card with only its word", async ({ page }) => {
@@ -528,31 +506,7 @@ test("a vocabulary card with only its word", async ({ page }) => {
   });
 });
 
-test("a field of another card type is rejected", async ({ page }) => {
-  await openImportDialogOfNewSource(page, "VOCABULARY");
-
-  await cardsJson(page).fill('[{"id":"v-1","word":"Haus","frontText":"Q"}]');
-
-  await expect(problems(page)).toHaveText('Card 1: unexpected field "frontText".');
-  await expect(importButton(page)).toBeDisabled();
-});
-
-test("problems of a vocabulary card are listed in order", async ({ page }) => {
-  await openImportDialogOfNewSource(page, "VOCABULARY");
-
-  await cardsJson(page).fill('[{"sentence":"Das Haus ist groß.","example":7,"hu":false}]');
-
-  await expect.poll(() => textLines(problems(page))).toEqual([
-    'Card 1: "id" must be a non-empty string.',
-    'Card 1: "word" must be a non-empty string.',
-    'Card 1: "hu" must be a string.',
-    'Card 1: "example" must be a string.',
-    'Card 1: unexpected field "sentence".',
-  ]);
-  await expect(importButton(page)).toBeDisabled();
-});
-
-test("the speech structure is shown", async ({ page }) => {
+test("the speech structure is shown, grammar fields are rejected and a problem names its position", async ({ page }) => {
   await openImportDialogOfNewSource(page, "SPEECH");
 
   await expect(expectedStructure(page)).toBeVisible();
@@ -571,6 +525,14 @@ test("the speech structure is shown", async ({ page }) => {
       2,
     ),
   );
+
+  await cardsJson(page).fill('[{"id":"s-1","sentence":"Guten Tag!","hint":"Greeting"}]');
+  await expect(problems(page)).toHaveText('Card 1: unexpected field "hint".');
+  await expect(importButton(page)).toBeDisabled();
+
+  await cardsJson(page).fill('[{"id":"s-1","sentence":"Guten Tag!"},{"id":"s-2"}]');
+  await expect(problems(page)).toHaveText('Card 2: "sentence" must be a non-empty string.');
+  await expect(importButton(page)).toBeDisabled();
 });
 
 test("a speech card with some translations", async ({ page }) => {
@@ -591,25 +553,7 @@ test("a speech card with some translations", async ({ page }) => {
   });
 });
 
-test("grammar fields are not speech fields", async ({ page }) => {
-  await openImportDialogOfNewSource(page, "SPEECH");
-
-  await cardsJson(page).fill('[{"id":"s-1","sentence":"Guten Tag!","hint":"Greeting"}]');
-
-  await expect(problems(page)).toHaveText('Card 1: unexpected field "hint".');
-  await expect(importButton(page)).toBeDisabled();
-});
-
-test("a problem of a later speech entry names its position", async ({ page }) => {
-  await openImportDialogOfNewSource(page, "SPEECH");
-
-  await cardsJson(page).fill('[{"id":"s-1","sentence":"Guten Tag!"},{"id":"s-2"}]');
-
-  await expect(problems(page)).toHaveText('Card 2: "sentence" must be a non-empty string.');
-  await expect(importButton(page)).toBeDisabled();
-});
-
-test("the grammar structure is shown", async ({ page }) => {
+test("the grammar structure is shown, and English and Swiss German are not grammar fields", async ({ page }) => {
   await openImportDialogOfNewSource(page, "GRAMMAR");
 
   await expect(expectedStructure(page)).toBeVisible();
@@ -628,6 +572,10 @@ test("the grammar structure is shown", async ({ page }) => {
       2,
     ),
   );
+
+  await cardsJson(page).fill('[{"id":"g-1","sentence":"Ich gehe.","en":"I go."}]');
+  await expect(problems(page)).toHaveText('Card 1: unexpected field "en".');
+  await expect(importButton(page)).toBeDisabled();
 });
 
 test("a grammar card with only its sentence", async ({ page }) => {
@@ -648,16 +596,7 @@ test("a grammar card with only its sentence", async ({ page }) => {
   });
 });
 
-test("English and Swiss German are not grammar fields", async ({ page }) => {
-  await openImportDialogOfNewSource(page, "GRAMMAR");
-
-  await cardsJson(page).fill('[{"id":"g-1","sentence":"Ich gehe.","en":"I go."}]');
-
-  await expect(problems(page)).toHaveText('Card 1: unexpected field "en".');
-  await expect(importButton(page)).toBeDisabled();
-});
-
-test("the source's card types are offered in a fixed order", async ({ page }) => {
+test("card types are offered in a fixed order, and changing the card type checks the text again", async ({ page }) => {
   await createSource({
     id: "mixed-json",
     name: "Mixed JSON",
@@ -667,21 +606,6 @@ test("the source's card types are offered in a fixed order", async ({ page }) =>
   await openImportDialog(page, "mixed-json", "Mixed JSON");
 
   await expect(cardTypeChoice(page)).toHaveText("Speech");
-
-  await cardTypeChoice(page).click();
-
-  await expect(cardTypeOptions(page)).toHaveText(["Vocabulary", "Speech", "Grammar"]);
-  await expect(page.getByRole("option", { name: "Simple", exact: true })).toHaveCount(0);
-});
-
-test("changing the card type checks the text again", async ({ page }) => {
-  await createSource({
-    id: "mixed-json",
-    name: "Mixed JSON",
-    languageLevel: "A1",
-    cardTypes: "SPEECH,GRAMMAR,VOCABULARY",
-  });
-  await openImportDialog(page, "mixed-json", "Mixed JSON");
 
   await cardsJson(page).fill('[{"id":"mixed-1","sentence":"Guten Tag!"}]');
 
