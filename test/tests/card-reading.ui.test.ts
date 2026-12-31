@@ -2,7 +2,7 @@
 import type { Page } from "@playwright/test";
 import { createSpokenAudio, expectHeard, listen, type Reading } from "../audio.ts";
 import { anna, signInAsReader } from "../auth.ts";
-import { createGrammarCard, createVocabularyCard } from "../cards.ts";
+import { createGrammarCard, createSentenceCard, createVocabularyCard } from "../cards.ts";
 import {
   createCard,
   createCardAudio,
@@ -796,6 +796,101 @@ test("does not read a grammar card twice", async ({ page }) => {
   await correctButton(page).click();
   await expect(allCaughtUp(page)).toBeVisible();
   await expectHeard(heard, [{ text: jedenTag, state: "ended" }]);
+});
+
+/** Adds Speech A1 with the sentence card `card` in review. */
+async function createSpeechCard(card: Parameters<typeof createSentenceCard>[0]): Promise<void> {
+  await createSource({ id: "speech-a1", name: "Speech A1", languageLevel: "A1", cardTypes: "SPEECH" });
+  await createSentenceCard({ ...card, ...inReview });
+}
+
+/** Starts studying Speech A1 and waits until its card's front is shown and the front audio choice is known. */
+async function studySpeechFront(page: Page): Promise<void> {
+  await page.goto("/sources/speech-a1/study");
+  const choice = page.waitForResponse(frontAudioChoice);
+  await startButton(page).click();
+  await (await choice).finished();
+  await expect(flashcard(page)).toBeVisible();
+}
+
+const gutenMorgen = {
+  id: "speech-audio-test",
+  german: "Guten Morgen, wie geht es Ihnen?",
+  hungarian: "Jó reggelt, hogy van?",
+  english: "Good morning, how are you?",
+};
+
+test("reads both sides of a sentence card", async ({ page }) => {
+  await createSpeechCard(gutenMorgen);
+  await createSpokenAudio("speech-audio-test", [
+    { text: gutenMorgen.german },
+    { text: gutenMorgen.hungarian, language: "hu" },
+  ]);
+  const { heard } = await listen(page);
+
+  await studySpeechFront(page);
+
+  await expect(shownSentence(page)).toHaveText(gutenMorgen.hungarian);
+  const front = { text: gutenMorgen.hungarian, language: "hu", state: "ended" } as const;
+  await expectHeard(heard, [front]);
+
+  await flashcard(page).getByText(gutenMorgen.hungarian, { exact: true }).click();
+
+  await expect(shownSentence(page)).toHaveText(gutenMorgen.german);
+  const both = [front, { text: gutenMorgen.german, language: "de", state: "ended" }] as const;
+  await expectHeard(heard, [...both]);
+  await correctButton(page).click();
+  await expect(allCaughtUp(page)).toBeVisible();
+  await expectHeard(heard, [...both]);
+});
+
+test("does not read a sentence that is not chosen", async ({ page }) => {
+  await createSpeechCard({ id: "saetze-abend", german: "Guten Abend!", hungarian: "Jó estét!", chosen: false });
+  await createSpokenAudio("saetze-abend", [{ text: "Guten Abend!" }, { text: "Jó estét!", language: "hu" }]);
+  const { heard } = await listen(page);
+  const requested = requestedAudio(page);
+  await studySpeechFront(page);
+  expect(heard()).toEqual([]);
+
+  await flashcard(page).click();
+
+  await correctButton(page).click();
+  await expect(allCaughtUp(page)).toBeVisible();
+  expect(requested).toEqual([]);
+  expect(heard()).toEqual([]);
+});
+
+test("the front of a sentence card is silent while front audio is off", async ({ page }) => {
+  await setFrontAudio(false);
+  await createSpeechCard({ id: "guten-abend", german: "Guten Abend!", hungarian: "Jó estét!" });
+  const [sentence] = await createSpokenAudio("guten-abend", [
+    { text: "Guten Abend!" },
+    { text: "Jó estét!", language: "hu" },
+  ]);
+  const { heard } = await listen(page);
+  const requested = requestedAudio(page);
+  await studySpeechFront(page);
+  await expect(shownSentence(page)).toHaveText("Jó estét!");
+  expect(heard()).toEqual([]);
+
+  await flashcard(page).click();
+
+  await expectHeard(heard, [{ text: "Guten Abend!", language: "de", state: "ended" }]);
+  expect(requested).toEqual([sentence]);
+});
+
+test("studies a sentence card without audio", async ({ page }) => {
+  await createSpeechCard(gutenMorgen);
+  const { heard } = await listen(page);
+  await studySpeechFront(page);
+
+  await flashcard(page).getByText(gutenMorgen.hungarian, { exact: true }).click();
+
+  await expect(shownSentence(page)).toHaveText(gutenMorgen.german);
+  await correctButton(page).click();
+  await expect(allCaughtUp(page)).toBeVisible();
+  expect(heard()).toEqual([]);
+  await expect(errorNotification(page)).toHaveCount(0);
 });
 
 test("simple cards are silent", async ({ page }) => {
