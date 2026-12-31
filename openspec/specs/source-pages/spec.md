@@ -35,22 +35,29 @@ and the page number, that can be opened directly and survives a reload.
 ### Requirement: Page viewer controls
 
 The page viewer SHALL show the source's name as its main heading and, above the page, in this order: "Previous page",
-a number field "Page" holding the number of the page shown, "Next page", and a link named "View all cards" with the
-visible text "Cards".
+a number field "Page" holding the number of the page shown, "Next page", a link named "View all cards" with the
+visible text "Cards", and a button named "Add PDF document" with the visible text "Add PDF". When the source has
+several PDFs, the choice "Document" (see "Choosing between the PDFs of a source") comes first.
 
 #### Scenario: Displays the current page
 
-- **GIVEN** a signed-in learner with the PDF source "Goethe A1" (identifier goethe-a1, start page 9) with a PDF of 29 pages, last visited at page 9
+- **GIVEN** a signed-in learner with the PDF source "Goethe A1" (identifier goethe-a1, start page 9) with one PDF of 29 pages, last visited at page 9
 - **WHEN** the learner chooses "Pages" in the actions menu of "Goethe A1"
 - **THEN** the main heading is "Goethe A1"
 - **AND** the number field "Page" shows 9
-- **AND** "Previous page", "Page", "Next page" and "View all cards" are shown in this order
+- **AND** "Previous page", "Page", "Next page", "View all cards" and "Add PDF document" are shown in this order
 
 #### Scenario: View all cards is offered as text
 
 - **GIVEN** a signed-in learner with the PDF source "Goethe A1" (identifier goethe-a1)
 - **WHEN** the learner chooses "Pages" in the actions menu of "Goethe A1"
 - **THEN** the link "View all cards" is shown with the visible text "Cards"
+
+#### Scenario: Add PDF is offered as text
+
+- **GIVEN** a signed-in learner with the PDF source "Goethe A1" (identifier goethe-a1)
+- **WHEN** the learner chooses "Pages" in the actions menu of "Goethe A1"
+- **THEN** the button "Add PDF document" is shown with the visible text "Add PDF"
 
 ### Requirement: From the page viewer to the cards
 
@@ -197,8 +204,9 @@ page shown.
 
 ### Requirement: Last visited page
 
-Each source SHALL remember the page shown last, however the learner reached it and on whichever device, and "Pages"
-SHALL open it from then on. Each source has its own.
+Each source SHALL remember the page shown last and the PDF it belongs to, however the learner reached it and on
+whichever device, and "Pages" SHALL open that page of that PDF from then on. Each source has its own. It is one page
+per source, not one per PDF. While no page has been visited yet, "Pages" SHALL open the PDF the source got first.
 
 #### Scenario: Remembers the last visited page
 
@@ -215,6 +223,21 @@ SHALL open it from then on. Each source has its own.
 - **GIVEN** a signed-in learner with the PDF sources "Goethe A1" (identifier goethe-a1), last visited at page 9, and "Goethe A2" (identifier goethe-a2), last visited at page 8
 - **WHEN** the learner opens page 11 of goethe-a1 by its address, then the Sources page, and chooses "Pages" in the actions menu of "Goethe A2"
 - **THEN** the field "Page" shows 8
+
+#### Scenario: Preserves the last used document on revisit
+
+- **GIVEN** a signed-in learner with the PDF source "Goethe A1" (identifier goethe-a1), last visited at page 9 of "A1_SD1_Wortliste_02.pdf", which also has the PDF "Goethe-Zertifikat_A2_Wortliste.pdf", whose page 1 has the texts "GOETHE-ZERTIFIKAT A2" and "DEUTSCHPRÜFUNG FÜR"
+- **WHEN** the learner chooses "Pages" in the actions menu of "Goethe A1" and chooses "Goethe-Zertifikat_A2_Wortliste.pdf" as "Document"
+- **THEN** the text "GOETHE-ZERTIFIKAT A2" is shown
+- **WHEN** the learner opens the Sources page and chooses "Pages" in the actions menu of "Goethe A1" again
+- **THEN** the text "DEUTSCHPRÜFUNG FÜR" is shown and "Document" shows "Goethe-Zertifikat_A2_Wortliste.pdf"
+- **AND** the product remembers "Goethe-Zertifikat_A2_Wortliste.pdf" as the PDF of goethe-a1 shown last
+
+#### Scenario: A source with several PDFs that was never opened
+
+- **GIVEN** a signed-in learner with the PDF source "Kursbuch" (identifier kursbuch, start page 3), of which no page has been visited, with the PDFs "Teil 2.pdf", added first, and "Teil 1.pdf", added second, both of 10 pages
+- **WHEN** the learner chooses "Pages" in the actions menu of "Kursbuch"
+- **THEN** "Document" shows "Teil 2.pdf" and the field "Page" shows 3
 
 ### Requirement: Scroll position between pages
 
@@ -265,3 +288,235 @@ as forbidden, and the remembered page stays as it was.
 - **WHEN** the learner's request asks for page 10 of goethe-a1
 - **THEN** the request is refused as forbidden
 - **AND** the product still remembers page 9 as the last visited page of goethe-a1
+
+### Requirement: Choosing between the PDFs of a source
+
+When a source has more than one PDF, the page viewer SHALL offer the choice "Document", which lists the file names of
+all its PDFs in the order they were added and shows the one the page belongs to. With a single PDF it SHALL NOT be
+offered. On a phone-sized screen a long file name SHALL NOT make the screen scroll sideways.
+
+#### Scenario: Displays the document selector with multiple PDFs
+
+- **GIVEN** a signed-in learner with the PDF source "Goethe A1" (identifier goethe-a1) with the PDF "A1_SD1_Wortliste_02.pdf", last visited at page 9, to which "Goethe-Zertifikat_A2_Wortliste.pdf" was added later
+- **WHEN** the learner chooses "Pages" in the actions menu of "Goethe A1"
+- **THEN** the choice "Document" is shown before "Previous page" and shows "A1_SD1_Wortliste_02.pdf"
+- **WHEN** the learner opens the choice "Document"
+- **THEN** it offers exactly "A1_SD1_Wortliste_02.pdf" and "Goethe-Zertifikat_A2_Wortliste.pdf", in this order
+
+#### Scenario: Does not show the document selector with a single PDF
+
+- **GIVEN** a signed-in learner with the PDF source "Goethe A1" (identifier goethe-a1) with one PDF, last visited at page 9, which has the text "die Abfahrt"
+- **WHEN** the learner chooses "Pages" in the actions menu of "Goethe A1"
+- **THEN** the text "die Abfahrt" is shown
+- **AND** no choice "Document" is shown
+
+#### Scenario: Several PDFs on a phone
+
+- **GIVEN** a signed-in learner on a screen of 390 by 844 pixels, with the PDF source "Goethe A1" (identifier goethe-a1) with the PDFs "A1_SD1_Wortliste_02.pdf" and "Goethe-Zertifikat_A2_Wortliste_mit_Beispielen_und_Formen_2016.pdf"
+- **WHEN** the learner opens page 9 of goethe-a1 and chooses the second PDF as "Document"
+- **THEN** the screen does not scroll sideways
+- **AND** "Document", "Previous page", the field "Page", "Next page", "View all cards" and "Add PDF document" are entirely within the screen width
+
+### Requirement: Switching to another PDF
+
+Choosing another PDF as "Document" SHALL open its page 1, whichever page was shown before, and remember both. From
+then on "Previous page", "Next page" and the field "Page" SHALL move within that PDF, up to its own last page. The
+scroll position is kept as when turning pages.
+
+#### Scenario: Switches between documents
+
+- **GIVEN** a signed-in learner with the PDF source "Goethe A1" (identifier goethe-a1), last visited at page 9 of "A1_SD1_Wortliste_02.pdf", which has the text "die Abfahrt", and with the PDF "Goethe-Zertifikat_A2_Wortliste.pdf", whose page 1 has the text "GOETHE-ZERTIFIKAT A2"
+- **WHEN** the learner chooses "Pages" in the actions menu of "Goethe A1"
+- **THEN** the text "die Abfahrt" is shown
+- **WHEN** the learner chooses "Goethe-Zertifikat_A2_Wortliste.pdf" as "Document"
+- **THEN** the text "GOETHE-ZERTIFIKAT A2" is shown and "die Abfahrt" is not
+- **AND** "Document" shows "Goethe-Zertifikat_A2_Wortliste.pdf"
+
+#### Scenario: Resets the page to 1 when switching documents
+
+- **GIVEN** a signed-in learner with the PDF source "Goethe A1" (identifier goethe-a1), last visited at page 9 of "A1_SD1_Wortliste_02.pdf", and with the PDF "Goethe-Zertifikat_A2_Wortliste.pdf"
+- **WHEN** the learner chooses "Pages" in the actions menu of "Goethe A1" and clicks "Next page"
+- **THEN** the field "Page" shows 10
+- **WHEN** the learner chooses "Goethe-Zertifikat_A2_Wortliste.pdf" as "Document"
+- **THEN** the field "Page" shows 1, the address names the page 1 and "Previous page" is disabled
+- **AND** the browser tab title is "1 / goethe-a1 | Learn language"
+
+#### Scenario: Resets the remembered page when switching documents
+
+- **GIVEN** a signed-in learner on page 10 of "A1_SD1_Wortliste_02.pdf" in the PDF source "Goethe A1" (identifier goethe-a1), which also has the PDF "Goethe-Zertifikat_A2_Wortliste.pdf"
+- **WHEN** the learner chooses "Goethe-Zertifikat_A2_Wortliste.pdf" as "Document"
+- **THEN** the field "Page" shows 1
+- **AND** the product remembers page 1 as the last visited page of goethe-a1
+
+#### Scenario: Turning pages stays in the chosen PDF
+
+- **GIVEN** a signed-in learner with the PDF source "Kursbuch" (identifier kursbuch) with the PDFs "Teil 1.pdf" of 29 pages and "Teil 2.pdf" of 3 pages, whose page 2 has the text "Teil 2, Seite 2", on page 9 of "Teil 1.pdf"
+- **WHEN** the learner chooses "Teil 2.pdf" as "Document" and clicks "Next page"
+- **THEN** the text "Teil 2, Seite 2" is shown and "Document" shows "Teil 2.pdf"
+- **WHEN** the learner enters 20 in "Page" and presses Enter
+- **THEN** the field "Page" shows 3 and "Next page" is disabled
+
+#### Scenario: Going back to the first PDF starts at its page 1
+
+- **GIVEN** a signed-in learner on page 9 of "Teil 1.pdf" in the PDF source "Kursbuch" (identifier kursbuch), which also has the PDF "Teil 2.pdf"
+- **WHEN** the learner chooses "Teil 2.pdf" as "Document", and then "Teil 1.pdf"
+- **THEN** the field "Page" shows 1 and "Document" shows "Teil 1.pdf"
+
+#### Scenario: Switching keeps the scroll position
+
+- **GIVEN** a signed-in learner on a screen of 1280 by 720 pixels, on page 9 of "Teil 1.pdf" in the PDF source "Kursbuch" (identifier kursbuch), scrolled down by 400 pixels, which also has the PDF "Teil 2.pdf" with A4 pages in portrait
+- **WHEN** the learner chooses "Teil 2.pdf" as "Document" with the keyboard, without scrolling
+- **THEN** page 1 of "Teil 2.pdf" is shown, scrolled down by 400 pixels
+
+### Requirement: Addresses in a source with several PDFs
+
+The address of a page opened by switching to or adding a PDF SHALL also name that PDF, so that opening it directly or
+reloading shows the same page of the same PDF, even after another PDF was shown. An address that names no PDF SHALL
+open its page in the PDF of the source shown last. An address naming a PDF that the source does not have is a page
+that cannot be shown (see "Pages that cannot be shown").
+
+#### Scenario: The address after switching leads to the same PDF
+
+- **GIVEN** a signed-in learner on page 9 of "Teil 1.pdf" in the PDF source "Kursbuch" (identifier kursbuch), which also has the PDF "Teil 2.pdf", whose page 1 has the text "Teil 2, Seite 1"
+- **WHEN** the learner chooses "Teil 2.pdf" as "Document" and reloads the page
+- **THEN** the text "Teil 2, Seite 1" is shown
+- **WHEN** the learner notes the address, chooses "Teil 1.pdf" as "Document" and then opens the noted address
+- **THEN** the text "Teil 2, Seite 1" is shown and "Document" shows "Teil 2.pdf"
+
+#### Scenario: An address without a PDF opens the PDF shown last
+
+- **GIVEN** a signed-in learner with the PDF source "Kursbuch" (identifier kursbuch) with the PDFs "Teil 1.pdf" and "Teil 2.pdf", whose page 2 has the text "Teil 2, Seite 2", last visited at page 1 of "Teil 2.pdf"
+- **WHEN** the learner opens page 2 of kursbuch by an address that names no PDF
+- **THEN** the text "Teil 2, Seite 2" is shown
+
+#### Scenario: A PDF of another source
+
+- **GIVEN** a signed-in learner with the PDF sources "Goethe A1" (identifier goethe-a1), last visited at page 9 of "A1_SD1_Wortliste_02.pdf", its only PDF, and "Goethe B1" with the PDF "Goethe-Zertifikat_B1_Wortliste.pdf"
+- **WHEN** the learner opens page 1 of goethe-a1 by an address that names the PDF "Goethe-Zertifikat_B1_Wortliste.pdf" of "Goethe B1"
+- **THEN** a notification beginning with "An error occurred." is shown and no text of a page
+- **AND** the product still remembers page 9 of "A1_SD1_Wortliste_02.pdf" for goethe-a1
+
+### Requirement: Adding a PDF to a source
+
+"Add PDF" SHALL let the learner pick one PDF file, upload it at once and add it to the source after those it has. The
+viewer SHALL then open page 1 of the added PDF without reloading and remember both. Closing the file choice without
+picking a file SHALL change nothing.
+
+#### Scenario: Uploads an additional PDF to a source
+
+- **GIVEN** a signed-in learner with the PDF source "Goethe A1" (identifier goethe-a1) with the only PDF "A1_SD1_Wortliste_02.pdf", last visited at page 9, which has the text "die Abfahrt"
+- **WHEN** the learner chooses "Pages" in the actions menu of "Goethe A1"
+- **THEN** the text "die Abfahrt" is shown and no choice "Document"
+- **WHEN** the learner clicks "Add PDF" and picks the file "Goethe-Zertifikat_A2_Wortliste.pdf", whose page 1 has the text "GOETHE-ZERTIFIKAT A2"
+- **THEN** the choice "Document" is shown and shows "Goethe-Zertifikat_A2_Wortliste.pdf"
+- **AND** the text "GOETHE-ZERTIFIKAT A2" is shown and the field "Page" shows 1
+- **AND** goethe-a1 has exactly two PDFs, "A1_SD1_Wortliste_02.pdf" and "Goethe-Zertifikat_A2_Wortliste.pdf"
+
+#### Scenario: The added PDF is remembered
+
+- **GIVEN** a signed-in learner on page 9 of the PDF source "Goethe A1" (identifier goethe-a1) with one PDF
+- **WHEN** the learner adds the PDF "Teil 2.pdf", whose page 1 has the text "Teil 2, Seite 1", then opens the Sources page and chooses "Pages" in the actions menu of "Goethe A1"
+- **THEN** the text "Teil 2, Seite 1" is shown and "Document" shows "Teil 2.pdf"
+
+### Requirement: While a PDF is being added
+
+While the PDF is being uploaded, the page viewer SHALL show an indicator named "Uploading" and disable "Add PDF". The
+page shown before stays readable.
+
+#### Scenario: The upload takes a while
+
+- **GIVEN** a signed-in learner on page 9 of the PDF source "Goethe A1" (identifier goethe-a1), which has the text "Seite 9", and the product answering slowly
+- **WHEN** the learner clicks "Add PDF" and picks the file "Teil 2.pdf"
+- **THEN** the indicator "Uploading" is shown, "Add PDF document" is disabled and "Seite 9" is still shown
+- **WHEN** the upload has finished
+- **THEN** page 1 of "Teil 2.pdf" is shown, the indicator is gone and "Add PDF document" is enabled
+
+### Requirement: PDFs that cannot be added
+
+The rules for file names and size when adding a source (see `source-management`) SHALL also apply to "Add PDF". For a
+file whose name does not end in ".pdf" the viewer SHALL show "Only PDF files are allowed" and upload nothing. When an
+upload fails, the app SHALL show its notification beginning with "An error occurred." (see `app-shell`). Either way
+the page shown, the source's PDFs and what it remembers stay as they were, and the learner can try again.
+
+#### Scenario: Another kind of file is rejected
+
+- **GIVEN** a signed-in learner on page 9 of the PDF source "Goethe A1" (identifier goethe-a1) with one PDF
+- **WHEN** the learner clicks "Add PDF" and picks the file "notes.txt"
+- **THEN** the message "Only PDF files are allowed" is shown and the field "Page" still shows 9
+- **AND** no choice "Document" is shown and goethe-a1 still has exactly one PDF
+- **WHEN** the learner clicks "Add PDF" and picks the file "WORTLISTE.PDF"
+- **THEN** "Document" shows "WORTLISTE.PDF" and the message is gone
+
+#### Scenario: A failed upload can be tried again
+
+- **GIVEN** a signed-in learner on page 9 of the PDF source "Goethe A1" (identifier goethe-a1) with one PDF
+- **WHEN** the learner clicks "Add PDF", picks the file "Teil 2.pdf" and the upload fails with the reason "Service unavailable"
+- **THEN** a notification shows "An error occurred." followed by "Service unavailable"
+- **AND** the field "Page" still shows 9, no choice "Document" is shown and "Add PDF document" is enabled
+- **WHEN** the learner clicks "Add PDF", picks the file "Teil 2.pdf" again and the upload succeeds
+- **THEN** "Document" shows "Teil 2.pdf" and the field "Page" shows 1
+
+#### Scenario: A PDF that is too large
+
+- **GIVEN** a signed-in learner on page 9 of the PDF source "Goethe A1" (identifier goethe-a1) with one PDF
+- **WHEN** the learner clicks "Add PDF" and picks the file "big.pdf" of 11 MB
+- **THEN** a notification beginning with "An error occurred." is shown
+- **AND** goethe-a1 still has exactly one PDF
+
+### Requirement: Adding a PDF under a file name already in use
+
+A source SHALL list each file name once. Adding a PDF under the name of one the source already has SHALL replace that
+PDF's content, keep its place in "Document" and open its page 1. As PDFs are told apart by their file name (see
+`source-management`), any other source with a PDF of that name shows the new content too.
+
+#### Scenario: A newer edition of a PDF of the source
+
+- **GIVEN** a signed-in learner on page 2 of "Teil 2.pdf" in the PDF source "Kursbuch" (identifier kursbuch) with the PDFs "Teil 1.pdf", whose page 1 has the text "Ausgabe 2012", and "Teil 2.pdf", in this order
+- **WHEN** the learner clicks "Add PDF" and picks another file "Teil 1.pdf", whose page 1 has the text "Ausgabe 2026"
+- **THEN** the text "Ausgabe 2026" is shown and the field "Page" shows 1
+- **AND** "Document" shows "Teil 1.pdf" and offers exactly "Teil 1.pdf" and "Teil 2.pdf", in this order
+
+#### Scenario: The only PDF is replaced
+
+- **GIVEN** a signed-in learner on page 9 of the PDF source "Goethe A1" (identifier goethe-a1) with the only PDF "Wortliste.pdf", and the PDF source "Goethe A1 neu" (identifier goethe-a1-neu) with the PDF "Wortliste.pdf" as well
+- **WHEN** the learner clicks "Add PDF" and picks another file "Wortliste.pdf", whose page 1 has the text "Ausgabe 2026"
+- **THEN** the text "Ausgabe 2026" is shown and no choice "Document"
+- **WHEN** the learner opens page 1 of goethe-a1-neu by its address
+- **THEN** the text "Ausgabe 2026" is shown
+
+### Requirement: An unreadable PDF among several
+
+A file that is not a readable PDF is added like any other, but its pages cannot be shown (see "Pages that cannot be
+shown"), and the PDF and page remembered before SHALL stay remembered. "Document" and "Add PDF" SHALL stay usable, so
+that the learner can go on with another PDF.
+
+#### Scenario: Adding a file that is not a readable PDF
+
+- **GIVEN** a signed-in learner on page 9 of "A1_SD1_Wortliste_02.pdf", the only PDF of the source "Goethe A1" (identifier goethe-a1), whose page 1 has the text "Seite 1"
+- **WHEN** the learner clicks "Add PDF" and picks the file "test-file.pdf", which holds only the text "PDF content" and is not a readable PDF
+- **THEN** a notification beginning with "An error occurred." is shown and no text of a page
+- **AND** "Document" shows "test-file.pdf" and also offers "A1_SD1_Wortliste_02.pdf"
+- **AND** the product still remembers page 9 of "A1_SD1_Wortliste_02.pdf" for goethe-a1
+- **WHEN** the learner chooses "A1_SD1_Wortliste_02.pdf" as "Document"
+- **THEN** the text "Seite 1" is shown
+
+### Requirement: Who may add PDFs to a source
+
+Adding a PDF to a source SHALL require a signed-in learner allowed to create decks; anyone else is refused as
+forbidden. A PDF can be added only to an existing PDF source: for a source of another type the request is refused as
+invalid, and for one that does not exist as not found. When refused, nothing is added or replaced.
+
+#### Scenario: Adding a PDF requires permission to create decks
+
+- **GIVEN** a signed-in learner who may read decks but not create them, and the PDF source "Goethe A1" (identifier goethe-a1) with one PDF
+- **WHEN** a request from the app's own site asks to add the PDF "Teil 2.pdf" to goethe-a1
+- **THEN** the request is refused as forbidden
+- **AND** goethe-a1 still has exactly one PDF
+
+#### Scenario: Only PDF sources take PDFs
+
+- **GIVEN** a signed-in learner allowed to create decks, with the JSON source "CKAD Prep" (identifier ckad-prep) and without a source with the identifier no-such-source
+- **WHEN** a request from the app's own site asks to add the PDF "Teil 2.pdf" to ckad-prep
+- **THEN** the request is refused as invalid and ckad-prep has no PDF
+- **WHEN** a request from the app's own site asks to add the PDF "Teil 2.pdf" to no-such-source
+- **THEN** the request is refused as not found
