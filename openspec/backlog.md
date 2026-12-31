@@ -292,14 +292,14 @@ More control over images and audio, and hearing cards while studying.
 - [x] **F83 `page-card-extraction` (new)** - Select words on a page: the learner drags regions over the page and the AI finds the words in them.
   - Scope: drag several numbered regions, remove or cancel them, confirm to extract with the enabled extraction models; found words are highlighted on the page; known words are left out; adjectives get comparative and superlative forms.
   - Notes: Depends on: F81, F50, F45.
-- [ ] **F84 `page-card-extraction` (extend)** - Select across pages.
+- [~] **F84 `page-card-extraction` (extend)** - Select across pages.
   - Scope: regions and found words persist across page navigation and are extracted together.
   - Notes: Depends on: F83.
 - [ ] **F85 `page-card-extraction` (extend)** - Words that already have cards are marked and link to the card.
   - Scope: a found word with a card in this source or its group links to that card; "Create" is hidden when every word has a card.
   - Notes: Depends on: F83, F44.
 - [ ] **F86 `page-card-extraction` (extend)** - Create vocabulary cards from a page.
-  - Scope: "Create N Cards" completes each new word with the enabled models (classification, translation), shows progress and a "Review cards" link, creates cards in review with their page and new scheduling; usage is logged.
+  - Scope: "Create N Cards", counting the new words found on all pages of the source, completes each new word with the enabled models (classification, translation), shows progress and a "Review cards" link, creates cards in review with their page and new scheduling; usage is logged.
   - Notes: Depends on: F85, F56, F57.
 - [ ] **F87 `page-card-extraction` (extend)** - Images and failures during card creation.
   - Scope: images per model's count (none for zero); creation disabled past the daily image limit; a failed translation marks the word; billing failures explained in the progress dialog and the banner.
@@ -311,7 +311,7 @@ More control over images and audio, and hearing cards while studying.
   - Scope: words resembling an existing card of this source or its group are marked with a warning and can be removed; before creating, AI duplicate detection lists possible duplicates to skip; cancel aborts.
   - Notes: Depends on: F86.
 - [ ] **F90 `page-card-extraction` (extend)** - Choose the card type on a page.
-  - Scope: sources with several card types require choosing one before selecting; it locks once extraction starts.
+  - Scope: sources with several card types require choosing one before selecting; it locks once extraction starts; the chosen type is kept while turning pages.
   - Notes: Depends on: F86.
 - [ ] **F91 `page-card-extraction` (extend)** - Sentence cards from a page.
   - Scope: extracting sentences and creating sentence cards with their translations; a sentence with a card in this source or its group counts as existing.
