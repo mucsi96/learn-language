@@ -4,7 +4,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { useCreateSource } from "./api"
+import { useCreateSource, useUploadPdf, type NewSource } from "./api"
 import { emptySourceForm, SourceForm } from "./SourceForm"
 
 export function AddSourceDialog({
@@ -27,20 +27,33 @@ export function AddSourceDialog({
   )
 }
 
-/** Stays open with its values when creating fails, so the learner can retry. */
+/**
+ * Uploads the chosen PDF, if any, before it creates the source. It stays open
+ * with its values when either fails, so the learner can retry.
+ */
 function AddSourceForm({ onCreated }: { onCreated: () => void }) {
+  const uploadPdf = useUploadPdf()
   const createSource = useCreateSource()
+
+  function create(source: NewSource) {
+    createSource.mutate(source, { onSuccess: onCreated })
+  }
+
   return (
     <SourceForm
       initial={emptySourceForm}
       submitLabel="Create"
-      submitting={createSource.isPending}
-      onSubmit={(settings) =>
-        createSource.mutate(
-          { ...settings, sourceType: "JSON" },
-          { onSuccess: onCreated }
-        )
-      }
+      submitting={uploadPdf.isPending || createSource.isPending}
+      onSubmit={(settings, pdf) => {
+        if (pdf === null) {
+          create({ ...settings, sourceType: "JSON" })
+        } else {
+          uploadPdf.mutate(pdf, {
+            onSuccess: () =>
+              create({ ...settings, sourceType: "PDF", fileName: pdf.name }),
+          })
+        }
+      }}
     />
   )
 }

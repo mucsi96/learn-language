@@ -98,7 +98,6 @@ function EditSourceForm({
   return (
     <SourceForm
       initial={formValues(source)}
-      sourceTypeFixed
       submitLabel="Update"
       onSubmit={onUpdate}
     />

@@ -65,10 +65,9 @@ export type AiLanguage = "HUNGARIAN" | "ENGLISH"
  */
 export type NewCardIntroduction = "DIRECT" | "TABLE"
 
-/** What the learner chooses when adding a source. */
-export type NewSource = {
+/** The settings every source has, whatever its type. */
+type SourceSettings = {
   name: string
-  sourceType: "JSON"
   /** In the order the card types are offered. */
   cardTypes: CardType[]
   languageLevel: LanguageLevel
@@ -85,6 +84,24 @@ export type NewSource = {
   groupId: string | null
 }
 
+/** The settings only a PDF source has. */
+type PdfSettings = {
+  /** The page it opens at until one is visited; `null` when left empty. */
+  startPage: number | null
+  /** `null` when none is chosen, as only vocabulary needs one. */
+  formatType: FormatType | null
+}
+
+/**
+ * What the learner chooses when adding a source. `fileName` names an uploaded
+ * PDF, and a start page left empty means page 1.
+ */
+export type NewSource = SourceSettings &
+  (
+    | { sourceType: "JSON" }
+    | ({ sourceType: "PDF"; fileName: string } & Partial<PdfSettings>)
+  )
+
 const sourcesKey = ["sources"]
 
 /**
@@ -96,6 +113,20 @@ export function useSources() {
     queryKey: sourcesKey,
     queryFn: () => fetchApi<Source[]>("/api/sources"),
     gcTime: 0,
+  })
+}
+
+/**
+ * Uploads a PDF for a source to be added with its file name. It replaces the
+ * PDF uploaded before under the same name, if any.
+ */
+export function useUploadPdf() {
+  return useMutation({
+    mutationFn: (pdf: File) =>
+      fetchApi<void>(
+        `/api/documents?fileName=${encodeURIComponent(pdf.name)}`,
+        { method: "PUT", body: pdf }
+      ),
   })
 }
 
@@ -118,17 +149,9 @@ export function useCreateSource() {
 
 /**
  * The settings of a source the learner may change; its identifier and type
- * stay, and a limit that is `null` keeps its stored value.
+ * stay, and a limit or start page that is `null` keeps its stored value.
  */
-export type SourceChanges = Omit<NewSource, "sourceType"> & Partial<PdfSettings>
-
-/** The settings only a PDF source has. */
-type PdfSettings = {
-  /** The page it opens at until one is visited; `null` keeps the stored one. */
-  startPage: number | null
-  /** `null` when none is chosen, as only vocabulary needs one. */
-  formatType: FormatType | null
-}
+export type SourceChanges = SourceSettings & Partial<PdfSettings>
 
 /** Saves a source's changed settings and refreshes the list and the source. */
 export function useUpdateSource() {

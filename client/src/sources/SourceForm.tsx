@@ -31,6 +31,7 @@ import type {
   SourceType,
 } from "./api"
 import { FormatTypeField } from "./FormatTypeField"
+import { PdfField } from "./PdfField"
 
 /** The levels a source can have, as the form offers them. */
 export const languageLevels: { value: LanguageLevel; label: string }[] = [
@@ -67,11 +68,15 @@ const sourceTypes: Record<SourceType, { label: string; content?: string }> = {
   },
 }
 
+/** The types a new source can have, as the form offers them. */
+const newSourceTypes: SourceType[] = ["PDF", "JSON"]
+
 /** What the form starts with; unset fields are `null`. */
 export type SourceFormValues = {
   name: string
   cardTypes: readonly CardType[]
   languageLevel: LanguageLevel | null
+  /** An existing source keeps its type; only a new one can choose. */
   sourceType: SourceType | null
   /** Shown for a PDF with vocabulary cards. */
   formatType: FormatType | null
@@ -122,22 +127,19 @@ export const emptySourceForm: SourceFormValues = {
 /**
  * A source's settings, as both the Add and the Edit dialog show them. The
  * submit button is enabled once every required field is set; `onSubmit`
- * gets the card types in the order they are offered. The source type is left
- * out: it is fixed for an existing source, and a new one can only be JSON.
+ * gets the card types in the order they are offered, and the file of a new PDF
+ * source. Without a file, a new source is a JSON source.
  */
 export function SourceForm({
   initial,
-  sourceTypeFixed = false,
   submitLabel,
   submitting = false,
   onSubmit,
 }: {
   initial: SourceFormValues
-  /** Shows the source type without letting it change. */
-  sourceTypeFixed?: boolean
   submitLabel: string
   submitting?: boolean
-  onSubmit: (settings: SourceChanges) => void
+  onSubmit: (settings: SourceChanges, pdf: File | null) => void
 }) {
   const id = useId()
   const [name, setName] = useState(initial.name)
@@ -146,7 +148,10 @@ export function SourceForm({
   >(new Set(initial.cardTypes))
   const [languageLevel, setLanguageLevel] = useState(initial.languageLevel)
   const [sourceType, setSourceType] = useState(initial.sourceType)
-  const offeredSourceType = initial.sourceType ?? "JSON"
+  const isNew = initial.sourceType === null
+  const offeredSourceTypes =
+    initial.sourceType === null ? newSourceTypes : [initial.sourceType]
+  const [pdf, setPdf] = useState<File | null>(null)
   const [formatType, setFormatType] = useState(initial.formatType)
   const [startPageText, setStartPageText] = useState(initial.startPage)
   const [aiLanguage, setAiLanguage] = useState(initial.aiLanguage)
@@ -180,6 +185,7 @@ export function SourceForm({
   const cardLimit = parsePositive(cardLimitText)
   const newCardLimit = parsePositive(newCardLimitText)
   const isPdf = sourceType === "PDF"
+  const needsPdf = isPdf && isNew
   const needsFormatType = isPdf && checkedCardTypes.has("VOCABULARY")
   const pdfSettings = isPdf
     ? completePdfSettings(startPageText, needsFormatType, formatType)
@@ -192,7 +198,8 @@ export function SourceForm({
     languageLevel !== null &&
     cardLimit !== "invalid" &&
     newCardLimit !== "invalid" &&
-    pdfSettings !== null
+    pdfSettings !== null &&
+    (!needsPdf || pdf !== null)
 
   function setCardType(type: CardType, checked: boolean) {
     setCheckedCardTypes((types) => {
@@ -211,7 +218,7 @@ export function SourceForm({
     if (!complete) {
       return
     }
-    onSubmit({
+    const settings = {
       name,
       cardTypes: cardTypeOrder.filter((type) => checkedCardTypes.has(type)),
       languageLevel,
@@ -226,7 +233,8 @@ export function SourceForm({
           : Number(learningPartner),
       groupId: group === noChoice ? null : group,
       ...pdfSettings,
-    })
+    }
+    onSubmit(settings, needsPdf ? pdf : null)
   }
 
   return (
@@ -288,18 +296,21 @@ export function SourceForm({
               <RadioGroup
                 aria-labelledby={`${id}-type`}
                 value={sourceType}
-                disabled={sourceTypeFixed}
+                disabled={!isNew}
                 onValueChange={(value) => setSourceType(value as SourceType)}
               >
-                <Field orientation="horizontal" data-disabled={sourceTypeFixed}>
-                  <RadioGroupItem
-                    id={`${id}-source-type`}
-                    value={offeredSourceType}
-                  />
-                  <FieldLabel htmlFor={`${id}-source-type`}>
-                    {sourceTypes[offeredSourceType].label}
-                  </FieldLabel>
-                </Field>
+                {offeredSourceTypes.map((type) => (
+                  <Field
+                    key={type}
+                    orientation="horizontal"
+                    data-disabled={!isNew}
+                  >
+                    <RadioGroupItem id={`${id}-type-${type}`} value={type} />
+                    <FieldLabel htmlFor={`${id}-type-${type}`}>
+                      {sourceTypes[type].label}
+                    </FieldLabel>
+                  </Field>
+                ))}
               </RadioGroup>
             </FieldSet>
             {needsFormatType && (
@@ -313,6 +324,7 @@ export function SourceForm({
         {sourceType !== null && (
           <FieldSet>
             <FieldLegend>Content</FieldLegend>
+            {needsPdf && <PdfField file={pdf} onFileChange={setPdf} />}
             {isPdf ? (
               <PositiveNumberField
                 label="Start Page"
