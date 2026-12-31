@@ -1,6 +1,8 @@
 use diesel::dsl::exists;
 use diesel::upsert::excluded;
-use diesel::{ExpressionMethods, JoinOnDsl, OptionalExtension, QueryDsl};
+use diesel::{
+    ExpressionMethods, OptionalExtension, QueryDsl, Queryable, Selectable, SelectableHelper,
+};
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 
 use crate::schema::learn_language::{document_files, documents};
@@ -61,16 +63,35 @@ pub async fn attach(
     Ok(())
 }
 
-/// The content of the first PDF of the source `source_id`, or none when there is
-/// no such source or it has no PDF.
-pub async fn first_of_source(
+/// A PDF of a source.
+#[derive(Clone, Queryable, Selectable)]
+#[diesel(table_name = documents)]
+#[diesel(check_for_backend(diesel::pg::Pg))]
+pub struct Document {
+    pub id: i32,
+    pub file_name: String,
+}
+
+/// The PDFs of the source `source_id`, in the order they were added.
+pub async fn of_source(
     conn: &mut AsyncPgConnection,
     source_id: &str,
-) -> diesel::QueryResult<Option<Vec<u8>>> {
+) -> diesel::QueryResult<Vec<Document>> {
     documents::table
-        .inner_join(document_files::table.on(document_files::file_name.eq(documents::file_name)))
         .filter(documents::source_id.eq(source_id))
         .order(documents::id)
+        .select(Document::as_select())
+        .load(conn)
+        .await
+}
+
+/// The content of the file `file_name`, if one has been stored under that name.
+pub async fn content(
+    conn: &mut AsyncPgConnection,
+    file_name: &str,
+) -> diesel::QueryResult<Option<Vec<u8>>> {
+    document_files::table
+        .find(file_name)
         .select(document_files::data)
         .first(conn)
         .await

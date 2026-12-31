@@ -7,7 +7,7 @@ export type PdfText = { text: string; x: number; y: number; size?: number };
 const a4 = { width: 595, height: 842 };
 
 /** A PDF file of A4 pages, each with its texts. */
-export function makePdf(pages: PdfText[][]): Buffer {
+function makePdf(pages: PdfText[][]): Buffer {
   // Objects 1 to 3 are the catalog, the page tree and the font; then each page is followed by its content.
   const pageId = (index: number) => 4 + 2 * index;
   const objects = [
@@ -44,6 +44,9 @@ function showText({ text, x, y, size = 11 }: PdfText): string {
   const escaped = text.replace(/[\\()]/g, "\\$&");
   return `BT /F1 ${size} Tf ${x} ${a4.height - y} Td (${escaped}) Tj ET`;
 }
+
+/** A PDF of these pages, each with one text. */
+export const pdfSaying = (...pages: string[]) => makePdf(pages.map((text) => [{ text, x: 60, y: 100 }]));
 
 /**
  * A textbook of this many pages: page N ends with "Seite N", page 9 also has a word and its example side by side,

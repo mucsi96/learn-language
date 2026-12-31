@@ -4,7 +4,7 @@ import { cardsPagePath } from "@/cards/api"
 import { AppLink } from "@/components/nav-link"
 import { buttonVariants } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
-import { navigate } from "@/lib/location"
+import { navigate, useSearch } from "@/lib/location"
 import { pageTitle } from "@/lib/title"
 import { useSource } from "@/sources/api"
 import { sourcePagePath, useSourcePage } from "./api"
@@ -13,8 +13,9 @@ import { PageField } from "./PageField"
 import { useKeptScrollPosition } from "./scroll-position"
 
 /**
- * One page of a source's PDF, and the way to the pages around it.
- * `requestedPage` may be outside the PDF, which shows its first or last page.
+ * One page of the source's PDF that the address names, or of the one shown last
+ * when it names none, and the way to the pages around it. `requestedPage` may be
+ * outside the PDF, which shows its first or last page.
  */
 export function SourcePageViewer({
   sourceId,
@@ -23,15 +24,22 @@ export function SourcePageViewer({
   sourceId: string
   requestedPage: number
 }) {
+  const requestedPdf = new URLSearchParams(useSearch()).get("pdf")
   const { data: source } = useSource(sourceId)
   const { data, isPending, isPlaceholderData } = useSourcePage(
     sourceId,
-    requestedPage
+    requestedPage,
+    requestedPdf
   )
-  // While a page loads, the one before only tells how many pages there are.
+  // While a page loads, the one before only tells how many pages its PDF has.
   const shownPage = isPlaceholderData ? undefined : data
   const pageNumber = shownPage?.page ?? requestedPage
-  const isLastPage = data !== undefined && pageNumber >= data.pageCount
+  const isOfRequestedPdf =
+    requestedPdf === null || data?.fileName === requestedPdf
+  const pageCount = isOfRequestedPdf ? data?.pageCount : undefined
+  const isLastPage = pageCount !== undefined && pageNumber >= pageCount
+  const pathOfPage = (page: number) =>
+    sourcePagePath(sourceId, page, requestedPdf)
   useKeptScrollPosition(shownPage !== undefined)
 
   return (
@@ -43,7 +51,7 @@ export function SourcePageViewer({
       </h1>
       <div className="flex items-center gap-2">
         <AppLink
-          href={sourcePagePath(sourceId, pageNumber - 1)}
+          href={pathOfPage(pageNumber - 1)}
           disabled={pageNumber <= 1}
           aria-label="Previous page"
           className={turnClassName}
@@ -52,11 +60,11 @@ export function SourcePageViewer({
         </AppLink>
         <PageField
           page={pageNumber}
-          pageCount={data?.pageCount}
-          onGoTo={(page) => navigate(sourcePagePath(sourceId, page))}
+          pageCount={pageCount}
+          onGoTo={(page) => navigate(pathOfPage(page))}
         />
         <AppLink
-          href={sourcePagePath(sourceId, pageNumber + 1)}
+          href={pathOfPage(pageNumber + 1)}
           disabled={isLastPage}
           aria-label="Next page"
           className={turnClassName}

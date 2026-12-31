@@ -32,6 +32,8 @@ pub struct Source {
     pub start_page: Option<i32>,
     /// The last visited page of a PDF source; none until one is visited.
     pub bookmarked_page: Option<i32>,
+    /// The PDF the last visited page belongs to; none for the source's first one.
+    pub bookmarked_document_id: Option<i32>,
     /// How the words are laid out in the PDF of a PDF source.
     pub format_type: Option<String>,
 }
@@ -106,8 +108,8 @@ impl<'a> From<&'a NewSource> for SourceRow<'a> {
 }
 
 /// Saves `source` under its identifier, with its PDF if it has one. A source
-/// that already has the identifier gets the new values and forgets its last
-/// visited page; its other columns, its cards and its PDFs are kept.
+/// that already has the identifier gets the new values and forgets the page and
+/// the PDF shown last; its other columns, its cards and its PDFs are kept.
 pub async fn save(conn: &mut AsyncPgConnection, source: &NewSource) -> diesel::QueryResult<Source> {
     conn.transaction(async |conn| {
         let saved = diesel::insert_into(sources::table)
@@ -129,6 +131,7 @@ pub async fn save(conn: &mut AsyncPgConnection, source: &NewSource) -> diesel::Q
                 sources::start_page.eq(excluded(sources::start_page)),
                 sources::format_type.eq(excluded(sources::format_type)),
                 sources::bookmarked_page.eq(None::<i32>),
+                sources::bookmarked_document_id.eq(None::<i32>),
             ))
             .returning(Source::as_returning())
             .get_result(conn)
@@ -209,14 +212,19 @@ pub async fn update(
     Ok(updated > 0)
 }
 
-/// Remembers `page` as the last visited page of the source `id`.
+/// Remembers `page` of the PDF `document_id` as the last visited page of the
+/// source `id`.
 pub async fn remember_page(
     conn: &mut AsyncPgConnection,
     id: &str,
+    document_id: i32,
     page: i32,
 ) -> diesel::QueryResult<()> {
     diesel::update(sources::table.find(id))
-        .set(sources::bookmarked_page.eq(page))
+        .set((
+            sources::bookmarked_page.eq(page),
+            sources::bookmarked_document_id.eq(document_id),
+        ))
         .execute(conn)
         .await?;
     Ok(())

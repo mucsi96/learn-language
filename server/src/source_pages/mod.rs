@@ -26,17 +26,22 @@ pub fn routes() -> Router<AppState> {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct PageQuery {
     /// The source's identifier. It may be empty, so it is not in the path.
     id: String,
     /// Any number; one outside the PDF means its first or last page.
     page: i64,
+    /// The PDF of the source to read; the one it opens with when missing.
+    file_name: Option<String>,
 }
 
 /// A page of a PDF. Lengths are in points, from the page's top left corner.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SourcePage {
+    /// The PDF the page belongs to.
+    file_name: String,
     /// The number of the page shown, from 1 to `page_count`.
     page: i32,
     page_count: i32,
@@ -45,23 +50,31 @@ struct SourcePage {
     pieces: Vec<Piece>,
 }
 
-/// The page of the source's PDF, which becomes the source's last visited page.
+/// The page of one of the source's PDFs, which becomes the source's last visited
+/// page.
 async fn read(
     _: CreateDeck,
     DbConn(mut conn): DbConn,
-    extract::Query(PageQuery { id, page }): extract::Query<PageQuery>,
+    extract::Query(PageQuery {
+        id,
+        page,
+        file_name,
+    }): extract::Query<PageQuery>,
 ) -> Result<Json<SourcePage>, AppError> {
-    let pdf = documents::first_of_source(&mut conn, &id)
+    let document = sources::document_to_show(&mut conn, &id, file_name.as_deref())
         .await?
         .ok_or(AppError::NotFound)?;
-    let source_page = spawn_blocking(move || extract_page(pdf, page))
+    let pdf = documents::content(&mut conn, &document.file_name)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let source_page = spawn_blocking(move || extract_page(document.file_name, pdf, page))
         .await?
         .map_err(|Unreadable| AppError::Conflict("The file is not a readable PDF".into()))?;
-    sources::remember_page(&mut conn, &id, source_page.page).await?;
+    sources::remember_page(&mut conn, &id, document.id, source_page.page).await?;
     Ok(Json(source_page))
 }
 
-fn extract_page(pdf: Vec<u8>, requested: i64) -> Result<SourcePage, Unreadable> {
+fn extract_page(file_name: String, pdf: Vec<u8>, requested: i64) -> Result<SourcePage, Unreadable> {
     let PdfPage {
         number,
         count,
@@ -70,6 +83,7 @@ fn extract_page(pdf: Vec<u8>, requested: i64) -> Result<SourcePage, Unreadable> 
         glyphs,
     } = pdf_page::read(pdf, requested)?;
     Ok(SourcePage {
+        file_name,
         page: number,
         page_count: count,
         width,

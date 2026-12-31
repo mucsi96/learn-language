@@ -14,7 +14,7 @@ use crate::extract;
 
 mod store;
 
-pub use store::{attach, file_exists, first_of_source};
+pub use store::{Document, attach, content, file_exists, of_source};
 
 /// The largest PDF that is taken, in bytes.
 const MAX_PDF_LEN: usize = 10 * 1024 * 1024;

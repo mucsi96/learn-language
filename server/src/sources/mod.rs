@@ -12,7 +12,7 @@ use crate::AppState;
 use crate::auth::{CreateDeck, ReadDecks};
 use crate::cards;
 use crate::db::DbConn;
-use crate::documents;
+use crate::documents::{self, Document};
 use crate::error::AppError;
 use crate::extract;
 use crate::identifier::readable_id;
@@ -187,6 +187,34 @@ async fn list(_: ReadDecks, DbConn(mut conn): DbConn) -> Result<Json<Vec<ListedS
 /// visited, its start page. None for other types.
 fn opening_page(source: &store::Source) -> Option<i32> {
     is_pdf(source).then(|| source.bookmarked_page.or(source.start_page).unwrap_or(1))
+}
+
+/// The PDF of the source `source_id` to show: the one named `file_name` or, when
+/// none is named, the one the source opens with. None when there is no such
+/// source or it has no such PDF.
+pub(crate) async fn document_to_show(
+    conn: &mut AsyncPgConnection,
+    source_id: &str,
+    file_name: Option<&str>,
+) -> diesel::QueryResult<Option<Document>> {
+    let Some(source) = store::find(conn, source_id).await? else {
+        return Ok(None);
+    };
+    let documents = documents::of_source(conn, source_id).await?;
+    let document = match file_name {
+        Some(name) => documents.iter().find(|document| document.file_name == name),
+        None => opening_document(&documents, source.bookmarked_document_id),
+    };
+    Ok(document.cloned())
+}
+
+/// The PDF a source with these `documents` opens with: the one shown last or,
+/// until one is remembered, its first.
+fn opening_document(documents: &[Document], last_shown: Option<i32>) -> Option<&Document> {
+    documents
+        .iter()
+        .find(|document| Some(document.id) == last_shown)
+        .or(documents.first())
 }
 
 fn is_pdf(source: &store::Source) -> bool {
