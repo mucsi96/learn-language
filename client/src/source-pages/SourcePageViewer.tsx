@@ -10,6 +10,7 @@ import { useSource } from "@/sources/api"
 import { sourcePagePath, useSourcePage } from "./api"
 import { PageContent } from "./PageContent"
 import { PageField } from "./PageField"
+import { useKeptScrollPosition } from "./scroll-position"
 
 /**
  * One page of a source's PDF, and the way to the pages around it.
@@ -31,6 +32,7 @@ export function SourcePageViewer({
   const shownPage = isPlaceholderData ? undefined : data
   const pageNumber = shownPage?.page ?? requestedPage
   const isLastPage = data !== undefined && pageNumber >= data.pageCount
+  useKeptScrollPosition(shownPage !== undefined)
 
   return (
     <section className="flex flex-col gap-6">
