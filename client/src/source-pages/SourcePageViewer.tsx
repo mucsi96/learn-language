@@ -1,5 +1,6 @@
 import { ArrowLeft01Icon, ArrowRight01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { cn } from "cn"
 import { cardsPagePath } from "@/cards/api"
 import { AppLink } from "@/components/nav-link"
 import { buttonVariants } from "@/components/ui/button"
@@ -7,6 +8,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { navigate, useSearch } from "@/lib/location"
 import { pageTitle } from "@/lib/title"
 import { useSource } from "@/sources/api"
+import { AddPdfButton } from "./AddPdfButton"
 import { sourcePagePath, useSourcePage } from "./api"
 import { DocumentField } from "./DocumentField"
 import { PageContent } from "./PageContent"
@@ -15,9 +17,9 @@ import { useKeptScrollPosition } from "./scroll-position"
 
 /**
  * One page of the source's PDF that the address names, or of the one shown last
- * when it names none, and the way to the pages around it and to the source's
- * other PDFs. `requestedPage` may be outside the PDF, which shows its first or
- * last page.
+ * when it names none, and the way to the pages around it, to the source's
+ * other PDFs and to adding one. `requestedPage` may be outside the PDF, which
+ * shows its first or last page.
  */
 export function SourcePageViewer({
   sourceId,
@@ -46,6 +48,8 @@ export function SourcePageViewer({
   // another one meanwhile. For a single one the address stays short.
   const linkedPdf = hasSeveralPdfs ? shownPdf : requestedPdf
   const pathOfPage = (page: number) => sourcePagePath(sourceId, page, linkedPdf)
+  const openPdf = (fileName: string) =>
+    navigate(sourcePagePath(sourceId, 1, fileName))
   useKeptScrollPosition(shownPage !== undefined)
 
   return (
@@ -60,9 +64,7 @@ export function SourcePageViewer({
           <DocumentField
             fileNames={fileNames}
             shown={shownPdf}
-            onChoose={(fileName) =>
-              navigate(sourcePagePath(sourceId, 1, fileName))
-            }
+            onChoose={openPdf}
           />
         )}
         <AppLink
@@ -86,16 +88,16 @@ export function SourcePageViewer({
         >
           <HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} aria-hidden />
         </AppLink>
-        <AppLink
-          href={cardsPagePath(sourceId)}
-          aria-label="View all cards"
-          className={buttonVariants({
-            variant: "outline",
-            className: "ml-auto",
-          })}
-        >
-          Cards
-        </AppLink>
+        <div className="ml-auto flex items-center gap-2">
+          <AppLink
+            href={cardsPagePath(sourceId)}
+            aria-label="View all cards"
+            className={cn(buttonVariants({ variant: "outline" }))}
+          >
+            Cards
+          </AppLink>
+          <AddPdfButton sourceId={sourceId} onAdded={openPdf} />
+        </div>
       </div>
       {(isPending || isPlaceholderData) && (
         <Spinner aria-label="Loading page" className="size-6 self-center" />
@@ -105,8 +107,8 @@ export function SourcePageViewer({
   )
 }
 
-const turnClassName = buttonVariants({
-  variant: "outline",
-  size: "icon-lg",
-  className: "aria-disabled:pointer-events-none aria-disabled:opacity-50",
-})
+// `cn` lets the outline's border win over the base's transparent one.
+const turnClassName = cn(
+  buttonVariants({ variant: "outline", size: "icon-lg" }),
+  "rounded-lg aria-disabled:pointer-events-none aria-disabled:opacity-50"
+)

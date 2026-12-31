@@ -869,7 +869,10 @@ export async function createPdfSource({
   await addPdf({ sourceId: id, fileName, pdf, lastVisitedPage });
 }
 
-/** Gives a source another PDF, after those it has. With `lastVisitedPage` it is the PDF shown last. */
+/**
+ * Gives a source another PDF, after those it has. With `lastVisitedPage` it is the PDF shown last. Sources with a PDF
+ * of the same name share its file, the one stored last.
+ */
 export async function addPdf({
   sourceId,
   fileName,
@@ -882,7 +885,11 @@ export async function addPdf({
   /** None (`null`) by default. */
   lastVisitedPage?: number | null;
 }): Promise<void> {
-  await pool.query(`INSERT INTO learn_language.document_files (file_name, data) VALUES ($1, $2)`, [fileName, pdf]);
+  await pool.query(
+    `INSERT INTO learn_language.document_files (file_name, data) VALUES ($1, $2)
+     ON CONFLICT (file_name) DO UPDATE SET data = EXCLUDED.data`,
+    [fileName, pdf],
+  );
   const { rows } = await pool.query<{ id: number }>(
     `INSERT INTO learn_language.documents (source_id, file_name) VALUES ($1, $2) RETURNING id`,
     [sourceId, fileName],

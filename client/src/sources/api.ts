@@ -213,13 +213,16 @@ export type SourceDetails = {
   openingFileName: string | null
 }
 
+/** Where the source with the identifier `id` is cached. */
+export const sourceKey = (id: string) => [...sourcesKey, id]
+
 /**
  * The source with the identifier `id`, or `null` when there is none. The
  * identifier goes in the query, so an empty one is looked up like any other.
  */
 export function useSource(id: string) {
   return useQuery({
-    queryKey: [...sourcesKey, id],
+    queryKey: sourceKey(id),
     queryFn: () =>
       fetchFound<SourceDetails>(`/api/source?id=${encodeURIComponent(id)}`),
   })
