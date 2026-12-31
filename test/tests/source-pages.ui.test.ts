@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { edges, expectNoSidewaysScrolling, expectWithinScreenWidth } from "../app.ts";
+import { edges, expectNoSidewaysScrolling, expectWithinScreenWidth, goWithinApp } from "../app.ts";
 import { createPdfSource, pdfSettings } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { textbook } from "../pdf-making.ts";
@@ -19,18 +19,24 @@ const notifications = (page: Page) =>
 const createGoetheA1 = () =>
   createPdfSource({ id: "goethe-a1", name: "Goethe A1", pdf: textbook(29), startPage: 9, lastVisitedPage: 9 });
 
-/** Opens the actions menu of the source named `name` on the Sources page. */
+/** Loads the Sources page and opens the actions menu of the source named `name`. */
 async function openActions(page: Page, name: string): Promise<Locator> {
   await page.goto("/sources");
+  return openActionsMenu(page, name);
+}
+
+/** Opens the actions menu of the source named `name` on the Sources page shown. */
+async function openActionsMenu(page: Page, name: string): Promise<Locator> {
   await page.getByRole("button", { name: `Actions for ${name}`, exact: true }).click();
   return page.getByRole("menu");
 }
 
-/** Chooses "Pages" in the actions menu of the source named `name`. */
+/** Loads the Sources page and chooses "Pages" in the actions menu of the source named `name`. */
 async function openPages(page: Page, name: string): Promise<void> {
-  const menu = await openActions(page, name);
-  await menu.getByRole("menuitem", { name: "Pages", exact: true }).click();
+  await choosePages(await openActions(page, name));
 }
+
+const choosePages = (menu: Locator) => menu.getByRole("menuitem", { name: "Pages", exact: true }).click();
 
 /** How high `locator` is in proportion to its width. */
 async function heightToWidth(locator: Locator): Promise<number> {
@@ -42,6 +48,23 @@ async function heightToWidth(locator: Locator): Promise<number> {
 async function goToPage(page: Page, number: string): Promise<void> {
   await pageField(page).fill(number);
   await pageField(page).press("Enter");
+}
+
+/** How far down the window is scrolled, in pixels. */
+const scrolledDown = (page: Page) => page.evaluate(() => window.scrollY);
+
+/** Scrolls down by 400 pixels, as with the mouse wheel. */
+async function scrollDown(page: Page): Promise<void> {
+  await page.mouse.wheel(0, 400);
+  await expect.poll(() => scrolledDown(page)).toBe(400);
+}
+
+/** Follows `link` with the keyboard after scrolling down by 400 pixels, which may leave it out of view. */
+async function scrollDownAndFollow(page: Page, link: Locator): Promise<void> {
+  await link.focus();
+  await scrollDown(page);
+  // Pressed on the page: pressing it on the link would scroll back to it.
+  await page.keyboard.press("Enter");
 }
 
 /** Holds back the pages asked for from now on, until the returned function is called. */
@@ -62,7 +85,7 @@ test("Pages opens the last visited page with its controls", async ({ page }) => 
 
   await expect(menu.getByRole("menuitem")).toHaveText(["Cards", "Pages", "Edit", "Delete"]);
 
-  await menu.getByRole("menuitem", { name: "Pages", exact: true }).click();
+  await choosePages(menu);
 
   await expect(page).toHaveURL("/sources/goethe-a1/pages/9");
   await expect(heading(page, "Goethe A1")).toBeVisible();
@@ -222,9 +245,44 @@ test("a page opened by its address survives a reload", async ({ page }) => {
   await expect(pageText(page, "Seite 10")).toBeVisible();
   await expect(pageField(page)).toHaveValue("10");
 
+  await scrollDown(page);
   await page.reload();
 
   await expect(pageText(page, "Seite 10")).toBeVisible();
+  expect(await scrolledDown(page)).toBe(0);
+});
+
+test("turning the page keeps the scroll position", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await createGoetheA1();
+  await page.goto("/sources/goethe-a1/pages/9");
+  await expect(pageText(page, "Seite 9")).toBeVisible();
+
+  await scrollDownAndFollow(page, nextPage(page));
+
+  await expect(pageText(page, "Seite 10")).toBeVisible();
+  expect(await scrolledDown(page)).toBe(400);
+});
+
+test("coming back from the cards keeps the scroll position", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await createGoetheA1();
+  await page.goto("/sources/goethe-a1/pages/9");
+  await expect(pageText(page, "Seite 9")).toBeVisible();
+
+  await scrollDownAndFollow(page, viewAllCards(page));
+  await expect(heading(page, "Cards")).toBeVisible();
+  await page.goBack();
+
+  await expect(pageText(page, "Seite 9")).toBeVisible();
+  expect(await scrolledDown(page)).toBe(400);
+
+  // Going back, the browser may scroll by itself; a page opened from the menu it leaves at the top.
+  await goWithinApp(page, "/sources");
+  await choosePages(await openActionsMenu(page, "Goethe A1"));
+
+  await expect(pageText(page, "Seite 9")).toBeVisible();
+  expect(await scrolledDown(page)).toBe(400);
 });
 
 test("a page without text is an empty page", async ({ page }) => {
