@@ -607,6 +607,67 @@ test("plays only the chosen audio, also of a disabled voice", async ({ page }) =
   await expectHeard(heard, [...once]);
 });
 
+/** The vocabulary card modern, whose word and Hungarian translation are the same, without examples. */
+const modern = { id: "modern", word: "modern", hungarian: "modern" };
+
+test("plays the audio in the language of the side", async ({ page }) => {
+  await createSource(goetheA1);
+  await createVocabularyCard({
+    ...modern,
+    examples: [{ german: "Das ist modern.", hungarian: "Ez modern.", chosen: true }],
+  });
+  await createSpokenAudio("modern", [
+    { text: "modern" },
+    { text: "modern", language: "hu" },
+    { text: "Das ist modern." },
+    { text: "Ez modern.", language: "hu" },
+  ]);
+  const { heard } = await listen(page);
+
+  await studyFront(page, "modern");
+
+  const front = [
+    { text: "modern", language: "hu", state: "ended" },
+    { text: "Ez modern.", language: "hu", state: "ended" },
+  ] as const;
+  await expectHeard(heard, [...front]);
+
+  await flashcard(page).click();
+
+  await expectHeard(heard, [
+    ...front,
+    { text: "modern", language: "de", state: "ended" },
+    { text: "Das ist modern.", language: "de", state: "ended" },
+  ]);
+});
+
+test("audio of the other language stands in", async ({ page }) => {
+  await createSource(goetheA1);
+  await createVocabularyCard(modern);
+  await createSpokenAudio("modern", [{ text: "modern" }]);
+  const { heard } = await listen(page);
+
+  await studyFront(page, "modern");
+
+  await expectHeard(heard, [{ text: "modern", language: "de", state: "ended" }]);
+});
+
+test("does not repeat a text that is on both sides", async ({ page }) => {
+  await createSource(goetheA1);
+  await createVocabularyCard({ ...modern, ...inReview });
+  await createSpokenAudio("modern", [{ text: "modern" }]);
+  const { heard } = await listen(page);
+  await studyFront(page, "modern");
+  const once = [{ text: "modern", language: "de", state: "ended" }] as const;
+  await expectHeard(heard, [...once]);
+
+  await flashcard(page).click();
+
+  await correctButton(page).click();
+  await expect(allCaughtUp(page)).toBeVisible();
+  await expectHeard(heard, [...once]);
+});
+
 test("nothing is heard after the last card", async ({ page }) => {
   const { heard } = await hearHaus(page);
 
