@@ -77,7 +77,7 @@ export function PictureEditor({
       </div>
       {reached && (
         <p className="text-sm text-muted-foreground">
-          Daily image limit reached ({reached.imageCalls}/{reached.limit})
+          Daily image limit reached ({reached.calls}/{reached.limit})
         </p>
       )}
     </div>

@@ -27,9 +27,9 @@ use crate::chat_model_settings::{self, ChatModel, ChatTask};
 use crate::db::{DbConn, DbPool};
 use crate::error::AppError;
 use crate::extract;
-use crate::image_limits::{self, ImageTurns, Next, Turn};
 use crate::image_model_settings::ImageModel;
 use crate::provider_billing::BillingProvider;
+use crate::usage_limits::{self, ImageTurns, Kind, Next, Turn};
 
 /// What the learner is told when there is no picture, unless a provider refused
 /// it for billing reasons or the daily limit is reached.
@@ -191,7 +191,7 @@ pub async fn start(
         })
         .collect();
     if !jobs.is_empty() {
-        let today = image_limits::today(&mut conn).await?;
+        let today = usage_limits::today(&mut conn, Kind::Images).await?;
         if today.is_reached() {
             return Err(AppError::Conflict(today.reason().into()));
         }

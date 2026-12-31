@@ -21,9 +21,9 @@ use crate::chat_model_settings::{self, ChatTask, TaskModels};
 use crate::db::DbPool;
 use crate::error::AppError;
 use crate::extract;
-use crate::image_limits::{self, ImageTurns};
 use crate::images::{self, ImageCalls, NewPicture};
 use crate::sources::CardType;
+use crate::usage_limits::{self, ImageTurns, Kind};
 
 mod draft;
 mod questions;
@@ -341,7 +341,7 @@ async fn make_pictures(
     if models.is_empty() {
         return Ok(Vec::new());
     }
-    let today = image_limits::today(&mut conn).await?;
+    let today = usage_limits::today(&mut conn, Kind::Images).await?;
     if today.is_reached() {
         tracing::warn!(reason = today.reason(), "no pictures");
         return Ok(Vec::new());

@@ -250,23 +250,32 @@ export async function forgetImageCountSetup(): Promise<void> {
   await forgetMigration(imageCountSetupVersion);
 }
 
-/** How many pictures the product may ask image models for in a minute, have made at the same time, and make in a day; 0 for no limit. */
-export type ImageLimits = { perMinute: number; maxConcurrent: number; daily: number };
+/** How many pictures or texts the product may ask AI providers for in a minute, have made at the same time, and make in a day; 0 for no limit. */
+export type Limits = { perMinute: number; maxConcurrent: number; daily: number };
 
-/** Makes the product remember the given limits; the others stay as they are. */
-export async function setImageLimits({ perMinute, maxConcurrent, daily }: Partial<ImageLimits>): Promise<void> {
+/** Makes the product remember the given limits on pictures; the others stay as they are. */
+export async function setImageLimits(limits: Partial<Limits>): Promise<void> {
+  await setLimits("image", limits);
+}
+
+/** Makes the product remember the given limits on texts read aloud; the others stay as they are. */
+export async function setAudioLimits(limits: Partial<Limits>): Promise<void> {
+  await setLimits("audio", limits);
+}
+
+async function setLimits(kind: "image" | "audio", { perMinute, maxConcurrent, daily }: Partial<Limits>): Promise<void> {
   await pool.query(
     `INSERT INTO learn_language.rate_limit_settings (key, value)
-     SELECT * FROM (VALUES
-       ('image-per-minute', $1::int), ('image-max-concurrent', $2::int), ('image-daily-limit', $3::int)) AS t (key, value)
+     SELECT $1 || name, value FROM (VALUES
+       ('-per-minute', $2::int), ('-max-concurrent', $3::int), ('-daily-limit', $4::int)) AS t (name, value)
      WHERE value IS NOT NULL
      ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
-    [perMinute, maxConcurrent, daily],
+    [kind, perMinute, maxConcurrent, daily],
   );
 }
 
 /** Every limit the product remembers, by the name it is stored under, such as `image-per-minute`. */
-export async function imageLimits(): Promise<Record<string, number>> {
+export async function storedLimits(): Promise<Record<string, number>> {
   const { rows } = await pool.query<{ key: string; value: number }>(
     `SELECT key, value FROM learn_language.rate_limit_settings`,
   );
@@ -274,19 +283,19 @@ export async function imageLimits(): Promise<Record<string, number>> {
 }
 
 /** Makes the product remember no limits, as if none was ever set. */
-export async function forgetImageLimits(): Promise<void> {
+export async function forgetLimits(): Promise<void> {
   await pool.query(`DELETE FROM learn_language.rate_limit_settings`);
 }
 
 /** The version Diesel records for the migration `create_rate_limit_settings`. */
-const imageLimitSetupVersion = "202612301252360000";
+const limitSetupVersion = "202612301252360000";
 
 /**
  * Makes the product forget that it has been set up to remember limits, so the
  * next start of the server sets that up again on the limits stored by then.
  */
-export async function forgetImageLimitSetup(): Promise<void> {
-  await forgetMigration(imageLimitSetupVersion);
+export async function forgetLimitSetup(): Promise<void> {
+  await forgetMigration(limitSetupVersion);
 }
 
 /** A voice chosen to read cards aloud, as stored. */

@@ -6,8 +6,8 @@ use crate::ai::AiClient;
 use crate::api_tokens::TokenCipher;
 use crate::auth::Auth;
 use crate::db::DbPool;
-use crate::image_limits::ImageTurns;
 use crate::images::RunningJobs;
+use crate::usage_limits::ImageTurns;
 
 pub mod ai;
 pub mod api_tokens;
@@ -24,7 +24,6 @@ pub mod extract;
 mod front_audio;
 mod health;
 mod identifier;
-mod image_limits;
 mod image_model_settings;
 mod images;
 mod known_cards_export;
@@ -40,6 +39,7 @@ mod sources;
 mod study;
 mod telemetry;
 mod typing_practice;
+mod usage_limits;
 mod voices;
 
 /// What handlers share. Each field is extracted on its own with `State<T>`.
@@ -69,7 +69,6 @@ pub fn app(state: AppState) -> Router {
         .merge(chat_model_settings::routes())
         .merge(ebook_dictionary::routes())
         .merge(front_audio::routes())
-        .merge(image_limits::routes())
         .merge(image_model_settings::routes())
         .merge(images::routes())
         .merge(known_cards_export::routes())
@@ -83,6 +82,7 @@ pub fn app(state: AppState) -> Router {
         .merge(study::routes())
         .merge(telemetry::routes())
         .merge(typing_practice::routes())
+        .merge(usage_limits::routes())
         .merge(voices::routes())
         .layer(
             SecFetchLayer::new(|policy| {

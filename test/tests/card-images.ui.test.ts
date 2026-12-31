@@ -26,7 +26,7 @@ import {
   enableModels,
   getCard,
   imageCallTimes,
-  imageLimits,
+  storedLimits,
   rememberedCalls,
   rememberedUsage,
   rememberCalls,
@@ -1470,7 +1470,7 @@ async function setDailyLimit(page: Page, limit: number): Promise<void> {
   const dailyLimit = page.getByRole("spinbutton", { name: "Image daily limit", exact: true });
   await dailyLimit.fill(String(limit));
   await dailyLimit.blur();
-  await expect.poll(async () => (await imageLimits())["image-daily-limit"]).toBe(limit);
+  await expect.poll(async () => (await storedLimits())["image-daily-limit"]).toBe(limit);
 }
 
 /** Clears the calls of today on the Model Usage page. */

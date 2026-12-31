@@ -10,7 +10,9 @@ import {
   rememberedCalls,
   rememberedFrontAudio,
   rememberedVoices,
+  setAudioLimits,
   setFrontAudio,
+  storedLimits,
   type VoiceRow,
 } from "../db.ts";
 import { pod } from "../pod.ts";
@@ -19,6 +21,8 @@ import { accountVoices, geminiModel, kore, testVoiceDe, testVoiceHu } from "../v
 const voicesUrl = `${pod.baseUrl}/api/voices`;
 
 const frontAudioUrl = `${pod.baseUrl}/api/front-audio`;
+
+const audioLimitsUrl = `${pod.baseUrl}/api/audio-limits`;
 
 /** The first voice added after the reset gets this id. */
 const firstVoiceUrl = `${voicesUrl}/1`;
@@ -62,6 +66,16 @@ function readText(token: string, text: string): Promise<Response> {
 /** Asks whether front audio is on, signed in with `token`. */
 function readFrontAudio(token: string): Promise<Response> {
   return fetch(frontAudioUrl, { headers: fromApp(token) });
+}
+
+/** Asks for the audio limits, signed in with `token`. */
+function readAudioLimits(token: string): Promise<Response> {
+  return fetch(audioLimitsUrl, { headers: fromApp(token) });
+}
+
+/** Asks to set one of the audio limits, signed in with `token`. */
+function saveAudioLimit(token: string, change: { limit: string; value?: number }): Promise<Response> {
+  return send("PUT", audioLimitsUrl, token, change);
 }
 
 /** Sends `body` to `url` as the app does, signed in with `token`. */
@@ -348,4 +362,43 @@ test("refuses a change of front audio without a choice", async () => {
 
   expect(await rememberedFrontAudio()).toBe(1);
   expect(await (await readFrontAudio(token)).json()).toEqual({ isEnabled: false });
+});
+
+test("refuses invalid audio limits", async () => {
+  await setAudioLimits({ perMinute: 12, maxConcurrent: 3, daily: 40 });
+  const remembered = await storedLimits();
+  const token = await getAccessToken();
+
+  for (const change of [
+    { limit: "DAILY", value: -1 },
+    { limit: "DAILY" },
+    { limit: "PER_WEEK", value: 5 },
+    { limit: "DAILY", value: 1.5 },
+  ]) {
+    await expectRefusedAsInvalid(await saveAudioLimit(token, change));
+  }
+
+  expect(await (await readAudioLimits(token)).json()).toEqual({ perMinute: 12, maxConcurrent: 3, daily: 40 });
+  expect(remembered).toMatchObject({ "audio-per-minute": 12, "audio-max-concurrent": 3, "audio-daily-limit": 40 });
+  expect(await storedLimits()).toEqual(remembered);
+});
+
+test("refuses the audio limits to learners without permission to create decks", async () => {
+  await setAudioLimits({ daily: 40 });
+  const remembered = await storedLimits();
+
+  const reader = await getReaderAccessToken();
+  for (const refused of [await readAudioLimits(reader), await saveAudioLimit(reader, { limit: "DAILY", value: 75 })]) {
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toEqual({ error: "Forbidden" });
+  }
+  expect(await storedLimits()).toEqual(remembered);
+
+  // With the permission, the same requests are answered: first with what limits never set are, then with the new one.
+  const token = await getAccessToken();
+  const before = await readAudioLimits(token);
+  expect(before.status).toBe(200);
+  expect(await before.json()).toEqual({ perMinute: 0, maxConcurrent: 3, daily: 40 });
+  expect((await saveAudioLimit(token, { limit: "DAILY", value: 75 })).status).toBe(204);
+  expect(await storedLimits()).toEqual({ ...remembered, "audio-daily-limit": 75 });
 });

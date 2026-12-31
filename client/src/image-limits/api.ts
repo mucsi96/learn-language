@@ -81,7 +81,7 @@ export function useSaveImageLimit() {
 
 /** How many pictures were made today, since midnight UTC, and how many may be; 0 is no limit. */
 type DailyImages = {
-  imageCalls: number
+  calls: number
   limit: number
 }
 
@@ -100,7 +100,7 @@ export function useDailyImageLimit(): DailyImages | undefined {
     // Learners who may only read decks are refused, which is no matter for them.
     meta: { silent: true },
   })
-  return data && data.limit > 0 && data.imageCalls >= data.limit
+  return data && data.limit > 0 && data.calls >= data.limit
     ? data
     : undefined
 }

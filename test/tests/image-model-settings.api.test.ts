@@ -2,7 +2,7 @@
 // page sends, and learners without the needed permission.
 import { expect, test } from "vitest";
 import { getAccessToken, getReaderAccessToken } from "../auth.ts";
-import { imageCounts, imageLimits, setImageCounts, setImageLimits } from "../db.ts";
+import { imageCounts, storedLimits, setImageCounts, setImageLimits } from "../db.ts";
 import { pod } from "../pod.ts";
 
 const settingsUrl = `${pod.baseUrl}/api/image-model-settings`;
@@ -109,7 +109,7 @@ test("refuses invalid limits", async () => {
   }
   const limits = await fetch(limitsUrl, { headers: fromApp(token) });
   expect(await limits.json()).toEqual({ perMinute: 6, maxConcurrent: 2, daily: 20 });
-  expect(await imageLimits()).toEqual({ "image-per-minute": 6, "image-max-concurrent": 2, "image-daily-limit": 20 });
+  expect(await storedLimits()).toEqual({ "image-per-minute": 6, "image-max-concurrent": 2, "image-daily-limit": 20 });
 });
 
 test("refuses the limits to learners without permission to create decks", async () => {
@@ -125,5 +125,5 @@ test("refuses the limits to learners without permission to create decks", async 
     expect(response.status).toBe(403);
     expect(await response.json()).toEqual({ error: "Forbidden" });
   }
-  expect(await imageLimits()).toMatchObject({ "image-daily-limit": 20 });
+  expect(await storedLimits()).toMatchObject({ "image-daily-limit": 20 });
 });
