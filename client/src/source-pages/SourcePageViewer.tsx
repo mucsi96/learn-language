@@ -51,6 +51,8 @@ export function SourcePageViewer({
   const pathOfPage = (page: number) => sourcePagePath(sourceId, page, linkedPdf)
   const openPdf = (fileName: string) =>
     navigate(sourcePagePath(sourceId, 1, fileName))
+  const isForVocabularyOnly =
+    source?.cardTypes.length === 1 && source.cardTypes[0] === "VOCABULARY"
   const [isFileRejected, setIsFileRejected] = useState(false)
   useKeptScrollPosition(shownPage !== undefined)
 
@@ -113,7 +115,15 @@ export function SourcePageViewer({
       {(isPending || isPlaceholderData) && (
         <Spinner aria-label="Loading page" className="size-6 self-center" />
       )}
-      {shownPage && <PageContent page={shownPage} />}
+      {shownPage && (
+        <PageContent
+          // What was selected belongs to one page of one PDF.
+          key={`${shownPage.page} ${shownPage.fileName}`}
+          sourceId={sourceId}
+          page={shownPage}
+          offersSelecting={isForVocabularyOnly}
+        />
+      )}
     </section>
   )
 }

@@ -1,0 +1,78 @@
+// Selecting areas of a PDF source's page with the mouse, and what the page then shows.
+import { expect, type Locator, type Page } from "@playwright/test";
+import { edges } from "./app.ts";
+import { createPdfSource } from "./db.ts";
+import { textbook } from "./pdf-making.ts";
+import { pageContent, pageText } from "./source-pages.ts";
+
+export const selectedArea = (page: Page, number: number) =>
+  pageContent(page).getByRole("region", { name: `Selected area ${number}`, exact: true });
+export const extractedRegions = (page: Page) =>
+  pageContent(page).getByRole("region", { name: "Extracted region", exact: true });
+export const confirmSelection = (page: Page) => page.getByRole("button", { name: /^Confirm selection/ });
+export const cancelSelection = (page: Page) => page.getByRole("button", { name: "Cancel selection", exact: true });
+
+/** A place on the screen, in pixels. */
+export type Place = { x: number; y: number };
+
+/** Adds the PDF source "Goethe A1" with 29 pages. */
+export const createGoetheA1 = () => createPdfSource({ id: "goethe-a1", name: "Goethe A1", pdf: textbook(29) });
+
+/** Opens a page by its address and waits for the name of its source, as selecting is offered only from then on. */
+export async function openPage(page: Page, path: string, sourceName: string): Promise<void> {
+  await page.goto(path);
+  await expect(page.getByRole("heading", { level: 1, name: sourceName, exact: true })).toBeVisible();
+  await expect(pageContent(page)).toBeVisible();
+}
+
+/** Opens page 9 of "Goethe A1". */
+export const openPage9 = (page: Page) => openPage(page, "/sources/goethe-a1/pages/9", "Goethe A1");
+
+/** Presses the mouse button at `start` and moves the pointer to `end`. */
+export async function startDrag(page: Page, start: Place, end: Place): Promise<void> {
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(end.x, end.y, { steps: 4 });
+}
+
+/** Drags with the mouse from `start` to `end`. */
+export async function drag(page: Page, start: Place, end: Place): Promise<void> {
+  await startDrag(page, start, end);
+  await page.mouse.up();
+}
+
+/** A piece of text on the page: its text, or where it is when the page has that text more than once. */
+type PieceOrText = string | Locator;
+
+/** The places just above and left of the piece `first` and just below and right of the piece `last`. */
+export async function cornersAround(
+  page: Page,
+  first: PieceOrText,
+  last = first,
+): Promise<{ start: Place; end: Place }> {
+  const pieces = [first, last].map((piece) => (typeof piece === "string" ? pageText(page, piece) : piece));
+  for (const piece of pieces) await piece.scrollIntoViewIfNeeded();
+  const [from, to] = await Promise.all(pieces.map(edges));
+  return { start: { x: from.left - 8, y: from.top - 8 }, end: { x: to.right + 8, y: to.bottom + 8 } };
+}
+
+/** Drags from just above and left of the piece `first` to just below and right of the piece `last`. */
+export async function dragAround(page: Page, first: PieceOrText, last = first): Promise<void> {
+  const { start, end } = await cornersAround(page, first, last);
+  await drag(page, start, end);
+}
+
+/** Checks that `area` is shown around each of `texts`. */
+export async function expectAround(area: Locator, texts: Locator[]): Promise<void> {
+  await expect(area).toBeVisible();
+  for (const text of texts) {
+    await expect
+      .poll(async () => {
+        const [outer, inner] = [await edges(area), await edges(text)];
+        return (
+          outer.left <= inner.left && outer.top <= inner.top && outer.right >= inner.right && outer.bottom >= inner.bottom
+        );
+      })
+      .toBe(true);
+  }
+}
