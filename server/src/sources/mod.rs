@@ -1,8 +1,9 @@
 //! The learner's learning sources: the textbooks, word lists and card sets
 //! their flashcards come from.
 
+use axum::extract::DefaultBodyLimit;
 use axum::http::StatusCode;
-use axum::routing::get;
+use axum::routing::{get, put};
 use axum::{Json, Router};
 use diesel::result::{DatabaseErrorKind, Error as DieselError};
 use diesel_async::AsyncPgConnection;
@@ -28,6 +29,10 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/sources", get(list).post(create))
         .route("/source", get(show).put(update).delete(remove))
+        .route(
+            "/source-document",
+            put(add_document).layer(DefaultBodyLimit::max(documents::MAX_PDF_LEN)),
+        )
 }
 
 /// A source's identifier, name and level.
@@ -177,6 +182,30 @@ async fn remove(
         store::Deletion::Graded => Err(AppError::Conflict(
             "A source with graded cards cannot be deleted".into(),
         )),
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AddDocumentQuery {
+    /// The source that gets the PDF.
+    id: String,
+    file_name: String,
+}
+
+/// Adds the PDF that is the request's body to a PDF source, in place of any
+/// other of its name.
+async fn add_document(
+    _: CreateDeck,
+    DbConn(mut conn): DbConn,
+    extract::Query(AddDocumentQuery { id, file_name }): extract::Query<AddDocumentQuery>,
+    extract::Bytes(pdf): extract::Bytes,
+) -> Result<StatusCode, AppError> {
+    documents::check_file_name(&file_name)?;
+    match store::add_document(&mut conn, &id, &file_name, &pdf).await? {
+        store::Addition::Added => Ok(StatusCode::NO_CONTENT),
+        store::Addition::NotFound => Err(AppError::NotFound),
+        store::Addition::NotPdf => Err(AppError::Invalid("Only a PDF source can have PDFs".into())),
     }
 }
 

@@ -6,7 +6,7 @@ use diesel::{
 };
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 
-use super::{FormatType, NewSource, SourceChanges, SourceContent, stored_card_types};
+use super::{FormatType, NewSource, SourceChanges, SourceContent, is_pdf, stored_card_types};
 use crate::documents;
 use crate::schema::learn_language::{cards, review_logs, source_groups, sources};
 use crate::source_groups::SourceGroup;
@@ -228,6 +228,46 @@ pub async fn remember_page(
         .execute(conn)
         .await?;
     Ok(())
+}
+
+/// What became of a request to add a PDF to a source.
+pub enum Addition {
+    Added,
+    NotFound,
+    /// The source is of another type, so nothing was stored.
+    NotPdf,
+}
+
+/// Stores the PDF `data` under the name `file_name` and gives it to the source
+/// `id`. Nothing is stored unless that is a PDF source: a file of the same name
+/// may belong to other sources, which would show the new content.
+pub async fn add_document(
+    conn: &mut AsyncPgConnection,
+    id: &str,
+    file_name: &str,
+    data: &[u8],
+) -> diesel::QueryResult<Addition> {
+    conn.transaction(async |conn| {
+        // Locked, so the source keeps its type and no other request can attach
+        // the file at the same time.
+        let source = sources::table
+            .find(id)
+            .select(Source::as_select())
+            .for_update()
+            .first(conn)
+            .await
+            .optional()?;
+        let Some(source) = source else {
+            return Ok(Addition::NotFound);
+        };
+        if !is_pdf(&source) {
+            return Ok(Addition::NotPdf);
+        }
+        documents::save_file(conn, file_name, data).await?;
+        documents::attach(conn, id, file_name).await?;
+        Ok(Addition::Added)
+    })
+    .await
 }
 
 /// What became of a request to delete a source.
