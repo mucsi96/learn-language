@@ -90,6 +90,11 @@ export function failVoices(): Promise<void> {
   return post("control", { voices: null });
 }
 
+/** Makes ElevenLabs take `seconds` to list the account's voices, for every list begun from now on. */
+export function delayVoices(seconds: number): Promise<void> {
+  return post("control", { voicesDelay: seconds });
+}
+
 /**
  * Makes the voices read every text as a tone of `sound` seconds, with `before` and `after` seconds of silence
  * around it. Each voice and text has a tone of its own.

@@ -1,9 +1,9 @@
 // What the service tells the platform that runs it, which no page shows.
 import { setTimeout as delay } from "node:timers/promises";
 import { expect, test } from "vitest";
-import { acceptWork, failVoices, offerVoices, refuseWork, voiceLists } from "../ai.ts";
+import { acceptWork, delayVoices, failVoices, offerVoices, refuseWork, voiceLists } from "../ai.ts";
 import { ask, expectNotReady, expectReady, isAlive, readiness, waitForChecks } from "../health.ts";
-import { restart, startedAt, whilePaused } from "../pod.ts";
+import { restart, restartNow, startedAt, whilePaused } from "../pod.ts";
 import { incorrectKey, providerUnavailable } from "../provider-billing.ts";
 import { testVoiceDe, testVoiceHu } from "../voices.ts";
 
@@ -56,6 +56,19 @@ test("is not ready while the voices fail, and recovers", { timeout: 120_000 }, a
   expect(await startedAt("server")).toBe(started);
 });
 
+test("is not ready while the voices take 5 seconds", { timeout: 120_000 }, async () => {
+  await offerVoices([testVoiceDe, testVoiceHu]);
+  await expectReady();
+
+  await delayVoices(5);
+
+  await expectNotReady({ voices: "failed", data: "working" });
+
+  await delayVoices(0);
+
+  await expectReady();
+});
+
 test("is not ready when the key is refused", { timeout: 90_000 }, async () => {
   await expectReady();
 
@@ -70,6 +83,19 @@ test("is ready with an account without voices", { timeout: 90_000 }, async () =>
   await waitForChecks(1);
 
   expect(await readiness()).toEqual({ status: 200, report: { voices: "working", data: "working" } });
+});
+
+test("is not ready before the first check has ended", { timeout: 90_000 }, async () => {
+  await offerVoices([testVoiceDe, testVoiceHu]);
+  await delayVoices(2);
+
+  await restartNow("server");
+
+  // Nothing answers until the server listens.
+  await expect.poll(readiness, { timeout: 20_000, interval: 50 }).toBeDefined();
+  expect(await readiness()).toEqual({ status: 503, report: { voices: "unchecked", data: "working" } });
+
+  await expectReady();
 });
 
 test("starts while the voices fail, and recovers", { timeout: 120_000 }, async () => {
