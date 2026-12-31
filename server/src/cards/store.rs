@@ -444,9 +444,9 @@ pub async fn delete(conn: &mut AsyncPgConnection, ids: &[String]) -> diesel::Que
 
 /// Locks the cards `ids` until the caller's transaction ends; call it inside
 /// one. A grading holds its card's lock while it writes its review log, so
-/// review logs deleted after this leave none behind. The fixed order keeps two
-/// such actions from blocking each other.
-async fn lock(conn: &mut AsyncPgConnection, ids: &[String]) -> diesel::QueryResult<()> {
+/// review logs deleted after this leave none behind; saving a card's audio holds
+/// it likewise. The fixed order keeps two such actions from blocking each other.
+pub(super) async fn lock(conn: &mut AsyncPgConnection, ids: &[String]) -> diesel::QueryResult<()> {
     cards::table
         .filter(cards::id.eq_any(ids))
         .order(cards::id)

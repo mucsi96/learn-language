@@ -11,6 +11,7 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use super::{Recording, texts};
+use crate::cards::store::lock;
 use crate::cards::{Readiness, parse_card_type};
 use crate::error::AppError;
 use crate::front_audio;
@@ -128,6 +129,25 @@ pub async fn all_of(
         .select(VoicedAudio::as_select())
         .load(conn)
         .await
+}
+
+/// Deletes all audio of the cards `card_ids`, chosen or not, all or nothing.
+/// Identifiers without a card are passed over.
+pub async fn delete_all_of(
+    conn: &mut AsyncPgConnection,
+    card_ids: &[String],
+) -> diesel::QueryResult<()> {
+    conn.transaction(async |conn| {
+        // Audio being saved for one of the cards is then stored already, and
+        // deleted too, or is saved to the card as it is without its audio.
+        lock(conn, card_ids).await?;
+        diesel::delete(card_audio::table)
+            .filter(card_audio::card_id.eq_any(card_ids))
+            .execute(conn)
+            .await?;
+        Ok(())
+    })
+    .await
 }
 
 /// The WAV file of the audio with the identifier `id`, if there is one.

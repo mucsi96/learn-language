@@ -6,15 +6,18 @@ import { useChangeCards, type CardSummary } from "./api"
 import { CompletionDialog } from "./CompletionDialog"
 import { useDraftCompletion } from "./draft-completion"
 
-/** What "Yes" does to which cards, for the actions that forget learning progress. */
-type Question = { action: "delete" | "move-to-draft"; ids: string[] }
-
-/** The question asked before the action on `count` cards. */
-function questionText(action: Question["action"], count: number): string {
-  return action === "delete"
-    ? `Are you sure you want to delete ${count} card(s)?`
-    : `Are you sure you want to move ${count} card(s) back to draft?`
+/** The question asked before each action on `count` cards that cannot be taken back. */
+const questionTexts = {
+  delete: (count: number) =>
+    `Are you sure you want to delete ${count} card(s)?`,
+  "delete-audio": (count: number) =>
+    `Are you sure you want to delete audio for ${count} card(s)?`,
+  "move-to-draft": (count: number) =>
+    `Are you sure you want to move ${count} card(s) back to draft?`,
 }
+
+/** What "Yes" does to which cards. */
+type Question = { action: keyof typeof questionTexts; ids: string[] }
 
 /**
  * What the learner can do with the selected cards. The buttons stay at the top
@@ -44,12 +47,13 @@ export function SelectionActions({
   const busy = change.isPending || completion.progress !== null
 
   return (
-    // As high as its buttons even without any, two lines of them on a phone, so
-    // selecting a card never moves the table. Only sticky with buttons, since
-    // an empty row would catch clicks on the table.
+    // As high as its buttons even without any, two lines of them below `md`, so
+    // selecting a card never moves the table. Narrower buttons keep it at two
+    // lines on a phone with hundreds of cards selected. Only sticky with
+    // buttons, since an empty row would catch clicks on the table.
     <div
       className={cn(
-        "-my-2 flex min-h-26 flex-wrap content-start items-center gap-2 py-2 sm:min-h-14",
+        "-my-2 flex min-h-26 flex-wrap content-start items-center gap-2 py-2 max-md:*:px-3 md:min-h-14",
         cards.length > 0 &&
           "sticky top-[env(safe-area-inset-top)] z-10 bg-background"
       )}
@@ -65,6 +69,13 @@ export function SelectionActions({
       )}
       {cards.length > 0 && drafts.length === 0 && (
         <>
+          <Button
+            variant="outline"
+            disabled={busy}
+            onClick={() => setQuestion({ action: "delete-audio", ids })}
+          >
+            Delete audio {cards.length}
+          </Button>
           <Button
             variant="outline"
             disabled={busy}
@@ -102,7 +113,7 @@ export function SelectionActions({
           if (question) change.mutate(question, { onSuccess: onDone })
         }}
       >
-        {question && questionText(question.action, question.ids.length)}
+        {question && questionTexts[question.action](question.ids.length)}
       </ConfirmationDialog>
       {completion.progress && (
         <CompletionDialog
