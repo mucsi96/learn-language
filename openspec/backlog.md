@@ -286,7 +286,7 @@ More control over images and audio, and hearing cards while studying.
 - [x] **F81 `source-pages` (new)** - PDF textbook sources: the learner uploads a PDF and reads it page by page.
   - Scope: PDF Document source type with upload, start page and format type (word list with examples, with forms and examples, flowing text); page viewer with page number, previous and next, "View all cards"; the last visited page is remembered; title "<page> / <source>".
   - Notes: Depends on: F19.
-- [~] **F82 `source-pages` (extend)** - Several PDFs in one source.
+- [x] **F82 `source-pages` (extend)** - Several PDFs in one source.
   - Scope: "Add PDF"; document selector when there are several; switching opens page 1 and is remembered.
   - Notes: Depends on: F81.
 - [ ] **F83 `page-card-extraction` (new)** - Select words on a page: the learner drags regions over the page and the AI finds the words in them.
