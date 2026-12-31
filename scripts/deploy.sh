@@ -55,6 +55,9 @@ echo "Deploying server: $SERVER_IMAGE using rust-app chart $serverChartVersion"
 # unthrottled in practice. Measure the idle pod with `kubectl top` after the
 # first deploy and resize from there. Set the CPU limit to a real value, never
 # `null`: Helm 4 renders `cpu: null`, which server-side apply reads as a limit of 0.
+#
+# /readyz also depends on what the server needs from others. Liveness keeps the
+# chart's default /healthz, which does not: a restart would not end their trouble.
 helm upgrade "$SERVER_RELEASE_NAME" mucsi96/rust-app \
     --install \
     --reset-values \
@@ -66,6 +69,7 @@ helm upgrade "$SERVER_RELEASE_NAME" mucsi96/rust-app \
     --set clientId="$API_CLIENT_ID" \
     --set serviceAccountName="$SERVICE_ACCOUNT_NAME" \
     --set env.AZURE_KEYVAULT_ENDPOINT="$AZURE_KEYVAULT_ENDPOINT" \
+    --set health.readinessPath=/readyz \
     --set resources.requests.memory=16Mi \
     --set resources.requests.cpu=10m \
     --set resources.limits.memory=128Mi \
