@@ -44,7 +44,9 @@ no MSW and no tests against a mounted server.
 4. **Don't test other people's code.** React, TanStack Query, Axum, Diesel and shadcn/ui are already
    tested. Test our use of them through behavior.
 5. **Specs drive tests.** Each OpenSpec scenario (`#### Scenario:`) maps to at least one test with a
-   recognizable name. A scenario with no test is a gap.
+   recognizable name. A scenario with no test is a gap. The one exception is `service-health`: by the
+   owner's decision, `/healthz`, `/readyz` and the regular check of the voices have no e2e tests, because
+   those waited minutes for real checks. Don't add any; pure logic there may have unit tests.
 6. **Through the UI, not the API.** A behavior the SPA can show is tested in a `ui`
    test, never also in an `api` test. `api` tests are few, and cover only what no UI can reach (see
    "API tests" below).
@@ -69,7 +71,6 @@ test/
   app.ts                 # tableData(), textLines(), expectNoSidewaysScrolling()
   pod.ts                 # the pod's addresses from .pod.env (`pod.baseUrl`, `pod.dbPort`, ...), pausing a container
   rate-limits.ts         # the test pod's short minute for the limits per minute, and forgetting earlier work
-  health.ts              # whether the server is alive and ready, and waiting for either or for its checks
   <system>.ts            # one per mocked external system: reset, switching it into a scenario, the requests it saw
   tests/<feature>.ui.test.ts   # one file per feature or page
   tests/<feature>.api.test.ts  # only what no UI can reach (see "API tests")
@@ -114,10 +115,9 @@ database, so they never run at the same time.
   `pod_up.sh`, which prints the app's URL. Without the file the suite fails with "Start the test
   pod with scripts/pod_up.sh". `scripts/pod_down.sh` takes down only this checkout's pod
   (`podman kube down test/.pod.yaml`) and deletes the file.
-- **`/internal` and health routes.** Apps in the same cluster and the platform call them on the server,
-  not through the gateway, so their `api` tests call `${pod.serverUrl}/internal/...` without any headers,
-  and ask `/healthz` and `/readyz` through `health.ts`. Use `pod.serverUrl` for nothing else; everything
-  under `/api` goes through `pod.baseUrl`.
+- **`/internal` routes.** Apps in the same cluster call them on the server, not through the gateway, so
+  their `api` tests call `${pod.serverUrl}/internal/...` without any headers. Use `pod.serverUrl` for
+  nothing else; everything under `/api` goes through `pod.baseUrl`.
 - **Tokens carry a fixed issuer.** The mock OIDC provider loads `test/mock-oidc.json`, whose
   `issuer_url` is `http://localhost:8153/default`, the only issuer the server accepts. It issues
   for that issuer on whatever host port Podman picks, so `getAccessToken()` calls it with plain
