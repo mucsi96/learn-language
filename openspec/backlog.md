@@ -292,14 +292,14 @@ More control over images and audio, and hearing cards while studying.
 - [x] **F83 `page-card-extraction` (new)** - Select words on a page: the learner drags regions over the page and the AI finds the words in them.
   - Scope: drag several numbered regions, remove or cancel them, confirm to extract with the enabled extraction models; found words are highlighted on the page; known words are left out; adjectives get comparative and superlative forms.
   - Notes: Depends on: F81, F50, F45.
-- [ ] **F84 `page-card-extraction` (extend)** - Select across pages.
+- [~] **F84 `page-card-extraction` (extend)** - Select across pages.
   - Scope: regions and found words persist across page navigation and are extracted together.
   - Notes: Depends on: F83.
 - [ ] **F85 `page-card-extraction` (extend)** - Words that already have cards are marked and link to the card.
   - Scope: a found word with a card in this source or its group links to that card; "Create" is hidden when every word has a card.
   - Notes: Depends on: F83, F44.
 - [ ] **F86 `page-card-extraction` (extend)** - Create vocabulary cards from a page.
-  - Scope: "Create N Cards" completes each new word with the enabled models (classification, translation), shows progress and a "Review cards" link, creates cards in review with their page and new scheduling; usage is logged.
+  - Scope: "Create N Cards", counting the new words found on all pages of the source, completes each new word with the enabled models (classification, translation), shows progress and a "Review cards" link, creates cards in review with their page and new scheduling; usage is logged.
   - Notes: Depends on: F85, F56, F57.
 - [ ] **F87 `page-card-extraction` (extend)** - Images and failures during card creation.
   - Scope: images per model's count (none for zero); creation disabled past the daily image limit; a failed translation marks the word; billing failures explained in the progress dialog and the banner.
@@ -311,7 +311,7 @@ More control over images and audio, and hearing cards while studying.
   - Scope: words resembling an existing card of this source or its group are marked with a warning and can be removed; before creating, AI duplicate detection lists possible duplicates to skip; cancel aborts.
   - Notes: Depends on: F86.
 - [ ] **F90 `page-card-extraction` (extend)** - Choose the card type on a page.
-  - Scope: sources with several card types require choosing one before selecting; it locks once extraction starts.
+  - Scope: sources with several card types require choosing one before selecting; it locks once extraction starts; the chosen type is kept while turning pages.
   - Notes: Depends on: F86.
 - [ ] **F91 `page-card-extraction` (extend)** - Sentence cards from a page.
   - Scope: extracting sentences and creating sentence cards with their translations; a sentence with a card in this source or its group counts as existing.
@@ -335,8 +335,8 @@ More control over images and audio, and hearing cards while studying.
   - Scope: on start the product deletes uploaded PDFs and page images that belong to no source; those of existing sources stay; when no source has any document, nothing is deleted.
   - Notes: Depends on: F80, F81, F95.
 - [ ] **F96 `page-card-extraction` (extend)** - Flowing text and known words on a page.
-  - Scope: for flowing text, extracted items appear as chips with "Add to known words" and "Ignore once".
-  - Notes: Depends on: F95, F83.
+  - Scope: for flowing text, extracted items appear as chips with "Add to known words" and "Ignore once"; they list the words found on all pages of the source, each once and in the order found, whichever page is shown; areas selected on several page images of an image collection source are extracted together.
+  - Notes: Depends on: F95, F84.
 - [ ] **F97 `photo-grammar` (new)** - Grammar cards from a phone photo.
   - Scope: "Capture photo" on grammar image sources; a pending photo kept for the learner for 24 hours; banner "Photo ready for grammar cards" with "How many cards?" (5–30, default 10), "Create grammar cards" and "Discard photo"; a sentence with a card in this source or its group counts as existing.
   - Notes: Depends on: F95, F93.
