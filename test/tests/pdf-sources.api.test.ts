@@ -1,7 +1,7 @@
 // The server's own checks of a PDF source: files, learners and settings the Add Source dialog never lets through.
 import { expect, test } from "vitest";
 import { getAccessToken, getReaderAccessToken } from "../auth.ts";
-import { createPdfSource, getSource, lastVisited, pdfSettings, sourceIds } from "../db.ts";
+import { createPdfSource, createSource, getSource, lastVisited, pdfSettings, sourceIds } from "../db.ts";
 import { pdfSaying, textbook } from "../pdf-making.ts";
 import { pod } from "../pod.ts";
 
@@ -27,6 +27,13 @@ function sendFromApp(
 /** Uploads `file` under the name `fileName`. */
 const upload = (fileName: string, file: Buffer, token: string) =>
   sendFromApp(`/documents?${new URLSearchParams({ fileName })}`, token, {
+    method: "PUT",
+    body: new Uint8Array(file),
+  });
+
+/** Adds `file` to the source with the identifier `id` under the name `fileName`. */
+const addToSource = (id: string, fileName: string, file: Buffer, token: string) =>
+  sendFromApp(`/source-document?${new URLSearchParams({ id, fileName })}`, token, {
     method: "PUT",
     body: new Uint8Array(file),
   });
@@ -69,15 +76,19 @@ async function textsOnPage1(): Promise<string[]> {
 test("refuses to upload another kind of file", async () => {
   const token = await getAccessToken();
   const file = pdfSaying("Notizen");
+  await createPdfSource({ id: "goethe-a1", name: "Goethe A1", pdf: textbook(2), fileName: "Teil 1.pdf" });
+  const addToGoethe = (fileName: string) => addToSource("goethe-a1", fileName, file, token);
 
   for (const fileName of ["notes.txt", `${"n".repeat(252)}.pdf`]) {
-    const refused = await upload(fileName, file, token);
-
-    expect(refused.status).toBe(400);
-    expect(await refused.json()).toEqual({ error: "Only PDF files are allowed" });
+    for (const refused of [await upload(fileName, file, token), await addToGoethe(fileName)]) {
+      expect(refused.status).toBe(400);
+      expect(await refused.json()).toEqual({ error: "Only PDF files are allowed" });
+    }
   }
+  expect(await pdfSettings("goethe-a1")).toMatchObject({ fileNames: ["Teil 1.pdf"] });
 
   expect((await upload("NOTES.PDF", file, token)).status).toBe(204);
+  expect((await addToGoethe("NOTES.PDF")).status).toBe(204);
 });
 
 test("refuses to upload without permission to create decks", async () => {
@@ -163,4 +174,45 @@ test("a source added under a taken identifier takes the new settings and keeps i
     lastVisitedPage: null,
     fileNames: ["A.pdf", "Wortliste.pdf"],
   });
+});
+
+test("refuses to add a PDF without permission to create decks", async () => {
+  await createPdfSource({ id: "goethe-a1", name: "Goethe A1", pdf: textbook(29), fileName: "Teil 1.pdf" });
+  const file = pdfSaying("Teil 2, Seite 1");
+
+  const refused = await addToSource("goethe-a1", "Teil 2.pdf", file, await getReaderAccessToken());
+
+  expect(refused.status).toBe(403);
+  expect(await refused.json()).toEqual({ error: "Forbidden" });
+  expect(await pdfSettings("goethe-a1")).toMatchObject({ fileNames: ["Teil 1.pdf"] });
+
+  const allowed = await addToSource("goethe-a1", "Teil 2.pdf", file, await getAccessToken());
+
+  expect(allowed.status).toBe(204);
+  expect(await pdfSettings("goethe-a1")).toMatchObject({ fileNames: ["Teil 1.pdf", "Teil 2.pdf"] });
+});
+
+test("refuses to add a PDF to anything but a PDF source", async () => {
+  await createSource({ id: "ckad-prep", name: "CKAD Prep", languageLevel: "B1", sourceType: "JSON" });
+  await createPdfSource({
+    id: "goethe-a1",
+    name: "Goethe A1",
+    pdf: pdfSaying("Ausgabe 2012"),
+    fileName: "Teil 2.pdf",
+  });
+  const token = await getAccessToken();
+  const newEdition = pdfSaying("Ausgabe 2026");
+
+  const toJsonSource = await addToSource("ckad-prep", "Teil 2.pdf", newEdition, token);
+
+  expect(toJsonSource.status).toBe(400);
+  expect(await toJsonSource.json()).toEqual({ error: "Only a PDF source can have PDFs" });
+  expect(await pdfSettings("ckad-prep")).toMatchObject({ fileNames: [] });
+
+  const toNoSource = await addToSource("no-such-source", "Teil 2.pdf", newEdition, token);
+
+  expect(toNoSource.status).toBe(404);
+  expect(await toNoSource.json()).toEqual({ error: "Not found" });
+  // A file belongs to every source that has one of its name, so a refused one must not replace it.
+  expect(await textsOnPage1()).toEqual(["Ausgabe 2012"]);
 });

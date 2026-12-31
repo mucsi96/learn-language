@@ -14,10 +14,10 @@ use crate::extract;
 
 mod store;
 
-pub use store::{Document, attach, content, file_exists, of_source};
+pub use store::{Document, attach, content, file_exists, of_source, save_file};
 
 /// The largest PDF that is taken, in bytes.
-const MAX_PDF_LEN: usize = 10 * 1024 * 1024;
+pub const MAX_PDF_LEN: usize = 10 * 1024 * 1024;
 
 /// The longest file name that can be stored, in characters.
 const MAX_FILE_NAME_LEN: usize = 255;
@@ -43,14 +43,19 @@ async fn upload(
     extract::Query(UploadQuery { file_name }): extract::Query<UploadQuery>,
     extract::Bytes(pdf): extract::Bytes,
 ) -> Result<StatusCode, AppError> {
-    if !is_pdf_name(&file_name) {
-        return Err(AppError::Invalid("Only PDF files are allowed".into()));
-    }
-    store::save_file(&mut conn, &file_name, &pdf).await?;
+    check_file_name(&file_name)?;
+    save_file(&mut conn, &file_name, &pdf).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-fn is_pdf_name(file_name: &str) -> bool {
-    file_name.to_ascii_lowercase().ends_with(".pdf")
+/// Refuses a file that is not named like a PDF or whose name is too long to be
+/// stored.
+pub fn check_file_name(file_name: &str) -> Result<(), AppError> {
+    if file_name.to_ascii_lowercase().ends_with(".pdf")
         && file_name.chars().count() <= MAX_FILE_NAME_LEN
+    {
+        Ok(())
+    } else {
+        Err(AppError::Invalid("Only PDF files are allowed".into()))
+    }
 }
