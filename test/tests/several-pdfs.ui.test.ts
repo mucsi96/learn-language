@@ -1,9 +1,10 @@
 import type { Page } from "@playwright/test";
 import { expectNoSidewaysScrolling, expectWithinScreenWidth } from "../app.ts";
-import { addPdf, createPdfSource, lastVisited } from "../db.ts";
+import { addPdf, createPdfSource, lastVisited, pdfSettings } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { pdfSaying, textbook } from "../pdf-making.ts";
 import {
+  addPdfButton,
   documentChoice,
   goToPage,
   loadingPage,
@@ -12,6 +13,7 @@ import {
   pageContent,
   pageField,
   pageText,
+  pickPdf,
   previousPage,
   scrollDownAndPress,
   scrolledDown,
@@ -19,6 +21,7 @@ import {
 } from "../source-pages.ts";
 
 const notifications = (page: Page) => page.getByRole("region", { name: /^Notifications/ }).getByRole("listitem");
+const uploading = (page: Page) => page.getByRole("status", { name: "Uploading", exact: true });
 
 const teil2 = pdfSaying("Teil 2, Seite 1", "Teil 2, Seite 2", "Teil 2, Seite 3");
 
@@ -27,7 +30,7 @@ const a2 = "Goethe-Zertifikat_A2_Wortliste.pdf";
 
 /** Adds the PDF source "Goethe A1", last visited at page 9 of its first PDF, with a second one named `secondPdf`. */
 async function createGoetheA1({ secondPdf = a2 } = {}): Promise<void> {
-  await createPdfSource({ id: "goethe-a1", name: "Goethe A1", fileName: a1, pdf: textbook(29), lastVisitedPage: 9 });
+  await createGoetheA1WithOnePdf();
   await addPdf({
     sourceId: "goethe-a1",
     fileName: secondPdf,
@@ -40,6 +43,10 @@ async function createKursbuch(): Promise<void> {
   await createPdfSource({ id: "kursbuch", name: "Kursbuch", fileName: "Teil 1.pdf", pdf: textbook(29) });
   await addPdf({ sourceId: "kursbuch", fileName: "Teil 2.pdf", pdf: teil2 });
 }
+
+/** Adds the PDF source "Goethe A1", last visited at page 9 of its only PDF. */
+const createGoetheA1WithOnePdf = () =>
+  createPdfSource({ id: "goethe-a1", name: "Goethe A1", fileName: a1, pdf: textbook(29), lastVisitedPage: 9 });
 
 /** Opens page 9 of "Teil 1.pdf" by an address that names no PDF, and waits for the choice of the PDFs too. */
 async function openTeil1(page: Page): Promise<void> {
@@ -195,6 +202,7 @@ test("the controls fit a phone screen", async ({ page }) => {
     pageField(page),
     nextPage(page),
     viewAllCards(page),
+    addPdfButton(page),
   ]);
 });
 
@@ -271,4 +279,114 @@ test("a PDF can be chosen when the address names one the source does not have", 
 
   await expect(pageText(page, "Seite 1")).toBeVisible();
   await expect(documentChoice(page)).toHaveValue("Teil 1.pdf");
+});
+
+test("adds a PDF and opens it", async ({ page }) => {
+  await createGoetheA1WithOnePdf();
+  await openPages(page, "Goethe A1");
+  await expect(pageText(page, "die Abfahrt")).toBeVisible();
+  await expect(pageField(page)).toHaveValue("9");
+  await expect(documentChoice(page)).toHaveCount(0);
+
+  await pickPdf(page, a2, pdfSaying("GOETHE-ZERTIFIKAT A2", "Wortliste"));
+
+  await expect(documentChoice(page)).toHaveValue(a2);
+  await expect(pageText(page, "GOETHE-ZERTIFIKAT A2")).toBeVisible();
+  await expect(pageField(page)).toHaveValue("1");
+  await expect(page).toHaveURL(`/sources/goethe-a1/pages/1?pdf=${a2}`);
+  expect(await pdfSettings("goethe-a1")).toMatchObject({ fileNames: [a1, a2] });
+});
+
+test("the added PDF is remembered", async ({ page }) => {
+  await createGoetheA1WithOnePdf();
+  await page.goto("/sources/goethe-a1/pages/9");
+  await pickPdf(page, "Teil 2.pdf", teil2);
+  await expect(pageText(page, "Teil 2, Seite 1")).toBeVisible();
+
+  await openPages(page, "Goethe A1");
+
+  await expect(pageText(page, "Teil 2, Seite 1")).toBeVisible();
+  await expect(documentChoice(page)).toHaveValue("Teil 2.pdf");
+});
+
+test("the page stays readable while a PDF is uploaded", async ({ page }) => {
+  await createGoetheA1WithOnePdf();
+  await page.goto("/sources/goethe-a1/pages/9");
+  await expect(pageText(page, "Seite 9")).toBeVisible();
+  let finishUpload = () => {};
+  const finishing = new Promise<void>((resolve) => (finishUpload = resolve));
+  await page.route("**/api/source-document?*", async (route) => {
+    await finishing;
+    await route.fallback();
+  });
+
+  await pickPdf(page, "Teil 2.pdf", teil2);
+
+  await expect(uploading(page)).toBeVisible();
+  await expect(addPdfButton(page)).toBeDisabled();
+  await expect(pageText(page, "Seite 9")).toBeVisible();
+
+  finishUpload();
+
+  await expect(pageText(page, "Teil 2, Seite 1")).toBeVisible();
+  await expect(uploading(page)).toHaveCount(0);
+  await expect(addPdfButton(page)).toBeEnabled();
+  await expect(addPdfButton(page)).toBeFocused();
+});
+
+test("a newer edition takes the place of the PDF of its name", async ({ page }) => {
+  await createPdfSource({ id: "kursbuch", name: "Kursbuch", fileName: "Teil 1.pdf", pdf: pdfSaying("Ausgabe 2012") });
+  await addPdf({ sourceId: "kursbuch", fileName: "Teil 2.pdf", pdf: teil2 });
+  await page.goto("/sources/kursbuch/pages/2?pdf=Teil+2.pdf");
+  await expect(pageText(page, "Teil 2, Seite 2")).toBeVisible();
+
+  await pickPdf(page, "Teil 1.pdf", pdfSaying("Ausgabe 2026"));
+
+  await expect(pageText(page, "Ausgabe 2026")).toBeVisible();
+  await expect(pageField(page)).toHaveValue("1");
+  await expect(documentChoice(page)).toHaveValue("Teil 1.pdf");
+  await expect(documentChoice(page).getByRole("option")).toHaveText(["Teil 1.pdf", "Teil 2.pdf"]);
+
+  // Its page 1 is already open, so the address stays the same.
+  await pickPdf(page, "Teil 1.pdf", pdfSaying("Ausgabe 2027"));
+
+  await expect(pageText(page, "Ausgabe 2027")).toBeVisible();
+  await expect(pageText(page, "Ausgabe 2026")).toHaveCount(0);
+});
+
+test("replaces the only PDF, also for another source", async ({ page }) => {
+  const wortliste = { fileName: "Wortliste.pdf", pdf: textbook(29) };
+  await createPdfSource({ id: "goethe-a1", name: "Goethe A1", ...wortliste });
+  await createPdfSource({ id: "goethe-a1-neu", name: "Goethe A1 neu", ...wortliste });
+  await page.goto("/sources/goethe-a1/pages/9");
+  await expect(pageText(page, "Seite 9")).toBeVisible();
+
+  await pickPdf(page, "Wortliste.pdf", pdfSaying("Ausgabe 2026"));
+
+  await expect(pageText(page, "Ausgabe 2026")).toBeVisible();
+  await expect(documentChoice(page)).toHaveCount(0);
+
+  await page.goto("/sources/goethe-a1-neu/pages/1");
+
+  await expect(pageText(page, "Ausgabe 2026")).toBeVisible();
+});
+
+test("a file that is not a readable PDF leaves the others usable", async ({ page }) => {
+  await createGoetheA1WithOnePdf();
+  await page.goto("/sources/goethe-a1/pages/9");
+  await expect(pageText(page, "Seite 9")).toBeVisible();
+
+  await pickPdf(page, "test-file.pdf", Buffer.from("PDF content"));
+
+  await expect(notifications(page)).toHaveText(/^An error occurred\./);
+  await expect(loadingPage(page)).toHaveCount(0);
+  await expect(pageContent(page)).toHaveCount(0);
+  await expect(documentChoice(page)).toHaveValue("test-file.pdf");
+  await expect(documentChoice(page).getByRole("option")).toHaveText([a1, "test-file.pdf"]);
+  await expect(addPdfButton(page)).toBeEnabled();
+  expect(await lastVisited("goethe-a1")).toEqual({ page: 9, fileName: a1 });
+
+  await documentChoice(page).selectOption(a1);
+
+  await expect(pageText(page, "Seite 1")).toBeVisible();
 });

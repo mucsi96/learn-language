@@ -1,5 +1,11 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query"
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query"
 import { fetchApi } from "@/lib/api"
+import { sourceKey } from "@/sources/api"
 
 /** A piece of text on one line. Lengths are in points, from the page's top left corner. */
 export type Piece = {
@@ -28,6 +34,12 @@ export type SourcePage = {
   pieces: Piece[]
 }
 
+const sourcePageKey = (
+  sourceId: string,
+  page: number,
+  fileName: string | null
+) => ["source-page", sourceId, page, fileName]
+
 /**
  * The page `page` of the source's PDF `fileName`, or of the PDF shown last when
  * that is `null`; its first or last page when the number is outside the PDF.
@@ -43,7 +55,7 @@ export function useSourcePage(
   fileName: string | null
 ) {
   return useQuery({
-    queryKey: ["source-page", sourceId, page, fileName],
+    queryKey: sourcePageKey(sourceId, page, fileName),
     queryFn: ({ signal }) => {
       const query = new URLSearchParams({ id: sourceId, page: String(page) })
       if (fileName !== null) query.set("fileName", fileName)
@@ -55,6 +67,31 @@ export function useSourcePage(
     placeholderData: keepPreviousData,
     staleTime: Infinity,
     gcTime: 0,
+  })
+}
+
+/**
+ * Adds a PDF to the source after those it has, or in place of the one with the
+ * same name. It has succeeded once the source lists it.
+ */
+export function useAddPdf(sourceId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (pdf: File) => {
+      const query = new URLSearchParams({ id: sourceId, fileName: pdf.name })
+      return fetchApi<void>(`/api/source-document?${query}`, {
+        method: "PUT",
+        body: pdf,
+      })
+    },
+    onSuccess: async (_, pdf) => {
+      await queryClient.invalidateQueries({ queryKey: sourceKey(sourceId) })
+      // When page 1 of the replaced PDF is open, opening it again would not
+      // read it anew. Not awaited, as reading it is no part of adding the PDF.
+      void queryClient.resetQueries({
+        queryKey: sourcePageKey(sourceId, 1, pdf.name),
+      })
+    },
   })
 }
 

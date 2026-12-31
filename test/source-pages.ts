@@ -11,6 +11,14 @@ export const previousPage = (page: Page) => page.getByRole("link", { name: "Prev
 export const pageField = (page: Page) => page.getByRole("spinbutton", { name: "Page", exact: true });
 export const nextPage = (page: Page) => page.getByRole("link", { name: "Next page", exact: true });
 export const viewAllCards = (page: Page) => page.getByRole("link", { name: "View all cards", exact: true });
+export const addPdfButton = (page: Page) => page.getByRole("button", { name: "Add PDF document", exact: true });
+
+/** Clicks "Add PDF" and picks the file `pdf` named `fileName`. */
+export async function pickPdf(page: Page, fileName: string, pdf: Buffer): Promise<void> {
+  const choosing = page.waitForEvent("filechooser");
+  await addPdfButton(page).click();
+  await (await choosing).setFiles({ name: fileName, mimeType: "application/pdf", buffer: pdf });
+}
 
 /** Enters `number` in the field "Page" and confirms it with Enter. */
 export async function goToPage(page: Page, number: string): Promise<void> {

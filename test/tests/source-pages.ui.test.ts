@@ -4,6 +4,7 @@ import { createPdfSource, pdfSettings } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { textbook } from "../pdf-making.ts";
 import {
+  addPdfButton,
   choosePages,
   goToPage,
   loadingPage,
@@ -60,12 +61,14 @@ test("Pages opens the last visited page with its controls", async ({ page }) => 
   await expect(pageText(page, "Seite 9")).toBeVisible();
   await expect(pageField(page)).toHaveValue("9");
   const main = page.getByRole("main");
-  const controls = main.getByRole("link").or(main.getByRole("spinbutton"));
-  await expect(controls).toHaveCount(4);
-  for (const [index, name] of ["Previous page", "Page", "Next page", "View all cards"].entries()) {
+  const controls = main.getByRole("link").or(main.getByRole("spinbutton")).or(main.getByRole("button"));
+  await expect(controls).toHaveCount(5);
+  const names = ["Previous page", "Page", "Next page", "View all cards", "Add PDF document"];
+  for (const [index, name] of names.entries()) {
     await expect(controls.nth(index)).toBeVisible();
     await expect(controls.nth(index)).toHaveAccessibleName(name);
   }
+  await expect(addPdfButton(page)).toHaveText("Add PDF");
 });
 
 test("a source that was never opened starts at its start page", async ({ page }) => {
@@ -282,6 +285,7 @@ test("the page and its controls fit a phone screen", async ({ page }) => {
     pageField(page),
     nextPage(page),
     viewAllCards(page),
+    addPdfButton(page),
     pageContent(page),
   ]);
   expect(await heightToWidth(pageContent(page))).toBeCloseTo(1.41, 1);
