@@ -207,6 +207,10 @@ export type SourceDetails = {
   openingPage: number | null
   /** `null` when the source has none. */
   formatType: FormatType | null
+  /** The PDFs in the order they were added; empty for other source types. */
+  fileNames: string[]
+  /** The PDF a page belongs to when none is named; `null` without a PDF. */
+  openingFileName: string | null
 }
 
 /**

@@ -90,6 +90,11 @@ struct SourceDetails {
     /// How the words are laid out in the PDF; none for other types, and for a
     /// PDF source that never needed one.
     format_type: Option<String>,
+    /// The PDFs of a PDF source, in the order they were added; empty for other
+    /// types.
+    file_names: Vec<String>,
+    /// The PDF a page belongs to when none is named; none without a PDF.
+    opening_file_name: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -106,8 +111,19 @@ async fn show(
         .await?
         .ok_or(AppError::NotFound)?;
     let card_count = cards::store::count_ready(&mut conn, &source.id).await?;
+    let documents = if is_pdf(&source) {
+        documents::of_source(&mut conn, &source.id).await?
+    } else {
+        Vec::new()
+    };
     Ok(Json(SourceDetails {
         opening_page: opening_page(&source),
+        opening_file_name: opening_document(&documents, source.bookmarked_document_id)
+            .map(|document| document.file_name.clone()),
+        file_names: documents
+            .into_iter()
+            .map(|document| document.file_name)
+            .collect(),
         format_type: source.format_type,
         card_types: source.card_types.split(',').map(String::from).collect(),
         name: source.name.unwrap_or_default(),

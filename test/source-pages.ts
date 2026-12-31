@@ -1,10 +1,12 @@
 // The way from the Sources page to a page of a PDF source, and what is printed there.
-import type { Locator, Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 export const pageContent = (page: Page) => page.getByRole("region", { name: "Page content", exact: true });
 export const pageText = (page: Page, text: string) => pageContent(page).getByText(text, { exact: true });
 export const loadingPage = (page: Page) => page.getByRole("status", { name: "Loading page", exact: true });
 
+/** The choice of the source's PDF, whose value is a file name. */
+export const documentChoice = (page: Page) => page.getByRole("combobox", { name: "Document", exact: true });
 export const previousPage = (page: Page) => page.getByRole("link", { name: "Previous page", exact: true });
 export const pageField = (page: Page) => page.getByRole("spinbutton", { name: "Page", exact: true });
 export const nextPage = (page: Page) => page.getByRole("link", { name: "Next page", exact: true });
@@ -14,6 +16,23 @@ export const viewAllCards = (page: Page) => page.getByRole("link", { name: "View
 export async function goToPage(page: Page, number: string): Promise<void> {
   await pageField(page).fill(number);
   await pageField(page).press("Enter");
+}
+
+/** How far down the window is scrolled, in pixels. */
+export const scrolledDown = (page: Page) => page.evaluate(() => window.scrollY);
+
+/** Scrolls down by 400 pixels, as with the mouse wheel. */
+export async function scrollDown(page: Page): Promise<void> {
+  await page.mouse.wheel(0, 400);
+  await expect.poll(() => scrolledDown(page)).toBe(400);
+}
+
+/** Presses `key` on `control` after scrolling down by 400 pixels, which may leave it out of view. */
+export async function scrollDownAndPress(page: Page, control: Locator, key: string): Promise<void> {
+  await control.focus();
+  await scrollDown(page);
+  // Pressed on the page: pressing it on the control would scroll back to it.
+  await page.keyboard.press(key);
 }
 
 /** Opens the actions menu of the source named `name` on the Sources page shown. */

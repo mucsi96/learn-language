@@ -8,14 +8,16 @@ import { navigate, useSearch } from "@/lib/location"
 import { pageTitle } from "@/lib/title"
 import { useSource } from "@/sources/api"
 import { sourcePagePath, useSourcePage } from "./api"
+import { DocumentField } from "./DocumentField"
 import { PageContent } from "./PageContent"
 import { PageField } from "./PageField"
 import { useKeptScrollPosition } from "./scroll-position"
 
 /**
  * One page of the source's PDF that the address names, or of the one shown last
- * when it names none, and the way to the pages around it. `requestedPage` may be
- * outside the PDF, which shows its first or last page.
+ * when it names none, and the way to the pages around it and to the source's
+ * other PDFs. `requestedPage` may be outside the PDF, which shows its first or
+ * last page.
  */
 export function SourcePageViewer({
   sourceId,
@@ -34,12 +36,16 @@ export function SourcePageViewer({
   // While a page loads, the one before only tells how many pages its PDF has.
   const shownPage = isPlaceholderData ? undefined : data
   const pageNumber = shownPage?.page ?? requestedPage
-  const isOfRequestedPdf =
-    requestedPdf === null || data?.fileName === requestedPdf
-  const pageCount = isOfRequestedPdf ? data?.pageCount : undefined
+  const shownPdf =
+    requestedPdf ?? data?.fileName ?? source?.openingFileName ?? undefined
+  const pageCount = data?.fileName === shownPdf ? data?.pageCount : undefined
   const isLastPage = pageCount !== undefined && pageNumber >= pageCount
-  const pathOfPage = (page: number) =>
-    sourcePagePath(sourceId, page, requestedPdf)
+  const fileNames = source?.fileNames ?? []
+  const hasSeveralPdfs = fileNames.length > 1
+  // Among several PDFs the links name the one shown, as another window may show
+  // another one meanwhile. For a single one the address stays short.
+  const linkedPdf = hasSeveralPdfs ? shownPdf : requestedPdf
+  const pathOfPage = (page: number) => sourcePagePath(sourceId, page, linkedPdf)
   useKeptScrollPosition(shownPage !== undefined)
 
   return (
@@ -49,7 +55,16 @@ export function SourcePageViewer({
       <h1 className="font-heading text-2xl font-semibold break-words text-strong-foreground">
         {source?.name ?? sourceId}
       </h1>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        {hasSeveralPdfs && (
+          <DocumentField
+            fileNames={fileNames}
+            shown={shownPdf}
+            onChoose={(fileName) =>
+              navigate(sourcePagePath(sourceId, 1, fileName))
+            }
+          />
+        )}
         <AppLink
           href={pathOfPage(pageNumber - 1)}
           disabled={pageNumber <= 1}
