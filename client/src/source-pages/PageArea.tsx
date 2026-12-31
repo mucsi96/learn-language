@@ -1,11 +1,14 @@
+import { Cancel01Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { cn } from "cn"
+import { Button } from "@/components/ui/button"
 import type { SourcePage } from "./api"
 import type { Area } from "./areas"
 
 /** An area still being dragged, one selected as the `number`th, or one whose words are found. */
 type AreaState =
   | { state: "dragged" }
-  | { state: "selected"; number: number }
+  | { state: "selected"; number: number; onRemove: () => void }
   | { state: "confirmed" }
 
 /** The outline of an area over its page, which stays usable below it. */
@@ -35,10 +38,21 @@ export function PageArea({
       }}
     >
       {props.state === "selected" && (
-        // Mostly outside the area, so it covers no text in it.
-        <span className="absolute -top-5 -left-5 flex h-6 min-w-6 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-medium text-primary-foreground">
-          {props.number}
-        </span>
+        // Mostly outside the area, so they cover no text in it.
+        <>
+          <span className="absolute -top-5 -left-5 flex h-6 min-w-6 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-medium text-primary-foreground">
+            {props.number}
+          </span>
+          <Button
+            variant="secondary"
+            size="icon-xs"
+            aria-label="Remove selection"
+            onClick={props.onRemove}
+            className="pointer-events-auto absolute -top-5 -right-5"
+          >
+            <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} aria-hidden />
+          </Button>
+        </>
       )}
     </section>
   )
