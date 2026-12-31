@@ -113,6 +113,28 @@ test("starts while the voices fail, and recovers", { timeout: 120_000 }, async (
   expect(await startedAt("server")).toBe(started);
 });
 
+test("does not count a result older than 45 seconds", { timeout: 120_000 }, async () => {
+  await offerVoices([testVoiceDe, testVoiceHu]);
+  // The check that begins as the wait ends succeeds within moments, so its beginning stands for its end.
+  await waitForChecks(1);
+  const checked = (await voiceLists()).at(-1)!;
+  const secondsAfterCheck = (seconds: number) => delay(checked + seconds * 1_000 - Date.now());
+  await secondsAfterCheck(1);
+
+  // Checks always end, so only a server that stands still has no newer result. The check that is due when it
+  // goes on takes until after second 46.
+  await delayVoices(2.5);
+  await whilePaused("server", () => secondsAfterCheck(43.8));
+
+  await secondsAfterCheck(44);
+  expect(await readiness()).toEqual({ status: 200, report: { voices: "working", data: "working" } });
+
+  await secondsAfterCheck(46);
+  expect(await readiness()).toEqual({ status: 503, report: { voices: "outdated", data: "working" } });
+
+  await expectReady();
+});
+
 test("asking often triggers no checks", { timeout: 60_000 }, async () => {
   await expectReady();
   const checksBefore = (await voiceLists()).length;

@@ -7,7 +7,7 @@ import { pod } from "./pod.ts";
 
 /** What the server reports about each thing that being ready needs. */
 export interface ReadinessReport {
-  voices: "working" | "failed" | "unchecked";
+  voices: "working" | "failed" | "unchecked" | "outdated";
   data: "working" | "unreachable";
 }
 
