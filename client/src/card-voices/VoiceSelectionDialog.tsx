@@ -1,3 +1,5 @@
+import { PlayIcon, StopIcon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { useId } from "react"
 import { Button } from "@/components/ui/button"
 import {
@@ -8,23 +10,61 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { Spinner } from "@/components/ui/spinner"
 import { languages } from "@/voices/api"
-import { type LanguageVoices, useCardVoices } from "./api"
+import { useVoicePreview } from "@/voices/useVoicePreview"
+import { type CardVoice, type LanguageVoices, useCardVoices } from "./api"
+import { useCardSpeech } from "./useCardSpeech"
+
+/** What a voice is doing, or what a click on it leads to. */
+type VoiceState = "playing" | "making" | "ready" | "incomplete"
+
+const stateTexts: Record<VoiceState, string> = {
+  playing: "Playing",
+  making: "Making audio…",
+  ready: "Click to play",
+  incomplete: "Click to preview",
+}
 
 /**
- * The voices that can read a card, by language. It is rendered only while it is
- * open, so every opening asks for the voices afresh.
+ * The voices that can read a card, by language, each to be heard reading it
+ * through the page's `audioOutput`. It is rendered only while it is open, so
+ * every opening asks for the voices afresh, and closing silences the voice and
+ * forgets the audio made. `onHear` is called when a voice is about to be heard.
  */
 export function VoiceSelectionDialog({
   sourceId,
   cardId,
+  audioOutput,
+  onHear,
   onClose,
 }: {
   sourceId: string
   cardId: string
+  audioOutput: () => AudioContext
+  onHear: () => void
   onClose: () => void
 }) {
   const { data, isPending, isError } = useCardVoices(sourceId, cardId)
+  const { isReady, isMaking, load } = useCardSpeech()
+  const { preview, start, stop } = useVoicePreview(audioOutput)
+
+  function stateOf(voice: CardVoice, { texts }: LanguageVoices): VoiceState {
+    if (preview?.voiceId === voice.id && preview.phase === "playing")
+      return "playing"
+    if (isMaking(voice)) return "making"
+    return isReady(voice, texts) ? "ready" : "incomplete"
+  }
+
+  function hearOrSilence(voice: CardVoice, { texts }: LanguageVoices) {
+    if (preview?.voiceId !== voice.id) {
+      onHear()
+      void start(voice.id, () => load(voice, texts))
+    } else if (preview.phase === "playing") {
+      stop()
+    }
+    // Else it is heard as soon as its audio is there.
+  }
 
   return (
     <Dialog
@@ -47,9 +87,15 @@ export function VoiceSelectionDialog({
           </p>
         )}
         {data && data.length > 0 && (
-          <div className="flex min-h-0 flex-col gap-6 overflow-y-auto">
+          // Padded, so that the ring around the focused voice is not cut off.
+          <div className="-m-1 flex min-h-0 flex-col gap-6 overflow-y-auto p-1">
             {data.map((group) => (
-              <VoiceList key={group.language} group={group} />
+              <VoiceList
+                key={group.language}
+                group={group}
+                stateOf={(voice) => stateOf(voice, group)}
+                onClick={(voice) => hearOrSilence(voice, group)}
+              />
             ))}
           </div>
         )}
@@ -64,7 +110,15 @@ export function VoiceSelectionDialog({
 }
 
 /** The voices of one language under its name. */
-function VoiceList({ group: { language, voices } }: { group: LanguageVoices }) {
+function VoiceList({
+  group: { language, voices },
+  stateOf,
+  onClick,
+}: {
+  group: LanguageVoices
+  stateOf: (voice: CardVoice) => VoiceState
+  onClick: (voice: CardVoice) => void
+}) {
   const headingId = useId()
   return (
     <section className="flex flex-col gap-2">
@@ -72,17 +126,59 @@ function VoiceList({ group: { language, voices } }: { group: LanguageVoices }) {
         {languages.find(({ value }) => value === language)?.label}
       </h3>
       <ul aria-labelledby={headingId} className="flex flex-col gap-2">
-        {voices.map(({ id, name, model }) => (
-          <li
-            key={id}
-            className="flex flex-col gap-0.5 rounded-lg border px-3 py-2 wrap-anywhere"
-          >
-            <span className="font-medium">{name}</span>
-            <span className="text-xs text-muted-foreground">{model}</span>
+        {voices.map((voice) => (
+          <li key={voice.id}>
+            <VoiceButton
+              voice={voice}
+              state={stateOf(voice)}
+              onClick={() => onClick(voice)}
+            />
           </li>
         ))}
       </ul>
     </section>
+  )
+}
+
+/** Has the voice read the card, and silences it while it does. */
+function VoiceButton({
+  voice: { name, model },
+  state,
+  onClick,
+}: {
+  voice: CardVoice
+  state: VoiceState
+  onClick: () => void
+}) {
+  const modelId = useId()
+  const stateId = useId()
+  return (
+    <Button
+      variant="outline"
+      aria-label={`Voice: ${name}`}
+      aria-describedby={`${modelId} ${stateId}`}
+      className="h-auto w-full justify-start gap-3 px-3 py-2 text-left wrap-anywhere whitespace-normal"
+      onClick={onClick}
+    >
+      {state === "making" ? (
+        <Spinner aria-hidden />
+      ) : (
+        <HugeiconsIcon
+          icon={state === "playing" ? StopIcon : PlayIcon}
+          strokeWidth={2}
+          aria-hidden
+        />
+      )}
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <span>{name}</span>
+        <span id={modelId} className="text-xs text-muted-foreground">
+          {model}
+        </span>
+        <span id={stateId} className="text-xs text-muted-foreground">
+          {stateTexts[state]}
+        </span>
+      </span>
+    </Button>
   )
 }
 
