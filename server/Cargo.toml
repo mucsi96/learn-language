@@ -41,3 +41,10 @@ ttf-parser = { version = "0.25", default-features = false }
 unicode-normalization = "0.1"
 url = "2"
 uuid = { version = "1", features = ["v4", "serde"] }
+
+# The release build without optimization, for CI's test image on rewrite: it compiles in less
+# than half the time. Everything else, such as panics and overflow checks, stays as in release.
+[profile.e2e]
+inherits = "release"
+opt-level = 0
+strip = "symbols"

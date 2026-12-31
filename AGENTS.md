@@ -74,6 +74,9 @@ When filling in its templates, use these Learn Language values:
 - `test-e2e` runs in 8 shards, each with its own pod.
 - Pushes to `main` and `rewrite` write the caches; pull requests only read them. Playwright's
   browser isn't cached.
+- For `rewrite`, `build-server-image` compiles the server with the Cargo profile `e2e` (release
+  without optimization). Pull requests to `main` and pushes to it test the `release` profile, the
+  one that is published.
 
 The server answers "alive" and "ready" separately, where the skill describes `/healthz` for both:
 `/healthz` asks nothing else, not even the database, and `/readyz` reports what the server needs from
