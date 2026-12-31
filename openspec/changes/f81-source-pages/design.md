@@ -86,7 +86,7 @@ cache of files or extracted pages, no new container or cloud storage.
 
 ### Server: `source_pages/` - reading a page
 
-- **`GET /api/source-page?id=<source>&page=<number>`** for `CreateDeck` answers
+- **`POST /api/source-page?id=<source>&page=<number>`** without a body, for `CreateDeck`, answers 200 with
 
   ```json
   { "page": 9, "pageCount": 29, "width": 595.0, "height": 842.0,
@@ -99,8 +99,10 @@ cache of files or extracted pages, no new container or cloud storage.
     parsed or has no pages. Both variants of `AppError` exist.
   - **It also remembers the page**, after extracting it. Reason: the remembered page is by definition the page that could
     be shown, moved into range, and only the server knows both. One request keeps them together; a second one could
-    fail or arrive alone. The request can be repeated safely, and the role and the Fetch Metadata check apply to it
-    like to a change.
+    fail or arrive alone.
+  - Reason for `POST`: the request changes data, so it must come from the app's own site. The Fetch Metadata layer
+    refuses a `POST` from another site, but lets a `GET` through when it is a navigation, such as a followed link.
+    Repeating the request gives the same result.
 - **`pdf_page.rs`** turns bytes and a page number into the page's size, count and glyphs with
   [`hayro-interpret`](https://docs.rs/hayro-interpret) 0.10: a `Device` that keeps the text, position, advance, size and
   direction of every glyph and ignores drawing. It runs in `spawn_blocking`.
@@ -123,6 +125,8 @@ cache of files or extracted pages, no new container or cloud storage.
   a whole number that may be negative, cut to the safe integers of JavaScript; anything else is "Page not found". The
   viewer is keyed by source.
 - **`api.ts`**: `useSourcePage(id, page)` with the key `["source-page", id, page]`.
+  - It is a query whose function sends the `POST`. Reason: the viewer shows whatever page its address names, so it needs
+    loading, placeholder and cancelling by key, which a mutation does not have.
   - `gcTime: 0`, so every visit asks the server and is remembered. No refetch on window focus: coming back to the window
     is not turning a page, and must not override a page opened on another device.
   - It passes the query's `signal` to `fetch`, so a page skipped over is cancelled.
@@ -214,6 +218,11 @@ No external service is involved, so the test pod gets no mock and stays as it is
 | A source that does not exist | pages: "a source that does not exist is reported" |
 | Reading pages requires permission to create decks | pages api: "refuses to read a page without permission to create decks" |
 
+pages api also has "refuses to read a page from another site", for the rule "Changes only from the app's own site" of
+`app-shell`. The request is otherwise valid and sent as a cross-site navigation (`Sec-Fetch-Site: cross-site`,
+`Sec-Fetch-Mode: navigate`, `Sec-Fetch-Dest: document`). It is answered with 403, and page 9 stays the last visited page.
+It is sent with `node:http`, because Node's `fetch` replaces `Sec-Fetch-Mode` with `cors`.
+
 The reload test also checks that the app starts at the top after a reload, and the phone test that the text shrinks with
 the page; both are required but have no scenario of their own.
 
@@ -253,19 +262,19 @@ type and with a start page of 0, none of which the dialog can send.
 
 | Scenario | Test |
 | --- | --- |
-| Creating a JSON source with simple cards | sources: "creates a JSON source with simple cards" |
-| Create is enabled only when required fields are filled | sources: "Create is enabled only when the required fields are filled" |
-| Each required field is needed | sources: "each required field is needed" |
+| Creating a JSON source with simple cards | sources: "creates a JSON source with simple cards and an identifier from its name" |
+| Create is enabled only when required fields are filled | sources: "Create is enabled only when the required fields are filled, and each of them is needed" |
+| Each required field is needed | sources: "Create is enabled only when the required fields are filled, and each of them is needed" |
 | A source without card types is refused | sources api: "refuses a source without card types" |
-| Actions menu lists source actions | sources: "the actions menu offers Cards, Pages, Edit and Delete in order" |
+| Actions menu lists source actions | sources: "the actions menu offers Cards, Pages, Edit and Delete in order and opens the Cards page" |
 | Opening a new JSON source's page from the Sources table | sources: "the actions menu opens a new JSON source's page" |
-| Cards action navigates to cards table | sources: "the actions menu offers Cards before Pages and opens the Cards page" |
+| Cards action navigates to cards table | sources: "the actions menu offers Cards, Pages, Edit and Delete in order and opens the Cards page" |
 | Actions of a PDF source | pages: "Pages opens the last visited page with its controls" |
-| All four card types are offered | sources: "the Add Source dialog offers all four card types in order" |
-| Creating a JSON source with vocabulary cards | sources: "creates a JSON source with vocabulary cards" |
+| All four card types are offered | sources: "before a source type is chosen, offers all four card types and the introduction but no typing practice" |
+| Creating a JSON source with vocabulary cards | sources: "creates a JSON source with vocabulary cards that previews its new cards" |
 | Creating a JSON source with several card types | sources: "remembers several card types in the offered order" |
-| Update requires a name and a card type | sources: "Update is enabled only with a name and a card type" |
-| Saving other changes keeps the limits | sources: "saving other changes keeps the limits" |
+| Update requires a name and a card type | sources: "Update is enabled only with a name, a card type and limits of at least 1" |
+| Saving other changes keeps the limits | sources: "saving other changes keeps the limits, partner, group, introduction and cards" |
 
 All but "Actions of a PDF source" have their tests already, which must keep passing unchanged.
 
