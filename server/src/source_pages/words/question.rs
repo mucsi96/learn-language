@@ -1,4 +1,4 @@
-//! What a chat model is asked about areas of a page, and what counts as an answer.
+//! What a chat model is asked about areas of pages, and what counts as an answer.
 
 use std::collections::HashSet;
 
@@ -9,13 +9,13 @@ use crate::ai::Picture;
 use crate::chat_answers::Question;
 use crate::sources::{FormatType, WordLayout};
 
-/// Asks for the words in all `pictures` together, which show areas of one page
-/// with this `layout`.
+/// Asks for the words in all `pictures` together, which show areas of one
+/// or more pages with this `layout`.
 pub fn question(pictures: Vec<Picture>, layout: WordLayout) -> Question {
     let layout = layout_rules(layout);
     let prompt = format!(
-        "The pictures show parts of one page of a book for learners of German. Find the \
-         German vocabulary in them that a learner can study with flashcards.\n\
+        "The pictures show parts of one or more pages of a book for learners of German. Find \
+         the German vocabulary in them that a learner can study with flashcards.\n\
          \n\
          \"words\": every word once, in the order of the pictures and of the print in them. An \
          empty list when the pictures show no vocabulary.\n\
@@ -66,14 +66,14 @@ pub fn question(pictures: Vec<Picture>, layout: WordLayout) -> Question {
     }
 }
 
-/// What the layout of the page means for the words, their forms and their examples.
+/// What the layout of the pages means for the words, their forms and their examples.
 fn layout_rules(
     WordLayout {
         format_type,
         language_level,
     }: WordLayout,
 ) -> String {
-    let entries = "The page is a word list. Its entries are the vocabulary, and not the words that \
+    let entries = "Each page is a word list. Its entries are the vocabulary, and not the words that \
          only their example sentences use.";
     let no_forms = "It prints no forms: generate them.";
     let printed_examples = "\"examples\": copy only the example sentences printed for the word, \
@@ -88,7 +88,7 @@ fn layout_rules(
              {printed_examples}"
         ),
         FormatType::FlowingText => format!(
-            "The page is flowing text. {no_forms}\n\
+            "Each page is flowing text. {no_forms}\n\
              \"examples\": exactly one new example sentence for each word, which is not in the text. \
              It uses the word in the same sense, fits the text and suits learners at the level {}.",
             language_level.as_str()

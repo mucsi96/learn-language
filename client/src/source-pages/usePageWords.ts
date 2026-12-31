@@ -63,12 +63,12 @@ function reduce(state: State, action: Action): State {
  * that fails, these areas are gone. `cancel` clears everything, also the areas
  * whose words are still being found.
  */
-export function usePageWords(sourceId: string, page: SourcePage) {
+export function usePageWords(sourceId: string, { fileName, page }: SourcePage) {
   const [{ selected, confirmed }, dispatch] = useReducer(
     reduce,
     nothingSelected
   )
-  const { mutateAsync: findWords } = useFindWords(sourceId, page)
+  const { mutateAsync: findWords } = useFindWords(sourceId)
   const lastId = useRef(0)
 
   return {
@@ -81,7 +81,7 @@ export function usePageWords(sourceId: string, page: SourcePage) {
       const id = ++lastId.current
       dispatch({ type: "confirmed", id })
       // The promise, as the callbacks of `mutate` only tell of the latest call.
-      findWords(selected).then(
+      findWords(selected.map((edges) => ({ fileName, page, edges }))).then(
         (words) => dispatch({ type: "found", id, words }),
         () => dispatch({ type: "failed", id })
       )

@@ -4,7 +4,7 @@ Every checkbox can be merged on its own. The names of the test files are those o
 
 ## 1. Areas of several pages in one request
 
-- [ ] 1.1 The server finds the words in areas of several pages and PDFs of a source. The new body of `POST /api/source-page/words`, `pdf_page::pictures` for several PDFs, each PDF loaded once, and the prompt for one or more pages; `PlacedArea` in `areas.ts`, with which the page viewer sends the areas of the page shown as before. Verify in words api with "refuses to find words without permission to create decks", "refuses requests that make no sense" and "refuses a request with one area that makes no sense", and all tests in words stay green. Scenarios: Finding words requires permission to create decks; Requests that make no sense; One area that makes no sense among several.
+- [x] 1.1 The server finds the words in areas of several pages and PDFs of a source. The new body of `POST /api/source-page/words`, `pdf_page::pictures` for several PDFs, each PDF loaded once, and the prompt for one or more pages; `PlacedArea` in `areas.ts`, with which the page viewer sends the areas of the page shown as before. Verify in words api with "refuses to find words without permission to create decks", "refuses requests that make no sense" and "refuses a request with one area that makes no sense", and all tests in words stay green. Scenarios: Finding words requires permission to create decks; Requests that make no sense; One area that makes no sense among several.
 
 ## 2. Areas that outlast their page
 

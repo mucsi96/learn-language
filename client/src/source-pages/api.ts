@@ -6,7 +6,7 @@ import {
 } from "@tanstack/react-query"
 import { fetchApi } from "@/lib/api"
 import { sourceKey } from "@/sources/api"
-import type { Area } from "./areas"
+import type { PlacedArea } from "./areas"
 
 /** A piece of text on one line. Lengths are in points, from the page's top left corner. */
 export type Piece = {
@@ -74,16 +74,16 @@ export function useSourcePage(
 /** A word that AI found on a page, in its dictionary form; a noun has its article. */
 export type FoundWord = { word: string }
 
-/** Has AI find the words in areas of the page, all of them together. */
-export function useFindWords(sourceId: string, { fileName, page }: SourcePage) {
+/** Has AI find the words in areas of the source's pages, all of them together. */
+export function useFindWords(sourceId: string) {
   return useMutation({
-    mutationFn: async (areas: Area[]) => {
+    mutationFn: async (areas: PlacedArea[]) => {
       const { words } = await fetchApi<{ words: FoundWord[] }>(
         "/api/source-page/words",
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ sourceId, fileName, page, areas }),
+          body: JSON.stringify({ sourceId, areas }),
         }
       )
       return words
