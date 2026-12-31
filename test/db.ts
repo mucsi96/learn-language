@@ -863,11 +863,50 @@ export async function createPdfSource({
   await createSource({ id, name, languageLevel, sourceType: "PDF", cardTypes });
   await pool.query(
     `UPDATE learn_language.sources
-     SET start_page = $2, bookmarked_page = $3, format_type = $4 WHERE id = $1`,
-    [id, startPage, lastVisitedPage, formatType],
+     SET start_page = $2, format_type = $3 WHERE id = $1`,
+    [id, startPage, formatType],
   );
+  await addPdf({ sourceId: id, fileName, pdf, lastVisitedPage });
+}
+
+/** Gives a source another PDF, after those it has. With `lastVisitedPage` it is the PDF shown last. */
+export async function addPdf({
+  sourceId,
+  fileName,
+  pdf,
+  lastVisitedPage = null,
+}: {
+  sourceId: string;
+  fileName: string;
+  pdf: Buffer;
+  /** None (`null`) by default. */
+  lastVisitedPage?: number | null;
+}): Promise<void> {
   await pool.query(`INSERT INTO learn_language.document_files (file_name, data) VALUES ($1, $2)`, [fileName, pdf]);
-  await pool.query(`INSERT INTO learn_language.documents (source_id, file_name) VALUES ($1, $2)`, [id, fileName]);
+  const { rows } = await pool.query<{ id: number }>(
+    `INSERT INTO learn_language.documents (source_id, file_name) VALUES ($1, $2) RETURNING id`,
+    [sourceId, fileName],
+  );
+  if (lastVisitedPage !== null) {
+    await pool.query(
+      `UPDATE learn_language.sources SET bookmarked_page = $2, bookmarked_document_id = $3 WHERE id = $1`,
+      [sourceId, lastVisitedPage, rows[0].id],
+    );
+  }
+}
+
+/** The page of the source with the identifier `id` shown last, and the PDF it belongs to. */
+export async function lastVisited(
+  id: string,
+): Promise<{ page: number | null; fileName: string | null } | undefined> {
+  const { rows } = await pool.query<{ page: number | null; fileName: string | null }>(
+    `SELECT bookmarked_page AS page, documents.file_name AS "fileName"
+     FROM learn_language.sources
+     LEFT JOIN learn_language.documents ON documents.id = sources.bookmarked_document_id
+     WHERE sources.id = $1`,
+    [id],
+  );
+  return rows[0];
 }
 
 /** What the product remembers about a source only because it is a PDF source. */

@@ -15,8 +15,10 @@ export type Piece = {
   angle: number
 }
 
-/** A page of a source's PDF with its printed size in points. */
+/** A page of one of a source's PDFs with its printed size in points. */
 export type SourcePage = {
+  /** The PDF it belongs to. */
+  fileName: string
   /** The number of the page shown, from 1 to `pageCount`. */
   page: number
   pageCount: number
@@ -27,28 +29,46 @@ export type SourcePage = {
 }
 
 /**
- * The page `page` of the source's PDF, or its first or last page when the
- * number is outside the PDF. While it loads, the page before it stands in.
+ * The page `page` of the source's PDF `fileName`, or of the PDF shown last when
+ * that is `null`; its first or last page when the number is outside the PDF.
+ * While it loads, the page before it stands in.
  *
  * Reading a page makes it the last visited one, hence the POST. So each visit
  * asks the server once: a page is neither kept after it is left, nor read again
  * while it is open, which could override a page opened on another device.
  */
-export function useSourcePage(sourceId: string, page: number) {
+export function useSourcePage(
+  sourceId: string,
+  page: number,
+  fileName: string | null
+) {
   return useQuery({
-    queryKey: ["source-page", sourceId, page],
-    queryFn: ({ signal }) =>
-      fetchApi<SourcePage>(
-        `/api/source-page?${new URLSearchParams({ id: sourceId, page: String(page) })}`,
-        { method: "POST", signal }
-      ),
+    queryKey: ["source-page", sourceId, page, fileName],
+    queryFn: ({ signal }) => {
+      const query = new URLSearchParams({ id: sourceId, page: String(page) })
+      if (fileName !== null) query.set("fileName", fileName)
+      return fetchApi<SourcePage>(`/api/source-page?${query}`, {
+        method: "POST",
+        signal,
+      })
+    },
     placeholderData: keepPreviousData,
     staleTime: Infinity,
     gcTime: 0,
   })
 }
 
-/** The address of a page of a source's PDF. */
-export function sourcePagePath(sourceId: string, page: number): string {
-  return `/sources/${encodeURIComponent(sourceId)}/pages/${page}`
+/**
+ * The address of a page of the source's PDF `fileName`, or of whichever PDF is
+ * shown last when it is opened if that is `null`.
+ */
+export function sourcePagePath(
+  sourceId: string,
+  page: number,
+  fileName: string | null = null
+): string {
+  const path = `/sources/${encodeURIComponent(sourceId)}/pages/${page}`
+  return fileName === null
+    ? path
+    : `${path}?${new URLSearchParams({ pdf: fileName })}`
 }

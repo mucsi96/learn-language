@@ -3,14 +3,22 @@ import { edges, expectNoSidewaysScrolling, expectWithinScreenWidth, goWithinApp 
 import { createPdfSource, pdfSettings } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { textbook } from "../pdf-making.ts";
-import { choosePages, openActions, openActionsMenu, openPages, pageContent, pageText } from "../source-pages.ts";
+import {
+  choosePages,
+  goToPage,
+  loadingPage,
+  nextPage,
+  openActions,
+  openActionsMenu,
+  openPages,
+  pageContent,
+  pageField,
+  pageText,
+  previousPage,
+  viewAllCards,
+} from "../source-pages.ts";
 
 const heading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name, exact: true });
-const previousPage = (page: Page) => page.getByRole("link", { name: "Previous page", exact: true });
-const pageField = (page: Page) => page.getByRole("spinbutton", { name: "Page", exact: true });
-const nextPage = (page: Page) => page.getByRole("link", { name: "Next page", exact: true });
-const viewAllCards = (page: Page) => page.getByRole("link", { name: "View all cards", exact: true });
-const loadingPage = (page: Page) => page.getByRole("status", { name: "Loading page", exact: true });
 const notifications = (page: Page) =>
   page.getByRole("region", { name: /^Notifications/ }).getByRole("listitem");
 
@@ -22,12 +30,6 @@ const createGoetheA1 = () =>
 async function heightToWidth(locator: Locator): Promise<number> {
   const { top, bottom, width } = await edges(locator);
   return (bottom - top) / width;
-}
-
-/** Enters `number` in the field "Page" and confirms it with Enter. */
-async function goToPage(page: Page, number: string): Promise<void> {
-  await pageField(page).fill(number);
-  await pageField(page).press("Enter");
 }
 
 /** How far down the window is scrolled, in pixels. */

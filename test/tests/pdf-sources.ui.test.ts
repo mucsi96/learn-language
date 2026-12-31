@@ -3,7 +3,7 @@ import { chooseOption, tableColumns } from "../app.ts";
 import { createVocabularyCard } from "../cards.ts";
 import { cardIds, createPdfSource, createSource, getSource, pdfSettings, sourceIds } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
-import { makePdf, textbook } from "../pdf-making.ts";
+import { pdfSaying, textbook } from "../pdf-making.ts";
 import { choosePages, openActions, openActionsMenu, openPages, pageText } from "../source-pages.ts";
 
 const addDialog = (page: Page) => page.getByRole("dialog", { name: "Add New Source", exact: true });
@@ -38,9 +38,6 @@ const uploadFailed = (page: Page) => addDialog(page).getByRole("alert").filter({
 const notifications = (page: Page) => page.getByRole("region", { name: /^Notifications/ }).getByRole("listitem");
 
 const megabyte = 1024 * 1024;
-
-/** A PDF of these pages, each with one text. */
-const pdfSaying = (...pages: string[]) => makePdf(pages.map((text) => [{ text, x: 60, y: 100 }]));
 
 /** Loads the Sources page and opens the Add Source dialog. */
 async function openAdd(page: Page): Promise<void> {

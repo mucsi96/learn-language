@@ -1,12 +1,9 @@
 // The server's own checks of a PDF source: files, learners and settings the Add Source dialog never lets through.
 import { expect, test } from "vitest";
 import { getAccessToken, getReaderAccessToken } from "../auth.ts";
-import { createPdfSource, getSource, pdfSettings, sourceIds } from "../db.ts";
-import { makePdf, textbook } from "../pdf-making.ts";
+import { createPdfSource, getSource, lastVisited, pdfSettings, sourceIds } from "../db.ts";
+import { pdfSaying, textbook } from "../pdf-making.ts";
 import { pod } from "../pod.ts";
-
-/** A PDF of one page with this text. */
-const pdfSaying = (text: string) => makePdf([[{ text, x: 60, y: 100 }]]);
 
 /** Sends a request as the app does, from its own site, signed in with `token`. */
 function sendFromApp(
@@ -152,6 +149,7 @@ test("a source added under a taken identifier takes the new settings and keeps i
       lastVisitedPage: null,
       fileNames: ["A.pdf", "Wortliste.pdf"],
     });
+    expect(await lastVisited("goethe-a1")).toEqual({ page: null, fileName: null });
   }
 
   expect(await textsOnPage1()).toEqual(["Seite 1"]);
