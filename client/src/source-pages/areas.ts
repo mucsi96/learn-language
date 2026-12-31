@@ -4,6 +4,9 @@ export type Point = { x: number; y: number }
 /** A rectangle on a page. Its edges are in points, from the page's top left corner. */
 export type Area = { left: number; top: number; right: number; bottom: number }
 
+/** An area with the page and the PDF of the source it is on. */
+export type PlacedArea = { fileName: string; page: number; edges: Area }
+
 /** The rectangle between two places, in whatever direction, without what is outside the page. */
 export function areaBetween(
   start: Point,

@@ -1,4 +1,4 @@
-//! Finds the glyphs of one page of a PDF, and draws areas of it. The only module
+//! Finds the glyphs of one page of a PDF, and draws areas of pages. The only module
 //! that knows the PDF library.
 
 use hayro::hayro_interpret::font::GlyphRun;
@@ -97,32 +97,58 @@ impl TryFrom<Edges> for Area {
     }
 }
 
-/// Why areas of a page cannot be drawn.
+/// An area and the page it is on.
+pub struct PlacedArea {
+    /// The position of its PDF among those that are drawn from.
+    pub pdf: usize,
+    /// The number of its page, from 1.
+    pub page: usize,
+    pub edges: Area,
+}
+
+/// Why areas of pages cannot be drawn.
 pub enum Undrawable {
-    /// The file cannot be parsed or needs a password.
+    /// A file cannot be parsed or needs a password.
     Unreadable,
     NoSuchPage,
-    /// An area reaches beyond the page.
+    /// An area reaches beyond its page.
     OutsidePage,
 }
 
-/// Draws each of the `areas` of the page `number` of `pdf` as it is printed, and
-/// nothing of what is around it.
-pub fn pictures(pdf: Vec<u8>, number: usize, areas: &[Area]) -> Result<Vec<Picture>, Undrawable> {
-    let pdf = Pdf::new(pdf).map_err(|_| Undrawable::Unreadable)?;
-    let page = number
+/// Draws each of the `areas` of pages of the `pdfs` as it is printed, and nothing
+/// of what is around it, in the order of the areas. None is drawn unless all can
+/// be.
+pub fn pictures(pdfs: Vec<Vec<u8>>, areas: &[PlacedArea]) -> Result<Vec<Picture>, Undrawable> {
+    let pdfs = pdfs
+        .into_iter()
+        .map(|pdf| Pdf::new(pdf).map_err(|_| Undrawable::Unreadable))
+        .collect::<Result<Vec<_>, _>>()?;
+    let pages = areas
+        .iter()
+        .map(|area| page_around(&pdfs[area.pdf], area))
+        .collect::<Result<Vec<_>, _>>()?;
+    // What is kept of one PDF, such as its fonts, means nothing in another.
+    let caches: Vec<_> = pdfs.iter().map(|_| RenderCache::new()).collect();
+    Ok(areas
+        .iter()
+        .zip(pages)
+        .map(|(area, page)| draw(page, &caches[area.pdf], &area.edges))
+        .collect())
+}
+
+/// The page of `pdf` that the area is on, when it has that page and the area does
+/// not reach beyond it.
+fn page_around<'a>(pdf: &'a Pdf, area: &PlacedArea) -> Result<&'a Page<'a>, Undrawable> {
+    let page = area
+        .page
         .checked_sub(1)
         .and_then(|index| pdf.pages().get(index))
         .ok_or(Undrawable::NoSuchPage)?;
     let (width, height) = page.render_dimensions();
-    let is_on_page = |Area(edges): &Area| {
-        edges.left >= 0.0 && edges.top >= 0.0 && edges.right <= width && edges.bottom <= height
-    };
-    if !areas.iter().all(is_on_page) {
-        return Err(Undrawable::OutsidePage);
-    }
-    let cache = RenderCache::new();
-    Ok(areas.iter().map(|area| draw(page, &cache, area)).collect())
+    let Area(edges) = area.edges;
+    let is_on_page =
+        edges.left >= 0.0 && edges.top >= 0.0 && edges.right <= width && edges.bottom <= height;
+    is_on_page.then_some(page).ok_or(Undrawable::OutsidePage)
 }
 
 /// Draws the `area` on a white canvas of its size, with its corner at the origin.

@@ -9,8 +9,11 @@ import { pod } from "../pod.ts";
 /** Around "die Abfahrt" on page 9 of the textbook, in points: 100 wide and 25 high. */
 const abfahrt = { left: 50, top: 125, right: 150, bottom: 150 };
 
-/** What the page viewer sends for the words in that area. */
-const wordsOfPage9 = { sourceId: "goethe-a1", fileName: "Wortliste.pdf", page: 9, areas: [abfahrt] };
+/** That area with its place, as the page viewer sends it. */
+const areaOfPage9 = { fileName: "A1_SD1_Wortliste_02.pdf", page: 9, edges: abfahrt };
+
+/** What the page viewer sends for the words in it. */
+const wordsOfPage9 = { sourceId: "goethe-a1", areas: [areaOfPage9] };
 
 /** What the model finds in it. */
 const foundAbfahrt = {
@@ -43,7 +46,12 @@ function pngSize(base64: string): { width: number; height: number } {
 
 beforeEach(async () => {
   await enableModels([{ model: "gpt-5.6-sol", task: "EXTRACTION", primary: true }]);
-  await createPdfSource({ id: "goethe-a1", name: "Goethe A1", pdf: textbook(29), fileName: "Wortliste.pdf" });
+  await createPdfSource({
+    id: "goethe-a1",
+    name: "Goethe A1",
+    pdf: textbook(29),
+    fileName: "A1_SD1_Wortliste_02.pdf",
+  });
   await answerWords([foundAbfahrt]);
 });
 
@@ -79,22 +87,38 @@ test("refuses requests that make no sense", async () => {
 
   for (const invalid of [
     { areas: [] },
-    { areas: [{ ...abfahrt, right: abfahrt.left }] },
-    { areas: [{ ...abfahrt, bottom: abfahrt.top }] },
+    { areas: [{ ...areaOfPage9, edges: { ...abfahrt, right: abfahrt.left } }] },
+    { areas: [{ ...areaOfPage9, edges: { ...abfahrt, bottom: abfahrt.top } }] },
     // The page is 595 points wide.
-    { areas: [abfahrt, { ...abfahrt, right: 596 }] },
-    { page: 30 },
-    { page: 0 },
-    { sourceId: "landeskunde", fileName: "Fragen.pdf" },
+    { areas: [{ ...areaOfPage9, edges: { ...abfahrt, right: 596 } }] },
+    { areas: [{ ...areaOfPage9, page: 30 }] },
+    { areas: [{ ...areaOfPage9, page: 0 }] },
+    { sourceId: "landeskunde", areas: [{ ...areaOfPage9, fileName: "Fragen.pdf" }] },
   ]) {
     const refused = await findWords({ ...wordsOfPage9, ...invalid }, token);
     expect(refused.status, JSON.stringify(invalid)).toBe(400);
   }
-  for (const unknown of [{ sourceId: "no-such-source", page: 1 }, { fileName: "Grammatik.pdf" }]) {
-    const refused = await findWords({ ...wordsOfPage9, ...unknown }, token);
-    expect(refused.status, JSON.stringify(unknown)).toBe(404);
-    expect(await refused.json()).toEqual({ error: "Not found" });
+  const unknown = await findWords({ sourceId: "no-such-source", areas: [{ ...areaOfPage9, page: 1 }] }, token);
+  expect(unknown.status).toBe(404);
+  expect(await unknown.json()).toEqual({ error: "Not found" });
+  expect(await aiRequests()).toEqual([]);
+  expect(await rememberedCalls()).toEqual([]);
+});
+
+test("refuses a request with one area that makes no sense", async () => {
+  const token = await getAccessToken();
+
+  for (const invalid of [
+    { ...areaOfPage9, page: 30 },
+    { ...areaOfPage9, edges: { ...abfahrt, right: 596 } },
+  ]) {
+    const refused = await findWords({ ...wordsOfPage9, areas: [areaOfPage9, invalid] }, token);
+    expect(refused.status, JSON.stringify(invalid)).toBe(400);
   }
+  const ofAnotherPdf = { ...areaOfPage9, fileName: "Teil 2.pdf", page: 1 };
+  const refused = await findWords({ ...wordsOfPage9, areas: [areaOfPage9, ofAnotherPdf] }, token);
+  expect(refused.status).toBe(404);
+  expect(await refused.json()).toEqual({ error: "Not found" });
   expect(await aiRequests()).toEqual([]);
   expect(await rememberedCalls()).toEqual([]);
 });
