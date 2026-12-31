@@ -19,6 +19,7 @@ mod chat_answers;
 mod chat_model_settings;
 pub mod config;
 pub mod db;
+mod documents;
 mod ebook_dictionary;
 pub mod error;
 pub mod extract;
@@ -36,6 +37,7 @@ mod pomodoro;
 mod provider_billing;
 mod schema;
 mod source_groups;
+mod source_pages;
 mod sources;
 mod study;
 mod telemetry;
@@ -82,6 +84,7 @@ pub fn app(state: AppState) -> Router {
         .merge(pomodoro::routes())
         .merge(provider_billing::routes())
         .merge(source_groups::routes())
+        .merge(source_pages::routes())
         .merge(sources::routes())
         .merge(study::routes())
         .merge(telemetry::routes())

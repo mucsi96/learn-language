@@ -20,6 +20,7 @@ diesel-async = { version = "0.10", features = ["postgres", "bb8", "migrations"] 
 diesel_migrations = "2"
 fsrs = "7"
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
+hayro-interpret = "0.10"
 http-body-util = "0.1"
 jsonwebtoken = { version = "12", default-features = false, features = ["rust_crypto"] }
 krilla = { version = "0.8", default-features = false, features = ["simple-text"] }

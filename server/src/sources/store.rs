@@ -173,6 +173,19 @@ pub async fn update(
     Ok(updated > 0)
 }
 
+/// Remembers `page` as the last visited page of the source `id`.
+pub async fn remember_page(
+    conn: &mut AsyncPgConnection,
+    id: &str,
+    page: i32,
+) -> diesel::QueryResult<()> {
+    diesel::update(sources::table.find(id))
+        .set(sources::bookmarked_page.eq(page))
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
 /// What became of a request to delete a source.
 pub enum Deletion {
     Deleted,
