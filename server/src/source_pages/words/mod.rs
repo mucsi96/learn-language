@@ -13,7 +13,7 @@ use crate::chat_model_settings::{self, ChatTask};
 use crate::db::{DbConn, DbPool};
 use crate::error::AppError;
 use crate::extract;
-use crate::{documents, sources};
+use crate::{documents, known_words, sources};
 
 mod question;
 
@@ -31,8 +31,8 @@ pub struct WordsRequest {
 }
 
 /// The words in the areas of a page, all areas together, by the answer of the
-/// models enabled for extraction that counts. A request that makes no sense is
-/// refused before any model is asked.
+/// models enabled for extraction that counts, without those the learner knows.
+/// A request that makes no sense is refused before any model is asked.
 pub async fn find(
     _: CreateDeck,
     DbConn(mut conn): DbConn,
@@ -73,7 +73,10 @@ pub async fn find(
     let answer =
         chat_answers::best_answer(&ai, &pool, &models, task, question, question::read_words)
             .await?;
-    Ok(Json(answer.content))
+    // Only now: words can become known while the models think.
+    let mut conn = pool.get().await?;
+    let known = known_words::store::words(&mut conn).await?;
+    Ok(Json(answer.content.without(&known.into_iter().collect())))
 }
 
 impl From<Undrawable> for AppError {

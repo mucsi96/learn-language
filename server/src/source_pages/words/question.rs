@@ -1,5 +1,7 @@
 //! What a chat model is asked about areas of a page, and what counts as an answer.
 
+use std::collections::HashSet;
+
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
@@ -98,6 +100,16 @@ fn layout_rules(
 #[derive(Debug, PartialEq, Deserialize, Serialize)]
 pub struct FoundWords {
     words: Vec<FoundWord>,
+}
+
+impl FoundWords {
+    /// The words that are not among the `known` ones, which are in lowercase. The
+    /// whole word counts: knowing "abfahrt" does not leave out "die Abfahrt".
+    pub fn without(mut self, known: &HashSet<String>) -> Self {
+        self.words
+            .retain(|found| !known.contains(&found.word.to_lowercase()));
+        self
+    }
 }
 
 #[derive(Debug, PartialEq, Deserialize, Serialize)]

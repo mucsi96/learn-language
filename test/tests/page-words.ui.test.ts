@@ -11,7 +11,14 @@ import {
   wordRequests,
 } from "../ai.ts";
 import { edges, themeColor } from "../app.ts";
-import { addPdf, createPdfSource, disableModels, enableModels, rememberedCalls } from "../db.ts";
+import {
+  addPdf,
+  createKnownWords,
+  createPdfSource,
+  disableModels,
+  enableModels,
+  rememberedCalls,
+} from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import {
   cancelSelection,
@@ -476,6 +483,48 @@ test("asks for a new example for flowing text", async ({ page }) => {
   expect(prompt).toMatch(/prints no forms/);
   expect(prompt).toMatch(/exactly one new example sentence.*fits the text.*learners at the level B1/);
   expect(prompt).not.toMatch(/word list|copy only/);
+});
+
+test("leaves out known words", async ({ page }) => {
+  await createKnownWords([{ word: "aber" }, { word: "abfahrt" }]);
+  await findWords("Aber", "abfahren", "die Abfahrt");
+  await createGoetheA1();
+  await openPage9(page);
+
+  await confirmAround(page, "aber", abfahrtExample);
+
+  await expect(highlighted(page)).toHaveText(["abfahren", "die Abfahrt"]);
+  for (const piece of await highlighted(page).all()) await expect(piece).toHaveAccessibleDescription(noCard);
+  await expect(pageText(page, "aber")).toHaveAccessibleDescription("");
+});
+
+test("leaves out a known noun with its article", async ({ page }) => {
+  await createKnownWords([{ word: "die abfahrt" }]);
+  await findWords("die Abfahrt");
+  await createGoetheA1();
+  await openPage9(page);
+
+  await confirmAround(page, "die Abfahrt");
+
+  await expect.poll(rememberedCalls).toHaveLength(1);
+  await expect(loadingRegions(page)).toHaveCount(0);
+  await expect(extractedRegions(page)).toHaveCount(1);
+  await expect(highlighted(page)).toHaveCount(0);
+  await expect(notifications(page)).toHaveCount(0);
+});
+
+test("leaves out a word that became known while the models were asked", async ({ page }) => {
+  await findWords("aber", "abfahren");
+  await holdAnswers(model);
+  await createGoetheA1();
+  await openPage9(page);
+  await confirmAround(page, "aber", abfahrtExample);
+  await expect.poll(async () => (await wordRequests()).length).toBe(1);
+
+  await createKnownWords([{ word: "aber" }]);
+  await releaseAnswers(model);
+
+  await expect(highlighted(page)).toHaveText(["abfahren"]);
 });
 
 test("asks every enabled model and no other", async ({ page }) => {
