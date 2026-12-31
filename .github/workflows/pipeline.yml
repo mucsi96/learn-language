@@ -51,6 +51,11 @@ jobs:
   build-server-image:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      # Compiled without optimization for rewrite, so the e2e tests start sooner. What goes to
+      # main is tested as it is released. Each profile has its own cache.
+      PROFILE: ${{ (github.base_ref || github.ref_name) == 'main' && 'release' || 'e2e' }}
+      CACHE_SCOPE: ${{ (github.base_ref || github.ref_name) == 'main' && 'server' || 'server-e2e' }}
     concurrency:
       group: ${{ github.workflow }}-build-server-image-${{ github.ref }}
       cancel-in-progress: true
@@ -61,10 +66,11 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: server
+          build-args: PROFILE=${{ env.PROFILE }}
           tags: localhost/learn-language-server:test
           outputs: type=docker,dest=/tmp/server-image.tar
-          cache-from: type=gha,scope=server
-          cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,mode=max,scope=server' || '' }}
+          cache-from: type=gha,scope=${{ env.CACHE_SCOPE }}
+          cache-to: ${{ github.event_name != 'pull_request' && format('type=gha,mode=max,scope={0}', env.CACHE_SCOPE) || '' }}
       - name: Upload server image
         uses: actions/upload-artifact@v7
         with:
