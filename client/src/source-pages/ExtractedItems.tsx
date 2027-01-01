@@ -11,7 +11,8 @@ import { cardIdOf, germanOf, type NewFound } from "./found-words"
 /**
  * The new words found in flowing text, each as a chip whose menu can leave it
  * out. `onRemove` gets the identifier of the card that the word would have.
- * Nothing is shown without `items`.
+ * Nothing is shown without `items`. Many of them scroll below the heading, so
+ * that they leave most of the screen to the page.
  */
 export function ExtractedItems({
   items,
@@ -23,11 +24,15 @@ export function ExtractedItems({
   const headingId = useId()
   if (items.length === 0) return null
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-2">
+    <section
+      aria-labelledby={headingId}
+      className="flex max-h-[33dvh] flex-col gap-2 rounded-lg bg-card p-3 shadow-overlay"
+    >
       <h2 id={headingId} className="text-sm font-medium text-muted-foreground">
         Extracted items
       </h2>
-      <ul className="flex flex-wrap gap-2">
+      {/* The padding keeps the focus ring of the outer chips from being cut off. */}
+      <ul className="-m-1 flex min-h-0 flex-wrap gap-2 overflow-y-auto overscroll-contain p-1">
         {items.map((found) => {
           const cardId = cardIdOf(found)
           return (
