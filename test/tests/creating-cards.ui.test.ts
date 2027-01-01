@@ -10,6 +10,7 @@ import {
   drawPicture,
   drawScene,
   findNoSpeakers,
+  findWords,
   holdAnswers,
   refuseWork,
   releaseAnswers,
@@ -63,6 +64,8 @@ import {
 
 const sol = "gpt-5.6-sol";
 const gemini = "gemini-3.1-pro-preview";
+const grok = "grok-4.6";
+const sonnet = "claude-sonnet-5";
 
 const zwoelfUhr = "Wir fahren um zwölf Uhr ab.";
 const wannZug = "Wann fährt der Zug ab?";
@@ -511,6 +514,8 @@ test.describe("with one model for every task", () => {
       word: "aber",
       translation: { hu: "de" },
       examples: [],
+      extractionModel: sol,
+      translationModel: sol,
     });
   });
 
@@ -537,6 +542,8 @@ test.describe("with one model for every task", () => {
       forms,
       translation: { hu: "elindulni" },
       examples: [{ de: zwoelfUhr, translation: { hu: "Tizenkét órakor indulunk." } }],
+      extractionModel: sol,
+      translationModel: sol,
     });
   });
 
@@ -718,4 +725,45 @@ test("every model enabled for Translation translates", async ({ page }) => {
 
   // Three words in three languages.
   expect(await callsFor("TRANSLATION")).toEqual({ [sol]: 9, [gemini]: 9 });
+});
+
+test("remembers the model of each task", async ({ page }) => {
+  await enableFor(sol, "EXTRACTION");
+  await enableFor(gemini, "TRANSLATION");
+  await enableFor(grok, "CLASSIFICATION");
+  await createGoetheA1();
+  await findAber(page);
+
+  await createCards(page, "1 / 1");
+
+  expect((await getCard("aber-de"))?.data).toMatchObject({
+    extractionModel: sol,
+    translationModel: gemini,
+    classificationModel: grok,
+  });
+});
+
+test("remembers the model that gave the Hungarian translation", async ({ page }) => {
+  await enableFor(sol, "EXTRACTION", "CLASSIFICATION");
+  await enableFor(gemini, "TRANSLATION");
+  await enableModels([{ model: sonnet, task: "TRANSLATION" }]);
+  await createGoetheA1();
+  await findWords("aber");
+  await answerDrafts({ wordType: { aber: "CONJUNCTION" } }, sol);
+  // Without an arranged answer, the primary model refuses the Hungarian translation.
+  await answerDrafts({ english: { aber: "but" }, swissGerman: { aber: "aber" } }, gemini);
+  await answerDrafts(
+    { hungarian: { aber: "de" }, english: { aber: "however" }, swissGerman: { aber: "jedoch" } },
+    sonnet,
+  );
+  await openPage9(page);
+  await confirmAround(page, "aber");
+  await expect(createButton(page)).toHaveText("Create 1 Cards");
+
+  await createCards(page, "1 / 1");
+
+  expect(await getCard("aber-de")).toMatchObject({
+    readiness: "IN_REVIEW",
+    data: { translation: { hu: "de", en: "but", ch: "aber" }, translationModel: sonnet },
+  });
 });

@@ -25,7 +25,11 @@ const foundWord = (word: string, cardId: string | null): WordWithCard => ({
   word,
   forms: [],
   examples: [],
-  translation: cardId === null ? null : { cardId, word: "", examples: [] },
+  extractionModel: "gpt-5.6-sol",
+  translation:
+    cardId === null
+      ? null
+      : { cardId, word: "", examples: [], model: "gpt-5.6-sol" },
   page: 9,
   card: null,
 })

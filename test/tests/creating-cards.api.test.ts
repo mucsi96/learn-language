@@ -6,13 +6,14 @@ import { cardIds, createPdfSource, enableModels, getCard, rememberedCalls } from
 import { textbook } from "../pdf-making.ts";
 import { pod } from "../pod.ts";
 
-/** The word "aber", found on page 9 and translated as "de", as the page viewer sends it. */
+/** The word "aber", found on page 9 by one model and translated as "de" by another, as the page viewer sends it. */
 const aber = {
   page: 9,
   word: "aber",
   forms: [],
   examples: ["Ich komme, aber später."],
-  translation: { word: "de", examples: ["Jövök, de később."] },
+  extractionModel: "gpt-5.6-sol",
+  translation: { word: "de", examples: ["Jövök, de később."], model: "grok-4.6" },
 };
 
 /** Asks to add cards for `words` to a source as the app does, signed in with `token`. */
@@ -70,6 +71,8 @@ test("refuses to create cards without permission to create decks", async () => {
     word: "aber",
     translation: { hu: "de" },
     examples: [{ de: "Ich komme, aber später.", translation: { hu: "Jövök, de később." } }],
+    extractionModel: "gpt-5.6-sol",
+    translationModel: "grok-4.6",
   });
 
   // The card is in the way of the same word from another page, but not of a new one.
@@ -78,7 +81,8 @@ test("refuses to create cards without permission to create decks", async () => {
     word: "die Abfahrt",
     forms: ["die Abfahrten"],
     examples: [],
-    translation: { word: "indulás", examples: [] },
+    extractionModel: "gpt-5.6-sol",
+    translation: { word: "indulás", examples: [], model: "gpt-5.6-sol" },
   };
   const again = await createCards("goethe-a1", [{ ...aber, page: 10 }, abfahrt], token);
 
@@ -104,6 +108,8 @@ test("refuses requests that make no sense", async () => {
     { translation: { ...aber.translation, word: " " } },
     { translation: { ...aber.translation, examples: [" "] } },
     { translation: { ...aber.translation, examples: [] } },
+    { translation: { ...aber.translation, model: "no-such-model" } },
+    { extractionModel: "no-such-model" },
     // Its card would have an identifier of 256 characters.
     { word: "a".repeat(253) },
   ]) {
