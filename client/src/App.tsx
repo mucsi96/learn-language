@@ -43,7 +43,9 @@ export function App() {
   const pathname = usePathname()
   const address = pathname + useSearch()
   const studyPageOf = sourceIdIn(pathname, "study")
-  const pageViewerOf = sourcePageIn(pathname)?.sourceId ?? null
+  // The source whose own page is shown: its JSON page or the page viewer.
+  const ownPageOf =
+    sourceIdIn(pathname, "json") ?? sourcePageIn(pathname)?.sourceId ?? null
   const pomodoro = usePomodoro()
   // Kept here, so the choices last until the app is loaded anew.
   const [usageFilters, setUsageFilters] = useState(startingFilters)
@@ -72,13 +74,13 @@ export function App() {
               {studyPageOf !== null && (
                 <SourceSwitcher sourceId={studyPageOf} />
               )}
-              {pageViewerOf !== null && (
+              {ownPageOf !== null && (
                 <SourceListSwitcher
-                  sourceId={pageViewerOf}
+                  sourceId={ownPageOf}
                   pathOf={(source) =>
                     // Chosen again, the source shown stays at its page, also at
                     // one that is still loading.
-                    source.id === pageViewerOf ? address : ownPagePath(source)
+                    source.id === ownPageOf ? address : ownPagePath(source)
                   }
                 />
               )}
