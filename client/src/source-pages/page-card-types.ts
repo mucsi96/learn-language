@@ -8,7 +8,8 @@ const pageCardTypes = [
 /** A card type whose cards can be made from a page. */
 export type PageCardType = (typeof pageCardTypes)[number]
 
-const isPageCardType = (cardType: string): cardType is PageCardType =>
+/** Whether cards of the type can be made from a page. */
+export const isPageCardType = (cardType: string): cardType is PageCardType =>
   pageCardTypes.some((type) => type === cardType)
 
 /** The only one of a source's `cardTypes`, if its cards can be made from a page. */

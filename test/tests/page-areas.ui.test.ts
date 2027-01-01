@@ -252,15 +252,15 @@ test("a source for grammar offers no selecting", async ({ page }) => {
   await expect(confirmSelection(page)).toHaveCount(0);
 });
 
-test("several card types without Vocabulary offer no selecting", async ({ page }) => {
+test("several card types without Vocabulary and Speech offer no selecting", async ({ page }) => {
   await createPdfSource({
-    id: "dialoge",
-    name: "Dialoge",
+    id: "grammatik",
+    name: "Grammatik",
     pdf: pdfSaying(["Guten Tag!", "Wie geht es Ihnen?"]),
-    cardTypes: "SPEECH,GRAMMAR",
+    cardTypes: "GRAMMAR,SIMPLE",
     formatType: null,
   });
-  await openPage(page, "/sources/dialoge/pages/1", "Dialoge");
+  await openPage(page, "/sources/grammatik/pages/1", "Grammatik");
   await expect(cardTypeChoice(page)).toHaveCount(0);
 
   await dragAround(page, "Guten Tag!", "Wie geht es Ihnen?");

@@ -3,7 +3,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { answerDrafts, findWords, type PageRequest } from "./ai.ts";
 import { edges } from "./app.ts";
 import { createVocabularyCard } from "./cards.ts";
-import { addPdf, type AreaEdges, createPdfSource } from "./db.ts";
+import { addPdf, type AreaEdges, createPdfSource, type PdfSourceRow } from "./db.ts";
 import { makePdf, pdfSaying, textbook } from "./pdf-making.ts";
 import { pictureContent } from "./pictures.ts";
 import { cardTypeChoice, expectPageOf, pageContent, pageText } from "./source-pages.ts";
@@ -61,16 +61,19 @@ export const look = async (text: Locator) => ({
 export const createGoetheA1 = (groupId: string | null = null) =>
   createPdfSource({ id: "goethe-a1", name: "Goethe A1", pdf: textbook(29), lastVisitedPage: 9, groupId });
 
-/** Adds the PDF source "Multi A1" for vocabulary and grammar with 29 pages, last visited at page 9. */
-export const createMultiA1 = () =>
+/** Adds the PDF source "Multi A1" with 29 pages, last visited at page 9, by default for vocabulary and grammar. */
+export const createMultiA1 = ({
+  cardTypes = "VOCABULARY,GRAMMAR",
+  formatType = "WORD_LIST_WITH_FORMS_AND_EXAMPLES",
+}: Partial<Pick<PdfSourceRow, "cardTypes" | "formatType">> = {}) =>
   createPdfSource({
     id: "multi-a1",
     name: "Multi A1",
     pdf: textbook(29),
     startPage: 9,
     lastVisitedPage: 9,
-    cardTypes: "VOCABULARY,GRAMMAR",
-    formatType: "WORD_LIST_WITH_FORMS_AND_EXAMPLES",
+    cardTypes,
+    formatType,
   });
 
 /**
