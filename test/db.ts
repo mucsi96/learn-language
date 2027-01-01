@@ -911,6 +911,23 @@ export async function createPdfSource({
   await addPdf({ sourceId: id, fileName, pdf, lastVisitedPage });
 }
 
+/** Stores an uploaded file, which belongs to no source by itself, in place of any other of its name. */
+export async function storeFile(fileName: string, data: Buffer): Promise<void> {
+  await pool.query(
+    `INSERT INTO learn_language.document_files (file_name, data) VALUES ($1, $2)
+     ON CONFLICT (file_name) DO UPDATE SET data = EXCLUDED.data`,
+    [fileName, data],
+  );
+}
+
+/** The names of all stored PDFs, whether or not a source has them, in ascending order. */
+export async function storedFiles(): Promise<string[]> {
+  const { rows } = await pool.query<{ file_name: string }>(
+    `SELECT file_name FROM learn_language.document_files ORDER BY file_name COLLATE "C"`,
+  );
+  return rows.map(({ file_name }) => file_name);
+}
+
 /**
  * Gives a source another PDF, after those it has. With `lastVisitedPage` it is the PDF shown last. Sources with a PDF
  * of the same name share its file, the one stored last.
@@ -927,11 +944,7 @@ export async function addPdf({
   /** None (`null`) by default. */
   lastVisitedPage?: number | null;
 }): Promise<void> {
-  await pool.query(
-    `INSERT INTO learn_language.document_files (file_name, data) VALUES ($1, $2)
-     ON CONFLICT (file_name) DO UPDATE SET data = EXCLUDED.data`,
-    [fileName, pdf],
-  );
+  await storeFile(fileName, pdf);
   const { rows } = await pool.query<{ id: number }>(
     `INSERT INTO learn_language.documents (source_id, file_name) VALUES ($1, $2) RETURNING id`,
     [sourceId, fileName],
