@@ -22,6 +22,7 @@ import {
   createButton,
   createGoetheA1,
   dragAround,
+  duplicateButton,
   openPage9,
 } from "../page-areas.ts";
 import { yellowPicture } from "../pictures.ts";
@@ -357,6 +358,28 @@ for (const { way, path, makeRoom } of [
     await expectRoom(page, 2);
   });
 }
+
+test("removing a possible duplicate makes room", async ({ page }) => {
+  await enableModels([{ model: "gpt-5.6-sol", task: "DUPLICATE_DETECTION", primary: true }]);
+  await drawPerExample({ [flare]: 2 });
+  await setImageLimits({ daily: 3 });
+  await createVocabularyCard({
+    id: "abfahren-tavozni",
+    word: "abfahren",
+    hungarian: "távozni",
+    sourcePageNumber: 9,
+  });
+  await findOnPage9(page, [
+    { word: "abfahren", examples: [zwoelfUhr] },
+    { word: "die Abfahrt", examples: [abfahrtExample] },
+  ]);
+  await expectNoRoom(page, 2, "Daily image limit reached (0/3 used, 4 needed)");
+
+  await duplicateButton(page, "abfahren").click();
+  await page.getByRole("button", { name: "Remove", exact: true }).click();
+
+  await expectRoom(page, 1);
+});
 
 test("creates the cards when the limit is reached after the check", async ({ page }) => {
   await drawPerExample({ [flare]: 1 });

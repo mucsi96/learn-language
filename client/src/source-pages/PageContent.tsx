@@ -1,6 +1,8 @@
+import { useRef } from "react"
 import { cn } from "cn"
 import { cardPagePath, returnAfterDelete } from "@/cards/api"
 import { AppLink } from "@/components/nav-link"
+import { Button } from "@/components/ui/button"
 import type { Piece, SourcePage } from "./api"
 import { coverSamePart, isOnPage, type PlacedArea } from "./areas"
 import {
@@ -13,6 +15,7 @@ import {
   type WordWithCard,
 } from "./found-words"
 import { PageArea } from "./PageArea"
+import { PiecePopover } from "./PiecePopover"
 import { SeveralWords } from "./SeveralWords"
 import { useAreaDrag } from "./useAreaDrag"
 import type { ShownRequest } from "./useSourceWords"
@@ -23,6 +26,7 @@ import type { ShownRequest } from "./useSourceWords"
  * areas it shows those on this page, and highlights the words found in them. The
  * areas remembered on the page are only outlined.
  * With `offersSelecting` the learner can drag further areas over it.
+ * `onRemoveWord` gets the identifier of the card that a possible duplicate would have.
  */
 export function PageContent({
   page,
@@ -31,6 +35,7 @@ export function PageContent({
   offersSelecting,
   onSelect,
   onRemove,
+  onRemoveWord,
 }: {
   page: SourcePage
   selected: PlacedArea[]
@@ -38,7 +43,9 @@ export function PageContent({
   offersSelecting: boolean
   onSelect: (area: PlacedArea) => void
   onRemove: (area: PlacedArea) => void
+  onRemoveWord: (cardId: string) => void
 }) {
+  const content = useRef<HTMLElement>(null)
   const { dragged, handlers } = useAreaDrag(page, (edges) =>
     onSelect({
       fileName: page.fileName,
@@ -67,8 +74,18 @@ export function PageContent({
     // Numbered across all pages of the source.
     .map((area, index) => ({ area, number: index + 1 }))
     .filter(({ area }) => isOnPage(area, page))
+  function removeWord(cardId: string) {
+    onRemoveWord(cardId)
+    // The piece may be no button any more, so it cannot get the focus back.
+    content.current?.focus({ preventScroll: true })
+  }
   return (
-    <section aria-label="Page content" className="relative border bg-card">
+    <section
+      ref={content}
+      aria-label="Page content"
+      tabIndex={-1}
+      className="relative border bg-card outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+    >
       <svg
         viewBox={`0 0 ${page.width} ${page.height}`}
         className={cn(
@@ -83,6 +100,7 @@ export function PageContent({
             key={index}
             piece={piece}
             words={wordsFor(piece, confirmedHere)}
+            onRemoveWord={removeWord}
           />
         ))}
       </svg>
@@ -109,10 +127,7 @@ const descent = 0.3
 /** The space between the text and the frame's sides, in font sizes. */
 const padding = 0.2
 
-/**
- * The colours of a piece by the status of its words. The frame is filled when
- * the piece can be clicked, and always for a possible duplicate.
- */
+/** The colours of a piece by the status of its words. The frame is filled when the piece can be clicked. */
 const coloursOf: Record<
   WordStatus,
   { frame: string; filled: string; text: string }
@@ -145,21 +160,24 @@ const plain = { frame: "stroke-border", filled: "", text: "fill-foreground" }
 
 /**
  * A piece of text, highlighted when it stands for any of the found `words`. One
- * that stands for several is a button that lists them, and one that stands for a
- * single word with a card is a link to it.
+ * that stands for several is a button that lists them. One that stands for a
+ * single word is a link to its card, or a button that offers to remove it when it
+ * is a possible duplicate.
  */
 function PrintedPiece({
   piece,
   words,
+  onRemoveWord,
 }: {
   piece: Piece
   words: WordWithCard[]
+  onRemoveWord: (cardId: string) => void
 }) {
   const { text, x, y, width, size, angle } = piece
   const status = words.length > 0 ? statusOf(words) : undefined
   const colours = status ? coloursOf[status] : plain
-  const isClickable = words.length > 1 || status === "card"
-  const isFilled = isClickable || status === "duplicate"
+  const isClickable =
+    words.length > 1 || status === "card" || status === "duplicate"
   const transform = `translate(${x} ${y}) rotate(${angle})`
   const clickable = "group cursor-pointer outline-none"
   const printed = (
@@ -174,7 +192,7 @@ function PrintedPiece({
         pointerEvents="all"
         className={cn(
           colours.frame,
-          isFilled ? colours.filled : "fill-none",
+          isClickable ? colours.filled : "fill-none",
           isClickable &&
             "group-focus-visible:stroke-ring group-focus-visible:stroke-2"
         )}
@@ -207,7 +225,27 @@ function PrintedPiece({
       </SeveralWords>
     )
   }
-  const card = words[0]?.card
+  const { card, translation } = words[0] ?? {}
+  if (status === "duplicate" && translation) {
+    return (
+      <PiecePopover
+        status={status}
+        label={`Possible duplicate ${text}`}
+        content={
+          <Button
+            variant="outline"
+            onClick={() => onRemoveWord(translation.cardId)}
+          >
+            Remove
+          </Button>
+        }
+        transform={transform}
+        className={clickable}
+      >
+        {printed}
+      </PiecePopover>
+    )
+  }
   return (
     <g transform={transform} className="cursor-auto">
       {card ? (

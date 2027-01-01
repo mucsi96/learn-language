@@ -1,5 +1,5 @@
 // Words found on a page that already have a card: which ones do, and the way to it.
-import type { Locator, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import {
   aiRequests,
   answerDrafts,
@@ -10,7 +10,7 @@ import {
   releaseAnswers,
   translationRequests,
 } from "../ai.ts";
-import { edges, themeColor } from "../app.ts";
+import { themeColor } from "../app.ts";
 import { createVocabularyCard } from "../cards.ts";
 import {
   createPdfSource,
@@ -33,6 +33,7 @@ import {
   findWordsOfPage9,
   highlighted,
   loadingRegions,
+  look,
   noCard,
   openPage,
   openPage9,
@@ -69,15 +70,6 @@ async function deleteCard(page: Page): Promise<void> {
   const confirmation = page.getByRole("dialog", { name: "Confirmation", exact: true });
   await confirmation.getByRole("button", { name: "Yes", exact: true }).click();
 }
-
-/** Where a text is on the screen and how it is printed. */
-const look = async (text: Locator) => ({
-  ...(await edges(text)),
-  ...(await text.evaluate((element) => {
-    const { fontFamily, fontSize, fontWeight, fontStyle, letterSpacing } = getComputedStyle(element);
-    return { fontFamily, fontSize, fontWeight, fontStyle, letterSpacing };
-  })),
-});
 
 test.beforeEach(() =>
   enableModels([

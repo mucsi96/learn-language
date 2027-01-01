@@ -40,6 +40,7 @@ const foundWord = (word: string, cardId: string | null): WordWithCard => ({
   page: 9,
   card: null,
   resemblesCard: false,
+  isRemoved: false,
 })
 
 const found = (...words: string[]) => words.map((word) => foundWord(word, null))
@@ -111,6 +112,28 @@ describe("wordsFor", () => {
       )
     }
   )
+
+  it("leaves out a removed word, but not its other meaning", () => {
+    const removed = { ...foundWord("Fahrt", "a"), isRemoved: true }
+    const words = [removed, foundWord("Fahrt", "b"), foundWord("Abfahrt", "c")]
+
+    const listed = wordsFor(piece("Fahrt"), [{ areas: [around], words }])
+
+    expect(listed.map(({ translation }) => translation?.cardId)).toEqual([
+      "b",
+      "c",
+    ])
+  })
+
+  it("does not bring back a failed word whose translation was removed", () => {
+    const removed = { ...foundWord("Fahrt", "a"), isRemoved: true }
+    const confirmed = [
+      { areas: [around], words: found("Fahrt") },
+      { areas: [around], words: [removed] },
+    ]
+
+    expect(textsFor(piece("Fahrt"), confirmed)).toEqual([])
+  })
 
   it("keeps a failed word beside the translation of another word", () => {
     const words = [foundWord("Fahrt", null), foundWord("Abfahrt", "a")]
@@ -193,12 +216,17 @@ describe("newWords", () => {
     ])
   })
 
-  it("leaves out words with a card and those without a translation", () => {
+  it("leaves out words with a card, those without a translation and removed ones", () => {
     const aber = {
       ...foundWord("aber", "a"),
       card: { id: "a", sourceId: "goethe-a1" },
     }
-    const words = [aber, foundWord("und", null), foundWord("abfahren", "b")]
+    const words = [
+      aber,
+      foundWord("und", null),
+      { ...foundWord("ankommen", "c"), isRemoved: true },
+      foundWord("abfahren", "b"),
+    ]
 
     expect(newWords([{ words }]).map(({ word }) => word)).toEqual(["abfahren"])
   })

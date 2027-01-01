@@ -7,10 +7,12 @@ export type WordOnPage = FoundWord & { page: number }
 /**
  * A found word with its card, if it has one. `resemblesCard` tells of a word
  * without one that a card begins like it, so that its card may be a duplicate.
+ * One that `isRemoved` no longer counts as found.
  */
 export type WordWithCard = WordOnPage & {
   card: SourceCard | null
   resemblesCard: boolean
+  isRemoved: boolean
 }
 
 /** A found word that a card can be made for. */
@@ -42,7 +44,8 @@ export const ascent = 0.95
 /**
  * The found words that a piece of text stands for: those found in the areas it
  * belongs to that contain its text. Words that give the same card are listed
- * once, and a word that failed is left out when it was also translated.
+ * once, and a word that failed is left out when it was also translated. Removed
+ * words are left out.
  */
 export function wordsFor(
   piece: Piece,
@@ -52,7 +55,10 @@ export function wordsFor(
     .filter(({ areas }) => areas.some((area) => belongsTo(piece, area)))
     .flatMap(({ words }) => words ?? [])
     .filter(({ word }) => standsFor(piece.text, word))
-  return oncePerCard(withoutOvercomeFailures(words))
+  // Last, as a removed translation still makes up for a failed one.
+  return oncePerCard(withoutOvercomeFailures(words)).filter(
+    ({ isRemoved }) => !isRemoved
+  )
 }
 
 /**
@@ -86,8 +92,8 @@ export function pageOf(
 }
 
 /**
- * The words found in all `confirmed` areas that have a translation and no card.
- * Of words that give the same card, the one found first counts.
+ * The words found in all `confirmed` areas that have a translation and no card
+ * and are not removed. Of words that give the same card, the one found first counts.
  */
 export function newWords(
   confirmed: Pick<ConfirmedAreas, "words">[]
@@ -95,8 +101,8 @@ export function newWords(
   return oncePerCard(
     confirmed
       .flatMap(({ words }) => words ?? [])
-      .flatMap(({ card, translation, ...word }) =>
-        translation && !card ? [{ ...word, translation }] : []
+      .flatMap(({ card, isRemoved, translation, ...word }) =>
+        translation && !card && !isRemoved ? [{ ...word, translation }] : []
       )
   )
 }

@@ -65,6 +65,7 @@ export function SourcePageViewer({
     isFinding,
     select,
     remove,
+    removeWord,
     cancel,
     confirm,
   } = useSourceWords(sourceId)
@@ -145,6 +146,7 @@ export function SourcePageViewer({
           offersSelecting={isForVocabularyOnly}
           onSelect={select}
           onRemove={remove}
+          onRemoveWord={removeWord}
         />
       )}
       {/* For the areas of all pages, so also while none is shown. */}
