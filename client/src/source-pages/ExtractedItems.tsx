@@ -6,11 +6,13 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { useAddKnownWord } from "@/known-words/api"
 import { cardIdOf, germanOf, type NewFound } from "./found-words"
 
 /**
  * The new words and sentences found in flowing text, each as a chip whose menu
- * can leave it out. `onRemove` gets the identifier of the card it would have.
+ * can leave it out, also for good as a known word. `onRemove` gets the identifier
+ * of the card it would have, for a known word once that is saved.
  * Nothing is shown without `items`. Many of them scroll below the heading, so
  * that they leave most of the screen to the page.
  */
@@ -22,6 +24,7 @@ export function ExtractedItems({
   onRemove: (cardId: string) => void
 }) {
   const headingId = useId()
+  const { mutateAsync: addKnownWord } = useAddKnownWord()
   if (items.length === 0) return null
   return (
     <section
@@ -35,6 +38,7 @@ export function ExtractedItems({
       <ul className="-m-1 flex min-h-0 flex-wrap gap-2 overflow-y-auto overscroll-contain p-1">
         {items.map((found) => {
           const cardId = cardIdOf(found)
+          const german = germanOf(found)
           return (
             <li key={cardId} className="max-w-full">
               <DropdownMenu>
@@ -49,9 +53,21 @@ export function ExtractedItems({
                     />
                   }
                 >
-                  {germanOf(found)}
+                  {german}
                 </DropdownMenuTrigger>
                 <DropdownMenuContent side="top">
+                  <DropdownMenuItem
+                    onClick={() => {
+                      // The promise, as the callbacks of `mutate` are skipped once the page viewer has been left.
+                      addKnownWord(german).then(
+                        () => onRemove(cardId),
+                        // The app has shown the reason, and the chip stays for another try.
+                        () => {}
+                      )
+                    }}
+                  >
+                    Add to known words
+                  </DropdownMenuItem>
                   <DropdownMenuItem onClick={() => onRemove(cardId)}>
                     Ignore once
                   </DropdownMenuItem>

@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 
 use axum::http::StatusCode;
-use axum::routing::{delete, get};
+use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use diesel::{Insertable, Queryable, Selectable};
 use serde::{Deserialize, Serialize};
@@ -20,6 +20,7 @@ pub(crate) mod store;
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/known-words", get(list).post(import).delete(clear))
+        .route("/known-words/word", post(add_word))
         .route("/known-words/{id}", delete(remove))
 }
 
@@ -66,6 +67,25 @@ async fn import(
     Ok(Json(ImportResult { imported }))
 }
 
+/// One word or sentence. Its commas belong to it, unlike in a pasted text.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WordInput {
+    word: String,
+}
+
+/// Adds one word without a translation. A word that is already known is what
+/// the learner asked for, not an error.
+async fn add_word(
+    _: CreateDeck,
+    DbConn(mut conn): DbConn,
+    extract::Json(input): extract::Json<WordInput>,
+) -> Result<StatusCode, AppError> {
+    let word = NewWord::new(&input.word, "")?;
+    store::add(&mut conn, &[word]).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// Deletes a word for good. A word that is already gone is what the learner
 /// asked for, not an error.
 async fn remove(
@@ -95,6 +115,26 @@ struct NewWord {
     hungarian_translation: Option<String>,
 }
 
+impl NewWord {
+    /// Both without the whitespace around them. A blank translation is none.
+    fn new(word: &str, translation: &str) -> Result<Self, AppError> {
+        let word = word.trim().to_lowercase();
+        let translation = translation.trim();
+        if word.is_empty() {
+            return Err(AppError::Invalid("A known word needs some text".into()));
+        }
+        if word.chars().count() > MAX_LEN || translation.chars().count() > MAX_LEN {
+            return Err(AppError::Invalid(
+                "A known word and its translation can each have at most 255 characters".into(),
+            ));
+        }
+        Ok(Self {
+            word,
+            hungarian_translation: (!translation.is_empty()).then(|| translation.to_owned()),
+        })
+    }
+}
+
 /// The words of a pasted text, each once: of lines with the same word, the
 /// first counts. One line that is too long refuses the whole text.
 fn read_words(text: &str) -> Result<Vec<NewWord>, AppError> {
@@ -118,18 +158,5 @@ fn read_words(text: &str) -> Result<Vec<NewWord>, AppError> {
 /// `None` for a line without a word.
 fn read_line(line: &str) -> Option<Result<NewWord, AppError>> {
     let (word, translation) = line.split_once(',').unwrap_or((line, ""));
-    let word = word.trim().to_lowercase();
-    let translation = translation.trim();
-    if word.is_empty() {
-        return None;
-    }
-    if word.chars().count() > MAX_LEN || translation.chars().count() > MAX_LEN {
-        return Some(Err(AppError::Invalid(
-            "A known word and its translation can each have at most 255 characters".into(),
-        )));
-    }
-    Some(Ok(NewWord {
-        word,
-        hungarian_translation: (!translation.is_empty()).then(|| translation.to_owned()),
-    }))
+    (!word.trim().is_empty()).then(|| NewWord::new(word, translation))
 }

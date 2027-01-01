@@ -36,6 +36,23 @@ export function useImportKnownWords() {
 }
 
 /**
+ * Adds one word or sentence, whose commas belong to it, without a translation.
+ * One that is already known stays as it is.
+ */
+export function useAddKnownWord() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (word: string) =>
+      fetchApi<void>("/api/known-words/word", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ word }),
+      }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: knownWordsKey }),
+  })
+}
+
+/**
  * Deletes a known word for good. The known words are refreshed whether or not
  * deleting succeeds.
  */

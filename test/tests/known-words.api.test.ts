@@ -18,20 +18,34 @@ function fromApp(token: string): Record<string, string> {
   };
 }
 
-/** Asks to import `text` as the app does, signed in with `token`. */
-function importWords(text: string, token: string): Promise<Response> {
-  return fetch(wordsUrl, {
+/** Sends `body` to `url` as the app does, signed in with `token`. */
+function post(url: string, body: object, token: string): Promise<Response> {
+  return fetch(url, {
     method: "POST",
     headers: { "content-type": "application/json", ...fromApp(token) },
-    body: JSON.stringify({ text }),
+    body: JSON.stringify(body),
   });
 }
+
+/** Asks to import `text`. */
+const importWords = (text: string, token: string) => post(wordsUrl, { text }, token);
+
+/** Asks to add the one word `word`. */
+const addWord = (word: string, token: string) => post(`${wordsUrl}/word`, { word }, token);
 
 test("refuses a blank import", async () => {
   const response = await importWords("   ", await getAccessToken());
 
   expect(response.status).toBe(400);
   expect(await response.json()).toEqual({ error: "An import needs at least one line of text" });
+  expect(await knownWords()).toEqual([]);
+});
+
+test("refuses a blank word", async () => {
+  const response = await addWord("   ", await getAccessToken());
+
+  expect(response.status).toBe(400);
+  expect(await response.json()).toEqual({ error: "A known word needs some text" });
   expect(await knownWords()).toEqual([]);
 });
 
@@ -43,6 +57,7 @@ test("refuses learners without permission to create decks", async () => {
   const responses = [
     await fetch(wordsUrl, { headers }),
     await importWords("Baum, fa", token),
+    await addWord("Baum", token),
     await fetch(`${wordsUrl}/${hausId}`, { method: "DELETE", headers }),
     await fetch(wordsUrl, { method: "DELETE", headers }),
   ];
