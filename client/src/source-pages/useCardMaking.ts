@@ -2,7 +2,7 @@ import { useState } from "react"
 import { cardTypeOrder } from "@/cards/card-import"
 import type { SourceDetails } from "@/sources/api"
 import type { PlacedArea } from "./areas"
-import { isWord, type NewFound } from "./found-words"
+import type { NewFound } from "./found-words"
 import { isPageCardType } from "./page-card-types"
 import { useCardCreation } from "./useCardCreation"
 import { useDuplicateReview } from "./useDuplicateReview"
@@ -97,11 +97,8 @@ export function useCardMaking(
         onCreate: review.check,
       },
       extractedItems: {
-        // The words of a word list are highlighted where they are printed.
-        items:
-          source?.formatType === "FLOWING_TEXT"
-            ? offeredWords.filter(isWord)
-            : [],
+        // What is found in a word list is highlighted where it is printed.
+        items: source?.formatType === "FLOWING_TEXT" ? offeredWords : [],
         onRemove: (cardId: string) => removeWords([cardId]),
       },
       duplicateReview: review.duplicates && {

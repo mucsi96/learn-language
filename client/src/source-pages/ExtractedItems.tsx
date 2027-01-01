@@ -9,8 +9,8 @@ import {
 import { cardIdOf, germanOf, type NewFound } from "./found-words"
 
 /**
- * The new words found in flowing text, each as a chip whose menu can leave it
- * out. `onRemove` gets the identifier of the card that the word would have.
+ * The new words and sentences found in flowing text, each as a chip whose menu
+ * can leave it out. `onRemove` gets the identifier of the card it would have.
  * Nothing is shown without `items`. Many of them scroll below the heading, so
  * that they leave most of the screen to the page.
  */
@@ -36,10 +36,18 @@ export function ExtractedItems({
         {items.map((found) => {
           const cardId = cardIdOf(found)
           return (
-            <li key={cardId}>
+            <li key={cardId} className="max-w-full">
               <DropdownMenu>
                 <DropdownMenuTrigger
-                  render={<Button variant="outline" size="sm" lang="de" />}
+                  render={
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      lang="de"
+                      // A sentence may need several lines.
+                      className="h-auto min-h-8 max-w-full py-1 text-left break-words whitespace-normal"
+                    />
+                  }
                 >
                   {germanOf(found)}
                 </DropdownMenuTrigger>
