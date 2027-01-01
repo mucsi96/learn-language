@@ -2,7 +2,7 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { answerDrafts, findWords, type WordRequest } from "./ai.ts";
 import { edges } from "./app.ts";
-import { addPdf, createPdfSource } from "./db.ts";
+import { addPdf, type AreaEdges, createPdfSource } from "./db.ts";
 import { makePdf, textbook } from "./pdf-making.ts";
 import { pictureContent } from "./pictures.ts";
 import { expectPageOf, pageContent, pageText } from "./source-pages.ts";
@@ -15,6 +15,8 @@ export const existingCard = "Card exists";
 export const failedTranslation = "Hungarian translation failed";
 /** The last piece of the first group of words on page 9 of "Goethe A1", which begins with "aber". */
 export const abfahrtExample = "Vor der Abfahrt rufe ich an.";
+/** The area on page 9 of "Goethe A1" from "aber" to `abfahrtExample`, with room around them where a drag can start. */
+export const abfahrtArea: AreaEdges = { left: 50.5, top: 60.25, right: 400, bottom: 150 };
 
 export const selectedArea = (page: Page, number: number) =>
   pageContent(page).getByRole("region", { name: `Selected area ${number}`, exact: true });

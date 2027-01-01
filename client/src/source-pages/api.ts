@@ -8,7 +8,7 @@ import {
 import { fetchApi } from "@/lib/api"
 import { refreshBillingIssues } from "@/provider-billing/api"
 import { sourceKey } from "@/sources/api"
-import type { PlacedArea } from "./areas"
+import type { Area, PlacedArea } from "./areas"
 import type { NewWord } from "./found-words"
 import { useForgetPdfAreas } from "./source-words"
 import { refreshImageRoom } from "./useImageRoom"
@@ -38,6 +38,8 @@ export type SourcePage = {
   height: number
   /** From top to bottom. */
   pieces: Piece[]
+  /** The areas of it that cards were created from, whenever that was. */
+  rememberedAreas: Area[]
 }
 
 const sourcePageKey = (

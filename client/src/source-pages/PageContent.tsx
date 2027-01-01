@@ -2,7 +2,7 @@ import { cn } from "cn"
 import { cardPagePath, returnAfterDelete } from "@/cards/api"
 import { AppLink } from "@/components/nav-link"
 import type { Piece, SourcePage } from "./api"
-import { isOnPage, type PlacedArea } from "./areas"
+import { coverSamePart, isOnPage, type PlacedArea } from "./areas"
 import {
   ascent,
   statusDescriptions,
@@ -20,7 +20,8 @@ import type { ShownRequest } from "./useSourceWords"
 /**
  * The text of a page, each piece framed and where it is printed. An SVG scales
  * the text together with the page. Of the source's `selected` and `confirmed`
- * areas it shows those on this page, and highlights the words found in them.
+ * areas it shows those on this page, and highlights the words found in them. The
+ * areas remembered on the page are only outlined.
  * With `offersSelecting` the learner can drag further areas over it.
  */
 export function PageContent({
@@ -52,6 +53,16 @@ export function PageContent({
       .filter((area) => isOnPage(area, page))
       .map(({ edges }) => edges),
   }))
+  const extracted = [
+    ...page.rememberedAreas,
+    // One that is remembered by now is already among them.
+    ...confirmedHere
+      .flatMap(({ areas }) => areas)
+      .filter(
+        (area) =>
+          !page.rememberedAreas.some((other) => coverSamePart(area, other))
+      ),
+  ]
   const selectedHere = selected
     // Numbered across all pages of the source.
     .map((area, index) => ({ area, number: index + 1 }))
@@ -75,16 +86,9 @@ export function PageContent({
           />
         ))}
       </svg>
-      {confirmedHere.flatMap(({ id, areas }) =>
-        areas.map((area, index) => (
-          <PageArea
-            key={`${id} ${index}`}
-            page={page}
-            area={area}
-            state="confirmed"
-          />
-        ))
-      )}
+      {extracted.map((area, index) => (
+        <PageArea key={index} page={page} area={area} state="extracted" />
+      ))}
       {selectedHere.map(({ area, number }) => (
         <PageArea
           key={number}

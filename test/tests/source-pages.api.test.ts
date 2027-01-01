@@ -71,6 +71,7 @@ test("refuses to read a page without permission to create decks", async () => {
       { text: "die Ankunft", x: 60, y: 100 },
       { text: "Seite 10", x: 280, y: 800, size: expect.closeTo(11), angle: 0 },
     ],
+    rememberedAreas: [],
   });
   expect(await pdfSettings("goethe-a1")).toMatchObject({ lastVisitedPage: 10 });
 });

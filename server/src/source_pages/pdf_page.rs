@@ -13,10 +13,11 @@ use hayro::hayro_interpret::{
 use hayro::vello_cpu::color::palette::css::WHITE;
 use hayro::vello_cpu::{Pixmap, RasterizerSettings, RenderContext, Resources, TargetInit};
 use hayro::{RenderCache, RenderSettings, render_into};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use super::pieces::Glyph;
 use crate::ai::Picture;
+use crate::documents::RememberedArea;
 
 /// How large areas are drawn: print stays sharp, and a chat model can read it.
 const PIXELS_PER_POINT: f32 = 4.0;
@@ -72,11 +73,11 @@ pub fn read(pdf: Vec<u8>, requested: i64) -> Result<PdfPage, Unreadable> {
 
 /// A part of a page that is not empty. Its edges are in points, from the page's
 /// top left corner, in the precision of the page's own size.
-#[derive(Clone, Copy, Deserialize)]
+#[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(try_from = "Edges")]
 pub struct Area(Edges);
 
-#[derive(Clone, Copy, Deserialize)]
+#[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Edges {
     left: f32,
@@ -94,6 +95,18 @@ impl TryFrom<Edges> for Area {
         } else {
             Err("the area is empty")
         }
+    }
+}
+
+impl From<RememberedArea> for Area {
+    /// Areas are not empty when they are remembered, so neither is this one.
+    fn from(area: RememberedArea) -> Self {
+        Self(Edges {
+            left: area.x as f32,
+            top: area.y as f32,
+            right: (area.x + area.width) as f32,
+            bottom: (area.y + area.height) as f32,
+        })
     }
 }
 

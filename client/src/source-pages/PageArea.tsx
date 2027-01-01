@@ -5,11 +5,11 @@ import { Button } from "@/components/ui/button"
 import type { SourcePage } from "./api"
 import type { Area } from "./areas"
 
-/** An area still being dragged, one selected as the `number`th, or one whose words are found. */
+/** An area still being dragged, one selected as the `number`th, or one whose words are or were found. */
 type AreaState =
   | { state: "dragged" }
   | { state: "selected"; number: number; onRemove: () => void }
-  | { state: "confirmed" }
+  | { state: "extracted" }
 
 /** The outline of an area over its page, which stays usable below it. */
 export function PageArea({
@@ -27,7 +27,7 @@ export function PageArea({
         "pointer-events-none absolute border-2",
         props.state === "dragged" && "border-dashed border-ring",
         props.state === "selected" && "border-ring bg-ring/10",
-        props.state === "confirmed" && "border-muted-foreground"
+        props.state === "extracted" && "border-muted-foreground"
       )}
       // In proportion to the page, so an area follows its size.
       style={{
@@ -64,7 +64,7 @@ function nameOf(area: AreaState): string | undefined {
       return undefined
     case "selected":
       return `Selected area ${area.number}`
-    case "confirmed":
+    case "extracted":
       return "Extracted region"
   }
 }
