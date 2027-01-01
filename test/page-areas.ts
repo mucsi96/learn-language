@@ -1,6 +1,6 @@
 // Selecting areas of a PDF source's page with the mouse, and what the page then shows.
 import { expect, type Locator, type Page } from "@playwright/test";
-import { answerDrafts, findWords, type WordRequest } from "./ai.ts";
+import { answerDrafts, findWords, type PageRequest } from "./ai.ts";
 import { edges } from "./app.ts";
 import { createVocabularyCard } from "./cards.ts";
 import { addPdf, type AreaEdges, createPdfSource } from "./db.ts";
@@ -217,8 +217,8 @@ export async function findAberAndSelectAbsender(page: Page): Promise<void> {
   await expect(selectedArea(page, 1)).toBeVisible();
 }
 
-/** The colours printed on each picture of a request for words, which tell the part of the page it shows. */
-export const pictureColors = (page: Page, { pictures }: WordRequest): Promise<string[][]> =>
+/** The colours printed on each picture of a request for words or sentences, which tell the part of the page it shows. */
+export const pictureColors = (page: Page, { pictures }: PageRequest): Promise<string[][]> =>
   Promise.all(pictures.map(async ({ data }) => (await pictureContent(page, data)).colors));
 
 /** Checks that `area` is shown around each of `texts`. */

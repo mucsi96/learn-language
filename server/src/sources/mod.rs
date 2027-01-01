@@ -375,10 +375,21 @@ pub(crate) async fn book_level(
         group_id: None,
     };
     let source = store::add_or_keep(conn, &new_book).await?;
-    Ok(source
-        .language_level
-        .as_deref()
-        .and_then(LanguageLevel::parse))
+    Ok(level_of(&source))
+}
+
+/// The level of the source `source_id`, or none when there is no such source or it
+/// has no level.
+pub(crate) async fn language_level(
+    conn: &mut AsyncPgConnection,
+    source_id: &str,
+) -> diesel::QueryResult<Option<LanguageLevel>> {
+    let source = store::find(conn, source_id).await?;
+    Ok(source.as_ref().and_then(level_of))
+}
+
+fn level_of(source: &store::Source) -> Option<LanguageLevel> {
+    LanguageLevel::parse(source.language_level.as_deref()?)
 }
 
 /// How the words of a source are laid out in its PDF, and the level its learners
@@ -398,7 +409,7 @@ pub(crate) async fn word_layout(
     Ok(source.and_then(|source| {
         Some(WordLayout {
             format_type: FormatType::parse(source.format_type.as_deref()?)?,
-            language_level: LanguageLevel::parse(source.language_level.as_deref()?)?,
+            language_level: level_of(&source)?,
         })
     }))
 }

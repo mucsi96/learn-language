@@ -75,12 +75,7 @@ pub async fn find(
 ) -> Result<Json<WordsAnswer>, AppError> {
     let WordsRequest { source_id, areas } = request;
     let Selection { pdfs, areas, .. } = areas::locate(&mut conn, &source_id, areas).await?;
-    let task = ChatTask::Extraction;
-    let models = chat_model_settings::task_models(&mut conn, task)
-        .await?
-        .ok_or(AppError::Conflict(
-            "No primary chat model configured for Extraction".into(),
-        ))?;
+    let models = super::extraction_models(&mut conn).await?;
     let layout = sources::word_layout(&mut conn, &source_id)
         .await?
         .ok_or(AppError::Invalid(
@@ -90,9 +85,15 @@ pub async fn find(
     drop(conn);
     let pictures = spawn_blocking(move || pdf_page::pictures(pdfs, &areas)).await??;
     let question = question::question(pictures, layout);
-    let answer =
-        chat_answers::best_answer(&ai, &pool, &models, task, question, question::read_words)
-            .await?;
+    let answer = chat_answers::best_answer(
+        &ai,
+        &pool,
+        &models,
+        ChatTask::Extraction,
+        question,
+        question::read_words,
+    )
+    .await?;
     // Only now: words can become known while the models think.
     let mut conn = pool.get().await?;
     let known = known_words::store::words(&mut conn).await?;

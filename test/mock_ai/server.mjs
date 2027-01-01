@@ -3,9 +3,10 @@
 // tests say what is answered (POST /control) and read what was asked
 // (GET /requests, GET /translations for the drafts' texts, GET /speakers for who
 // says their sentences, GET /scenes for what pictures show, GET /word-requests
-// for the words in pictures of a page, and GET /duplicate-requests for words that
-// may have a card already); until they say it, a call is refused with 503, and the
-// account at ElevenLabs has no voices.
+// for the words in pictures of a page, GET /sentence-requests for the sentences in
+// them, and GET /duplicate-requests for words that may have a card already); until
+// they say it, a call is refused with 503, and the account at ElevenLabs has no
+// voices.
 // They can also have a call refused in the provider's own words, or not answered.
 // POST /hold and POST /release decide when a model or a voice answers, or when a
 // scene is drawn.
@@ -44,6 +45,8 @@ let speakerRequests;
 let sceneRequests;
 /** @type {{ model: string, prompt: string, pictures: { mimeType: string, data: string }[] }[]} */
 let wordRequests;
+/** @type {{ model: string, prompt: string, pictures: { mimeType: string, data: string }[] }[]} */
+let sentenceRequests;
 /** @type {{ model: string, newWords: object[], cards: object[], prompt: string }[]} */
 let duplicateRequests;
 /**
@@ -86,6 +89,7 @@ function reset() {
   speakerRequests = [];
   sceneRequests = [];
   wordRequests = [];
+  sentenceRequests = [];
   duplicateRequests = [];
   [...held.keys()].forEach(release);
 }
@@ -409,6 +413,7 @@ const arranged = (read, chat) => async (body, address) => {
   const asksForScenes = "scenes" in schema.properties;
   if (asksForScenes) sceneRequests.push({ material, prompt });
   if ("words" in schema.properties) wordRequests.push({ model, prompt, pictures });
+  if ("sentences" in schema.properties) sentenceRequests.push({ model, prompt, pictures });
   const asksForDuplicates = "duplicates" in schema.properties;
   if (asksForDuplicates) duplicateRequests.push({ model, ...material, prompt });
   const isAboutDraft = material && typed === undefined && !asksForScenes && !asksForDuplicates;
@@ -502,6 +507,8 @@ function answer(method, url, headers, body) {
       return ok(sceneRequests);
     case "GET /word-requests":
       return ok(wordRequests);
+    case "GET /sentence-requests":
+      return ok(sentenceRequests);
     case "GET /duplicate-requests":
       return ok(duplicateRequests);
     case "POST /reset":
