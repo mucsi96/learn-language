@@ -30,9 +30,9 @@ export const highlighted = (page: Page) => pageContent(page).getByRole("mark" as
 /** A place on the screen, in pixels. */
 export type Place = { x: number; y: number };
 
-/** Adds the PDF source "Goethe A1" with 29 pages, last visited at page 9. */
-export const createGoetheA1 = () =>
-  createPdfSource({ id: "goethe-a1", name: "Goethe A1", pdf: textbook(29), lastVisitedPage: 9 });
+/** Adds the PDF source "Goethe A1" with 29 pages, last visited at page 9, in the source group `groupId` or in none. */
+export const createGoetheA1 = (groupId: string | null = null) =>
+  createPdfSource({ id: "goethe-a1", name: "Goethe A1", pdf: textbook(29), lastVisitedPage: 9, groupId });
 
 /**
  * Adds the PDF source "Kursbuch" with "der Apfel" in red on page 1 of "Teil 1.pdf" and "die Birne" in blue at the same

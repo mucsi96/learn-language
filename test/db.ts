@@ -851,6 +851,8 @@ export type PdfSourceRow = Pick<SourceRow, "id" | "name" | "cardTypes"> & {
   startPage?: number;
   /** None (`null`) by default. */
   lastVisitedPage?: number | null;
+  /** None (`null`) by default. */
+  groupId?: string | null;
 };
 
 /** Adds a PDF source with its file. */
@@ -864,8 +866,9 @@ export async function createPdfSource({
   languageLevel = "A1",
   cardTypes = "VOCABULARY",
   formatType = "WORD_LIST_WITH_EXAMPLES",
+  groupId = null,
 }: PdfSourceRow): Promise<void> {
-  await createSource({ id, name, languageLevel, sourceType: "PDF", cardTypes });
+  await createSource({ id, name, languageLevel, sourceType: "PDF", cardTypes, groupId });
   await pool.query(
     `UPDATE learn_language.sources
      SET start_page = $2, format_type = $3 WHERE id = $1`,

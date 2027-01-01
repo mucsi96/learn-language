@@ -12,7 +12,7 @@ import {
 } from "../ai.ts";
 import { edges, themeColor } from "../app.ts";
 import { createVocabularyCard } from "../cards.ts";
-import { createPdfSource, createSource, disableModels, enableModels } from "../db.ts";
+import { createPdfSource, createSource, createSourceGroup, disableModels, enableModels } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import {
   confirmAround,
@@ -40,6 +40,12 @@ const notifications = (page: Page) => page.getByRole("region", { name: /^Notific
 const aberCard = { id: "aber-de", word: "aber", hungarian: "de" };
 const abfahrenCard = { id: "abfahren-elindulni", word: "abfahren", hungarian: "elindulni" };
 const abfahrtCard = { id: "abfahrt-indulas", word: "Abfahrt", hungarian: "indulás" };
+
+/** Adds the source "Goethe A2", in the source group `groupId` or in none, with the card of "abfahren" from page 8. */
+async function createGoetheA2WithAbfahren(groupId: string | null = null): Promise<void> {
+  await createSource({ id: "goethe-a2", name: "Goethe A2", languageLevel: "A2", cardTypes: "VOCABULARY", groupId });
+  await createVocabularyCard({ ...abfahrenCard, sourceId: "goethe-a2", sourcePageNumber: 8 });
+}
 
 /** Makes every model find exactly the words of `translations` and translate them into Hungarian like this. */
 async function findTranslated(translations: Record<string, string>): Promise<void> {
@@ -147,8 +153,35 @@ test("a card with an identifier of its own does not count", async ({ page }) => 
 
 test("cards of a source without a shared group do not count", async ({ page }) => {
   await createGoetheA1();
-  await createSource({ id: "goethe-a2", name: "Goethe A2", languageLevel: "A2", cardTypes: "VOCABULARY" });
-  await createVocabularyCard({ ...abfahrenCard, sourceId: "goethe-a2", sourcePageNumber: 8 });
+  await createGoetheA2WithAbfahren();
+
+  await findWordsOfPage9(page);
+
+  await expectMarked(page, { linked: [], others: ["aber", "abfahren", "die Abfahrt"] });
+});
+
+test("cards of the same group count", async ({ page }) => {
+  await createSourceGroup({ id: "goethe", name: "Goethe" });
+  await createGoetheA1("goethe");
+  await createGoetheA2WithAbfahren("goethe");
+
+  await findWordsOfPage9(page);
+
+  await expectMarked(page, { linked: ["abfahren"], others: ["aber", "die Abfahrt"] });
+});
+
+test("cards of another group do not count", async ({ page }) => {
+  await createSourceGroup({ id: "goethe", name: "Goethe" });
+  await createSourceGroup({ id: "menschen", name: "Menschen" });
+  await createGoetheA1("goethe");
+  await createSource({
+    id: "menschen-a1",
+    name: "Menschen A1",
+    languageLevel: "A1",
+    cardTypes: "VOCABULARY",
+    groupId: "menschen",
+  });
+  await createVocabularyCard({ ...abfahrenCard, sourceId: "menschen-a1" });
 
   await findWordsOfPage9(page);
 
@@ -187,6 +220,19 @@ test("opens the card and comes back to the words", async ({ page }) => {
 
   // With the keyboard, too.
   await wordLink(page, "abfahren").press("Enter");
+
+  await expectCardOfAbfahren(page);
+});
+
+test("opens a card of another source in the group", async ({ page }) => {
+  await createSourceGroup({ id: "goethe", name: "Goethe" });
+  await createGoetheA1("goethe");
+  await createGoetheA2WithAbfahren("goethe");
+  await findTranslated({ abfahren: "elindulni" });
+  await openPage9(page);
+  await confirmAround(page, "abfahren");
+
+  await wordLink(page, "abfahren").click();
 
   await expectCardOfAbfahren(page);
 });

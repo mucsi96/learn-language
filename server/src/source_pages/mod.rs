@@ -93,17 +93,18 @@ struct SourceCard {
     source_id: String,
 }
 
-/// Every card that counts for the words found on the source's pages, in no
-/// particular order. An unknown source is not found.
+/// Every card that counts for the words found on the source's pages: those of
+/// the source and of the other sources in its group, in no particular order. An
+/// unknown source is not found.
 async fn list_cards(
     _: CreateDeck,
     DbConn(mut conn): DbConn,
     extract::Query(CardsQuery { source_id }): extract::Query<CardsQuery>,
 ) -> Result<Json<Vec<SourceCard>>, AppError> {
-    if !sources::exists(&mut conn, &source_id).await? {
-        return Err(AppError::NotFound);
-    }
-    let cards = cards::store::in_source(&mut conn, &source_id)
+    let group_id = sources::group_id(&mut conn, &source_id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let cards = cards::store::in_source_or_group(&mut conn, &source_id, group_id.as_deref())
         .await?
         .into_iter()
         .map(|(id, source_id)| SourceCard { id, source_id })
