@@ -9,6 +9,7 @@ import { refreshImageRoom } from "./useImageRoom"
 /**
  * Creates cards of the source: `create` adds one for each of the new `words`,
  * which may also be sentences, as a draft, all at once, and then completes them.
+ * Sentences get grammar cards with the `grammarTopic` unless that is `null`.
  * A word whose card is there by then fails. `progress` tells how far each card is
  * until `close`, and `isCreating` is true until the source's cards are read and
  * the room for pictures is checked again, so that the source's new words and
@@ -49,8 +50,8 @@ export function useCardCreation(sourceId: string) {
     }
   )
 
-  async function addDrafts(words: NewFound[]) {
-    const existing = await addCards(words)
+  async function addDrafts(found: NewFound[], grammarTopic: string | null) {
+    const existing = await addCards({ found, grammarTopic })
     return new Map(
       existing.map((card) => [
         card.id,
@@ -59,13 +60,17 @@ export function useCardCreation(sourceId: string) {
     )
   }
 
-  function create(words: NewFound[], areas: PlacedArea[]) {
+  function create(
+    words: NewFound[],
+    areas: PlacedArea[],
+    grammarTopic: string | null
+  ) {
     setIsCreating(true)
     setIsRemembering(true)
     createdFrom.current = areas
     void start(
       words.map((found) => ({ id: cardIdOf(found), name: germanOf(found) })),
-      () => addDrafts(words)
+      () => addDrafts(words, grammarTopic)
     )
   }
 

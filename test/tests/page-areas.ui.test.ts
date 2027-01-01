@@ -18,7 +18,7 @@ import {
   selectedArea,
   startDrag,
 } from "../page-areas.ts";
-import { createDialoge } from "../page-sentences.ts";
+import { createDialoge, createGrammatik } from "../page-sentences.ts";
 import { pdfSaying } from "../pdf-making.ts";
 import { cardTypeChoice, nextPage, pageContent, pageText, scrollDown, scrolledDown } from "../source-pages.ts";
 
@@ -236,31 +236,25 @@ test("a source for sentences offers selecting", async ({ page }) => {
   await expect(confirmSelection(page)).toBeEnabled();
 });
 
-test("a source for grammar offers no selecting", async ({ page }) => {
-  await createPdfSource({
-    id: "grammatik",
-    name: "Grammatik",
-    pdf: pdfSaying(["Guten Tag!", "Wie geht es Ihnen?"]),
-    cardTypes: "GRAMMAR",
-    formatType: null,
-  });
+test("a source for grammar offers selecting", async ({ page }) => {
+  await createGrammatik(pdfSaying(["Guten Tag!", "Wie geht es Ihnen?"]));
   await openPage(page, "/sources/grammatik/pages/1", "Grammatik");
 
   await dragAround(page, "Guten Tag!", "Wie geht es Ihnen?");
 
-  await expect(selectedArea(page, 1)).toHaveCount(0);
-  await expect(confirmSelection(page)).toHaveCount(0);
+  await expectAround(selectedArea(page, 1), [pageText(page, "Guten Tag!"), pageText(page, "Wie geht es Ihnen?")]);
+  await expect(confirmSelection(page)).toBeEnabled();
 });
 
-test("several card types without Vocabulary and Speech offer no selecting", async ({ page }) => {
+test("a source for simple cards offers no selecting", async ({ page }) => {
   await createPdfSource({
-    id: "grammatik",
-    name: "Grammatik",
+    id: "fragen",
+    name: "Fragen",
     pdf: pdfSaying(["Guten Tag!", "Wie geht es Ihnen?"]),
-    cardTypes: "GRAMMAR,SIMPLE",
+    cardTypes: "SIMPLE",
     formatType: null,
   });
-  await openPage(page, "/sources/grammatik/pages/1", "Grammatik");
+  await openPage(page, "/sources/fragen/pages/1", "Fragen");
   await expect(cardTypeChoice(page)).toHaveCount(0);
 
   await dragAround(page, "Guten Tag!", "Wie geht es Ihnen?");

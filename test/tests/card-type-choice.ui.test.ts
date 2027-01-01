@@ -35,7 +35,7 @@ import {
   openPage9,
   selectedArea,
 } from "../page-areas.ts";
-import { createDialoge, findSentencesAround } from "../page-sentences.ts";
+import { createDialoge, createGrammatik, findSentencesAround } from "../page-sentences.ts";
 import { makePdf, pdfSaying, textbook } from "../pdf-making.ts";
 import { cardType, formatType, goToEdit, update } from "../pdf-sources.ts";
 import { openAiRefusal } from "../provider-billing.ts";
@@ -58,6 +58,7 @@ const notifications = (page: Page) => page.getByRole("region", { name: /^Notific
 
 const chooseVocabulary = (page: Page) => cardTypeChoice(page).selectOption("Vocabulary");
 const chooseSpeech = (page: Page) => cardTypeChoice(page).selectOption("Speech");
+const chooseGrammar = (page: Page) => cardTypeChoice(page).selectOption("Grammar");
 
 /** Checks that the choice shows `cardType`. */
 const expectChosen = (page: Page, cardType: string) =>
@@ -133,7 +134,7 @@ test.beforeEach(() =>
   ]),
 );
 
-test("lists the source's card types, of which only Vocabulary and Speech are available", async ({ page }) => {
+test("lists the source's card types, of which only Simple is unavailable", async ({ page }) => {
   await createPdfSource({
     id: "alles-a1",
     name: "Alles A1",
@@ -148,12 +149,13 @@ test("lists the source's card types, of which only Vocabulary and Speech are ava
 
   await expectNothingChosen(page);
   await expect(offeredTypes(page)).toHaveText(["Vocabulary", "Speech", "Grammar", "Simple"]);
-  for (const index of [0, 1]) await expect(offeredTypes(page).nth(index)).toBeEnabled();
-  for (const index of [2, 3]) await expect(offeredTypes(page).nth(index)).toBeDisabled();
+  for (const index of [0, 1, 2]) await expect(offeredTypes(page).nth(index)).toBeEnabled();
+  await expect(offeredTypes(page).nth(3)).toBeDisabled();
 
   await openMultiA1(page);
 
   await expect(offeredTypes(page)).toHaveText(["Vocabulary", "Grammar"]);
+  for (const index of [0, 1]) await expect(offeredTypes(page).nth(index)).toBeEnabled();
 
   await chooseVocabulary(page);
 
@@ -225,6 +227,22 @@ test("Speech can be chosen without Vocabulary", async ({ page }) => {
   expect(await aiRequests()).toEqual([]);
 });
 
+test("Grammar can be chosen without Vocabulary and Speech", async ({ page }) => {
+  await createGrammatik(pdfSaying(["Guten Tag!", "Wie geht es Ihnen?"]), { cardTypes: "GRAMMAR,SIMPLE" });
+  await openPage(page, "/sources/grammatik/pages/1", "Grammatik");
+  await expectNothingChosen(page);
+
+  await dragAround(page, "Guten Tag!", "Wie geht es Ihnen?");
+
+  await expectAround(selectedArea(page, 1), [pageText(page, "Guten Tag!"), pageText(page, "Wie geht es Ihnen?")]);
+  await expect(confirmSelection(page)).toBeDisabled();
+
+  await chooseGrammar(page);
+
+  await expect(confirmSelection(page)).toBeEnabled();
+  expect(await aiRequests()).toEqual([]);
+});
+
 test("Speech has sentences found", async ({ page }) => {
   await answerSentences([abfahrtExample]);
   await createMultiA1({ cardTypes: "VOCABULARY,SPEECH", formatType: "WORD_LIST_WITH_EXAMPLES" });
@@ -237,6 +255,25 @@ test("Speech has sentences found", async ({ page }) => {
   await expectLocked(page, "Speech");
   expect(await sentenceRequests()).toMatchObject([{ model }]);
   expect(await wordRequests()).toEqual([]);
+});
+
+test("Grammar has sentences with gaps found", async ({ page }) => {
+  await answerSentences(["Ich [bin] müde."]);
+  await createPdfSource({
+    id: "kursbuch",
+    name: "Kursbuch",
+    pdf: pdfSaying("Ich ___ müde."),
+    cardTypes: "VOCABULARY,SPEECH,GRAMMAR",
+  });
+  await openPage(page, "/sources/kursbuch/pages/1", "Kursbuch");
+  await chooseGrammar(page);
+
+  await confirmAround(page, "Ich ___ müde.");
+
+  await expect(createButton(page)).toHaveText("Create 1 Cards");
+  await expectLocked(page, "Grammar");
+  expect(await sentenceRequests()).toMatchObject([{ model, prompt: expect.stringContaining("square brackets") }]);
+  expect(await aiRequests()).toHaveLength(1);
 });
 
 test("areas can be cancelled without a card type", async ({ page }) => {
@@ -489,6 +526,23 @@ test("Speech counts as chosen for sentences found before", async ({ page }) => {
 
   await expectLocked(page, "Speech");
   await expect(pageText(page, "Guten Tag!")).toHaveAccessibleDescription(noCard);
+  await expect(createButton(page)).toHaveText("Create 1 Cards");
+});
+
+test("Grammar counts as chosen for sentences found before", async ({ page }) => {
+  await answerSentences(["Ich [bin] müde."]);
+  await createGrammatik(pdfSaying("Ich ___ müde."));
+  await findSentencesAround(page, "Grammatik", "Ich ___ müde.");
+  await expect(createButton(page)).toHaveText("Create 1 Cards");
+
+  await goToEdit(page, "Grammatik");
+  await cardType(page, "Speech").check();
+  await update(page);
+  // The dialog closes before the change is stored.
+  await expect.poll(() => getSource("grammatik")).toMatchObject({ cardTypes: "SPEECH,GRAMMAR" });
+  await goToPagesOf(page, "Grammatik");
+
+  await expectLocked(page, "Grammar");
   await expect(createButton(page)).toHaveText("Create 1 Cards");
 });
 

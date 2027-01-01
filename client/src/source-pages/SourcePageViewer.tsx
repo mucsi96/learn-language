@@ -13,9 +13,12 @@ import { pageTitle } from "@/lib/title"
 import { useSource } from "@/sources/api"
 import { AddPdfButton } from "./AddPdfButton"
 import { sourcePagePath, useSourcePage } from "./api"
+import type { PlacedArea } from "./areas"
 import { CardTypeField } from "./CardTypeField"
 import { DocumentField } from "./DocumentField"
 import { DuplicatesDialog } from "./DuplicatesDialog"
+import type { NewFound } from "./found-words"
+import { GrammarTopicDialog } from "./GrammarTopicDialog"
 import { PageContent } from "./PageContent"
 import { isPageCardType } from "./page-card-types"
 import { PageField } from "./PageField"
@@ -81,12 +84,21 @@ export function SourcePageViewer({
     confirm,
   } = useSourceWords(sourceId, source?.cardTypes)
   const creation = useCardCreation(sourceId)
+  // What grammar cards are to be created from once the learner has chosen their topic.
+  const [withoutTopic, setWithoutTopic] = useState<{
+    words: NewFound[]
+    areas: PlacedArea[]
+  } | null>(null)
   const review = useDuplicateReview({
     sourceId,
     newWords,
     confirmed,
     onSkip: removeWords,
-    onReviewed: creation.create,
+    onReviewed: (words, areas) => {
+      if (words.some(({ type }) => type === "GRAMMAR"))
+        setWithoutTopic({ words, areas })
+      else creation.create(words, areas, null)
+    },
   })
   const room = useImageRoom(
     newWords,
@@ -194,6 +206,15 @@ export function SourcePageViewer({
           duplicates={review.duplicates}
           onContinue={review.resume}
           onCancel={review.cancel}
+        />
+      )}
+      {withoutTopic && (
+        <GrammarTopicDialog
+          onContinue={(topic) => {
+            setWithoutTopic(null)
+            creation.create(withoutTopic.words, withoutTopic.areas, topic)
+          }}
+          onCancel={() => setWithoutTopic(null)}
         />
       )}
       {creation.progress && (
