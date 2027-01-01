@@ -92,6 +92,31 @@ export async function addPdfSource(page: Page, source: NewPdfSource): Promise<vo
   await create(page);
 }
 
+type NewImageCollection = {
+  name: string;
+  cardTypes: string[];
+  /** "A1 - Beginner" by default. */
+  level?: string;
+  /** Not chosen by default. */
+  formatType?: string;
+};
+
+/** Loads the Sources page and fills in the Add Source dialog for an image collection. */
+export async function fillInImageCollection(page: Page, source: NewImageCollection): Promise<void> {
+  await openAdd(page);
+  await nameField(page).fill(source.name);
+  for (const name of source.cardTypes) await cardType(page, name).check();
+  await chooseOption(page, languageLevel(page), source.level ?? "A1 - Beginner");
+  await sourceType(page, "Image Collection").check();
+  if (source.formatType !== undefined) await chooseOption(page, formatType(page), source.formatType);
+}
+
+/** Adds an image collection through the dialog. */
+export async function addImageCollection(page: Page, source: NewImageCollection): Promise<void> {
+  await fillInImageCollection(page, source);
+  await create(page);
+}
+
 /** Chooses "Edit" in the actions menu of the source named `name` and waits until the dialog shows its settings. */
 async function chooseEdit(page: Page, menu: Locator, name: string): Promise<void> {
   await menu.getByRole("menuitem", { name: "Edit", exact: true }).click();

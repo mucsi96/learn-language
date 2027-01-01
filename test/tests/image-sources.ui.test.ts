@@ -14,10 +14,12 @@ import {
 import { expect, test } from "../fixtures.ts";
 import { createArbeitsblatt, createTwoPageArbeitsblatt, dropZone, picture } from "../page-images.ts";
 import {
+  addImageCollection,
   cardType,
   create,
   createButton,
   editDialog,
+  fillInImageCollection,
   fillInPdfSource,
   formatType,
   languageLevel,
@@ -39,31 +41,6 @@ import { nextPage, openActions, openPages, pageField, previousPage } from "../so
 
 const contentText = (page: Page) =>
   sourceDialog(page).getByText("Images will be added from the page view after creating the source.", { exact: true });
-
-type NewImageCollection = {
-  name: string;
-  cardTypes: string[];
-  /** "A1 - Beginner" by default. */
-  level?: string;
-  /** Not chosen by default. */
-  formatType?: string;
-};
-
-/** Loads the Sources page and fills in the Add Source dialog for an image collection. */
-async function fillInImageCollection(page: Page, source: NewImageCollection): Promise<void> {
-  await openAdd(page);
-  await nameField(page).fill(source.name);
-  for (const name of source.cardTypes) await cardType(page, name).check();
-  await chooseOption(page, languageLevel(page), source.level ?? "A1 - Beginner");
-  await sourceType(page, "Image Collection").check();
-  if (source.formatType !== undefined) await chooseOption(page, formatType(page), source.formatType);
-}
-
-/** Adds an image collection through the dialog. */
-async function addImageCollection(page: Page, source: NewImageCollection): Promise<void> {
-  await fillInImageCollection(page, source);
-  await create(page);
-}
 
 test("creates an image collection", async ({ page }) => {
   await openAdd(page);

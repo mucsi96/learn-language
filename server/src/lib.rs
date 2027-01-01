@@ -47,6 +47,7 @@ pub mod usage_limits;
 mod voices;
 
 pub use cards::remove_unused_pictures;
+pub use documents::remove_unused_documents;
 
 /// What handlers share. Each field is extracted on its own with `State<T>`.
 #[derive(Clone, FromRef)]
