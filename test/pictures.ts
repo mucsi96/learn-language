@@ -108,6 +108,9 @@ export async function encodedAs(page: Page, type: "image/jpeg" | "image/webp", p
   return Buffer.from(encoded, "base64");
 }
 
+/** A photo as a phone takes it, a JPEG of 3000 pixels wide and 4000 pixels high. The browser of `page` encodes it. */
+export const phonePhoto = (page: Page) => encodedAs(page, "image/jpeg", solidPicture([160, 0, 200], 3000, 4000).png);
+
 /** The picture `data` as a file of `size` bytes. Browsers ignore what follows a picture. */
 export const paddedTo = (size: number, data: Buffer) => Buffer.concat([data, Buffer.alloc(size - data.length)]);
 
