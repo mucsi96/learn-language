@@ -213,6 +213,51 @@ const withRemembered = (page: SourcePage, areas: PlacedArea[]): SourcePage => ({
     ),
 })
 
+/** A new word that may be a duplicate, by the identifier its card would get. */
+export type Duplicate = {
+  cardId: string
+  /** The cards it may be a duplicate of, at least one. */
+  matches: {
+    cardId: string
+    /** Why, in English; empty when the model told none. */
+    reason: string
+  }[]
+}
+
+/**
+ * Has AI look for cards that the words may be duplicates of. Only the words with
+ * such a card are answered. A failure is not reported, as the cards of the words
+ * can be created all the same.
+ */
+export function useFindDuplicates(sourceId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (words: NewWord[]) => {
+      const { duplicates } = await fetchApi<{ duplicates: Duplicate[] }>(
+        "/api/source-page/duplicates",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sourceId,
+            // The server works out the identifiers itself.
+            words: words.map(({ word, translation }) => ({
+              word,
+              translation: translation.word,
+            })),
+          }),
+        }
+      )
+      return duplicates
+    },
+    meta: { silent: true },
+    onSuccess: () => {
+      // Another model may have taken over from one that was refused.
+      void refreshBillingIssues(queryClient)
+    },
+  })
+}
+
 /**
  * Adds a draft to the source for each of the words, and asks no AI model.
  * Resolves to the cards that were there already, which stay as they are.

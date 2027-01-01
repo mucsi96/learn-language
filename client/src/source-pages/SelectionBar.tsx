@@ -9,13 +9,16 @@ import type { ImageRoom } from "./useImageRoom"
  * bottom right of the screen however far the page is scrolled. It takes as much
  * room where it is placed, so the end of the page can be scrolled clear of it.
  * Nothing is shown when there is none of these. Without `room` for the pictures
- * of the new words, their cards cannot be created and a text says why.
+ * of the new words, their cards cannot be created and a text says why. Neither
+ * can they while the page `isChecking` new words for duplicates, which is shown
+ * instead.
  */
 export function SelectionBar({
   selectedCount,
   newWordCount,
   room,
   isFinding,
+  isChecking,
   onCancel,
   onConfirm,
   onCreate,
@@ -24,14 +27,16 @@ export function SelectionBar({
   newWordCount: number
   room: ImageRoom
   isFinding: boolean
+  isChecking: boolean
   onCancel: () => void
   onConfirm: () => void
   onCreate: () => void
 }) {
   const shortageId = useId()
-  if (selectedCount === 0 && newWordCount === 0 && !isFinding) return null
-  const offersCreating = selectedCount === 0 && newWordCount > 0
-  const shortage = offersCreating ? room.shortage : undefined
+  if (selectedCount === 0 && newWordCount === 0 && !isFinding && !isChecking)
+    return null
+  const offersCreating = selectedCount === 0 && (newWordCount > 0 || isChecking)
+  const shortage = offersCreating && !isChecking ? room.shortage : undefined
   return (
     // On a phone the buttons, or the text and the button, may need a line each.
     <div className="h-32 sm:h-20">
@@ -46,6 +51,9 @@ export function SelectionBar({
         {isFinding && (
           <Spinner aria-label="Loading regions" className="size-6" />
         )}
+        {isChecking && (
+          <Spinner aria-label="Checking duplicates" className="size-6" />
+        )}
         {selectedCount > 0 && (
           <>
             <Button variant="outline" onClick={onCancel}>
@@ -58,11 +66,16 @@ export function SelectionBar({
         )}
         {offersCreating && (
           <Button
-            disabled={room.isUnknown || shortage !== undefined}
+            disabled={isChecking || room.isUnknown || shortage !== undefined}
+            // So that the focus stays during the check and returns here after the review.
+            focusableWhenDisabled
+            className="aria-disabled:opacity-50"
             aria-describedby={shortage && shortageId}
             onClick={onCreate}
           >
-            Create {newWordCount} Cards
+            {isChecking
+              ? "Checking duplicates..."
+              : `Create ${newWordCount} Cards`}
           </Button>
         )}
       </div>

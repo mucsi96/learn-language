@@ -5,25 +5,21 @@ import { refreshSourceCards, useAddWordCards, useRememberAreas } from "./api"
 import type { PlacedArea } from "./areas"
 import type { NewWord } from "./found-words"
 import { refreshImageRoom } from "./useImageRoom"
-import type { ShownRequest } from "./useSourceWords"
 
 /**
- * Creates a card of the source for each of its `newWords`: `create` adds them
- * all as drafts and then completes them. A word whose card is there by then
+ * Creates cards of the source: `create` adds one for each of the new `words` as a
+ * draft, all at once, and then completes them. A word whose card is there by then
  * fails. `progress` tells how far each card is until `close`, and `isCreating`
  * is true until the source's cards are read and the room for pictures is checked
- * again, so that `newWords` and whether their cards can be created are up to date.
+ * again, so that the source's new words and whether their cards can be created
+ * are up to date.
  *
- * Once all cards are finished and at least one is completed, the `confirmed`
- * areas whose words were found when `create` was called are remembered.
+ * Once all cards are finished and at least one is completed, the `areas` given to
+ * `create`, in which the words were found, are remembered.
  * `isRemembering` is true from `create` until that has succeeded or failed, or
  * is known not to happen.
  */
-export function useCardCreation(
-  sourceId: string,
-  newWords: NewWord[],
-  confirmed: ShownRequest[]
-) {
+export function useCardCreation(sourceId: string) {
   const queryClient = useQueryClient()
   const { mutateAsync: addCards } = useAddWordCards(sourceId)
   const { mutateAsync: rememberAreas } = useRememberAreas(sourceId)
@@ -53,8 +49,8 @@ export function useCardCreation(
     }
   )
 
-  async function addDrafts() {
-    const existing = await addCards(newWords)
+  async function addDrafts(words: NewWord[]) {
+    const existing = await addCards(words)
     return new Map(
       existing.map((card) => [
         card.id,
@@ -63,18 +59,16 @@ export function useCardCreation(
     )
   }
 
-  function create() {
+  function create(words: NewWord[], areas: PlacedArea[]) {
     setIsCreating(true)
     setIsRemembering(true)
-    createdFrom.current = confirmed
-      .filter(({ words }) => words !== null)
-      .flatMap(({ areas }) => areas)
+    createdFrom.current = areas
     void start(
-      newWords.map(({ word, translation }) => ({
+      words.map(({ word, translation }) => ({
         id: translation.cardId,
         name: word,
       })),
-      addDrafts
+      () => addDrafts(words)
     )
   }
 

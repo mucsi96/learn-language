@@ -20,8 +20,8 @@ export type ShownRequest = Omit<ConfirmedRequest, "words"> & {
  * that a card can be made for. `isFinding` tells whether the models are still
  * being asked. The number of a selected area is its position. `select` adds an
  * area unless it overlaps a selected one, and `remove` takes a selected one
- * away. `removeWord` takes away the words that give the card `cardId`, now and
- * whenever they are found again in the source. `confirm` has the words in the
+ * away. `removeWords` takes away the words that give one of the cards `cardIds`,
+ * now and whenever they are found again in the source. `confirm` has the words in the
  * selected areas found, all of them together; when that fails, these areas are
  * gone. `cancel` clears all areas, also those whose words are still being found,
  * but brings no removed word back.
@@ -46,8 +46,8 @@ export function useSourceWords(sourceId: string) {
     isFinding: confirmed.some(({ words }) => words === null),
     select: (area: PlacedArea) => dispatch({ type: "selected", area }),
     remove: (area: PlacedArea) => dispatch({ type: "removed", area }),
-    removeWord: (cardId: string) =>
-      dispatch({ type: "wordsRemoved", cardIds: [cardId] }),
+    removeWords: (cardIds: string[]) =>
+      dispatch({ type: "wordsRemoved", cardIds }),
     cancel: () => dispatch({ type: "cancelled" }),
     confirm: () => {
       const id = nextId()

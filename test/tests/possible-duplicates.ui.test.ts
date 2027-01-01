@@ -1,6 +1,6 @@
 // Words found on a page that have no card but begin like one, and removing them.
 import type { Page } from "@playwright/test";
-import { aiRequests, answerDrafts, translationRequests } from "../ai.ts";
+import { aiRequests, answerDrafts, answerDuplicates, translationRequests } from "../ai.ts";
 import { themeColor } from "../app.ts";
 import { createVocabularyCard } from "../cards.ts";
 import { createCards, findNewWords } from "../creating-cards.ts";
@@ -208,6 +208,7 @@ test("a removed word gets no card", async ({ page }) => {
   await expect(extractedRegions(page)).toHaveCount(1);
   expect(await aiRequests()).toHaveLength(asked);
 
+  await answerDuplicates([]);
   await createCards(page, "2 / 2");
 
   expect((await cardIds("goethe-a1")).toSorted()).toEqual(["aber-de", "abfahren-tavozni", "abfahrt-indulas"]);
