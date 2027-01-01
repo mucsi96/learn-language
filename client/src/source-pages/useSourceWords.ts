@@ -57,5 +57,5 @@ const withCards = (
 ): WordWithCard[] =>
   words.map((word) => ({
     ...word,
-    card: word.cardId === null ? null : (cards.get(word.cardId) ?? null),
+    card: (word.translation && cards.get(word.translation.cardId)) ?? null,
   }))

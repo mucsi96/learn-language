@@ -15,7 +15,7 @@ const piece = (text: string, place: Partial<Piece> = {}): Piece => ({
 const around = { left: 80, top: 80, right: 200, bottom: 120 }
 
 const found = (...words: string[]) =>
-  words.map((word) => ({ word, cardId: null, card: null }))
+  words.map((word) => ({ word, translation: null, card: null }))
 
 const textsFor = (...args: Parameters<typeof wordsFor>) =>
   wordsFor(...args).map(({ word }) => word)
@@ -58,7 +58,7 @@ describe("wordsFor", () => {
   ] as const)("lists two words with %s", (_, first, second, expected) => {
     const words = [first, second].map(([word, cardId]) => ({
       word,
-      cardId,
+      translation: cardId === null ? null : { cardId },
       card: null,
     }))
 

@@ -53,9 +53,13 @@ export function SeveralWords({
         className="max-h-(--available-height) w-fit max-w-(--available-width) overflow-y-auto"
       >
         <ul className="flex flex-col gap-2">
-          {words.map(({ word, cardId, card }) =>
+          {words.map(({ word, translation, card }) =>
             card ? (
-              <li key={`${word} ${cardId}`} lang="de" className="break-words">
+              <li
+                key={`${word} ${translation?.cardId}`}
+                lang="de"
+                className="break-words"
+              >
                 <AppLink
                   href={cardPagePath(card.sourceId, card.id)}
                   state={returnAfterDelete}
@@ -67,7 +71,7 @@ export function SeveralWords({
               </li>
             ) : (
               <li
-                key={`${word} ${cardId}`}
+                key={`${word} ${translation?.cardId}`}
                 lang="de"
                 aria-description={noCard}
                 className="break-words text-warn-soft"

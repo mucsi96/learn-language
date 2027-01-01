@@ -165,7 +165,7 @@ test("a card for another meaning does not count", async ({ page }) => {
   await createPdfSource({ id: "goethe-a1", name: "Goethe A1", pdf: pdfSaying("die Bank") });
   await createVocabularyCard({ id: "bank-bank", word: "die Bank", hungarian: "bank" });
   await answerWords([{ word: "die Bank", examples: ["Er sitzt auf der Bank."] }]);
-  await answerDrafts({ hungarian: { "die Bank": "pad" } });
+  await answerDrafts({ hungarian: { "die Bank": "pad", "Er sitzt auf der Bank.": "A padon ül." } });
   await openPage(page, "/sources/goethe-a1/pages/1", "Goethe A1");
 
   await confirmAround(page, "die Bank");
