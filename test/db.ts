@@ -983,6 +983,16 @@ export async function addPageImage({
   );
 }
 
+/** The page images of the source `sourceId`, in the order of their pages. */
+export async function pageImages(sourceId: string): Promise<{ page: number; fileName: string }[]> {
+  const { rows } = await pool.query<{ page: number; fileName: string }>(
+    `SELECT page_number AS page, file_name AS "fileName" FROM learn_language.documents
+     WHERE source_id = $1 AND page_number IS NOT NULL ORDER BY page_number, id`,
+    [sourceId],
+  );
+  return rows;
+}
+
 /** The edges of an area of a page, in points from the page's top left corner. */
 export type AreaEdges = { left: number; top: number; right: number; bottom: number };
 

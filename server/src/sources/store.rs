@@ -61,6 +61,21 @@ pub async fn find(conn: &mut AsyncPgConnection, id: &str) -> diesel::QueryResult
         .optional()
 }
 
+/// The source with the identifier `id`, if there is one, locked until the
+/// transaction ends.
+pub async fn find_for_update(
+    conn: &mut AsyncPgConnection,
+    id: &str,
+) -> diesel::QueryResult<Option<Source>> {
+    sources::table
+        .find(id)
+        .select(Source::as_select())
+        .for_update()
+        .first(conn)
+        .await
+        .optional()
+}
+
 #[derive(Insertable)]
 #[diesel(table_name = sources)]
 struct SourceRow<'a> {
@@ -252,14 +267,7 @@ pub async fn add_document(
     conn.transaction(async |conn| {
         // Locked, so the source keeps its type and no other request can attach
         // the file at the same time.
-        let source = sources::table
-            .find(id)
-            .select(Source::as_select())
-            .for_update()
-            .first(conn)
-            .await
-            .optional()?;
-        let Some(source) = source else {
+        let Some(source) = find_for_update(conn, id).await? else {
             return Ok(Addition::NotFound);
         };
         if !is_pdf(&source) {
