@@ -1,5 +1,12 @@
-import type { Locator, Page } from "@playwright/test";
-import { edges, expectNoSidewaysScrolling, expectWithinScreenWidth, goWithinApp } from "../app.ts";
+import type { Page } from "@playwright/test";
+import {
+  edges,
+  expectNoSidewaysScrolling,
+  expectWithinScreenWidth,
+  goWithinApp,
+  heightToWidth,
+  holdBack,
+} from "../app.ts";
 import { createPdfSource, pdfSettings } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { textbook } from "../pdf-making.ts";
@@ -29,23 +36,6 @@ const notifications = (page: Page) =>
 /** Adds the PDF source "Goethe A1" with 29 pages, last visited at page 9. */
 const createGoetheA1 = () =>
   createPdfSource({ id: "goethe-a1", name: "Goethe A1", pdf: textbook(29), startPage: 9, lastVisitedPage: 9 });
-
-/** How high `locator` is in proportion to its width. */
-async function heightToWidth(locator: Locator): Promise<number> {
-  const { top, bottom, width } = await edges(locator);
-  return (bottom - top) / width;
-}
-
-/** Holds back the pages asked for from now on, until the returned function is called. */
-async function holdBackPages(page: Page): Promise<() => void> {
-  let answer = () => {};
-  const answering = new Promise<void>((resolve) => (answer = resolve));
-  await page.route("**/api/source-page?*", async (route) => {
-    await answering;
-    await route.fallback();
-  });
-  return answer;
-}
 
 test("Pages opens the last visited page with its controls", async ({ page }) => {
   await createGoetheA1();
@@ -187,7 +177,7 @@ test("a page being loaded replaces the one before", async ({ page }) => {
   await createGoetheA1();
   await page.goto("/sources/goethe-a1/pages/9");
   await expect(pageText(page, "Seite 9")).toBeVisible();
-  const answer = await holdBackPages(page);
+  const answer = await holdBack(page, "**/api/source-page?*");
 
   await nextPage(page).click();
 

@@ -30,9 +30,11 @@ pub struct Source {
     pub group_id: Option<String>,
     /// The page a PDF source opens at until one of its pages is visited.
     pub start_page: Option<i32>,
-    /// The last visited page of a PDF source; none until one is visited.
+    /// The last visited page of a PDF source or an image collection; none until one
+    /// is visited.
     pub bookmarked_page: Option<i32>,
-    /// The PDF the last visited page belongs to; none for the source's first one.
+    /// The PDF the last visited page belongs to; none for the source's first one, and
+    /// for an image collection.
     pub bookmarked_document_id: Option<i32>,
     /// How the words are laid out in the PDF of a PDF source.
     pub format_type: Option<String>,
@@ -212,12 +214,12 @@ pub async fn update(
     Ok(updated > 0)
 }
 
-/// Remembers `page` of the PDF `document_id` as the last visited page of the
-/// source `id`.
+/// Remembers `page` as the last visited page of the source `id`, with the PDF
+/// `document_id` it belongs to; none for an image collection.
 pub async fn remember_page(
     conn: &mut AsyncPgConnection,
     id: &str,
-    document_id: i32,
+    document_id: Option<i32>,
     page: i32,
 ) -> diesel::QueryResult<()> {
     diesel::update(sources::table.find(id))

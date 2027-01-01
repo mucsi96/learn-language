@@ -944,6 +944,39 @@ export async function addPdf({
   }
 }
 
+/** A page image: the file it was added from. */
+export type PageImageFile = { fileName: string; data: Buffer };
+
+/** Adds an image collection at the level A1, with `images` as its pages from page 1 on. */
+export async function createImageCollection({
+  id,
+  name,
+  cardTypes = "VOCABULARY",
+  images,
+}: Pick<SourceRow, "id" | "name" | "cardTypes"> & { images: PageImageFile[] }): Promise<void> {
+  await createSource({ id, name, languageLevel: "A1", sourceType: "IMAGES", cardTypes });
+  await pool.query(
+    `UPDATE learn_language.sources SET start_page = 1, format_type = 'FLOWING_TEXT' WHERE id = $1`,
+    [id],
+  );
+  for (const [index, image] of images.entries()) {
+    await addPageImage({ sourceId: id, page: index + 1, ...image });
+  }
+}
+
+/** Gives a source an image as its page `page`. */
+export async function addPageImage({
+  sourceId,
+  page,
+  fileName,
+  data,
+}: PageImageFile & { sourceId: string; page: number }): Promise<void> {
+  await pool.query(
+    `INSERT INTO learn_language.documents (source_id, file_name, page_number, image_data) VALUES ($1, $2, $3, $4)`,
+    [sourceId, fileName, page, data],
+  );
+}
+
 /** The edges of an area of a page, in points from the page's top left corner. */
 export type AreaEdges = { left: number; top: number; right: number; bottom: number };
 
@@ -996,7 +1029,7 @@ export type PdfSettings = {
   startPage: number | null;
   formatType: string | null;
   lastVisitedPage: number | null;
-  /** The files of the source, in the order they were added. */
+  /** The PDFs of the source, in the order they were added. */
   fileNames: string[];
 };
 
@@ -1005,7 +1038,7 @@ export async function pdfSettings(id: string): Promise<PdfSettings | undefined> 
   const { rows } = await pool.query<PdfSettings>(
     `SELECT start_page AS "startPage", format_type AS "formatType", bookmarked_page AS "lastVisitedPage",
             ARRAY(SELECT file_name::text FROM learn_language.documents
-                  WHERE source_id = sources.id ORDER BY documents.id) AS "fileNames"
+                  WHERE source_id = sources.id AND page_number IS NULL ORDER BY documents.id) AS "fileNames"
      FROM learn_language.sources WHERE id = $1`,
     [id],
   );

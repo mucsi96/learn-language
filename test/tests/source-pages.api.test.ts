@@ -1,23 +1,24 @@
-// The page route's own checks: requests without the needed permission or from
+// The own checks of the routes for pages and their pictures: requests without the needed permission or from
 // another site, which the browser tests never send.
 import { once } from "node:events";
 import { request } from "node:http";
 import { expect, test } from "vitest";
 import { getAccessToken, getReaderAccessToken } from "../auth.ts";
-import { createPdfSource, pdfSettings } from "../db.ts";
+import { createImageCollection, createPdfSource, pdfSettings } from "../db.ts";
 import { textbook } from "../pdf-making.ts";
+import { redPicture } from "../pictures.ts";
 import { pod } from "../pod.ts";
 
-const page10Url = `${pod.baseUrl}/api/source-page?id=goethe-a1&page=10`;
+const page10Path = "/source-page?id=goethe-a1&page=10";
 
 /** Adds the PDF source "Goethe A1" with 29 pages, last visited at page 9. */
 const createGoetheA1 = () =>
   createPdfSource({ id: "goethe-a1", name: "Goethe A1", pdf: textbook(29), startPage: 9, lastVisitedPage: 9 });
 
-/** Asks for page 10 as the app does, from its own site, signed in with `token`. */
-function readPage10FromApp(token: string): Promise<Response> {
-  return fetch(page10Url, {
-    method: "POST",
+/** Sends a request as the app does, from its own site, signed in with `token`. */
+function sendFromApp(method: "GET" | "POST", path: string, token: string): Promise<Response> {
+  return fetch(`${pod.baseUrl}/api${path}`, {
+    method,
     headers: {
       authorization: `Bearer ${token}`,
       "sec-fetch-site": "same-origin",
@@ -33,7 +34,7 @@ function readPage10FromApp(token: string): Promise<Response> {
  * answer. Not with `fetch`, which replaces `Sec-Fetch-Mode` with its own.
  */
 async function openPage10FromAnotherSite(token: string): Promise<number | undefined> {
-  const navigation = request(page10Url, {
+  const navigation = request(`${pod.baseUrl}/api${page10Path}`, {
     method: "POST",
     headers: {
       authorization: `Bearer ${token}`,
@@ -52,16 +53,17 @@ async function openPage10FromAnotherSite(token: string): Promise<number | undefi
 test("refuses to read a page without permission to create decks", async () => {
   await createGoetheA1();
 
-  const refused = await readPage10FromApp(await getReaderAccessToken());
+  const refused = await sendFromApp("POST", page10Path, await getReaderAccessToken());
 
   expect(refused.status).toBe(403);
   expect(await refused.json()).toEqual({ error: "Forbidden" });
   expect(await pdfSettings("goethe-a1")).toMatchObject({ lastVisitedPage: 9 });
 
-  const allowed = await readPage10FromApp(await getAccessToken());
+  const allowed = await sendFromApp("POST", page10Path, await getAccessToken());
 
   expect(allowed.status).toBe(200);
   expect(await allowed.json()).toMatchObject({
+    sourceType: "PDF",
     page: 10,
     pageCount: 29,
     width: 595,
@@ -74,6 +76,27 @@ test("refuses to read a page without permission to create decks", async () => {
     rememberedAreas: [],
   });
   expect(await pdfSettings("goethe-a1")).toMatchObject({ lastVisitedPage: 10 });
+
+  await createImageCollection({
+    id: "arbeitsblatt",
+    name: "Arbeitsblatt",
+    images: [{ fileName: "eins.png", data: redPicture.png }],
+  });
+  const imagePage = await sendFromApp("POST", "/source-page?id=arbeitsblatt&page=1", await getAccessToken());
+  const { image, ...rest } = await imagePage.json();
+  expect(rest).toEqual({ sourceType: "IMAGES", page: 1 });
+  expect(image).toEqual({ id: expect.any(Number), fileName: "eins.png" });
+
+  const refusedPicture = await sendFromApp("GET", `/page-images/${image.id}`, await getReaderAccessToken());
+
+  expect(refusedPicture.status).toBe(403);
+  expect(await refusedPicture.json()).toEqual({ error: "Forbidden" });
+
+  const picture = await sendFromApp("GET", `/page-images/${image.id}`, await getAccessToken());
+
+  expect(picture.status).toBe(200);
+  expect(picture.headers.get("content-type")).toBe("image/png");
+  expect(Buffer.from(await picture.arrayBuffer())).toEqual(redPicture.png);
 });
 
 test("refuses to read a page from another site", async () => {

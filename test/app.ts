@@ -84,16 +84,19 @@ export async function goWithinApp(page: Page, path: string): Promise<void> {
   }, path);
 }
 
-/** Holds back the cards the Cards page asks for from now on, until the returned function is called. */
-export async function holdBackCards(page: Page): Promise<() => void> {
+/** Holds back what the page asks for from now on at addresses like `url`, until the returned function is called. */
+export async function holdBack(page: Page, url: string): Promise<() => void> {
   let answer = () => {};
   const answering = new Promise<void>((resolve) => (answer = resolve));
-  await page.route("**/api/cards?*", async (route) => {
+  await page.route(url, async (route) => {
     await answering;
     await route.fallback();
   });
   return answer;
 }
+
+/** Holds back the cards the Cards page asks for from now on, until the returned function is called. */
+export const holdBackCards = (page: Page) => holdBack(page, "**/api/cards?*");
 
 /** Checks that the Cards page waits for the held back cards instead of showing an outdated list. */
 export async function expectNoOutdatedList(page: Page): Promise<void> {
@@ -202,6 +205,12 @@ export async function edges(locator: Locator) {
   return { left: x, top: y, right: x + width, bottom: y + height, width };
 }
 
+/** How high `locator` is in proportion to its width. */
+export async function heightToWidth(locator: Locator): Promise<number> {
+  const { top, bottom, width } = await edges(locator);
+  return (bottom - top) / width;
+}
+
 /**
  * Makes the device keep `areas` of the screen for itself, in pixels from each
  * edge, as for a status bar, a camera cutout or a home bar. It lasts for the
@@ -233,23 +242,24 @@ export async function themeColor(page: Page, name: string): Promise<string> {
 }
 
 /**
- * The colour at the centre of the picture `img` as the browser decoded it, in
- * the form computed styles report colours. Waits until the picture is loaded.
+ * The colour of the picture `img` as the browser decoded it, in the form
+ * computed styles report colours: at its centre, or at the point `at`, given in
+ * shares of its width and height. Waits until the picture is loaded.
  */
-export async function pictureColor(img: Locator): Promise<string> {
+export async function pictureColor(img: Locator, at = { x: 0.5, y: 0.5 }): Promise<string> {
   await expect
     .poll(() => img.evaluate((picture: HTMLImageElement) => picture.complete && picture.naturalWidth > 0))
     .toBe(true);
-  return img.evaluate((picture: HTMLImageElement) => {
+  return img.evaluate((picture: HTMLImageElement, at) => {
     const canvas = document.createElement("canvas");
     canvas.width = picture.naturalWidth;
     canvas.height = picture.naturalHeight;
     const context = canvas.getContext("2d");
     if (!context) throw new Error("No 2D canvas");
     context.drawImage(picture, 0, 0);
-    const [red, green, blue] = context.getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data;
+    const [red, green, blue] = context.getImageData(canvas.width * at.x, canvas.height * at.y, 1, 1).data;
     return `rgb(${red}, ${green}, ${blue})`;
-  });
+  }, at);
 }
 
 /**

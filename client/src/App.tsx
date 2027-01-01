@@ -238,9 +238,9 @@ function cardIn(pathname: string): { sourceId: string; cardId: string } | null {
 }
 
 /**
- * The page of a source's PDF that the path `/sources/<sourceId>/pages/<page>`
- * names, or `null` when it is not such a path or the identifier is not validly
- * encoded. The page is any whole number, also one outside the PDF, cut to those
+ * The page of a source that the path `/sources/<sourceId>/pages/<page>` names, or
+ * `null` when it is not such a path or the identifier is not validly encoded. The
+ * page is any whole number, also one the source does not have, cut to those
  * JavaScript counts exactly.
  */
 function sourcePageIn(

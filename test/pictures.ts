@@ -1,5 +1,5 @@
-// Small solid-colour PNG pictures, encoded here so tests can tell them apart
-// by the colour the browser shows, and what is on pictures of a page.
+// PNG pictures of one or two colours, encoded here so tests can tell them apart
+// by the colours the browser shows, a photo, and what is on pictures of a page.
 import { crc32, deflateSync } from "node:zlib";
 import type { Page } from "@playwright/test";
 
@@ -16,22 +16,30 @@ function chunk(type: string, data: Buffer): Buffer {
   return Buffer.concat([length, typeAndData, crc]);
 }
 
-/** A PNG of one RGB colour, `width`×`height` pixels large. */
-function solidPicture(red: number, green: number, blue: number, width = 16, height = 16): Picture {
+type Rgb = [red: number, green: number, blue: number];
+
+/** A PNG, `width`×`height` pixels large, with the colour that `colorAt` gives each pixel. */
+function png(width: number, height: number, colorAt: (x: number, y: number) => Rgb): Buffer {
   const header = Buffer.alloc(13);
   header.writeUInt32BE(width, 0);
   header.writeUInt32BE(height, 4);
   header[8] = 8; // bits per channel
   header[9] = 2; // RGB
   // Each row: filter type 0, then its pixels.
-  const row = Buffer.concat([Buffer.from([0]), Buffer.from(Array.from({ length: width }, () => [red, green, blue]).flat())]);
-  const png = Buffer.concat([
+  const rows = Array.from({ length: height }, (_, y) =>
+    Buffer.from([0, ...Array.from({ length: width }, (_, x) => colorAt(x, y)).flat()]),
+  );
+  return Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk("IHDR", header),
-    chunk("IDAT", deflateSync(Buffer.concat(Array.from({ length: height }, () => row)))),
+    chunk("IDAT", deflateSync(Buffer.concat(rows))),
     chunk("IEND", Buffer.alloc(0)),
   ]);
-  return { png, color: `rgb(${red}, ${green}, ${blue})` };
+}
+
+/** A PNG of one RGB colour, `width`×`height` pixels large. */
+function solidPicture(red: number, green: number, blue: number, width = 16, height = 16): Picture {
+  return { png: png(width, height, () => [red, green, blue]), color: `rgb(${red}, ${green}, ${blue})` };
 }
 
 export const greenPicture = solidPicture(0, 160, 0);
@@ -40,6 +48,41 @@ export const redPicture = solidPicture(220, 0, 0);
 export const bluePicture = solidPicture(0, 0, 220);
 /** A picture as large as a photo, 800 pixels wide and 600 pixels high. */
 export const largePicture = solidPicture(160, 0, 200, 800, 600);
+/** A picture as large as a scanned page, 800 pixels wide and 1200 pixels high: its upper half is red, its lower half blue. */
+export const redAboveBlue = {
+  png: png(800, 1200, (_, y) => (y < 600 ? [220, 0, 0] : [0, 0, 220])),
+  upper: redPicture.color,
+  lower: bluePicture.color,
+};
+
+/**
+ * A JPEG as a phone stores a photo taken sideways: 1200 pixels wide and 800 pixels high, with the note to turn it by 90
+ * degrees clockwise. Its left half is green and its right half blue, so upright it is green above blue. The browser of
+ * `page` encodes it.
+ */
+export async function sidewaysPhoto(page: Page): Promise<Buffer> {
+  const greenBesideBlue = png(1200, 800, (x) => (x < 600 ? [0, 160, 0] : [0, 0, 220]));
+  const jpeg = Buffer.from(
+    await page.evaluate(async (data) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${data}`;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      canvas.getContext("2d")!.drawImage(image, 0, 0);
+      return canvas.toDataURL("image/jpeg").split(",")[1];
+    }, greenBesideBlue.toString("base64")),
+    "base64",
+  );
+  // An Exif segment that holds nothing but the orientation (tag 0x0112) 6.
+  const exif = Buffer.from(
+    "ffe1" + "0022" + "457869660000" + "4d4d002a00000008" + "0001" + "0112000300000001" + "00060000" + "00000000",
+    "hex",
+  );
+  // It goes right after the marker every JPEG starts with.
+  return Buffer.concat([jpeg.subarray(0, 2), exif, jpeg.subarray(2)]);
+}
 
 /**
  * The size in pixels of a PNG, given as base64, and in which of the colours red, blue and black something is printed on

@@ -1,10 +1,10 @@
-//! The PDF files of the sources, which source has which, and the areas of their
-//! pages that are remembered.
+//! The PDF files of the sources, which source has which, the areas of their pages
+//! that are remembered, and the page images of image collections.
 
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
 use axum::http::StatusCode;
-use axum::routing::put;
+use axum::routing::{get, put};
 use serde::Deserialize;
 
 use crate::AppState;
@@ -14,9 +14,11 @@ use crate::error::AppError;
 use crate::extract;
 
 mod areas;
+mod images;
 mod store;
 
 pub use areas::{AreaOnPage, RememberedArea, areas_on, remember_areas};
+pub use images::{PageImage, image_on};
 pub use store::{Document, attach, content, file_exists, of_source, save_file};
 
 /// The largest PDF that is taken, in bytes.
@@ -26,10 +28,12 @@ pub const MAX_PDF_LEN: usize = 10 * 1024 * 1024;
 const MAX_FILE_NAME_LEN: usize = 255;
 
 pub fn routes() -> Router<AppState> {
-    Router::new().route(
-        "/documents",
-        put(upload).layer(DefaultBodyLimit::max(MAX_PDF_LEN)),
-    )
+    Router::new()
+        .route(
+            "/documents",
+            put(upload).layer(DefaultBodyLimit::max(MAX_PDF_LEN)),
+        )
+        .route("/page-images/{id}", get(images::picture))
 }
 
 #[derive(Deserialize)]

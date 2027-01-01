@@ -96,6 +96,7 @@ pub mod learn_language {
             #[max_length = 255]
             file_name -> Varchar,
             page_number -> Nullable<Int4>,
+            image_data -> Nullable<Bytea>,
         }
     }
 
