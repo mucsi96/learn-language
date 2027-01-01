@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import type { Piece } from "./api"
+import type { FoundSentence, Piece } from "./api"
 import {
   cardIdOf,
   germanOf,
@@ -47,8 +47,12 @@ const foundWord = (word: string, cardId: string | null): FoundWithCard => ({
 })
 
 /** The sentence, whose card would have the identifier `cardId`. */
-const foundSentence = (sentence: string, cardId: string): FoundWithCard => ({
-  type: "SPEECH",
+const foundSentence = (
+  sentence: string,
+  cardId: string,
+  type: FoundSentence["type"] = "SPEECH"
+): FoundWithCard => ({
+  type,
   sentence,
   cardId,
   extractionModel: "gpt-5.6-sol",
@@ -94,6 +98,26 @@ describe("wordsFor", () => {
       foundSentence("Guten Tag!", "a"),
       foundSentence("Guten Tag, Frau Berg.", "b"),
       foundSentence("Wir fahren am Montag nach Bern.", "c"),
+    ]
+
+    expect(textsFor(piece(text), [{ areas: [around], words }])).toEqual(
+      expected
+    )
+  })
+
+  it.each([
+    ["Ich ___ müde.", []],
+    ["Ich ...... müde.", []],
+    ["______", []],
+    ["......", []],
+    ["Wir", ["Wir [gehen] ins Kino."]],
+    ["ins Kino.", ["Wir [gehen] ins Kino."]],
+    ["müde.", ["Ich [bin] müde."]],
+    ["Wir gehen ins Kino.", []],
+  ])("%s stands for the sentences with gaps %j", (text, expected) => {
+    const words = [
+      foundSentence("Ich [bin] müde.", "a", "GRAMMAR"),
+      foundSentence("Wir [gehen] ins Kino.", "b", "GRAMMAR"),
     ]
 
     expect(textsFor(piece(text), [{ areas: [around], words }])).toEqual(

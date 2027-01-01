@@ -3,6 +3,7 @@ import type { CardType } from "@/cards/card-import"
 const pageCardTypes = [
   "VOCABULARY",
   "SPEECH",
+  "GRAMMAR",
 ] as const satisfies readonly CardType[]
 
 /** A card type whose cards can be made from a page. */
