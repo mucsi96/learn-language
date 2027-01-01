@@ -22,6 +22,7 @@ import {
 import { expect, test } from "../fixtures.ts";
 import {
   createArbeitsblatt,
+  createMixedArbeitsblatt,
   createTwoPageArbeitsblatt,
   deleteImage,
   dropText,
@@ -32,6 +33,7 @@ import { pdfSaying } from "../pdf-making.ts";
 import { bluePicture, hugePicture, redAboveBlue, redPicture, sidewaysPhoto, yellowPicture } from "../pictures.ts";
 import { restart } from "../pod.ts";
 import {
+  cardTypeChoice,
   documentChoice,
   goToPage,
   goToPagesOf,
@@ -51,6 +53,21 @@ const page1 = "/sources/arbeitsblatt/pages/1";
 const colorsOfHalves = (page: Page, fileName: string) =>
   Promise.all([0.25, 0.75].map((y) => pictureColor(picture(page, fileName), { x: 0.5, y })));
 
+/** Checks that the page viewer has exactly these controls, in this order. */
+async function expectControls(page: Page, names: string[]): Promise<void> {
+  const main = page.getByRole("main");
+  const controls = main
+    .getByRole("link")
+    .or(main.getByRole("spinbutton"))
+    .or(main.getByRole("button"))
+    .or(main.getByRole("combobox"));
+  await expect(controls).toHaveCount(names.length);
+  for (const [index, name] of names.entries()) {
+    await expect(controls.nth(index)).toBeVisible();
+    await expect(controls.nth(index)).toHaveAccessibleName(name);
+  }
+}
+
 test("Pages opens a page image with its controls", async ({ page }) => {
   await createArbeitsblatt({ fileName: "eins.png", data: redPicture.png });
 
@@ -60,20 +77,24 @@ test("Pages opens a page image with its controls", async ({ page }) => {
   await expect(picture(page, "eins.png")).toBeVisible();
   await expect(pageField(page)).toHaveValue("1");
   await expect(page).toHaveTitle("1 / arbeitsblatt | Learn language");
-  const main = page.getByRole("main");
-  const controls = main
-    .getByRole("link")
-    .or(main.getByRole("spinbutton"))
-    .or(main.getByRole("button"))
-    .or(main.getByRole("combobox"));
   // So neither "Document" nor "Add PDF document" is among them.
-  await expect(controls).toHaveCount(5);
-  const names = ["Previous page", "Page", "Next page", "View all cards", "Delete image"];
-  for (const [index, name] of names.entries()) {
-    await expect(controls.nth(index)).toBeVisible();
-    await expect(controls.nth(index)).toHaveAccessibleName(name);
-  }
+  await expectControls(page, ["Previous page", "Page", "Next page", "View all cards", "Delete image"]);
   await expect(viewAllCards(page)).toHaveText("Cards");
+});
+
+test("Card type comes first, also on an empty page", async ({ page }) => {
+  await createMixedArbeitsblatt("VOCABULARY,SPEECH", { fileName: "eins.png", data: redPicture.png });
+
+  await openPages(page, "Arbeitsblatt");
+
+  await expect(picture(page, "eins.png")).toBeVisible();
+  const shared = ["Card type", "Previous page", "Page", "Next page", "View all cards"];
+  await expectControls(page, [...shared, "Delete image"]);
+
+  await nextPage(page).click();
+
+  await expect(dropZone(page)).toBeVisible();
+  await expectControls(page, [...shared, "browse"]);
 });
 
 test("a page without an image cannot be deleted", async ({ page }) => {
@@ -106,6 +127,17 @@ test("pages with and without an image fit a phone screen", async ({ page }) => {
   await nextPage(page).click();
 
   await expectWithinScreenWidth(page, [dropZone(page)]);
+  await expectNoSidewaysScrolling(page);
+});
+
+test("the choice of a card type fits a phone screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await createMixedArbeitsblatt("VOCABULARY,SPEECH", { fileName: "eins.png", data: hugePicture().png });
+
+  await page.goto(page1);
+
+  await expect(picture(page, "eins.png")).toBeVisible();
+  await expectWithinScreenWidth(page, [cardTypeChoice(page)]);
   await expectNoSidewaysScrolling(page);
 });
 

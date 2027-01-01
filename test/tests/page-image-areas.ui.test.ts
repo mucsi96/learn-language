@@ -1,4 +1,5 @@
 // Selecting areas on the pictures of image collections.
+import type { Page } from "@playwright/test";
 import { wordRequests } from "../ai.ts";
 import { edges } from "../app.ts";
 import { createImageCollection } from "../db.ts";
@@ -11,12 +12,23 @@ import {
   dragUpWithFinger,
   findTranslated,
   openPage,
+  type Place,
   selectedArea,
+  typeMissing,
 } from "../page-areas.ts";
 import { dragOnPicture, expectAreaAt, openArbeitsblatt } from "../page-image-areas.ts";
-import { createArbeitsblatt, dropZone, picture, pickImage } from "../page-images.ts";
+import { createArbeitsblatt, createMixedArbeitsblatt, dropZone, picture, pickImage } from "../page-images.ts";
 import { bluePicture, hugePicture, largePicture, redAboveBlue, redPicture, requestPicture } from "../pictures.ts";
 import { cardTypeChoice, nextPage, pageContent, scrolledDown } from "../source-pages.ts";
+
+/** Drags from the middle of the picture "eins.png" 200 pixels to the right and 100 pixels down. Gives both places. */
+async function dragFromMiddle(page: Page): Promise<{ start: Place; end: Place }> {
+  const { left, top, right, bottom } = await edges(picture(page, "eins.png"));
+  const start = { x: (left + right) / 2, y: (top + bottom) / 2 };
+  const end = { x: start.x + 200, y: start.y + 100 };
+  await drag(page, start, end);
+  return { start, end };
+}
 
 test("an area stays around the same part of the picture", async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 900 });
@@ -87,6 +99,29 @@ test("a page can be added between two selections", async ({ page }) => {
   expect(got.map(({ colors }) => colors)).toEqual([[redPicture.color], [bluePicture.color]]);
 });
 
+test("confirming needs a card type", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1200 });
+  await createMixedArbeitsblatt("VOCABULARY,GRAMMAR", { fileName: "eins.png", data: largePicture.png });
+  await openArbeitsblatt(page);
+  // Empty while none of the card types is chosen.
+  await expect(cardTypeChoice(page)).toHaveValue("");
+
+  const { start, end } = await dragFromMiddle(page);
+
+  await expect(selectedArea(page, 1)).toBeVisible();
+  const area = await edges(selectedArea(page, 1));
+  expect(area.left).toBeCloseTo(start.x, 0);
+  expect(area.top).toBeCloseTo(start.y, 0);
+  expect(area.right).toBeCloseTo(end.x, 0);
+  expect(area.bottom).toBeCloseTo(end.y, 0);
+  await expect(confirmSelection(page)).toBeDisabled();
+  await expect(typeMissing(page)).toBeVisible();
+
+  await cardTypeChoice(page).selectOption("Vocabulary");
+
+  await expect(confirmSelection(page)).toBeEnabled();
+});
+
 test("an image collection for simple cards offers no selecting", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 1200 });
   await createImageCollection({
@@ -97,10 +132,8 @@ test("an image collection for simple cards offers no selecting", async ({ page }
     images: [{ fileName: "eins.png", data: largePicture.png }],
   });
   await openPage(page, "/sources/notizen/pages/1", "Notizen");
-  const { left, top, right, bottom } = await edges(picture(page, "eins.png"));
-  const middle = { x: (left + right) / 2, y: (top + bottom) / 2 };
 
-  await drag(page, middle, { x: middle.x + 200, y: middle.y + 100 });
+  await dragFromMiddle(page);
 
   await expect(selectedArea(page, 1)).toHaveCount(0);
   await expect(confirmSelection(page)).toHaveCount(0);

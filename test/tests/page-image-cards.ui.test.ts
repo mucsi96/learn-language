@@ -1,29 +1,66 @@
-// Cards made from the words found on page images.
+// Cards made from the words and sentences found on page images.
 import type { Page } from "@playwright/test";
-import { answerDrafts, answerDuplicates, type DraftAnswers, wordRequests } from "../ai.ts";
+import {
+  answerDrafts,
+  answerDuplicates,
+  answerSentences,
+  type DraftAnswers,
+  findNoSpeakers,
+  wordRequests,
+} from "../ai.ts";
 import { closeProgress, createVocabularyCard } from "../cards.ts";
 import { createCards, progressCount } from "../creating-cards.ts";
-import { cardIds, createImageCollection, enableForEveryTask, getCard, rememberedCalls } from "../db.ts";
+import {
+  cardIds,
+  createGrammarTopic,
+  createImageCollection,
+  enableForEveryTask,
+  getCard,
+  rememberedCalls,
+} from "../db.ts";
 import { continueButton, expectListed, leavePair, skipBox, sol } from "../duplicates.ts";
 import { expect, test } from "../fixtures.ts";
+import { createGrammarCards } from "../grammar-topic-choice.ts";
 import {
   cancelSelection,
   confirmSelection,
   createButton,
   extractedRegions,
   findTranslated,
+  openPage,
   selectedArea,
 } from "../page-areas.ts";
 import { confirmOnPicture, dragOnPicture, expectAreaAt, openArbeitsblatt } from "../page-image-areas.ts";
-import { createArbeitsblatt, createTwoPageArbeitsblatt, dropZone, picture, pickImage } from "../page-images.ts";
+import {
+  createArbeitsblatt,
+  createMixedArbeitsblatt,
+  createTwoPageArbeitsblatt,
+  dropZone,
+  picture,
+  pickImage,
+} from "../page-images.ts";
 import { redAboveBlue, redPicture } from "../pictures.ts";
-import { nextPage, previousPage } from "../source-pages.ts";
+import { cardTypeChoice, nextPage, previousPage } from "../source-pages.ts";
 
-/** What models answer about the words when their cards are completed. Their Hungarian is known by then. */
+/**
+ * What models answer about the words and sentences when their cards are completed. The Hungarian of the words is known
+ * by then.
+ */
 const completions = {
   wordType: { hören: "VERB", "das Lied": "NOUN", aber: "CONJUNCTION" },
   gender: { "das Lied": "NEUTER" },
-  english: { hören: "to hear", "das Lied": "song", aber: "but" },
+  hungarian: {
+    "Hören Sie.": "Hallgasson.",
+    "Wie heißt das Lied?": "Hogy hívják a dalt?",
+    "Das ist Paco.": "Ez Paco.",
+  },
+  english: {
+    hören: "to hear",
+    "das Lied": "song",
+    aber: "but",
+    "Hören Sie.": "Listen.",
+    "Wie heißt das Lied?": "What is the name of the song?",
+  },
   swissGerman: { hören: "lose", "das Lied": "Lied", aber: "aber" },
 } satisfies DraftAnswers;
 
@@ -40,6 +77,7 @@ async function goToZwei(page: Page): Promise<void> {
 test.beforeEach(async () => {
   await enableForEveryTask(sol);
   await answerDrafts(completions);
+  await findNoSpeakers();
   await answerDuplicates([]);
 });
 
@@ -78,6 +116,61 @@ test("words of a page image become cards", async ({ page }) => {
   await closeProgress(page);
 
   await expect(createButton(page)).toHaveCount(0);
+});
+
+test("sentences of a page image become cards", async ({ page }) => {
+  await answerSentences(["Hören Sie.", "Wie heißt das Lied?"]);
+  await createImageCollection({
+    id: "dialoge",
+    name: "Dialoge",
+    cardTypes: "SPEECH",
+    formatType: null,
+    images: [{ fileName: "eins.png", data: redPicture.png }],
+  });
+  await openPage(page, "/sources/dialoge/pages/1", "Dialoge");
+
+  await confirmOnPicture(page);
+
+  await expect(createButton(page)).toHaveText("Create 2 Cards");
+
+  await createCards(page, "2 / 2");
+
+  expect(await cardIds("dialoge")).toEqual(["5b5c1de9333fd9b6", "d1a5463f2d36ff61"]);
+  for (const [id, german] of [
+    ["5b5c1de9333fd9b6", "Hören Sie."],
+    ["d1a5463f2d36ff61", "Wie heißt das Lied?"],
+  ]) {
+    expect(await getCard(id)).toMatchObject({
+      type: "SPEECH",
+      sourcePageNumber: 1,
+      readiness: "IN_REVIEW",
+      data: { examples: [{ de: german }] },
+    });
+  }
+});
+
+test("sentences with gaps of a page image become cards", async ({ page }) => {
+  await createGrammarTopic("Verbs");
+  await answerSentences(["Das [ist] Paco."]);
+  await createMixedArbeitsblatt("VOCABULARY,GRAMMAR", { fileName: "eins.png", data: redPicture.png });
+  await openArbeitsblatt(page);
+  await cardTypeChoice(page).selectOption("Grammar");
+
+  await confirmOnPicture(page);
+
+  await expect(createButton(page)).toHaveText("Create 1 Cards");
+  await expect(cardTypeChoice(page).getByRole("option", { selected: true })).toHaveText("Grammar");
+  await expect(cardTypeChoice(page)).toBeDisabled();
+
+  await createGrammarCards(page, "Verbs", "1 / 1");
+
+  expect(await cardIds("arbeitsblatt")).toEqual(["2e0cf999eb6089b8"]);
+  expect(await getCard("2e0cf999eb6089b8")).toMatchObject({
+    type: "GRAMMAR",
+    sourcePageNumber: 1,
+    readiness: "IN_REVIEW",
+    data: { examples: [{ de: "Das [ist] Paco." }], grammarTopic: "Verbs" },
+  });
 });
 
 test("a possible duplicate is left out in the review", async ({ page }) => {

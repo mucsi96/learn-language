@@ -34,6 +34,7 @@ import {
   openPage,
   openPage9,
   selectedArea,
+  typeMissing,
 } from "../page-areas.ts";
 import { createDialoge, createGrammatik, findSentencesAround } from "../page-sentences.ts";
 import { makePdf, pdfSaying, textbook } from "../pdf-making.ts";
@@ -53,7 +54,6 @@ import {
 const model = "gpt-5.6-sol";
 
 const offeredTypes = (page: Page) => cardTypeChoice(page).getByRole("option");
-const typeMissing = (page: Page) => page.getByText("Select a card type first", { exact: true });
 const notifications = (page: Page) => page.getByRole("region", { name: /^Notifications/ }).getByRole("listitem");
 
 const chooseVocabulary = (page: Page) => cardTypeChoice(page).selectOption("Vocabulary");
