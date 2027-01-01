@@ -24,6 +24,7 @@ mod ebook_dictionary;
 pub mod error;
 pub mod extract;
 mod front_audio;
+mod grammar_topics;
 pub mod health;
 mod identifier;
 mod image_model_settings;
@@ -76,6 +77,7 @@ pub fn app(state: AppState) -> Router {
         .merge(documents::routes())
         .merge(ebook_dictionary::routes())
         .merge(front_audio::routes())
+        .merge(grammar_topics::routes())
         .merge(image_model_settings::routes())
         .merge(images::routes())
         .merge(known_cards_export::routes())

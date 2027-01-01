@@ -124,6 +124,14 @@ pub mod learn_language {
     }
 
     diesel::table! {
+        learn_language.grammar_topics (id) {
+            id -> Int4,
+            #[max_length = 255]
+            name -> Varchar,
+        }
+    }
+
+    diesel::table! {
         learn_language.image_generation_jobs (id) {
             id -> Uuid,
             #[max_length = 20]
@@ -340,6 +348,7 @@ pub mod learn_language {
         documents,
         example_images,
         extraction_regions,
+        grammar_topics,
         image_generation_jobs,
         image_model_settings,
         known_words,

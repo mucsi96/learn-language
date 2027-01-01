@@ -140,6 +140,23 @@ export async function sourceGroups(): Promise<SourceGroupRow[]> {
   return rows;
 }
 
+/** Adds a grammar topic. Its identifier. */
+export async function createGrammarTopic(name: string): Promise<number> {
+  const { rows } = await pool.query<{ id: number }>(
+    `INSERT INTO learn_language.grammar_topics (name) VALUES ($1) RETURNING id`,
+    [name],
+  );
+  return rows[0].id;
+}
+
+/** The name of every grammar topic the product remembers, in the order they were added. */
+export async function grammarTopics(): Promise<string[]> {
+  const { rows } = await pool.query<{ name: string }>(
+    `SELECT name FROM learn_language.grammar_topics ORDER BY id`,
+  );
+  return rows.map(({ name }) => name);
+}
+
 /** A German word the learner already knows, in lowercase, with its Hungarian translation if it has one. */
 export type KnownWordRow = { word: string; hungarianTranslation: string | null };
 
