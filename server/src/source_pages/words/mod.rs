@@ -52,6 +52,8 @@ struct TranslatedWord {
 struct Translation {
     /// The identifier that the word's card has, if there is one.
     card_id: String,
+    /// What the identifiers of cards that may be duplicates of the word's begin with.
+    card_id_prefix: String,
     word: String,
     /// In the order of the word's examples.
     examples: Vec<String>,
@@ -129,6 +131,7 @@ async fn translation(
     let translated_word = translations.next()?;
     Some(Translation {
         card_id: cards::word_id(word, &translated_word),
+        card_id_prefix: cards::word_id_prefix(word),
         word: translated_word,
         examples: translations.collect(),
         model: answer.model.name,

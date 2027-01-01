@@ -30,9 +30,16 @@ const foundWord = (word: string, cardId: string | null): WordWithCard => ({
   translation:
     cardId === null
       ? null
-      : { cardId, word: "", examples: [], model: "gpt-5.6-sol" },
+      : {
+          cardId,
+          cardIdPrefix: "",
+          word: "",
+          examples: [],
+          model: "gpt-5.6-sol",
+        },
   page: 9,
   card: null,
+  resemblesCard: false,
 })
 
 const found = (...words: string[]) => words.map((word) => foundWord(word, null))
@@ -143,16 +150,29 @@ describe("statusOf", () => {
     card: { id: "a", sourceId: "goethe-a1" },
   }
   const withoutCard = foundWord("fahren", "b")
+  const resembling = { ...foundWord("ankommen", "c"), resemblesCard: true }
   const untranslated = foundWord("losfahren", null)
 
   it.each([
     ["a word with a card", [withCard], "card"],
     ["a word without a card", [withoutCard], "new"],
+    ["a word that resembles a card", [resembling], "duplicate"],
     ["a word that was not translated", [untranslated], "failed"],
     ["words that all have a card", [withCard, withCard], "card"],
     ["words of which one has no card", [withCard, withoutCard], "new"],
     ["a card and a failed word", [withCard, untranslated], "failed"],
     ["a new and a failed word", [withoutCard, untranslated], "failed"],
+    ["a card and a possible duplicate", [withCard, resembling], "duplicate"],
+    [
+      "a new word and a possible duplicate",
+      [withoutCard, resembling],
+      "duplicate",
+    ],
+    [
+      "a possible duplicate and a failed word",
+      [resembling, untranslated],
+      "failed",
+    ],
   ] as const)("tells the status of %s", (_, words, expected) => {
     expect(statusOf([...words])).toBe(expected)
   })

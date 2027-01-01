@@ -33,7 +33,7 @@ mod word_id;
 pub(crate) use completion::hungarian_translation;
 pub(crate) use gaps::{blank_gaps, without_gaps};
 pub use retention::remove_unused_pictures;
-pub(crate) use word_id::word_id;
+pub(crate) use word_id::{word_id, word_id_prefix};
 
 pub fn routes() -> Router<AppState> {
     // The source identifier travels in the query: an empty one is allowed,

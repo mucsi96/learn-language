@@ -93,6 +93,8 @@ export type FoundWord = {
   translation: {
     /** The identifier the word's card has, if there is one. */
     cardId: string
+    /** What the identifiers of cards that may be duplicates of the word's begin with. */
+    cardIdPrefix: string
     word: string
     /** One for each of the word's examples, in their order. */
     examples: string[]

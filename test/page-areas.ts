@@ -2,8 +2,9 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { answerDrafts, findWords, type WordRequest } from "./ai.ts";
 import { edges } from "./app.ts";
+import { createVocabularyCard } from "./cards.ts";
 import { addPdf, type AreaEdges, createPdfSource } from "./db.ts";
-import { makePdf, textbook } from "./pdf-making.ts";
+import { makePdf, pdfSaying, textbook } from "./pdf-making.ts";
 import { pictureContent } from "./pictures.ts";
 import { expectPageOf, pageContent, pageText } from "./source-pages.ts";
 
@@ -11,6 +12,8 @@ import { expectPageOf, pageContent, pageText } from "./source-pages.ts";
 export const noCard = "Card does not exist";
 /** The description of a highlighted word with a card. */
 export const existingCard = "Card exists";
+/** The description of a highlighted word without a card that begins like a card. */
+export const possibleDuplicate = "Possible duplicate";
 /** The description of a highlighted word that was not translated. */
 export const failedTranslation = "Hungarian translation failed";
 /** The last piece of the first group of words on page 9 of "Goethe A1", which begins with "aber". */
@@ -131,16 +134,40 @@ export async function findWordsOfPage9(page: Page, abfahren = "elindulni"): Prom
 }
 
 /**
- * Checks that exactly the pieces `linked` are links to a card, exactly `others` are marked as words without one, and
- * exactly `failed` as words that were not translated.
+ * Opens a page of "Goethe A1", which has exactly `cards`, with the piece "fahren", and has "fahren" and "abfahren" found
+ * and translated there. Gives the piece, and the words and links in the list it opens.
+ */
+export async function findWordsOfFahren(page: Page, cards: { id: string; word: string; hungarian: string }[]) {
+  await createPdfSource({ id: "goethe-a1", name: "Goethe A1", pdf: pdfSaying("fahren") });
+  for (const card of cards) await createVocabularyCard(card);
+  await findTranslated({ fahren: "menni", abfahren: "elindulni" });
+  await openPage(page, "/sources/goethe-a1/pages/1", "Goethe A1");
+  await confirmAround(page, "fahren");
+  const list = page.getByRole("dialog", { name: "Words for fahren", exact: true });
+  return {
+    piece: pageContent(page).getByRole("button", { name: "fahren", exact: true }),
+    words: list.getByRole("listitem"),
+    links: list.getByRole("link"),
+  };
+}
+
+/**
+ * Checks that exactly the pieces `linked` are links to a card, exactly `others` are marked as words without one, exactly
+ * `duplicates` as possible duplicates, and exactly `failed` as words that were not translated.
  */
 export async function expectMarked(
   page: Page,
-  { linked, others, failed = [] }: { linked: string[]; others: string[]; failed?: string[] },
+  {
+    linked,
+    others,
+    duplicates = [],
+    failed = [],
+  }: { linked: string[]; others: string[]; duplicates?: string[]; failed?: string[] },
 ): Promise<void> {
   await expect(highlighted(page, noCard)).toHaveText(others);
+  await expect(highlighted(page, possibleDuplicate)).toHaveText(duplicates);
   await expect(highlighted(page, failedTranslation)).toHaveText(failed);
-  await expect(highlighted(page)).toHaveCount(others.length + failed.length);
+  await expect(highlighted(page)).toHaveCount(others.length + duplicates.length + failed.length);
   await expect(pageContent(page).getByRole("link")).toHaveText(linked);
   for (const text of linked) await expect(wordLink(page, text)).toHaveAccessibleDescription(existingCard);
 }

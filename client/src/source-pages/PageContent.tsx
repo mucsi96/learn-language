@@ -111,7 +111,7 @@ const padding = 0.2
 
 /**
  * The colours of a piece by the status of its words. The frame is filled when
- * the piece can be clicked.
+ * the piece can be clicked, and always for a possible duplicate.
  */
 const coloursOf: Record<
   WordStatus,
@@ -126,6 +126,12 @@ const coloursOf: Record<
     frame: "stroke-warn",
     filled: "fill-warn/20",
     text: "fill-warn-soft",
+  },
+  // The only solid frame, so that it stands out from the other words without a card.
+  duplicate: {
+    frame: "stroke-warn",
+    filled: "fill-warn",
+    text: "fill-warn-foreground",
   },
   // The dashes tell it apart without its colour.
   failed: {
@@ -153,6 +159,7 @@ function PrintedPiece({
   const status = words.length > 0 ? statusOf(words) : undefined
   const colours = status ? coloursOf[status] : plain
   const isClickable = words.length > 1 || status === "card"
+  const isFilled = isClickable || status === "duplicate"
   const transform = `translate(${x} ${y}) rotate(${angle})`
   const clickable = "group cursor-pointer outline-none"
   const printed = (
@@ -167,7 +174,7 @@ function PrintedPiece({
         pointerEvents="all"
         className={cn(
           colours.frame,
-          isClickable ? colours.filled : "fill-none",
+          isFilled ? colours.filled : "fill-none",
           isClickable &&
             "group-focus-visible:stroke-ring group-focus-visible:stroke-2"
         )}

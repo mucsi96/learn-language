@@ -83,6 +83,7 @@ test("refuses to find words without permission to create decks", async () => {
   expect(allowed.status).toBe(200);
   const translation = {
     cardId: "abfahrt-indulas",
+    cardIdPrefix: "abfahrt-",
     word: "az indulás",
     examples: ["Indulás előtt felhívlak."],
     model: "grok-4.6",
