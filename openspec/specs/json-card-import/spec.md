@@ -621,3 +621,9 @@ Choosing the source shown SHALL keep the learner on its JSON page.
 - **GIVEN** a signed-in learner with the JSON source "CKAD Prep" (identifier ckad-prep) and without a source with the identifier no-such-source
 - **WHEN** the learner opens the JSON page of no-such-source by its address
 - **THEN** the header shows a button named "Select source"
+
+#### Scenario: From a JSON source to an image collection
+
+- **GIVEN** a signed-in learner with the JSON source "CKAD Prep" (identifier ckad-prep) and the image collection "Arbeitsblatt" (identifier arbeitsblatt) with the page images "eins.png" (page 1) and "zwei.png" (page 2), last visited at page 2
+- **WHEN** the learner opens the JSON page of ckad-prep, presses the button "CKAD Prep" in the header and chooses "Arbeitsblatt"
+- **THEN** the picture "zwei.png" is shown and the field "Page" shows 2
