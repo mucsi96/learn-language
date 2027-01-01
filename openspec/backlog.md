@@ -322,15 +322,15 @@ More control over images and audio, and hearing cards while studying.
 - [x] **F93 `page-card-extraction` (extend)** - Grammar cards from a page.
   - Scope: choose a grammar topic before creating; extracting sentences with gaps and creating grammar cards; a sentence with a card in this source or its group counts as existing.
   - Notes: Depends on: F90, F92.
-- [ ] **F94 `source-pages` (extend)** - Switch sources on the page viewer.
-  - Scope: source switcher in the header opening each source's own page (pages, JSON page, drafts …), also from a source of sentences to one of words.
+- [~] **F94 `source-pages` (extend)** - Switch sources on the page viewer.
+  - Scope: source switcher in the header on the page viewer and the JSON page, opening each source's own page (pages, JSON page, an e-book's drafts), also from a source of sentences to one of words; on the Cards page it opens each source's Cards page.
   - Notes: Depends on: F81, F21.
 
 ## Milestone 9 - Images and phone photos
 
 - [ ] **F95 `image-sources` (new)** - Image collection sources: the learner builds a source from uploaded page images.
-  - Scope: Image Collection source type for any card types; drop zone for PNG, JPG, GIF and WEBP pages; delete a page image; source type fixed when editing.
-  - Notes: Depends on: F81.
+  - Scope: Image Collection source type for any card types; drop zone for PNG, JPG, GIF and WEBP pages; delete a page image; source type fixed when editing; the source switcher on the page viewer and the JSON page opens the pages of such a source.
+  - Notes: Depends on: F81, F94.
 - [ ] **F108 `media-retention` (extend)** - Remove unused documents.
   - Scope: on start the product deletes uploaded PDFs and page images that belong to no source; those of existing sources stay; when no source has any document, nothing is deleted.
   - Notes: Depends on: F80, F81, F95.
@@ -344,8 +344,8 @@ More control over images and audio, and hearing cards while studying.
 ## Milestone 10 - Triage word lists
 
 - [ ] **F98 `word-triage` (new)** - Word list sources: the learner uploads a word frequency list and sees what needs deciding.
-  - Scope: Word Triage source type (vocabulary only); "Import Words" only there; schema validation; summary of words in file, to triage, already known, already with cards in this source or its group and duplicates.
-  - Notes: Depends on: F45, F44.
+  - Scope: Word Triage source type (vocabulary only); "Import Words" only there; schema validation; summary of words in file, to triage, already known, already with cards in this source or its group and duplicates; the source switcher on the page viewer and the JSON page opens the "Import Words" page of such a source.
+  - Notes: Depends on: F45, F44, F94.
 - [ ] **F99 `word-triage` (extend)** - Decide word by word.
   - Scope: swipe deck showing lemma and example, flipping to article, gender colour, word type and count; "I know this" adds a known word, "Learn it" creates a draft card with a Hungarian translation; keyboard shortcuts; a failed save keeps the word.
   - Notes: Depends on: F98, F50.
@@ -356,8 +356,8 @@ More control over images and audio, and hearing cards while studying.
 ## Milestone 11 - Listening to stories
 
 - [ ] **F101 `story-listening` (new)** - Audio story collections: an audio collection source lists the stories stored in its folder.
-  - Scope: Audio Collection source type with a fixed collection folder; "Stories" table in numbered order, read from storage on every visit ("Refresh catalogue"), incomplete stories and storage failures reported; opening a story prepares its vocabulary; the new-card introduction setting is available for every source type.
-  - Notes: Depends on: F32, F56.
+  - Scope: Audio Collection source type with a fixed collection folder; "Stories" table in numbered order, read from storage on every visit ("Refresh catalogue"), incomplete stories and storage failures reported; opening a story prepares its vocabulary; the new-card introduction setting is available for every source type; the source switcher on the page viewer and the JSON page opens the "Stories" table of such a source.
+  - Notes: Depends on: F32, F56, F94.
 - [ ] **F102 `story-listening` (extend)** - Reliable story preparation.
   - Scope: preparation runs once, survives restarts, retries without fetching the text again, accepts stories with nothing to learn, is shared by sources of the same collection.
   - Notes: Depends on: F101.
