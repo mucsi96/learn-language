@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { aiRequests, findWords, holdAnswers, refuseWork, releaseAnswers, wordRequests } from "../ai.ts";
-import { edges } from "../app.ts";
+import { chooseOption, edges } from "../app.ts";
 import { createPdfSource, enableModels } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import {
@@ -80,12 +80,33 @@ async function selectAber(page: Page, last = "aber"): Promise<void> {
   await expectAround(selectedArea(page, 1), [pageText(page, "aber"), pageText(page, last)]);
 }
 
-/** Goes to the Sources page without loading the app anew and chooses "Pages" for the source named `name`. */
-async function goToPagesOf(page: Page, name: string): Promise<void> {
+/** Goes to the Sources page without loading the app anew. */
+async function goToSources(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Profile menu", exact: true }).click();
   await page.getByRole("menuitem", { name: "Sources", exact: true }).click();
+}
+
+/** Goes to the Sources page without loading the app anew and chooses "Pages" for the source named `name`. */
+async function goToPagesOf(page: Page, name: string): Promise<void> {
+  await goToSources(page);
   await choosePages(await openActionsMenu(page, name));
   await expectPageOf(page, name);
+}
+
+/** Goes to the Sources page without loading the app anew and adds the source `name` with the file `pdf` named `fileName`. */
+async function goToSourcesAndAdd(page: Page, name: string, fileName: string, pdf: Buffer): Promise<void> {
+  await goToSources(page);
+  await page.getByRole("button", { name: "Add Source", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Add New Source", exact: true });
+  await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
+  await dialog.getByRole("checkbox", { name: "Speech", exact: true }).check();
+  await dialog.getByRole("radio", { name: "PDF Document", exact: true }).check();
+  const choosing = page.waitForEvent("filechooser");
+  await dialog.getByRole("button", { name: "browse", exact: true }).click();
+  await (await choosing).setFiles({ name: fileName, mimeType: "application/pdf", buffer: pdf });
+  await chooseOption(page, dialog.getByRole("combobox", { name: "Language Level", exact: true }), "A1 - Beginner");
+  await dialog.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
 }
 
 /** The model asked by each request for words, with the colours of each picture it got. */
@@ -366,6 +387,25 @@ test("a newer edition of a PDF starts without areas", async ({ page }) => {
   await documentChoice(page).selectOption("Teil 2.pdf");
 
   await expectAround(selectedArea(page, 1), [pageText(page, "die Birne")]);
+});
+
+test("a PDF replaced by adding a source loses its areas", async ({ page }) => {
+  await selectApfel(page);
+  await documentChoice(page).selectOption("Teil 2.pdf");
+  await dragAround(page, "die Birne");
+  await expectAround(selectedArea(page, 2), [pageText(page, "die Birne")]);
+
+  await goToSourcesAndAdd(page, "Neues Kursbuch", "Teil 1.pdf", pdfSaying("Ausgabe 2026"));
+  await goToPagesOf(page, "Kursbuch");
+
+  await expectAround(selectedArea(page, 1), [pageText(page, "die Birne")]);
+  await expect(confirmSelection(page)).toContainText("1");
+
+  await documentChoice(page).selectOption("Teil 1.pdf");
+
+  await expect(pageText(page, "Ausgabe 2026")).toBeVisible();
+  await expect(selectedArea(page, 1)).toHaveCount(0);
+  await expect(confirmSelection(page)).toContainText("1");
 });
 
 test("the same place can be selected on another page", async ({ page }) => {
