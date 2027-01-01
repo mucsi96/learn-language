@@ -8,6 +8,7 @@ import {
   findNoSpeakers,
   wordRequests,
 } from "../ai.ts";
+import { pictureColor } from "../app.ts";
 import { closeProgress, createVocabularyCard } from "../cards.ts";
 import { createCards, progressCount } from "../creating-cards.ts";
 import {
@@ -39,7 +40,7 @@ import {
   picture,
   pickImage,
 } from "../page-images.ts";
-import { redAboveBlue, redPicture } from "../pictures.ts";
+import { bluePicture, redAboveBlue, redPicture } from "../pictures.ts";
 import { cardTypeChoice, nextPage, previousPage } from "../source-pages.ts";
 
 /**
@@ -228,4 +229,63 @@ test("each request gives its cards its own page", async ({ page }) => {
   await createCards(page, "2 / 2");
 
   expect(await pagesOf("horen-hallani", "lied-dal")).toEqual({ "horen-hallani": 1, "lied-dal": 2 });
+});
+
+test("areas are outlined on their own image on later visits", async ({ page }) => {
+  await findTranslated({ hören: "hallani" });
+  await createArbeitsblatt(
+    { fileName: "image.png", data: redPicture.png },
+    { fileName: "image.png", data: bluePicture.png },
+  );
+  await openArbeitsblatt(page);
+  await confirmOnPicture(page);
+  await expect(createButton(page)).toHaveText("Create 1 Cards");
+
+  await createCards(page, "1 / 1");
+  await closeProgress(page);
+
+  await expect(picture(page, "image.png")).toBeVisible();
+
+  // The confirmed area goes, and the remembered one stays without the page being read again.
+  await dragOnPicture(page, { left: 0.6, top: 0.25, right: 0.8, bottom: 0.5 });
+  await cancelSelection(page).click();
+
+  await expect(selectedArea(page, 1)).toHaveCount(0);
+  await expect(extractedRegions(page)).toHaveCount(1);
+
+  await page.reload();
+
+  await expect(picture(page, "image.png")).toBeVisible();
+  await expect(extractedRegions(page)).toHaveCount(1);
+  await expectAreaAt(page, extractedRegions(page));
+  await expect(createButton(page)).toHaveCount(0);
+
+  await nextPage(page).click();
+
+  // Both pictures have the same name.
+  await expect.poll(() => pictureColor(picture(page, "image.png"))).toBe(bluePicture.color);
+  await expect(extractedRegions(page)).toHaveCount(0);
+});
+
+test("the areas of two page images are remembered", async ({ page }) => {
+  await findTranslated({ hören: "hallani" });
+  await createTwoPageArbeitsblatt(1);
+  await openArbeitsblatt(page);
+  await dragOnPicture(page);
+  await expect(selectedArea(page, 1)).toBeVisible();
+  await goToZwei(page);
+  await confirmOnPicture(page);
+  await expect(createButton(page)).toHaveText("Create 1 Cards");
+
+  await createCards(page, "1 / 1");
+  await closeProgress(page);
+  await page.reload();
+
+  await expect(picture(page, "zwei.png")).toBeVisible();
+  await expect(extractedRegions(page)).toHaveCount(1);
+
+  await previousPage(page).click();
+
+  await expect(picture(page, "eins.png")).toBeVisible();
+  await expect(extractedRegions(page)).toHaveCount(1);
 });

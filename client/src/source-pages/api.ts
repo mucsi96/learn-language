@@ -8,7 +8,13 @@ import {
 import { fetchApi } from "@/lib/api"
 import { refreshBillingIssues } from "@/provider-billing/api"
 import { rememberOpeningPage, sourceKey } from "@/sources/api"
-import { coverSamePart, isOnPage, type Area, type PlacedArea } from "./areas"
+import {
+  coverSamePart,
+  isOnPage,
+  type Area,
+  type PagePlace,
+  type PlacedArea,
+} from "./areas"
 import {
   isWord,
   type NewFound,
@@ -58,10 +64,19 @@ export type ImagePage = {
   page: number
   /** `null` for an empty page. */
   image: PageImageFile | null
+  /** The areas of its image that cards were created from, whenever that was. */
+  rememberedAreas: Area[]
 }
 
 /** A page of a source, by the type the source has when it is read. */
 export type SourcePage = PdfPage | ImagePage
+
+/** Where areas on the page are, or `null` for an empty page, which has none. */
+function placeOf(page: SourcePage): PagePlace | null {
+  if (page.sourceType === "PDF")
+    return { page: page.page, fileName: page.fileName }
+  return page.image && { page: page.page, imageId: page.image.id }
+}
 
 /** The key of all pages of the source. */
 const sourcePagesKey = (sourceId: string) => ["source-page", sourceId]
@@ -269,26 +284,29 @@ export function useRememberAreas(sourceId: string) {
     onSuccess: (_, areas) => {
       queryClient.setQueriesData<SourcePage>(
         { queryKey: sourcePagesKey(sourceId) },
-        (page) =>
-          page?.sourceType === "PDF" ? withRemembered(page, areas) : page
+        (page) => page && withRemembered(page, areas)
       )
     },
   })
 }
 
 /** The page with those of `areas` that are on it among its remembered ones, each once. */
-const withRemembered = (page: PdfPage, areas: PlacedArea[]): PdfPage => ({
-  ...page,
-  rememberedAreas: areas
-    .filter((area) => isOnPage(area, page))
-    .reduce(
-      (remembered, { edges }) =>
-        remembered.some((other) => coverSamePart(edges, other))
-          ? remembered
-          : [...remembered, edges],
-      page.rememberedAreas
-    ),
-})
+function withRemembered(page: SourcePage, areas: PlacedArea[]): SourcePage {
+  const place = placeOf(page)
+  if (!place) return page
+  return {
+    ...page,
+    rememberedAreas: areas
+      .filter((area) => isOnPage(area, place))
+      .reduce(
+        (remembered, { edges }) =>
+          remembered.some((other) => coverSamePart(edges, other))
+            ? remembered
+            : [...remembered, edges],
+        page.rememberedAreas
+      ),
+  }
+}
 
 /** A new word that may be a duplicate, by the identifier its card would get. */
 export type Duplicate = {
@@ -478,7 +496,10 @@ export function useDeletePageImage(sourceId: string) {
   })
 }
 
-/** Has the page `page` of the image collection show the image, or none, if it is open. */
+/**
+ * Has the page `page` of the image collection show the image, or none, if it is open.
+ * Areas remembered on the image before are not on this one.
+ */
 function showImage(
   queryClient: QueryClient,
   sourceId: string,
@@ -489,7 +510,7 @@ function showImage(
     { queryKey: sourcePagesKey(sourceId) },
     (open) =>
       open?.sourceType === "IMAGES" && open.page === page
-        ? { ...open, image }
+        ? { ...open, image, rememberedAreas: [] }
         : open
   )
 }

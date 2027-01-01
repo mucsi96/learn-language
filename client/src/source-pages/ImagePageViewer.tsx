@@ -9,6 +9,7 @@ import {
   useAddPageImage,
   useDeletePageImage,
   type ImagePage,
+  type PageImageFile,
 } from "./api"
 import { CardMakingSteps } from "./CardMakingSteps"
 import { CardTypeField } from "./CardTypeField"
@@ -38,14 +39,15 @@ export function ImagePageViewer({
   page: ImagePage | undefined
   isLoading: boolean
 }) {
-  // What became of the picture of `page`. It belongs to one visit of the page: when
-  // the page is opened again, its picture is loaded anew.
+  const image = page?.image
+  // What became of the picture of `image`. It belongs to one visit of the page: when
+  // the page is opened again, it has another `image` and its picture is loaded anew.
+  // `page` itself also changes during a visit, when areas on it are remembered.
   const [picture, setPicture] = useState<{
-    page: ImagePage
+    image: PageImageFile
     outcome: "loaded" | "failed"
   } | null>(null)
-  const outcome = picture?.page === page ? picture?.outcome : undefined
-  const image = page?.image
+  const outcome = picture?.image === image ? picture?.outcome : undefined
   const pageArea = useRef<HTMLDivElement>(null)
   // Kept here, as the learner may turn to a page with an image during an upload.
   const upload = useAddPageImage(sourceId)
@@ -135,15 +137,16 @@ export function ImagePageViewer({
             key={image.id}
             page={page.page}
             image={image}
+            remembered={page.rememberedAreas}
             selected={cardMaking.selected}
             confirmed={cardMaking.confirmed}
             offersSelecting={cardMaking.offersSelecting}
             onSelect={cardMaking.select}
             onRemove={cardMaking.remove}
             isLoaded={outcome === "loaded"}
-            onLoad={() => setPicture({ page, outcome: "loaded" })}
+            onLoad={() => setPicture({ image, outcome: "loaded" })}
             onError={() => {
-              setPicture({ page, outcome: "failed" })
+              setPicture({ image, outcome: "failed" })
               reportFailure(new Error("The picture could not be shown."))
             }}
           />

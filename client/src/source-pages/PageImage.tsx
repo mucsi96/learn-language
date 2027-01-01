@@ -1,19 +1,21 @@
 import { cn } from "cn"
 import type { PageImageFile } from "./api"
-import { wholePicture, type PlacedArea } from "./areas"
+import { wholePicture, type Area, type PlacedArea } from "./areas"
 import { PageAreas } from "./PageAreas"
 import { useAreaDrag } from "./useAreaDrag"
 import type { ShownRequest } from "./useSourceWords"
 
 /**
  * The picture of the page `page`, as wide as the page and in its own proportions.
- * Until it `isLoaded` nothing of it is shown, not even the space it takes. Of the
- * source's `selected` and `confirmed` areas it outlines those on this picture. With
- * `offersSelecting` the learner can drag further areas over it.
+ * Until it `isLoaded` nothing of it is shown, not even the space it takes. It
+ * outlines the areas `remembered` on it, and those of the source's `selected` and
+ * `confirmed` areas that are on this picture. With `offersSelecting` the learner can
+ * drag further areas over it.
  */
 export function PageImage({
   page,
   image,
+  remembered,
   selected,
   confirmed,
   offersSelecting,
@@ -25,6 +27,7 @@ export function PageImage({
 }: {
   page: number
   image: PageImageFile
+  remembered: Area[]
   selected: PlacedArea[]
   confirmed: ShownRequest[]
   offersSelecting: boolean
@@ -57,7 +60,7 @@ export function PageImage({
       />
       <PageAreas
         page={{ ...place, ...wholePicture }}
-        remembered={[]}
+        remembered={remembered}
         confirmed={confirmed}
         selected={selected}
         dragged={dragged}
