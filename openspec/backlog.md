@@ -331,7 +331,7 @@ More control over images and audio, and hearing cards while studying.
 - [x] **F95 `image-sources` (new)** - Image collection sources: the learner builds a source from uploaded page images.
   - Scope: Image Collection source type for any card types; drop zone for PNG, JPG, GIF and WEBP pages; delete a page image; source type fixed when editing; the source switcher on the page viewer and the JSON page opens the pages of such a source. Selecting areas on page images comes in F109.
   - Notes: Depends on: F81, F94.
-- [ ] **F109 `page-card-extraction` (extend)** - Cards from page images: the learner selects areas on the pages of an image collection and creates cards from them, as on the pages of a PDF.
+- [~] **F109 `page-card-extraction` (extend)** - Cards from page images: the learner selects areas on the pages of an image collection and creates cards from them, as on the pages of a PDF.
   - Scope: selecting, "Card type", confirming and "Create N Cards" on page images for vocabulary, speech and grammar; areas selected on several page images of a source are extracted together, each from the picture as it is shown (also a photo taken sideways); page images have no text to highlight, so what was found shows in the number of cards to create; areas that became cards are remembered per page image and forgotten when it is deleted.
   - Notes: Depends on: F95, F84, F91, F93.
 - [ ] **F108 `media-retention` (extend)** - Remove unused documents.
