@@ -51,7 +51,7 @@ export type PhotoSentences = PhotoWork & {
  *
  * With `photoSentences` sentences are written from a photo instead of found in
  * areas. Once they are there they are treated alike, as a confirmed request
- * without areas.
+ * without areas, which `cancel` keeps.
  */
 export function useSourceWords(
   sourceId: string,

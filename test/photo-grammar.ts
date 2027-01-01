@@ -29,15 +29,17 @@ export const photoError = (page: Page) => banner(page).getByRole("alert");
 /** The button that makes cards for the new sentences, unlike the one in the banner, whose name also begins with "Create". */
 export const createCardsButton = (page: Page) => page.getByRole("button", { name: /^Create \d+ Cards$/ });
 
-/** Adds the image collection "Grammar A1" for grammar cards with `images` as its pages, at which Anna's `photo` waits. */
+/** Adds the image collection "Grammar A1" for grammar cards with `images` as its pages, in the source group `groupId` or in none, at which Anna's `photo` waits. */
 export async function createPhotoGrammarA1({
   images = [],
   photo = lektion,
+  groupId = null,
 }: {
   images?: PageImageFile[];
   photo?: PageImageFile & { capturedAt?: Date };
+  groupId?: string | null;
 } = {}): Promise<void> {
-  await createImageCollection({ id: "grammar-a1", name: "Grammar A1", cardTypes: "GRAMMAR", images });
+  await createImageCollection({ id: "grammar-a1", name: "Grammar A1", cardTypes: "GRAMMAR", images, groupId });
   await createPendingPhoto({ sourceId: "grammar-a1", ...photo });
 }
 
