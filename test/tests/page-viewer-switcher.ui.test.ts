@@ -4,7 +4,7 @@ import { createVocabularyCard } from "../cards.ts";
 import { addPdf, createBookSource, createPdfSource, createSource } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { confirmSelection, createGoetheA1, dragAround, expectAround, openPage9, selectedArea } from "../page-areas.ts";
-import { createTwoPageArbeitsblatt, picture } from "../page-images.ts";
+import { createArbeitsblatt, createTwoPageArbeitsblatt, dropZone, picture } from "../page-images.ts";
 import { pdfSaying, textbook } from "../pdf-making.ts";
 import { documentChoice, nextPage, openPages, pageField, pageText } from "../source-pages.ts";
 import { entry, placeholder, switcher, switchTo } from "../source-switcher.ts";
@@ -182,6 +182,17 @@ test("goes to an image collection and back", async ({ page }) => {
 
   await expect(pageText(page, "die Abfahrt")).toBeVisible();
   await expect(pageField(page)).toHaveValue("9");
+});
+
+test("opens an image collection that was never opened at page 1", async ({ page }) => {
+  await createGoetheA1();
+  await createArbeitsblatt();
+  await openPage9(page);
+
+  await switchTo(page, "Goethe A1", "Arbeitsblatt");
+
+  await expect(dropZone(page)).toBeVisible();
+  await expect(pageField(page)).toHaveValue("1");
 });
 
 test("switching back shows the page image shown last", async ({ page }) => {
