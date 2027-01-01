@@ -26,10 +26,14 @@ export type ShownRequest = Omit<ConfirmedRequest, "words"> & {
  * selected areas found, all of them together; when that fails, these areas are
  * gone. `cancel` clears all areas, also those whose words are still being found,
  * but brings no removed word back. `cardType` is the kind of cards the learner
- * chose with `chooseCardType` to make from the source, or `null`.
+ * chose with `chooseCardType` to make from the source, or `null`; vocabulary
+ * counts as chosen when the source gets further `cardTypes` while it has areas.
  */
-export function useSourceWords(sourceId: string) {
-  const { areas, dispatch, nextId } = useSourceAreas(sourceId)
+export function useSourceWords(
+  sourceId: string,
+  cardTypes: string[] | undefined
+) {
+  const { areas, dispatch, nextId } = useSourceAreas(sourceId, cardTypes)
   const { mutateAsync: findWords } = useFindWords(sourceId)
   const { selected, confirmed, removedWords, cardType } = areas
   const { data: cards } = useSourceCards(sourceId, confirmed.length > 0)

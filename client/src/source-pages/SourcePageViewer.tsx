@@ -78,7 +78,7 @@ export function SourcePageViewer({
     removeWords,
     cancel,
     confirm,
-  } = useSourceWords(sourceId)
+  } = useSourceWords(sourceId, source?.cardTypes)
   const creation = useCardCreation(sourceId)
   const review = useDuplicateReview({
     sourceId,

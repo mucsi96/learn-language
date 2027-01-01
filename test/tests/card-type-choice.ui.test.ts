@@ -4,7 +4,7 @@ import { aiRequests, answerDrafts, holdAnswers, refuseWork } from "../ai.ts";
 import { edges, expectNoSidewaysScrolling, expectWithinScreenWidth } from "../app.ts";
 import { closeProgress, createVocabularyCard } from "../cards.ts";
 import { completions, createCards } from "../creating-cards.ts";
-import { cardIds, createPdfSource, enableModels, getCard } from "../db.ts";
+import { cardIds, createPdfSource, enableModels, getCard, getSource } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import {
   abfahrtExample,
@@ -23,9 +23,11 @@ import {
   noCard,
   openMultiA1,
   openPage,
+  openPage9,
   selectedArea,
 } from "../page-areas.ts";
 import { makePdf, textbook } from "../pdf-making.ts";
+import { cardType, goToEdit, update } from "../pdf-sources.ts";
 import { openAiRefusal } from "../provider-billing.ts";
 import {
   cardTypeChoice,
@@ -73,6 +75,16 @@ async function findAber(page: Page): Promise<void> {
   await chooseVocabulary(page);
   await confirmAround(page, "aber");
   await expect(createButton(page)).toHaveText("Create 1 Cards");
+}
+
+/** Adds the card type "Grammar" to "Goethe A1" and opens its pages again, all without loading the app anew. */
+async function addGrammarAndReturn(page: Page): Promise<void> {
+  await goToEdit(page, "Goethe A1");
+  await cardType(page, "Grammar").check();
+  await update(page);
+  // The dialog closes before the change is stored.
+  await expect.poll(() => getSource("goethe-a1")).toMatchObject({ cardTypes: "VOCABULARY,GRAMMAR" });
+  await goToPagesOf(page, "Goethe A1");
 }
 
 test.beforeEach(() =>
@@ -357,4 +369,31 @@ test("reloading forgets it", async ({ page }) => {
   await page.reload();
 
   await expectNothingChosen(page);
+});
+
+test("Vocabulary counts as chosen for words found before", async ({ page }) => {
+  await findTranslated({ aber: "de" });
+  await createGoetheA1();
+  await openPage9(page);
+  await confirmAround(page, "aber");
+  await expect(createButton(page)).toHaveText("Create 1 Cards");
+
+  await addGrammarAndReturn(page);
+
+  await expectLocked(page);
+  await expect(pageText(page, "aber")).toHaveAccessibleDescription(noCard);
+  await expect(createButton(page)).toHaveText("Create 1 Cards");
+});
+
+test("Vocabulary counts as chosen for areas selected before", async ({ page }) => {
+  await createGoetheA1();
+  await openPage9(page);
+  await dragAround(page, "aber");
+  await expect(selectedArea(page, 1)).toBeVisible();
+
+  await addGrammarAndReturn(page);
+
+  await expectUnlocked(page);
+  await expect(selectedArea(page, 1)).toBeVisible();
+  await expect(confirmSelection(page)).toBeEnabled();
 });

@@ -1,8 +1,8 @@
 // The Sources page's dialogs for adding and editing a source, as they are filled in for a PDF source.
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { chooseOption } from "./app.ts";
 import { textbook } from "./pdf-making.ts";
-import { openActions } from "./source-pages.ts";
+import { goToSources, openActions, openActionsMenu } from "./source-pages.ts";
 
 export const addDialog = (page: Page) => page.getByRole("dialog", { name: "Add New Source", exact: true });
 export const editDialog = (page: Page) => page.getByRole("dialog", { name: "Edit Source", exact: true });
@@ -81,11 +81,21 @@ export async function addPdfSource(page: Page, source: NewPdfSource): Promise<vo
   await create(page);
 }
 
-/** Loads the Sources page and opens the Edit Source dialog of the source named `name`, once it shows its settings. */
-export async function openEdit(page: Page, name: string): Promise<void> {
-  const menu = await openActions(page, name);
+/** Chooses "Edit" in the actions menu of the source named `name` and waits until the dialog shows its settings. */
+async function chooseEdit(page: Page, menu: Locator, name: string): Promise<void> {
   await menu.getByRole("menuitem", { name: "Edit", exact: true }).click();
   await expect(nameField(page)).toHaveValue(name);
+}
+
+/** Loads the Sources page and opens the Edit Source dialog of the source named `name`, once it shows its settings. */
+export async function openEdit(page: Page, name: string): Promise<void> {
+  await chooseEdit(page, await openActions(page, name), name);
+}
+
+/** Goes to the Sources page without loading the app anew and opens the Edit Source dialog of the source named `name`. */
+export async function goToEdit(page: Page, name: string): Promise<void> {
+  await goToSources(page);
+  await chooseEdit(page, await openActionsMenu(page, name), name);
 }
 
 /** Saves the Edit Source dialog, which closes before the changes are stored. */
