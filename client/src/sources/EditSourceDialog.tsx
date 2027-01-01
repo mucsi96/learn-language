@@ -106,7 +106,11 @@ function EditSourceForm({
 
 /** A stored type can be missing or unknown, which is treated as JSON. */
 function knownSourceType(stored: SourceDetails["sourceType"]): SourceType {
-  return stored === "PDF" || stored === "EBOOK_DICTIONARY" ? stored : "JSON"
+  return stored === "PDF" ||
+    stored === "IMAGES" ||
+    stored === "EBOOK_DICTIONARY"
+    ? stored
+    : "JSON"
 }
 
 function formValues(source: SourceDetails): SourceFormValues {

@@ -1,4 +1,4 @@
-// The Sources page's dialogs for adding and editing a source, as they are filled in for a PDF source.
+// The Sources page's dialogs for adding and editing a source, with what they show for a source with pages.
 import { expect, type Locator, type Page } from "@playwright/test";
 import { chooseOption } from "./app.ts";
 import { textbook } from "./pdf-making.ts";
@@ -13,11 +13,16 @@ export const cardType = (page: Page, name: string) => sourceDialog(page).getByRo
 export const languageLevel = (page: Page) =>
   sourceDialog(page).getByRole("combobox", { name: "Language Level", exact: true });
 export const sourceType = (page: Page, name: string) => sourceDialog(page).getByRole("radio", { name, exact: true });
+/** Every source type the dialog offers. */
+export const sourceTypes = (page: Page) =>
+  sourceDialog(page).getByRole("radiogroup", { name: "Source Type", exact: true }).getByRole("radio");
 export const formatType = (page: Page) => sourceDialog(page).getByRole("combobox", { name: "Format Type", exact: true });
 const content = (page: Page) => sourceDialog(page).getByRole("group", { name: "Content", exact: true });
 export const pdfArea = (page: Page) => content(page).getByRole("group", { name: "PDF", exact: true });
 export const chosenFile = (page: Page, fileName: string) => pdfArea(page).getByText(fileName, { exact: true });
 export const startPage = (page: Page) => content(page).getByRole("spinbutton", { name: "Start Page", exact: true });
+export const typingPractice = (page: Page) =>
+  sourceDialog(page).getByRole("checkbox", { name: "Practice typing the answer", exact: true });
 export const createButton = (page: Page) => addDialog(page).getByRole("button", { name: "Create", exact: true });
 export const updateButton = (page: Page) => editDialog(page).getByRole("button", { name: "Update", exact: true });
 
