@@ -5,6 +5,7 @@ import { expect, test } from "../fixtures.ts";
 import { pdfSaying, textbook } from "../pdf-making.ts";
 import {
   addPdfButton,
+  cardTypeChoice,
   documentChoice,
   goToPage,
   loadingPage,
@@ -44,8 +45,8 @@ async function createGoetheA1({ secondPdf = a2 } = {}): Promise<void> {
 }
 
 /** Adds the PDF source "Kursbuch" with "Teil 1.pdf" of 29 pages and "Teil 2.pdf" of 3 pages. */
-async function createKursbuch(): Promise<void> {
-  await createPdfSource({ id: "kursbuch", name: "Kursbuch", fileName: "Teil 1.pdf", pdf: textbook(29) });
+async function createKursbuch(cardTypes = "VOCABULARY"): Promise<void> {
+  await createPdfSource({ id: "kursbuch", name: "Kursbuch", fileName: "Teil 1.pdf", pdf: textbook(29), cardTypes });
   await addPdf({ sourceId: "kursbuch", fileName: "Teil 2.pdf", pdf: teil2 });
 }
 
@@ -209,6 +210,45 @@ test("the controls fit a phone screen", async ({ page }) => {
     viewAllCards(page),
     addPdfButton(page),
   ]);
+});
+
+test("Card type comes before Document", async ({ page }) => {
+  await createKursbuch("VOCABULARY,GRAMMAR");
+
+  await page.goto("/sources/kursbuch/pages/1");
+
+  await expect(pageText(page, "Seite 1")).toBeVisible();
+  const main = page.getByRole("main");
+  const controls = main
+    .getByRole("combobox")
+    .or(main.getByRole("link"))
+    .or(main.getByRole("spinbutton"))
+    .or(main.getByRole("button"));
+  const names = ["Card type", "Document", "Previous page", "Page", "Next page", "View all cards", "Add PDF document"];
+  await expect(controls).toHaveCount(names.length);
+  for (const [index, name] of names.entries()) {
+    await expect(controls.nth(index)).toBeVisible();
+    await expect(controls.nth(index)).toHaveAccessibleName(name);
+  }
+});
+
+test("both choices fit a phone screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await createKursbuch("VOCABULARY,GRAMMAR");
+
+  await page.goto("/sources/kursbuch/pages/1");
+
+  await expect(pageText(page, "Seite 1")).toBeVisible();
+  await expectWithinScreenWidth(page, [
+    cardTypeChoice(page),
+    documentChoice(page),
+    previousPage(page),
+    pageField(page),
+    nextPage(page),
+    viewAllCards(page),
+    addPdfButton(page),
+  ]);
+  await expectNoSidewaysScrolling(page);
 });
 
 test("an address without a PDF opens the PDF shown last", async ({ page }) => {

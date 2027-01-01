@@ -6,7 +6,7 @@ import { createVocabularyCard } from "./cards.ts";
 import { addPdf, type AreaEdges, createPdfSource } from "./db.ts";
 import { makePdf, pdfSaying, textbook } from "./pdf-making.ts";
 import { pictureContent } from "./pictures.ts";
-import { expectPageOf, pageContent, pageText } from "./source-pages.ts";
+import { cardTypeChoice, expectPageOf, pageContent, pageText } from "./source-pages.ts";
 
 /** The description of a highlighted word without a card. */
 export const noCard = "Card does not exist";
@@ -61,15 +61,28 @@ export const look = async (text: Locator) => ({
 export const createGoetheA1 = (groupId: string | null = null) =>
   createPdfSource({ id: "goethe-a1", name: "Goethe A1", pdf: textbook(29), lastVisitedPage: 9, groupId });
 
+/** Adds the PDF source "Multi A1" for vocabulary and grammar with 29 pages, last visited at page 9. */
+export const createMultiA1 = () =>
+  createPdfSource({
+    id: "multi-a1",
+    name: "Multi A1",
+    pdf: textbook(29),
+    startPage: 9,
+    lastVisitedPage: 9,
+    cardTypes: "VOCABULARY,GRAMMAR",
+    formatType: "WORD_LIST_WITH_FORMS_AND_EXAMPLES",
+  });
+
 /**
  * Adds the PDF source "Kursbuch" with "der Apfel" in red on page 1 of "Teil 1.pdf" and "die Birne" in blue at the same
  * place of "Teil 2.pdf".
  */
-export async function createKursbuch(): Promise<void> {
+export async function createKursbuch(cardTypes = "VOCABULARY"): Promise<void> {
   const place = { x: 60, y: 100 };
   await createPdfSource({
     id: "kursbuch",
     name: "Kursbuch",
+    cardTypes,
     fileName: "Teil 1.pdf",
     pdf: makePdf([{ texts: [{ text: "der Apfel", color: "red", ...place }] }]),
   });
@@ -88,6 +101,12 @@ export async function openPage(page: Page, path: string, sourceName: string): Pr
 
 /** Opens page 9 of "Goethe A1". */
 export const openPage9 = (page: Page) => openPage(page, "/sources/goethe-a1/pages/9", "Goethe A1");
+
+/** Opens page 9 of "Multi A1" and waits for the choice of the card type. */
+export async function openMultiA1(page: Page): Promise<void> {
+  await openPage(page, "/sources/multi-a1/pages/9", "Multi A1");
+  await expect(cardTypeChoice(page)).toBeVisible();
+}
 
 /** Presses the mouse button at `start` and moves the pointer to `end`. */
 export async function startDrag(page: Page, start: Place, end: Place): Promise<void> {

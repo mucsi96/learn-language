@@ -19,7 +19,7 @@ import {
   startDrag,
 } from "../page-areas.ts";
 import { pdfSaying } from "../pdf-making.ts";
-import { nextPage, pageContent, pageText, scrollDown, scrolledDown } from "../source-pages.ts";
+import { cardTypeChoice, nextPage, pageContent, pageText, scrollDown, scrolledDown } from "../source-pages.ts";
 
 const aber = "aber";
 const absender = "der Absender";
@@ -234,6 +234,23 @@ test("a source for sentences offers no selecting", async ({ page }) => {
     formatType: null,
   });
   await openPage(page, "/sources/dialoge/pages/1", "Dialoge");
+
+  await dragAround(page, "Guten Tag!", "Wie geht es Ihnen?");
+
+  await expect(selectedArea(page, 1)).toHaveCount(0);
+  await expect(confirmSelection(page)).toHaveCount(0);
+});
+
+test("several card types without Vocabulary offer no selecting", async ({ page }) => {
+  await createPdfSource({
+    id: "dialoge",
+    name: "Dialoge",
+    pdf: pdfSaying(["Guten Tag!", "Wie geht es Ihnen?"]),
+    cardTypes: "SPEECH,GRAMMAR",
+    formatType: null,
+  });
+  await openPage(page, "/sources/dialoge/pages/1", "Dialoge");
+  await expect(cardTypeChoice(page)).toHaveCount(0);
 
   await dragAround(page, "Guten Tag!", "Wie geht es Ihnen?");
 

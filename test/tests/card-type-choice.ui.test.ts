@@ -1,0 +1,260 @@
+// Choosing the card type on the pages of a source that has several.
+import type { Page } from "@playwright/test";
+import { aiRequests } from "../ai.ts";
+import { edges, expectNoSidewaysScrolling, expectWithinScreenWidth } from "../app.ts";
+import { createVocabularyCard } from "../cards.ts";
+import { createPdfSource, enableModels } from "../db.ts";
+import { expect, test } from "../fixtures.ts";
+import {
+  abfahrtExample,
+  cancelSelection,
+  confirmAround,
+  confirmSelection,
+  createButton,
+  createGoetheA1,
+  createKursbuch,
+  createMultiA1,
+  dragAround,
+  expectAround,
+  extractedRegions,
+  findTranslated,
+  noCard,
+  openMultiA1,
+  openPage,
+  selectedArea,
+} from "../page-areas.ts";
+import { makePdf, textbook } from "../pdf-making.ts";
+import {
+  cardTypeChoice,
+  documentChoice,
+  expectPageOf,
+  goToPagesOf,
+  nextPage,
+  openPages,
+  pageContent,
+  pageText,
+} from "../source-pages.ts";
+
+const model = "gpt-5.6-sol";
+
+const offeredTypes = (page: Page) => cardTypeChoice(page).getByRole("option");
+const typeMissing = (page: Page) => page.getByText("Select a card type first", { exact: true });
+
+const chooseVocabulary = (page: Page) => cardTypeChoice(page).selectOption("Vocabulary");
+
+/** Checks that the choice shows "Vocabulary". */
+const expectVocabularyChosen = (page: Page) =>
+  expect(cardTypeChoice(page).getByRole("option", { selected: true })).toHaveText("Vocabulary");
+
+/** Checks that the choice is there and shows none of the card types. */
+const expectNothingChosen = (page: Page) => expect(cardTypeChoice(page)).toHaveValue("");
+
+test.beforeEach(() =>
+  enableModels([
+    { model, task: "EXTRACTION", primary: true },
+    { model, task: "TRANSLATION", primary: true },
+  ]),
+);
+
+test("lists the source's card types, of which only Vocabulary is available", async ({ page }) => {
+  await createPdfSource({
+    id: "alles-a1",
+    name: "Alles A1",
+    pdf: textbook(29),
+    lastVisitedPage: 9,
+    // Not in the order they are offered.
+    cardTypes: "SIMPLE,GRAMMAR,SPEECH,VOCABULARY",
+  });
+  await createMultiA1();
+
+  await openPages(page, "Alles A1");
+
+  await expectNothingChosen(page);
+  await expect(offeredTypes(page)).toHaveText(["Vocabulary", "Speech", "Grammar", "Simple"]);
+  await expect(offeredTypes(page).nth(0)).toBeEnabled();
+  for (const index of [1, 2, 3]) await expect(offeredTypes(page).nth(index)).toBeDisabled();
+
+  await openMultiA1(page);
+
+  await expect(offeredTypes(page)).toHaveText(["Vocabulary", "Grammar"]);
+
+  await chooseVocabulary(page);
+
+  await expectVocabularyChosen(page);
+  expect(await aiRequests()).toEqual([]);
+});
+
+test("a source with one card type needs no choice", async ({ page }) => {
+  await createGoetheA1();
+
+  await openPages(page, "Goethe A1");
+
+  await expectPageOf(page, "Goethe A1");
+  await expect(cardTypeChoice(page)).toHaveCount(0);
+
+  await dragAround(page, "aber", abfahrtExample);
+
+  await expect(confirmSelection(page)).toBeVisible();
+  await expect(confirmSelection(page)).toBeEnabled();
+});
+
+test("confirming needs a card type", async ({ page }) => {
+  await findTranslated({ aber: "de" });
+  await createMultiA1();
+  await openPages(page, "Multi A1");
+  await expect(cardTypeChoice(page)).toBeVisible();
+  await expect(pageContent(page)).toBeVisible();
+
+  await dragAround(page, "aber", abfahrtExample);
+
+  await expectAround(selectedArea(page, 1), [pageText(page, "aber"), pageText(page, abfahrtExample)]);
+  await expect(confirmSelection(page)).toContainText("1");
+  await expect(confirmSelection(page)).toBeDisabled();
+  await expect(typeMissing(page)).toBeVisible();
+  await expect(confirmSelection(page)).toHaveAccessibleDescription("Select a card type first");
+
+  await chooseVocabulary(page);
+
+  await expect(confirmSelection(page)).toBeEnabled();
+  await expect(selectedArea(page, 1)).toBeVisible();
+  await expect(typeMissing(page)).toHaveCount(0);
+
+  await confirmSelection(page).click();
+
+  await expect(pageText(page, "aber")).toHaveAccessibleDescription(noCard);
+  await expect(createButton(page)).toHaveText("Create 1 Cards");
+  await expectVocabularyChosen(page);
+});
+
+test("areas can be cancelled without a card type", async ({ page }) => {
+  await createMultiA1();
+  await openMultiA1(page);
+  await dragAround(page, "aber");
+  await expect(selectedArea(page, 1)).toBeVisible();
+  await expect(typeMissing(page)).toBeVisible();
+
+  await cancelSelection(page).click();
+
+  await expect(selectedArea(page, 1)).toHaveCount(0);
+  await expect(confirmSelection(page)).toHaveCount(0);
+  await expect(typeMissing(page)).toHaveCount(0);
+});
+
+test("the choice and the buttons fit a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await createMultiA1();
+  await openMultiA1(page);
+  await dragAround(page, "aber");
+  await expect(selectedArea(page, 1)).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  await expectWithinScreenWidth(page, [cardTypeChoice(page)]);
+  await expectNoSidewaysScrolling(page);
+
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+
+  for (const element of [confirmSelection(page), cancelSelection(page), typeMissing(page)]) {
+    await expect(element).toBeInViewport({ ratio: 1 });
+  }
+  // The text is the topmost of them, and leaves the end of the page readable.
+  await expect
+    .poll(async () => (await edges(typeMissing(page))).top - (await edges(pageContent(page))).bottom)
+    .toBeGreaterThan(0);
+});
+
+test("is kept while turning pages", async ({ page }) => {
+  await createPdfSource({
+    id: "selection-test",
+    name: "Selection Test",
+    cardTypes: "VOCABULARY,GRAMMAR",
+    pdf: makePdf([
+      {
+        width: 600,
+        height: 800,
+        texts: ["aber", "abfahren", "Abfahrt", "Absender", "Achtung", "Adresse"].map((text, line) => ({
+          text,
+          x: 60,
+          y: 100 + 30 * line,
+        })),
+      },
+      {
+        width: 800,
+        height: 800,
+        // The second word ends further right, so that the area around both reaches beyond the first.
+        texts: [
+          { text: "ankommen", x: 60, y: 100 },
+          { text: "Ankunft", x: 90, y: 130 },
+        ],
+      },
+    ]),
+  });
+  await createVocabularyCard({ id: "aber-de", word: "aber", hungarian: "de", sourceId: "selection-test" });
+  await findTranslated({
+    aber: "de",
+    abfahren: "elindulni",
+    Abfahrt: "indulás",
+    Absender: "feladó",
+    Achtung: "figyelem",
+    Adresse: "cím",
+  });
+  await openPage(page, "/sources/selection-test/pages/1", "Selection Test");
+  await chooseVocabulary(page);
+
+  await confirmAround(page, "aber", "Adresse");
+
+  await expect(createButton(page)).toHaveText("Create 5 Cards");
+
+  await nextPage(page).click();
+
+  await expect(pageText(page, "ankommen")).toBeVisible();
+  await expectVocabularyChosen(page);
+
+  await findTranslated({ ankommen: "megérkezni", Ankunft: "érkezés" });
+  await confirmAround(page, "ankommen", "Ankunft");
+
+  await expect(createButton(page)).toHaveText("Create 7 Cards");
+  await expect(pageText(page, "ankommen")).toHaveAccessibleDescription(noCard);
+  await expect(extractedRegions(page)).toHaveCount(1);
+  const [region, word] = [await edges(extractedRegions(page)), await edges(pageText(page, "ankommen"))];
+  expect(region.left).toBeLessThan(word.left);
+  expect(region.top).toBeLessThan(word.top);
+  expect(region.right).toBeGreaterThan(word.right);
+});
+
+test("is kept in another PDF of the source", async ({ page }) => {
+  await createKursbuch("VOCABULARY,GRAMMAR");
+  await openPage(page, "/sources/kursbuch/pages/1?pdf=Teil+1.pdf", "Kursbuch");
+  await chooseVocabulary(page);
+
+  await documentChoice(page).selectOption("Teil 2.pdf");
+
+  await expect(pageText(page, "die Birne")).toBeVisible();
+  await expectVocabularyChosen(page);
+});
+
+test("each source has its own", async ({ page }) => {
+  await createMultiA1();
+  await createPdfSource({ id: "multi-a2", name: "Multi A2", pdf: textbook(29), cardTypes: "VOCABULARY,GRAMMAR" });
+  await openMultiA1(page);
+  await chooseVocabulary(page);
+
+  await goToPagesOf(page, "Multi A2");
+
+  await expectNothingChosen(page);
+
+  await goToPagesOf(page, "Multi A1");
+
+  await expectVocabularyChosen(page);
+});
+
+test("reloading forgets it", async ({ page }) => {
+  await createMultiA1();
+  await openMultiA1(page);
+  await chooseVocabulary(page);
+  await expectVocabularyChosen(page);
+
+  await page.reload();
+
+  await expectNothingChosen(page);
+});

@@ -3,6 +3,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { cn } from "cn"
 import { useState } from "react"
 import { cardsPagePath } from "@/cards/api"
+import { cardTypeOrder } from "@/cards/card-import"
 import { CompletionDialog } from "@/cards/CompletionDialog"
 import { AppLink } from "@/components/nav-link"
 import { buttonVariants } from "@/components/ui/button"
@@ -12,6 +13,7 @@ import { pageTitle } from "@/lib/title"
 import { useSource } from "@/sources/api"
 import { AddPdfButton } from "./AddPdfButton"
 import { sourcePagePath, useSourcePage } from "./api"
+import { CardTypeField } from "./CardTypeField"
 import { DocumentField } from "./DocumentField"
 import { DuplicatesDialog } from "./DuplicatesDialog"
 import { PageContent } from "./PageContent"
@@ -58,13 +60,19 @@ export function SourcePageViewer({
   const pathOfPage = (page: number) => sourcePagePath(sourceId, page, linkedPdf)
   const openPdf = (fileName: string) =>
     navigate(sourcePagePath(sourceId, 1, fileName))
-  const isForVocabularyOnly =
-    source?.cardTypes.length === 1 && source.cardTypes[0] === "VOCABULARY"
+  const cardTypes = cardTypeOrder.filter((type) =>
+    source?.cardTypes.includes(type)
+  )
+  const offersSelecting =
+    source?.sourceType === "PDF" && cardTypes.includes("VOCABULARY")
+  const offersCardTypes = offersSelecting && cardTypes.length > 1
   const {
     selected,
     confirmed,
     newWords,
+    cardType,
     isFinding,
+    chooseCardType,
     select,
     remove,
     removeWords,
@@ -94,6 +102,13 @@ export function SourcePageViewer({
         {source?.name ?? sourceId}
       </h1>
       <div className="flex flex-wrap items-center gap-2">
+        {offersCardTypes && (
+          <CardTypeField
+            offered={cardTypes}
+            chosen={cardType}
+            onChoose={chooseCardType}
+          />
+        )}
         {hasSeveralPdfs && (
           <DocumentField
             fileNames={fileNames}
@@ -152,7 +167,7 @@ export function SourcePageViewer({
           page={shownPage}
           selected={selected}
           confirmed={confirmed}
-          offersSelecting={isForVocabularyOnly}
+          offersSelecting={offersSelecting}
           onSelect={select}
           onRemove={remove}
           onRemoveWord={(cardId) => removeWords([cardId])}
@@ -161,6 +176,7 @@ export function SourcePageViewer({
       {/* For the areas of all pages, so also while none is shown. */}
       <SelectionBar
         selectedCount={selected.length}
+        needsCardType={offersCardTypes && cardType === null}
         newWordCount={creation.isCreating ? 0 : newWords.length}
         room={room}
         isFinding={isFinding}

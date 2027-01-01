@@ -1,0 +1,43 @@
+import { cardTypes, type CardType } from "@/cards/card-import"
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+
+/**
+ * The choice "Card type" between the `offered` card types of a source. Only
+ * vocabulary can be made from a page, so the others are listed as unavailable.
+ * It asks for one while none is `chosen`.
+ *
+ * A native select for the same reason as the choice "Document" beside it.
+ */
+export function CardTypeField({
+  offered,
+  chosen,
+  onChoose,
+}: {
+  offered: CardType[]
+  chosen: CardType | null
+  onChoose: (cardType: CardType) => void
+}) {
+  return (
+    <NativeSelect
+      aria-label="Card type"
+      value={chosen ?? ""}
+      onChange={(event) => onChoose(event.target.value as CardType)}
+      className="w-full sm:w-52"
+    >
+      {chosen === null && (
+        <NativeSelectOption value="" hidden disabled>
+          Choose a card type
+        </NativeSelectOption>
+      )}
+      {offered.map((type) => (
+        <NativeSelectOption
+          key={type}
+          value={type}
+          disabled={type !== "VOCABULARY"}
+        >
+          {cardTypes[type].label}
+        </NativeSelectOption>
+      ))}
+    </NativeSelect>
+  )
+}
