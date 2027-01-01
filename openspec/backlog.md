@@ -337,7 +337,7 @@ More control over images and audio, and hearing cards while studying.
 - [x] **F108 `media-retention` (extend)** - Remove unused documents.
   - Scope: on start the product deletes uploaded PDFs and page images that belong to no source; those of existing sources stay; when no source has any document, nothing is deleted.
   - Notes: Depends on: F80, F81, F95.
-- [ ] **F96 `page-card-extraction` (extend)** - Flowing text and known words on a page.
+- [~] **F96 `page-card-extraction` (extend)** - Flowing text and known words on a page.
   - Scope: for flowing text, extracted items appear as chips with "Add to known words" and "Ignore once"; they list the words found on all pages of the source, each once and in the order found, whichever page is shown, also for page images.
   - Notes: Depends on: F109, F84.
 - [ ] **F97 `photo-grammar` (new)** - Grammar cards from a phone photo.
