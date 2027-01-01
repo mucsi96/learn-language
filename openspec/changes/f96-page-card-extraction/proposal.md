@@ -13,15 +13,17 @@ those not worth a card before creating any.
   and page images alike. The list covers all pages of the source, whichever is shown.
 - Clicking a chip offers "Add to known words", which remembers the word as known for good, and "Ignore once", which
   leaves it out until the app is reloaded. Either way it gets no card.
-- Sentences found on such a source are listed too, with "Ignore once".
+- Sentences found on such a source are listed too, with the same two actions.
 
 Deliberate decisions:
 
 - The chips are exactly the words that "Create N Cards" counts. Words that have a card, are known or could not be
   translated have no chip.
 - "Ignore once" does the same as "Remove" on a possible duplicate, and lasts as long.
-- Sentences don't offer "Add to known words": known words are single words and expressions, and sentences are never
-  left out because of them.
+- A sentence added to the known words gets no card now, but is found again after the app is reloaded: known words never
+  leave out sentences.
+- A word or sentence with a comma is added whole. On the "Known Words" page, the text after the first comma of a line is
+  the translation; here it belongs to the word, so that the word is recognised as known the next time it is found.
 - A chip stands for a word with one meaning. Sorting out one meaning leaves a chip for another meaning in place.
 - Word lists show no chips. Their words are highlighted where they are printed.
 - Many chips scroll inside their own part, so that they never hide the page or the buttons for confirming and creating.
@@ -35,7 +37,7 @@ None.
 ### Modified Capabilities
 
 - `page-card-extraction`: new words found in flowing text are listed as chips, from which the learner can add a word to
-  the known words or ignore it; such words no longer count as new.
+  the known words or ignore it; such words no longer count as new. The same goes for sentences.
 
 ## Impact
 

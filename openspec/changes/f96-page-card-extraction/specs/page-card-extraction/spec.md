@@ -91,8 +91,8 @@ screen's height; further chips are reached by scrolling inside it. The end of th
 
 ### Requirement: Actions of an extracted item
 
-Clicking the chip of a word SHALL open a menu with "Add to known words" and "Ignore once". Closing it in any other way,
-such as with Escape, SHALL change nothing. The menu SHALL work with the keyboard too.
+Clicking a chip, of a word or a sentence, SHALL open a menu with "Add to known words" and "Ignore once". Closing it in
+any other way, such as with Escape, SHALL change nothing. The menu SHALL work with the keyboard too.
 
 #### Scenario: Closing the menu
 
@@ -215,7 +215,7 @@ of "Removing a possible duplicate" and "How long a word stays removed". A word r
 
 Sentences found in a source with the format type "Flowing text", also one that is remembered as flowing text because it
 has no vocabulary cards (see `source-management`), SHALL be listed as chips by the same rules, those with gaps with their
-square brackets. Their menu SHALL offer only "Ignore once". A long sentence SHALL NOT make the page scroll sideways.
+square brackets. Their menu SHALL offer the same two entries. A long sentence SHALL NOT make the page scroll sideways.
 
 #### Scenario: Ignoring a sentence
 
@@ -223,7 +223,7 @@ square brackets. Their menu SHALL offer only "Ignore once". A long sentence SHAL
 - **WHEN** the learner selects an area of the picture, clicks "Confirm selection" and "gpt-5.6-sol" finds "Hören Sie." and "Wie heißt das Lied?"
 - **THEN** "Extracted items" has exactly the chips "Hören Sie." and "Wie heißt das Lied?", in this order
 - **WHEN** the learner clicks the chip "Hören Sie."
-- **THEN** a menu with exactly "Ignore once" is shown
+- **THEN** a menu with exactly "Add to known words" and "Ignore once" is shown
 - **WHEN** the learner clicks "Ignore once" and then "Create 1 Cards", and "gpt-5.6-sol" gives every answer it is asked for
 - **THEN** dialoge holds exactly one card, the sentence card d1a5463f2d36ff61 for "Wie heißt das Lied?"
 
@@ -238,6 +238,28 @@ square brackets. Their menu SHALL offer only "Ignore once". A long sentence SHAL
 - **GIVEN** a signed-in learner with "gpt-5.6-sol" as the only enabled and primary model of every AI task, on page 9 of the PDF source "Multi A1" (identifier multi-a1, card types Vocabulary and Speech, format type word list with examples) without cards
 - **WHEN** the learner chooses "Speech" as "Card type", selects an area, clicks "Confirm selection" and "gpt-5.6-sol" finds "Vor der Abfahrt rufe ich an."
 - **THEN** the button "Create 1 Cards" is shown and no region "Extracted items"
+
+### Requirement: Adding a sentence to the known words
+
+"Add to known words" on the chip of a sentence SHALL do the same as for a word (see "Adding an extracted item to the
+known words" and "When adding to the known words fails"): the whole sentence is added as its chip reads, in lowercase.
+Known words SHALL NOT leave out sentences (see "Rules for words that do not apply to sentences"), so an added sentence
+SHALL be found again once the app is reloaded.
+
+#### Scenario: An added sentence is found again after a reload
+
+- **GIVEN** a signed-in learner without known words, with "gpt-5.6-sol" as the only enabled and primary model of every AI task, on page 1 of the image collection "Dialoge" (identifier dialoge, card type Speech, format type flowing text) without cards, with the page image "eins.png", who has confirmed an area in which "Hören Sie." and "Wie heißt das Lied?" were found
+- **WHEN** the learner clicks the chip "Hören Sie." and then "Add to known words"
+- **THEN** "Wie heißt das Lied?" is the only chip, and the button "Create 1 Cards" is shown
+- **AND** the product remembers exactly one known word, "hören sie.", without a translation
+- **WHEN** the learner reloads the page, selects an area, clicks "Confirm selection" and "gpt-5.6-sol" finds "Hören Sie." and "Wie heißt das Lied?"
+- **THEN** "Extracted items" has exactly the chips "Hören Sie." and "Wie heißt das Lied?", in this order, and the button "Create 2 Cards" is shown
+
+#### Scenario: Adding a sentence with a gap and a comma
+
+- **GIVEN** a signed-in learner without known words, with "gpt-5.6-sol" as the only enabled and primary model of every AI task, on page 1 of the PDF source "Grammatik" (identifier grammatik, card type Grammar, format type flowing text) without cards, who has confirmed an area in which "Ja, das [ist] Paco." was found
+- **WHEN** the learner clicks the chip "Ja, das [ist] Paco." and then "Add to known words"
+- **THEN** the product remembers exactly one known word, "ja, das [ist] paco.", without a translation, and no region "Extracted items" is shown
 
 ## MODIFIED Requirements
 
