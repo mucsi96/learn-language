@@ -28,8 +28,10 @@ export function CardMakingSteps({
   function removeItem(cardId: string) {
     // At once, as the chip's menu keeps the focus to itself until it is gone.
     flushSync(() => extractedItems.onRemove(cardId))
-    // The keyboard must not start again at the top when the chip used is gone.
-    dock.current?.focus({ preventScroll: true })
+    // The keyboard must not start again at the top when the chip that had the focus
+    // is gone. The learner may have moved on while the word was being saved.
+    if (document.activeElement === document.body)
+      dock.current?.focus({ preventScroll: true })
   }
   return (
     <>

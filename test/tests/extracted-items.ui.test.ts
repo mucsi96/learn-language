@@ -1,7 +1,15 @@
 // The chips of the new words found in flowing text, and what the learner can do with them.
 import type { Page } from "@playwright/test";
 import { answerDrafts, answerDuplicates, findWords } from "../ai.ts";
-import { edges, expectNoSidewaysScrolling, expectReadableTogether } from "../app.ts";
+import {
+  edges,
+  expectNoSidewaysScrolling,
+  expectReadableTogether,
+  goWithinApp,
+  holdBack,
+  tableColumns,
+} from "../app.ts";
+import { notifications } from "../audio-making.ts";
 import { closeProgress, createVocabularyCard } from "../cards.ts";
 import { createCards } from "../creating-cards.ts";
 import {
@@ -12,7 +20,15 @@ import {
   enableForEveryTask,
   knownWords,
 } from "../db.ts";
-import { chips, chooseFor, extractedItems, findOnLesebuch, openLesebuch } from "../extracted-items.ts";
+import {
+  addToKnownWords,
+  chips,
+  chooseFor,
+  extractedItems,
+  findOnLesebuch,
+  menuEntries,
+  openLesebuch,
+} from "../extracted-items.ts";
 import { expect, test } from "../fixtures.ts";
 import {
   cancelSelection,
@@ -23,13 +39,15 @@ import {
   duplicateButton,
   extractedRegions,
   findTranslated,
+  highlighted,
   loadingRegions,
   noCard,
+  openPage,
   openPage9,
 } from "../page-areas.ts";
 import { confirmOnPicture, openArbeitsblatt } from "../page-image-areas.ts";
 import { createArbeitsblatt, createTwoPageArbeitsblatt, dropZone, picture, pickImage } from "../page-images.ts";
-import { textbook } from "../pdf-making.ts";
+import { pdfSaying, textbook } from "../pdf-making.ts";
 import { redPicture } from "../pictures.ts";
 import {
   expectPageOf,
@@ -231,6 +249,21 @@ test("many chips scroll in their own part on a phone", async ({ page }) => {
   await expect(extractedItems(page)).toBeInViewport({ ratio: 1 });
 });
 
+test("Escape closes the menu and changes nothing", async ({ page }) => {
+  await findOnLesebuch(page);
+
+  await chips(page).first().click();
+
+  await expect(menuEntries(page)).toHaveText(["Add to known words", "Ignore once"]);
+
+  await page.keyboard.press("Escape");
+
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(chips(page)).toHaveText(["hören", "das Lied"]);
+  await expect(createButton(page)).toHaveText("Create 2 Cards");
+  expect(await knownWords()).toEqual([]);
+});
+
 test("ignores a word with the keyboard", async ({ page }) => {
   await findOnLesebuch(page);
 
@@ -250,6 +283,128 @@ test("ignores a word with the keyboard", async ({ page }) => {
   await page.keyboard.press("Tab");
 
   await expect(chips(page)).toBeFocused();
+});
+
+test("adds a word to the known words", async ({ page }) => {
+  await findOnPickedImage(page, "known-words-source", "Known Words Source");
+
+  await chooseFor(page, "hören", addToKnownWords);
+
+  await expect(chips(page)).toHaveText(["das Lied"]);
+  await expect(createButton(page)).toHaveText("Create 1 Cards");
+  expect(await knownWords()).toEqual([{ word: "hören", hungarianTranslation: null }]);
+});
+
+test("adds a noun with its article", async ({ page }) => {
+  await findTranslated({ hören: "hallani", "das Lied": "dal" });
+  await createPdfSource({
+    id: "lesebuch",
+    name: "Lesebuch",
+    formatType: "FLOWING_TEXT",
+    pdf: pdfSaying(["hören", "das Lied"]),
+  });
+  await openPage(page, "/sources/lesebuch/pages/1", "Lesebuch");
+  await confirmAround(page, "hören", "das Lied");
+  await expect(highlighted(page, noCard)).toHaveText(["hören", "das Lied"]);
+
+  await chooseFor(page, "das Lied", addToKnownWords);
+
+  await expect(highlighted(page)).toHaveText(["hören"]);
+  await expect(pageText(page, "hören")).toHaveAccessibleDescription(noCard);
+
+  await goWithinApp(page, "/settings/known-words");
+
+  await expect(page.getByRole("heading", { name: "Known Words (1)", exact: true })).toBeVisible();
+  await expect
+    .poll(() => tableColumns(page.getByRole("table"), ["German", "Hungarian"]))
+    .toEqual([{ German: "das lied", Hungarian: "-" }]);
+});
+
+test("adds an expression with a comma as a whole", async ({ page }) => {
+  await findTranslated({ "nicht nur, sondern auch": "nem csak, hanem is" });
+  await openLesebuch(page, "nicht nur, sondern auch");
+  await confirmAround(page, "nicht nur, sondern auch");
+
+  await chooseFor(page, "nicht nur, sondern auch", addToKnownWords);
+
+  await expect(extractedItems(page)).toHaveCount(0);
+  expect(await knownWords()).toEqual([{ word: "nicht nur, sondern auch", hungarianTranslation: null }]);
+});
+
+test("a word that is known by then keeps its translation", async ({ page }) => {
+  await findOnLesebuch(page);
+  await createKnownWords([{ word: "hören", hungarianTranslation: "hall" }]);
+
+  await chooseFor(page, "hören", addToKnownWords);
+
+  await expect(chips(page)).toHaveText(["das Lied"]);
+  await expect(page.getByText("An error occurred.")).toHaveCount(0);
+  expect(await knownWords()).toEqual([{ word: "hören", hungarianTranslation: "hall" }]);
+});
+
+test("an added word is left out after a reload", async ({ page }) => {
+  await findOnLesebuch(page);
+  await chooseFor(page, "hören", addToKnownWords);
+  await expect(chips(page)).toHaveText(["das Lied"]);
+
+  await page.reload();
+  await expectPageOf(page, "Lesebuch");
+  await confirmAround(page, "hören");
+
+  await expect(chips(page)).toHaveText(["das Lied"]);
+  await expect(createButton(page)).toHaveText("Create 1 Cards");
+});
+
+test("a word that could not be added can be tried again", async ({ page }) => {
+  await page.clock.install();
+  await findOnLesebuch(page);
+  await page.route(
+    "**/api/known-words/word",
+    (route) => route.fulfill({ status: 503, json: { error: "Service unavailable" } }),
+    { times: 1 },
+  );
+
+  await chooseFor(page, "hören", addToKnownWords);
+
+  await expect(notifications(page).getByRole("listitem")).toHaveText(/^An error occurred\.\s*Service unavailable$/);
+  await expect(chips(page)).toHaveText(["hören", "das Lied"]);
+  await expect(createButton(page)).toHaveText("Create 2 Cards");
+  expect(await knownWords()).toEqual([]);
+
+  // The notification, which may lie over the chips, goes away by itself.
+  await page.clock.runFor(5000);
+  await expect(notifications(page).getByRole("listitem")).toHaveCount(0);
+  await chooseFor(page, "hören", addToKnownWords);
+
+  await expect(chips(page)).toHaveText(["das Lied"]);
+  expect(await knownWords()).toEqual([{ word: "hören", hungarianTranslation: null }]);
+});
+
+test("after adding a word the keyboard goes on from where the learner is", async ({ page }) => {
+  await findOnLesebuch(page);
+
+  await chips(page).first().focus();
+  await page.keyboard.press("Enter");
+  await expect(menuEntries(page).first()).toBeFocused();
+  await page.keyboard.press("Enter");
+
+  await expect(chips(page)).toHaveText(["das Lied"]);
+  await page.keyboard.press("Tab");
+  await expect(createButton(page)).toBeFocused();
+
+  // The learner selects another area and moves on to its buttons while the next word is being saved.
+  await dragAround(page, "Seite 1");
+  const answer = await holdBack(page, "**/api/known-words/word");
+  await chooseFor(page, "das Lied", addToKnownWords);
+  await cancelSelection(page).focus();
+  answer();
+
+  await expect(extractedItems(page)).toHaveCount(0);
+  await expect(cancelSelection(page)).toBeFocused();
+  expect(await knownWords()).toEqual([
+    { word: "das lied", hungarianTranslation: null },
+    { word: "hören", hungarianTranslation: null },
+  ]);
 });
 
 test("ignores a word once", async ({ page }) => {

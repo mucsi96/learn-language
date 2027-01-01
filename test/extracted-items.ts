@@ -8,6 +8,11 @@ export const extractedItems = (page: Page) => page.getByRole("region", { name: "
 /** All chips, in their order. */
 export const chips = (page: Page) => extractedItems(page).getByRole("button");
 
+/** The entries of the menu that a chip opens. */
+export const menuEntries = (page: Page) => page.getByRole("menu").getByRole("menuitem");
+/** The entry that remembers what the chip reads as known. */
+export const addToKnownWords = "Add to known words";
+
 /** Clicks the first chip that reads `chip` and chooses `entry` in its menu. */
 export async function chooseFor(page: Page, chip: string, entry: string): Promise<void> {
   await extractedItems(page).getByRole("button", { name: chip, exact: true }).first().click();
