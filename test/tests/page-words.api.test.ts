@@ -1,6 +1,6 @@
 // The server's own checks of finding words on a page: learners and requests the page viewer never lets through.
 import { beforeEach, expect, test } from "vitest";
-import { aiRequests, answerWords, wordRequests } from "../ai.ts";
+import { aiRequests, answerDrafts, answerWords, wordRequests } from "../ai.ts";
 import { getAccessToken, getReaderAccessToken } from "../auth.ts";
 import { createVocabularyCard } from "../cards.ts";
 import { createPdfSource, enableModels, rememberedCalls } from "../db.ts";
@@ -66,6 +66,11 @@ beforeEach(async () => {
 });
 
 test("refuses to find words without permission to create decks", async () => {
+  await enableModels([{ model: "gpt-5.6-sol", task: "TRANSLATION", primary: true }]);
+  await answerDrafts({
+    hungarian: { "die Abfahrt": "az indulás", "Vor der Abfahrt rufe ich an.": "Indulás előtt felhívlak." },
+  });
+
   const refused = await findWords(wordsOfPage9, await getReaderAccessToken());
 
   expect(refused.status).toBe(403);
@@ -76,11 +81,15 @@ test("refuses to find words without permission to create decks", async () => {
   const allowed = await findWords(wordsOfPage9, await getAccessToken());
 
   expect(allowed.status).toBe(200);
-  expect(await allowed.json()).toEqual({ words: [{ ...foundAbfahrt, cardId: null }] });
+  const translation = { cardId: "abfahrt-indulas", word: "az indulás", examples: ["Indulás előtt felhívlak."] };
+  expect(await allowed.json()).toEqual({ words: [{ ...foundAbfahrt, translation }] });
   const requests = await wordRequests();
   expect(requests).toMatchObject([{ model: "gpt-5.6-sol", pictures: [{ mimeType: "image/png" }] }]);
   expect(requests[0].pictures.map(({ data }) => pngSize(data))).toEqual([{ width: 400, height: 100 }]);
-  expect(await rememberedCalls()).toEqual([{ model: "gpt-5.6-sol", type: "CHAT", task: "EXTRACTION" }]);
+  expect(await rememberedCalls()).toEqual([
+    { model: "gpt-5.6-sol", type: "CHAT", task: "EXTRACTION" },
+    { model: "gpt-5.6-sol", type: "CHAT", task: "TRANSLATION" },
+  ]);
 });
 
 test("refuses requests that make no sense", async () => {

@@ -77,8 +77,11 @@ export function useSourcePage(
 export type FoundWord = {
   /** In its dictionary form; a noun has its article. */
   word: string
-  /** The identifier its card has, if there is one; `null` when the word could not be translated. */
-  cardId: string | null
+  /** `null` when the word could not be translated. */
+  translation: {
+    /** The identifier the word's card has, if there is one. */
+    cardId: string
+  } | null
 }
 
 /** A card that a word found on a page can have. */

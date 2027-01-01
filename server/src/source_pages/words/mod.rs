@@ -49,14 +49,25 @@ pub struct WordsAnswer {
 struct TranslatedWord {
     #[serde(flatten)]
     found: FoundWord,
-    /// The identifier that its card has, if there is one; `null` when the word
-    /// could not be translated.
-    card_id: Option<String>,
+    /// `null` when the word could not be translated.
+    translation: Option<Translation>,
+}
+
+/// A found word in Hungarian.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Translation {
+    /// The identifier that the word's card has, if there is one.
+    card_id: String,
+    word: String,
+    /// In the order of the word's examples.
+    examples: Vec<String>,
 }
 
 /// The words in areas of a source's pages, all areas together, by the answer of the
 /// models enabled for extraction that counts, without those the learner knows. Each
-/// tells the identifier of its card, for which it is translated into Hungarian.
+/// is translated into Hungarian with its examples, which gives the identifier of its
+/// card.
 /// A request that makes no sense is refused before any model is asked.
 pub async fn find(
     _: CreateDeck,
@@ -105,30 +116,36 @@ pub async fn find(
     let translators = chat_model_settings::task_models(&mut conn, ChatTask::Translation).await?;
     drop(conn);
     let words = future::join_all(found.into_iter().map(async |found| {
-        let card_id = match &translators {
-            Some(models) => card_id(&ai, &pool, models, &found).await,
+        let translation = match &translators {
+            Some(models) => translation(&ai, &pool, models, &found).await,
             None => None,
         };
-        TranslatedWord { found, card_id }
+        TranslatedWord { found, translation }
     }))
     .await;
     Ok(Json(WordsAnswer { words }))
 }
 
-/// The identifier that the `found` word's card has, by its translation. `None` when
-/// no model could translate it: the word is found all the same, and the failures
-/// are logged where the models are asked.
-async fn card_id(
+/// The `found` word and its examples in Hungarian. `None` when no model could
+/// translate them: the word is found all the same, and the failures are logged where
+/// the models are asked.
+async fn translation(
     ai: &AiClient,
     pool: &DbPool,
     models: &TaskModels,
     found: &FoundWord,
-) -> Option<String> {
+) -> Option<Translation> {
     let FoundWord { word, examples, .. } = found;
-    let translation = cards::hungarian_translation(ai, pool, models, word, examples)
+    let answer = cards::hungarian_translation(ai, pool, models, word, examples)
         .await
         .ok()?;
-    Some(cards::word_id(word, &translation))
+    let mut translations = answer.content.into_iter();
+    let translated_word = translations.next()?;
+    Some(Translation {
+        card_id: cards::word_id(word, &translated_word),
+        word: translated_word,
+        examples: translations.collect(),
+    })
 }
 
 /// The file names of the PDFs that the areas are on, each once, and the areas in

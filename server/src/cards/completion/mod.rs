@@ -271,21 +271,22 @@ async fn translate_word(
 }
 
 /// Has the `models` of Translation translate the German `word` into Hungarian, in
-/// the sense its `examples` use.
+/// the sense its `examples` use, and these, too. Returns the word's translation,
+/// followed by those of the examples in their order.
 pub(crate) async fn hungarian_translation(
     ai: &AiClient,
     pool: &DbPool,
     models: &TaskModels,
     word: &str,
     examples: &[String],
-) -> Result<String, AllFailed> {
+) -> Result<BestAnswer<Vec<String>>, AllFailed> {
     let language = Language::Hungarian;
     let examples: Vec<_> = examples.iter().map(String::as_str).collect();
-    let question = questions::word_translations(language, word, &examples, &[word]);
-    let read = move |text: &str| questions::read_translations(language, 1, text)?.pop();
-    chat_answers::best_answer(ai, pool, models, ChatTask::Translation, question, read)
-        .await
-        .map(|answer| answer.content)
+    let texts = [&[word], examples.as_slice()].concat();
+    let count = texts.len();
+    let question = questions::word_translations(language, word, &examples, &texts);
+    let read = move |text: &str| questions::read_translations(language, count, text);
+    chat_answers::best_answer(ai, pool, models, ChatTask::Translation, question, read).await
 }
 
 /// Has the models translate the draft's sentence into each language it misses,

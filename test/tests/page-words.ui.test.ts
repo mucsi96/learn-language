@@ -635,7 +635,15 @@ test("asks for the translation of each word that is not known", async ({ page })
     { word: "abfahren", examples: abfahrenExamples },
     { word: "die Abfahrt", examples: [abfahrtExample] },
   ]);
-  await answerDrafts({ hungarian: { abfahren: "elindulni", "die Abfahrt": "indulás" } });
+  await answerDrafts({
+    hungarian: {
+      abfahren: "elindulni",
+      "Wir fahren um zwölf Uhr ab.": "Tizenkét órakor indulunk.",
+      "Wann fährt der Zug ab?": "Mikor indul a vonat?",
+      "die Abfahrt": "indulás",
+      [abfahrtExample]: "Indulás előtt felhívlak.",
+    },
+  });
   await createGoetheA1();
   await openPage9(page);
 
@@ -651,10 +659,10 @@ test("asks for the translation of each word that is not known", async ({ page })
   ]);
   const requests = await translationRequests();
   expect(requests.map(({ language, texts }) => [language, ...texts]).sort()).toEqual([
-    ["hungarian", "abfahren"],
-    ["hungarian", "abfahren"],
-    ["hungarian", "die Abfahrt"],
-    ["hungarian", "die Abfahrt"],
+    ["hungarian", "abfahren", ...abfahrenExamples],
+    ["hungarian", "abfahren", ...abfahrenExamples],
+    ["hungarian", "die Abfahrt", abfahrtExample],
+    ["hungarian", "die Abfahrt", abfahrtExample],
   ]);
   for (const { prompt } of requests.filter(({ texts }) => texts.includes("abfahren"))) {
     expect(prompt).toContain("into Hungarian");

@@ -43,8 +43,8 @@ export function wordsFor(
 
 /** Without a translation only the words themselves can be compared. */
 const giveSameCard = (one: FoundWord, other: FoundWord) =>
-  one.cardId === other.cardId &&
-  (one.cardId !== null || one.word === other.word)
+  one.translation?.cardId === other.translation?.cardId &&
+  (one.translation !== null || one.word === other.word)
 
 /** The corner above the start of the text, as seen by who reads it, so it turns with the text. */
 function upperLeftCorner({ x, y, size, angle }: Piece): Point {
