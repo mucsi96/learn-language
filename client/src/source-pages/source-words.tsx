@@ -17,14 +17,16 @@ export type ConfirmedRequest = {
   words: WordOnPage[] | null
 }
 
-/** The areas on the pages of a source. */
+/** The areas on the pages of a source, and the words removed from it. */
 type SourceAreas = {
   /** Not confirmed yet, in the order they were selected. */
   selected: PlacedArea[]
   confirmed: ConfirmedRequest[]
+  /** The card identifiers of the words the learner removed, in whatever areas they are found. */
+  removedWords: string[]
 }
 
-const noAreas: SourceAreas = { selected: [], confirmed: [] }
+const noAreas: SourceAreas = { selected: [], confirmed: [], removedWords: [] }
 
 /** The areas by the identifier of their source. */
 type State = ReadonlyMap<string, SourceAreas>
@@ -36,6 +38,7 @@ type SourceAction =
   | { type: "found"; id: number; words: WordOnPage[] }
   | { type: "failed"; id: number }
   | { type: "cancelled" }
+  | { type: "wordsRemoved"; cardIds: string[] }
 
 type Action =
   | (SourceAction & { sourceId: string })
@@ -54,25 +57,21 @@ function reduce(state: State, action: Action): State {
   return new Map(state).set(action.sourceId, reduceSource(areas, action))
 }
 
-function reduceSource(
-  { selected, confirmed }: SourceAreas,
-  action: SourceAction
-): SourceAreas {
+function reduceSource(areas: SourceAreas, action: SourceAction): SourceAreas {
+  const { selected, confirmed, removedWords } = areas
   switch (action.type) {
     case "selected":
-      return {
-        selected: selected.some((other) => overlap(other, action.area))
-          ? selected
-          : [...selected, action.area],
-        confirmed,
-      }
+      return selected.some((other) => overlap(other, action.area))
+        ? areas
+        : { ...areas, selected: [...selected, action.area] }
     case "removed":
       return {
+        ...areas,
         selected: selected.filter((area) => area !== action.area),
-        confirmed,
       }
     case "confirmed":
       return {
+        ...areas,
         selected: [],
         confirmed: [
           ...confirmed,
@@ -81,7 +80,7 @@ function reduceSource(
       }
     case "found":
       return {
-        selected,
+        ...areas,
         confirmed: confirmed.map((request) =>
           request.id === action.id
             ? { ...request, words: action.words }
@@ -90,22 +89,22 @@ function reduceSource(
       }
     case "failed":
       return {
-        selected,
+        ...areas,
         confirmed: confirmed.filter(({ id }) => id !== action.id),
       }
     case "cancelled":
-      return noAreas
+      return { ...noAreas, removedWords }
+    case "wordsRemoved":
+      return { ...areas, removedWords: [...removedWords, ...action.cardIds] }
   }
 }
 
-function withoutPdf(
-  { selected, confirmed }: SourceAreas,
-  fileName: string
-): SourceAreas {
+function withoutPdf(areas: SourceAreas, fileName: string): SourceAreas {
   const isKept = (area: PlacedArea) => area.fileName !== fileName
   return {
-    selected: selected.filter(isKept),
-    confirmed: confirmed
+    ...areas,
+    selected: areas.selected.filter(isKept),
+    confirmed: areas.confirmed
       .map((request) => ({ ...request, areas: request.areas.filter(isKept) }))
       .filter(({ areas }) => areas.length > 0),
   }
@@ -120,8 +119,8 @@ const SourceWordsContext = createContext<{
 
 /**
  * Keeps the areas selected and confirmed on the pages of every source, and the
- * words found in them, for as long as it is shown. Placed around the whole app,
- * that is until the app is loaded anew.
+ * words found in them and removed, for as long as it is shown. Placed around the
+ * whole app, that is until the app is loaded anew.
  */
 export function SourceWordsProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(reduce, new Map())

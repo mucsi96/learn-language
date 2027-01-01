@@ -20,18 +20,23 @@ export type ShownRequest = Omit<ConfirmedRequest, "words"> & {
  * that a card can be made for. `isFinding` tells whether the models are still
  * being asked. The number of a selected area is its position. `select` adds an
  * area unless it overlaps a selected one, and `remove` takes a selected one
- * away. `confirm` has the words in the selected areas found, all of them
- * together; when that fails, these areas are gone. `cancel` clears all areas,
- * also those whose words are still being found.
+ * away. `removeWord` takes away the words that give the card `cardId`, now and
+ * whenever they are found again in the source. `confirm` has the words in the
+ * selected areas found, all of them together; when that fails, these areas are
+ * gone. `cancel` clears all areas, also those whose words are still being found,
+ * but brings no removed word back.
  */
 export function useSourceWords(sourceId: string) {
   const { areas, dispatch, nextId } = useSourceAreas(sourceId)
   const { mutateAsync: findWords } = useFindWords(sourceId)
-  const { selected, confirmed } = areas
+  const { selected, confirmed, removedWords } = areas
   const { data: cards } = useSourceCards(sourceId, confirmed.length > 0)
   const shown = confirmed.map((request): ShownRequest => ({
     ...request,
-    words: request.words && cards ? withCards(request.words, cards) : null,
+    words:
+      request.words && cards
+        ? asShown(request.words, cards, removedWords)
+        : null,
   }))
 
   return {
@@ -41,6 +46,8 @@ export function useSourceWords(sourceId: string) {
     isFinding: confirmed.some(({ words }) => words === null),
     select: (area: PlacedArea) => dispatch({ type: "selected", area }),
     remove: (area: PlacedArea) => dispatch({ type: "removed", area }),
+    removeWord: (cardId: string) =>
+      dispatch({ type: "wordsRemoved", cardIds: [cardId] }),
     cancel: () => dispatch({ type: "cancelled" }),
     confirm: () => {
       const id = nextId()
@@ -62,9 +69,10 @@ export function useSourceWords(sourceId: string) {
   }
 }
 
-const withCards = (
+const asShown = (
   words: WordOnPage[],
-  cards: ReadonlyMap<string, SourceCard>
+  cards: ReadonlyMap<string, SourceCard>,
+  removedWords: string[]
 ): WordWithCard[] =>
   words.map((word) => {
     const { translation } = word
@@ -76,5 +84,7 @@ const withCards = (
         !card &&
         translation !== null &&
         [...cards.keys()].some((id) => id.startsWith(translation.cardIdPrefix)),
+      isRemoved:
+        translation !== null && removedWords.includes(translation.cardId),
     }
   })

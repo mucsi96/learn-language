@@ -35,8 +35,11 @@ export const createButton = (page: Page) => page.getByRole("button", { name: /^C
 /** The link to the card of the word that the piece `text` stands for. */
 export const wordLink = (page: Page, text: string) =>
   pageContent(page).getByRole("link", { name: text, exact: true });
+/** The button for the possible duplicate that the piece `text` stands for. */
+export const duplicateButton = (page: Page, text: string) =>
+  pageContent(page).getByRole("button", { name: text, exact: true });
 /**
- * The highlighted pieces of text that are no links, line by line, or only those with this description. Playwright knows
+ * The highlighted pieces of text that are no links or buttons, line by line, or only those with this description. Playwright knows
  * their role `mark`, but its types leave it out.
  */
 export const highlighted = (page: Page, description?: string) =>
@@ -44,6 +47,15 @@ export const highlighted = (page: Page, description?: string) =>
 
 /** A place on the screen, in pixels. */
 export type Place = { x: number; y: number };
+
+/** Where a text is on the screen and how it is printed. */
+export const look = async (text: Locator) => ({
+  ...(await edges(text)),
+  ...(await text.evaluate((element) => {
+    const { fontFamily, fontSize, fontWeight, fontStyle, letterSpacing } = getComputedStyle(element);
+    return { fontFamily, fontSize, fontWeight, fontStyle, letterSpacing };
+  })),
+});
 
 /** Adds the PDF source "Goethe A1" with 29 pages, last visited at page 9, in the source group `groupId` or in none. */
 export const createGoetheA1 = (groupId: string | null = null) =>
@@ -153,7 +165,7 @@ export async function findWordsOfFahren(page: Page, cards: { id: string; word: s
 
 /**
  * Checks that exactly the pieces `linked` are links to a card, exactly `others` are marked as words without one, exactly
- * `duplicates` as possible duplicates, and exactly `failed` as words that were not translated.
+ * `duplicates` are buttons for possible duplicates, and exactly `failed` as words that were not translated.
  */
 export async function expectMarked(
   page: Page,
@@ -165,9 +177,11 @@ export async function expectMarked(
   }: { linked: string[]; others: string[]; duplicates?: string[]; failed?: string[] },
 ): Promise<void> {
   await expect(highlighted(page, noCard)).toHaveText(others);
-  await expect(highlighted(page, possibleDuplicate)).toHaveText(duplicates);
+  await expect(
+    pageContent(page).getByRole("button", { description: possibleDuplicate, exact: true }),
+  ).toHaveText(duplicates);
   await expect(highlighted(page, failedTranslation)).toHaveText(failed);
-  await expect(highlighted(page)).toHaveCount(others.length + duplicates.length + failed.length);
+  await expect(highlighted(page)).toHaveCount(others.length + failed.length);
   await expect(pageContent(page).getByRole("link")).toHaveText(linked);
   for (const text of linked) await expect(wordLink(page, text)).toHaveAccessibleDescription(existingCard);
 }
