@@ -22,7 +22,7 @@ import {
   type NewWord,
 } from "./found-words"
 import type { PageCardType } from "./page-card-types"
-import { useForgetPdfAreas } from "./source-words"
+import { useForgetImageAreas, useForgetPdfAreas } from "./source-words"
 import { refreshImageRoom } from "./useImageRoom"
 
 /** A piece of text on one line. Lengths are in points, from the page's top left corner. */
@@ -482,17 +482,21 @@ export function useAddPageImage(sourceId: string) {
 }
 
 /**
- * Deletes the image of a page of the image collection for good. When that page is
- * open, it is empty then without being read again.
+ * Deletes the image of a page of the image collection for good, and with it the
+ * areas on it. When that page is open, it is empty then without being read again.
  */
 export function useDeletePageImage(sourceId: string) {
   const queryClient = useQueryClient()
+  const forgetImageAreas = useForgetImageAreas()
   return useMutation({
-    mutationFn: (page: number) => {
+    mutationFn: ({ page }: { page: number; image: PageImageFile }) => {
       const query = new URLSearchParams({ id: sourceId, page: String(page) })
       return fetchApi<void>(`/api/source-image?${query}`, { method: "DELETE" })
     },
-    onSuccess: (_, page) => showImage(queryClient, sourceId, page, null),
+    onSuccess: (_, { page, image }) => {
+      showImage(queryClient, sourceId, page, null)
+      forgetImageAreas(image.id)
+    },
   })
 }
 

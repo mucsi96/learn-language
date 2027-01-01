@@ -12,6 +12,7 @@ import {
   dropImages,
   dropText,
   dropZone,
+  failNextChange,
   picture,
   pickImage,
 } from "../page-images.ts";
@@ -37,14 +38,6 @@ const uploading = (page: Page) => page.getByRole("status", { name: "Uploading", 
 /** What the drop zone says about a file that could not be added. */
 const problem = (page: Page) => dropZone(page).getByRole("alert");
 const notifications = (page: Page) => page.getByRole("region", { name: /^Notifications/ }).getByRole("listitem");
-
-/** Lets the next upload or deletion of an image fail. */
-const failNextChange = (page: Page) =>
-  page.route(
-    "**/api/source-image?*",
-    (route) => route.fulfill({ status: 503, json: { error: "Service unavailable" } }),
-    { times: 1 },
-  );
 
 /** Whether the keyboard goes on from `part` of the page or from right around it, and not from the top of the app. */
 const isFocusAround = (part: Locator) =>

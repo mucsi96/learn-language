@@ -84,14 +84,21 @@ export function ImagePageViewer({
     })
   }
 
-  function deleteImage(shown: ImagePage, button: HTMLElement) {
-    deletion.mutate(shown.page, {
-      onSuccess: () => {
-        // The learner may have gone on to another control meanwhile.
-        const focused = document.activeElement
-        if (focused === button || focused === document.body) focusPageArea()
-      },
-    })
+  function deleteImage(
+    page: number,
+    image: PageImageFile,
+    button: HTMLElement
+  ) {
+    deletion.mutate(
+      { page, image },
+      {
+        onSuccess: () => {
+          // The learner may have gone on to another control meanwhile.
+          const focused = document.activeElement
+          if (focused === button || focused === document.body) focusPageArea()
+        },
+      }
+    )
   }
 
   return (
@@ -116,7 +123,9 @@ export function ImagePageViewer({
             // So that the focus stays.
             focusableWhenDisabled
             className="aria-disabled:opacity-50"
-            onClick={(event) => deleteImage(page, event.currentTarget)}
+            onClick={(event) =>
+              deleteImage(page.page, image, event.currentTarget)
+            }
           >
             Delete image
           </Button>
