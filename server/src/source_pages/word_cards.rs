@@ -1,17 +1,16 @@
 //! Adds drafts of vocabulary cards for words found on a source's pages.
 
 use axum::Json;
-use chrono::Utc;
 use serde::Deserialize;
 
 use super::SourceCard;
 use crate::auth::CreateDeck;
-use crate::cards::{self, ExampleSentence, FoundBy, NewCard};
+use crate::cards::{ExampleSentence, FoundBy, NewCard};
 use crate::chat_model_settings::ModelName;
 use crate::db::DbConn;
 use crate::error::AppError;
 use crate::extract;
-use crate::sources::{self, CardType};
+use crate::sources::CardType;
 
 /// The cards to add to a source, all of them for words that make sense.
 #[derive(Deserialize)]
@@ -95,7 +94,7 @@ impl WordInput {
             extraction: extraction_model,
             translation: translation.model,
         };
-        NewCard::found_on_page(
+        NewCard::found_word(
             source_id,
             page,
             word,
@@ -115,15 +114,5 @@ pub async fn create(
     DbConn(mut conn): DbConn,
     extract::Json(WordCardsRequest { source_id, cards }): extract::Json<WordCardsRequest>,
 ) -> Result<Json<Vec<SourceCard>>, AppError> {
-    let holds_vocabulary =
-        sources::holds_card_type(&mut conn, &source_id, CardType::Vocabulary).await?;
-    if !holds_vocabulary.ok_or(AppError::NotFound)? {
-        return Err(AppError::Invalid(
-            "The source does not hold vocabulary cards".into(),
-        ));
-    }
-    let in_the_way = cards::store::add(&mut conn, &cards, Utc::now().naive_utc())
-        .await
-        .map_err(cards::new_card_error)?;
-    Ok(Json(in_the_way.into_iter().map(SourceCard::from).collect()))
+    super::add_drafts(&mut conn, &source_id, CardType::Vocabulary, &cards).await
 }

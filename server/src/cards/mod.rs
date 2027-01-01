@@ -648,10 +648,12 @@ enum CardContent {
         examples: Vec<ExampleSentence>,
         models: Option<FoundBy>,
     },
-    /// A German sentence with its translations.
+    /// A German sentence with its translations, and for one found on a page the
+    /// model that found it.
     Speech {
         sentence: String,
         translation: Translation,
+        extraction_model: Option<ModelName>,
     },
     /// A German sentence practising a grammar topic, with its Hungarian
     /// translation and a hint for the learner.
@@ -710,7 +712,7 @@ impl NewCard {
     /// The vocabulary card of a `word` found on the page `source_page` of the source,
     /// with the identifier that the word and its `hungarian` translation give. Refuses
     /// blank texts and a word too long for an identifier.
-    pub(crate) fn found_on_page(
+    pub(crate) fn found_word(
         source_id: &str,
         source_page: i32,
         word: String,
@@ -749,6 +751,28 @@ impl NewCard {
                 forms,
                 examples,
                 models: Some(models),
+            },
+        })
+    }
+
+    /// The sentence card of a `sentence` that `extraction_model` found on the page
+    /// `source_page` of the source, with the identifier that the sentence gives.
+    /// Refuses a blank sentence.
+    pub(crate) fn found_sentence(
+        source_id: &str,
+        source_page: i32,
+        sentence: String,
+        extraction_model: ModelName,
+    ) -> Result<Self, &'static str> {
+        let sentence = required(sentence, "a sentence card needs a sentence")?;
+        Ok(Self {
+            source_id: source_id.to_owned(),
+            source_page,
+            id: sentence_id(&sentence),
+            content: CardContent::Speech {
+                sentence,
+                translation: Translation::default(),
+                extraction_model: Some(extraction_model),
             },
         })
     }
@@ -913,6 +937,7 @@ impl TryFrom<NewCardInput> for NewCard {
                         en: optional(en),
                         ch: optional(ch),
                     },
+                    extraction_model: None,
                 },
             ),
             NewCardInput::Grammar {

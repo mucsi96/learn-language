@@ -57,12 +57,7 @@ pub async fn find(
 ) -> Result<Json<SentencesAnswer>, AppError> {
     let SentencesRequest { source_id, areas } = request;
     let Selection { pdfs, areas, .. } = areas::locate(&mut conn, &source_id, areas).await?;
-    let holds_sentences = sources::holds_card_type(&mut conn, &source_id, CardType::Speech).await?;
-    if !holds_sentences.ok_or(AppError::NotFound)? {
-        return Err(AppError::Invalid(
-            "The source does not hold sentence cards".into(),
-        ));
-    }
+    super::require_card_type(&mut conn, &source_id, CardType::Speech).await?;
     let level = sources::language_level(&mut conn, &source_id)
         .await?
         .ok_or(AppError::Invalid("The source has no language level".into()))?;
