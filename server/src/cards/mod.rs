@@ -656,12 +656,14 @@ enum CardContent {
         extraction_model: Option<ModelName>,
     },
     /// A German sentence practising a grammar topic, with its Hungarian
-    /// translation and a hint for the learner.
+    /// translation and a hint for the learner, and for one found on a page the
+    /// model that found it.
     Grammar {
         sentence: String,
         hu: Option<String>,
         grammar_topic: Option<String>,
         hint: Option<String>,
+        extraction_model: Option<ModelName>,
     },
 }
 
@@ -772,6 +774,33 @@ impl NewCard {
             content: CardContent::Speech {
                 sentence,
                 translation: Translation::default(),
+                extraction_model: Some(extraction_model),
+            },
+        })
+    }
+
+    /// The grammar card of a `sentence` that `extraction_model` found on the page
+    /// `source_page` of the source, with the identifier that the sentence gives. Its
+    /// gaps are in square brackets, and it practises the `grammar_topic`. Refuses a
+    /// blank sentence or topic.
+    pub(crate) fn found_grammar_sentence(
+        source_id: &str,
+        source_page: i32,
+        sentence: String,
+        grammar_topic: String,
+        extraction_model: ModelName,
+    ) -> Result<Self, &'static str> {
+        let sentence = required(sentence, "a grammar card needs a sentence")?;
+        let grammar_topic = required(grammar_topic, "a found sentence needs a grammar topic")?;
+        Ok(Self {
+            source_id: source_id.to_owned(),
+            source_page,
+            id: sentence_id(&sentence),
+            content: CardContent::Grammar {
+                sentence,
+                hu: None,
+                grammar_topic: Some(grammar_topic),
+                hint: None,
                 extraction_model: Some(extraction_model),
             },
         })
@@ -955,6 +984,7 @@ impl TryFrom<NewCardInput> for NewCard {
                     hu: optional(hu),
                     grammar_topic: optional(grammar_topic),
                     hint: optional(hint),
+                    extraction_model: None,
                 },
             ),
         };

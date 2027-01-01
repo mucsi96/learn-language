@@ -791,8 +791,8 @@ struct SpeechCardData<'a> {
 }
 
 /// A grammar card as stored in `data`: its one example, the German sentence
-/// with its Hungarian translation when given, and the grammar topic and hint
-/// when given.
+/// with its Hungarian translation when given, the grammar topic and hint when
+/// given, and the name of the model that found it on a page.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct GrammarCardData<'a> {
@@ -801,6 +801,8 @@ struct GrammarCardData<'a> {
     grammar_topic: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     hint: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    extraction_model: Option<&'a str>,
 }
 
 /// A German sentence and its translations, as every card type but simple
@@ -889,6 +891,7 @@ fn card_data(content: &CardContent) -> serde_json::Value {
             hu,
             grammar_topic,
             hint,
+            extraction_model,
         } => serde_json::to_value(GrammarCardData {
             examples: [Example {
                 de: sentence,
@@ -899,6 +902,7 @@ fn card_data(content: &CardContent) -> serde_json::Value {
             }],
             grammar_topic: grammar_topic.as_deref(),
             hint: hint.as_deref(),
+            extraction_model: extraction_model.as_ref().map(ModelName::as_str),
         }),
     };
     data.expect("card texts serialize to JSON")
