@@ -144,7 +144,11 @@ function reduceSource(areas: SourceAreas, action: SourceAction): SourceAreas {
         confirmed: confirmed.filter(({ id }) => id !== action.id),
       }
     case "cancelled":
-      return { ...areas, selected: [], confirmed: [] }
+      return {
+        ...areas,
+        selected: [],
+        confirmed: confirmed.filter(({ fromPhoto }) => fromPhoto),
+      }
     case "wordsRemoved":
       return { ...areas, removedWords: [...removedWords, ...action.cardIds] }
     case "cardTypeChosen":
@@ -209,7 +213,7 @@ function withCardTypes(areas: SourceAreas, cardTypes: string[]): SourceAreas {
 /**
  * Only the areas of each source that `isKept` tells, and what was found in them.
  * Areas confirmed together were read together, so what was found in them stays as
- * long as one of them does.
+ * long as one of them does. Sentences from a photo are in no area and always stay.
  */
 function keepAreas(state: State, isKept: (area: PlacedArea) => boolean): State {
   return new Map(
@@ -223,7 +227,7 @@ function keepAreas(state: State, isKept: (area: PlacedArea) => boolean): State {
             ...request,
             areas: request.areas.filter(isKept),
           }))
-          .filter(({ areas }) => areas.length > 0),
+          .filter(({ fromPhoto, areas }) => fromPhoto || areas.length > 0),
       },
     ])
   )

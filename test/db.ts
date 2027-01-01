@@ -973,7 +973,8 @@ export async function createImageCollection({
   formatType = "FLOWING_TEXT",
   images,
   lastVisitedPage = null,
-}: Pick<SourceRow, "id" | "name" | "cardTypes"> & {
+  groupId,
+}: Pick<SourceRow, "id" | "name" | "cardTypes" | "groupId"> & {
   languageLevel?: string;
   /** `FLOWING_TEXT` by default; `null` stores none. */
   formatType?: string | null;
@@ -981,7 +982,7 @@ export async function createImageCollection({
   /** None (`null`) by default. */
   lastVisitedPage?: number | null;
 }): Promise<void> {
-  await createSource({ id, name, languageLevel, sourceType: "IMAGES", cardTypes });
+  await createSource({ id, name, languageLevel, sourceType: "IMAGES", cardTypes, groupId });
   await pool.query(
     `UPDATE learn_language.sources
      SET start_page = 1, format_type = $2, bookmarked_page = $3 WHERE id = $1`,
