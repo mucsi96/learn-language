@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { aiRequests } from "../ai.ts";
 import { edges, expectWithinScreenWidth } from "../app.ts";
-import { createImageCollection, createPdfSource } from "../db.ts";
+import { createPdfSource } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import {
   abfahrtExample,
@@ -21,7 +21,6 @@ import {
 } from "../page-areas.ts";
 import { createDialoge, createGrammatik } from "../page-sentences.ts";
 import { pdfSaying } from "../pdf-making.ts";
-import { largePicture } from "../pictures.ts";
 import { cardTypeChoice, nextPage, pageContent, pageText, scrollDown, scrolledDown } from "../source-pages.ts";
 
 const aber = "aber";
@@ -260,25 +259,6 @@ test("a source for simple cards offers no selecting", async ({ page }) => {
   await expect(cardTypeChoice(page)).toHaveCount(0);
 
   await dragAround(page, "Guten Tag!", "Wie geht es Ihnen?");
-
-  await expect(selectedArea(page, 1)).toHaveCount(0);
-  await expect(confirmSelection(page)).toHaveCount(0);
-});
-
-test("an image collection offers no selecting", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 1200 });
-  await createImageCollection({
-    id: "arbeitsblatt",
-    name: "Arbeitsblatt",
-    cardTypes: "VOCABULARY,GRAMMAR",
-    images: [{ fileName: "eins.png", data: largePicture.png }],
-  });
-  await openPage(page, "/sources/arbeitsblatt/pages/1", "Arbeitsblatt");
-  await expect(cardTypeChoice(page)).toHaveCount(0);
-  const { left, top, right, bottom } = await edges(pageContent(page).getByRole("img", { name: "eins.png", exact: true }));
-  const middle = { x: (left + right) / 2, y: (top + bottom) / 2 };
-
-  await drag(page, middle, { x: middle.x + 200, y: middle.y + 100 });
 
   await expect(selectedArea(page, 1)).toHaveCount(0);
   await expect(confirmSelection(page)).toHaveCount(0);

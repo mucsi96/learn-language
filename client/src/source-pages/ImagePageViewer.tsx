@@ -11,6 +11,7 @@ import {
   type ImagePage,
 } from "./api"
 import { CardMakingSteps } from "./CardMakingSteps"
+import { CardTypeField } from "./CardTypeField"
 import { ImageDropzone } from "./ImageDropzone"
 import { PageImage } from "./PageImage"
 import { PageViewerFrame } from "./PageViewerFrame"
@@ -99,6 +100,11 @@ export function ImagePageViewer({
       pathOfPage={(number) => sourcePagePath(sourceId, number)}
       isLoading={isLoading || (!!image && outcome === undefined)}
       isPageShown={outcome === "loaded"}
+      controlsBefore={
+        cardMaking.cardTypeChoice && (
+          <CardTypeField {...cardMaking.cardTypeChoice} />
+        )
+      }
       controlsAfter={
         page &&
         image && (

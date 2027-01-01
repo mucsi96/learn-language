@@ -38,6 +38,10 @@ export const dropImages = (page: Page, ...files: PageImageFile[]) => dropZone(pa
 export const createArbeitsblatt = (...images: PageImageFile[]) =>
   createImageCollection({ id: "arbeitsblatt", name: "Arbeitsblatt", images });
 
+/** Adds the image collection "Arbeitsblatt" for several card types, with `image` as its only page, last visited at page 1. */
+export const createMixedArbeitsblatt = (cardTypes: string, image: PageImageFile) =>
+  createImageCollection({ id: "arbeitsblatt", name: "Arbeitsblatt", cardTypes, images: [image], lastVisitedPage: 1 });
+
 /** Adds the image collection "Arbeitsblatt" with "eins.png" as page 1 and "zwei.png" as page 2. */
 export const createTwoPageArbeitsblatt = (lastVisitedPage: number) =>
   createImageCollection({

@@ -30,6 +30,8 @@ export const extractedRegions = (page: Page) =>
 export const confirmSelection = (page: Page) => page.getByRole("button", { name: /^Confirm selection/ });
 export const cancelSelection = (page: Page) => page.getByRole("button", { name: "Cancel selection", exact: true });
 export const loadingRegions = (page: Page) => page.getByRole("status", { name: "Loading regions", exact: true });
+/** Why areas cannot be confirmed while the card type is still to be chosen. */
+export const typeMissing = (page: Page) => page.getByText("Select a card type first", { exact: true });
 /** The button that makes cards for the new words, whatever their number. */
 export const createButton = (page: Page) => page.getByRole("button", { name: /^Create/ });
 /** The link to the card of the word that the piece `text` stands for. */
