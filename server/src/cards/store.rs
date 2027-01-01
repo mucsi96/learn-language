@@ -290,14 +290,19 @@ pub async fn list(
         .await
 }
 
-/// The identifier and source of every card of the source, whatever its type and
-/// readiness, in no particular order.
-pub async fn in_source(
+/// The identifier and source of every card of the source `source_id` and, with a
+/// `group_id`, of every source in that group, whatever its type and readiness,
+/// in no particular order.
+pub async fn in_source_or_group(
     conn: &mut AsyncPgConnection,
     source_id: &str,
+    group_id: Option<&str>,
 ) -> diesel::QueryResult<Vec<(String, String)>> {
     cards::table
-        .filter(cards::source_id.eq(source_id))
+        .inner_join(sources::table)
+        // Without a group this compares with NULL, which equals nothing, so other
+        // sources without a group do not match.
+        .filter(sources::id.eq(source_id).or(sources::group_id.eq(group_id)))
         .select((cards::id, cards::source_id))
         .load(conn)
         .await

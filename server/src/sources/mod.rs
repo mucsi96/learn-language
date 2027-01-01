@@ -299,12 +299,14 @@ fn reference_error(error: DieselError) -> AppError {
     }
 }
 
-/// Whether there is a source `source_id`.
-pub(crate) async fn exists(
+/// The identifier of the source group of the source `source_id`, which is none
+/// for a source without a group; or none at all when there is no such source.
+pub(crate) async fn group_id(
     conn: &mut AsyncPgConnection,
     source_id: &str,
-) -> diesel::QueryResult<bool> {
-    Ok(store::find(conn, source_id).await?.is_some())
+) -> diesel::QueryResult<Option<Option<String>>> {
+    let source = store::find(conn, source_id).await?;
+    Ok(source.map(|source| source.group_id))
 }
 
 /// Whether the source `source_id` holds cards of `card_type`, or none when
