@@ -68,7 +68,7 @@ export function SourcePageViewer({
     cancel,
     confirm,
   } = useSourceWords(sourceId)
-  const creation = useCardCreation(sourceId, newWords)
+  const creation = useCardCreation(sourceId, newWords, confirmed)
   const room = useImageRoom(
     newWords,
     sourcePagePath(sourceId, requestedPage, requestedPdf)
@@ -160,6 +160,7 @@ export function SourcePageViewer({
       {creation.progress && (
         <CompletionDialog
           progress={creation.progress}
+          isBusy={creation.isRemembering}
           onClose={creation.close}
         />
       )}

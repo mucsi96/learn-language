@@ -3,6 +3,7 @@ import type { Page } from "@playwright/test";
 import { answerDrafts, answerScenes, answerWords, drawPicture, findNoSpeakers, type FoundWord } from "../ai.ts";
 import { edges, expectNoSidewaysScrolling, expectReadableTogether, goWithinApp } from "../app.ts";
 import { closeProgress, createVocabularyCard, failures, progressDialog } from "../cards.ts";
+import { createCards } from "../creating-cards.ts";
 import {
   createSource,
   enableModels,
@@ -108,12 +109,6 @@ async function answerCompletion(pictures = 2): Promise<void> {
     await answerScenes(["A full car at noon", "An empty track"].slice(0, pictures), example);
   }
   await drawPicture(flare, yellowPicture);
-}
-
-/** Has the cards created and waits until the dialog tells that `completed`, such as "1 / 1", are completed. */
-async function createCards(page: Page, completed: string): Promise<void> {
-  await createButton(page).click();
-  await expect(progressDialog(page).getByText(completed, { exact: true })).toBeVisible();
 }
 
 /** The examples of a stored card, each with how many pictures it has. */

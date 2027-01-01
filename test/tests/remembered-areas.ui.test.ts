@@ -1,15 +1,19 @@
 // Areas that cards were created from, outlined again on later visits to their page.
 import type { Page } from "@playwright/test";
-import { refuseWork } from "../ai.ts";
-import { expectNoSidewaysScrolling } from "../app.ts";
-import { createVocabularyCard } from "../cards.ts";
+import { answerDrafts, type DraftAnswers, holdAnswers, refuseWork, releaseAnswers } from "../ai.ts";
+import { edges, expectNoSidewaysScrolling } from "../app.ts";
+import { closeProgress, createVocabularyCard, mark } from "../cards.ts";
+import { closeButton, completions, createCards, findNewWords, progressCount } from "../creating-cards.ts";
 import {
   addPdf,
+  type AreaEdges,
   cardIds,
   createPdfSource,
   enableModels,
+  getCard,
   getSource,
   rememberArea,
+  rememberedAreas,
   rememberedCalls,
   sourceIds,
 } from "../db.ts";
@@ -20,6 +24,7 @@ import {
   cancelSelection,
   confirmAround,
   confirmSelection,
+  cornersAround,
   createButton,
   createGoetheA1,
   createKursbuch,
@@ -28,6 +33,7 @@ import {
   expectMarked,
   extractedRegions,
   findTranslated,
+  findWordsOfPage9,
   highlighted,
   loadingRegions,
   noCard,
@@ -39,7 +45,7 @@ import {
 import { pdfSaying, textbook } from "../pdf-making.ts";
 import { addPdfSource, cardType, openEdit, update } from "../pdf-sources.ts";
 import { openAiRefusal } from "../provider-billing.ts";
-import { documentChoice, openActions, pageContent, pageText, pickPdf } from "../source-pages.ts";
+import { documentChoice, nextPage, openActions, pageContent, pageText, pickPdf, previousPage } from "../source-pages.ts";
 
 const model = "gpt-5.6-sol";
 
@@ -72,14 +78,19 @@ async function openApfel(page: Page): Promise<void> {
 const createAberCard = () =>
   createVocabularyCard({ id: "aber-de", word: "aber", hungarian: "de", sourcePageNumber: 9 });
 
-/** Checks that exactly one region is outlined, around `texts`. */
-async function expectOnlyAreaAround(page: Page, ...texts: string[]): Promise<void> {
-  await expect(extractedRegions(page)).toHaveCount(1);
-  await expectAround(
-    extractedRegions(page),
-    texts.map((text) => pageText(page, text)),
-  );
+/** Checks that exactly these regions are outlined, each around its texts, in the order they were selected. */
+async function expectAreasAround(page: Page, ...areas: string[][]): Promise<void> {
+  await expect(extractedRegions(page)).toHaveCount(areas.length);
+  for (const [index, texts] of areas.entries()) {
+    await expectAround(
+      extractedRegions(page).nth(index),
+      texts.map((text) => pageText(page, text)),
+    );
+  }
 }
+
+/** Checks that exactly one region is outlined, around `texts`. */
+const expectOnlyAreaAround = (page: Page, ...texts: string[]) => expectAreasAround(page, texts);
 
 /** Checks that exactly one region is outlined, around "aber" and "Vor der Abfahrt rufe ich an.". */
 const expectOnlyAbfahrtArea = (page: Page) => expectOnlyAreaAround(page, "aber", abfahrtExample);
@@ -90,12 +101,254 @@ async function confirmDeleting(page: Page): Promise<void> {
   await confirmation.getByRole("button", { name: "Yes", exact: true }).click();
 }
 
+/** What models answer about the words of the other areas when their cards are completed. */
+const otherCompletions = {
+  wordType: { "der Absender": "NOUN", ankommen: "VERB", "der Apfel": "NOUN", "die Birne": "NOUN" },
+  gender: { "der Absender": "MASCULINE", "der Apfel": "MASCULINE", "die Birne": "FEMININE" },
+  english: { "der Absender": "sender", ankommen: "to arrive", "der Apfel": "apple", "die Birne": "pear" },
+  swissGerman: { "der Absender": "Absänder", ankommen: "aacho", "der Apfel": "Öpfel", "die Birne": "Bire" },
+} satisfies DraftAnswers;
+
+/** Has the area from "aber" to "Vor der Abfahrt rufe ich an." confirmed, in which three words without a card are found. */
+async function confirmAbfahrtArea(page: Page): Promise<void> {
+  await createGoetheA1();
+  await findNewWords(page, 3, "elindulni");
+}
+
+/** Has the area around `word` confirmed, which is found there and translated as `hungarian`. */
+async function confirmWord(page: Page, word: string, hungarian: string): Promise<void> {
+  await answerDrafts(otherCompletions);
+  await findTranslated({ [word]: hungarian });
+  await confirmAround(page, word);
+}
+
+/** Creates the cards of the confirmed areas, of which `completed` are, such as "3 / 3", and closes the dialog. */
+async function createAndClose(page: Page, completed: string): Promise<void> {
+  await createCards(page, completed);
+  await closeProgress(page);
+}
+
+/** The corners of a drag around the pieces from `first` to `last`, in points of the page shown. */
+async function draggedArea(page: Page, first: string, last: string) {
+  const { start, end } = await cornersAround(page, first, last);
+  const shown = await edges(pageContent(page));
+  // The page is 595 points wide.
+  const points = (pixels: number) => (pixels * 595) / shown.width;
+  return {
+    left: points(start.x - shown.left),
+    top: points(start.y - shown.top),
+    right: points(end.x - shown.left),
+    bottom: points(end.y - shown.top),
+  };
+}
+
 test.beforeEach(() =>
-  enableModels([
-    { model, task: "EXTRACTION", primary: true },
-    { model, task: "TRANSLATION", primary: true },
-  ]),
+  enableModels(
+    ["EXTRACTION", "TRANSLATION", "CLASSIFICATION", "IMAGE_DESCRIPTION"].map((task) => ({
+      model,
+      task,
+      primary: true,
+    })),
+  ),
 );
+
+test("creating cards remembers the area", async ({ page }) => {
+  await confirmAbfahrtArea(page);
+  await createCards(page, "3 / 3");
+
+  // Not polled: the area is remembered by the time "Close" is offered.
+  const remembered = await rememberedAreas("goethe-a1");
+  expect(remembered).toMatchObject([{ fileName: "goethe-a1.pdf", page: 9 }]);
+
+  await closeProgress(page);
+
+  for (const [edge, place] of Object.entries(await draggedArea(page, "aber", abfahrtExample))) {
+    // Nearly the same, as the mouse moves by whole pixels and the page has a border.
+    expect(Math.abs(remembered[0].edges[edge as keyof AreaEdges] - place)).toBeLessThan(1.5);
+  }
+  await expectOnlyAbfahrtArea(page);
+
+  await nextPage(page).click();
+
+  await expect(pageText(page, "ankommen")).toBeVisible();
+  await expect(extractedRegions(page)).toHaveCount(0);
+
+  await previousPage(page).click();
+
+  await expectOnlyAbfahrtArea(page);
+
+  await page.reload();
+
+  await expectOnlyAbfahrtArea(page);
+});
+
+test("remembers the areas of several pages", async ({ page }) => {
+  await confirmAbfahrtArea(page);
+  await nextPage(page).click();
+  await confirmWord(page, "ankommen", "megérkezni");
+  await expect(createButton(page)).toHaveText("Create 4 Cards");
+  await createAndClose(page, "4 / 4");
+
+  await page.reload();
+
+  await expectOnlyAreaAround(page, "ankommen");
+
+  await previousPage(page).click();
+
+  await expectOnlyAbfahrtArea(page);
+});
+
+test("remembers an area whose words all had cards", async ({ page }) => {
+  await createGoetheA1();
+  await createAberCard();
+  await openPage9(page);
+  await confirmWord(page, "aber", "de");
+  await expectMarked(page, { linked: ["aber"], others: [] });
+  await confirmWord(page, "der Absender", "feladó");
+  await expect(createButton(page)).toHaveText("Create 1 Cards");
+  await createAndClose(page, "1 / 1");
+
+  await page.reload();
+
+  await expectAreasAround(page, ["aber"], ["der Absender"]);
+});
+
+test("remembers the area when some cards fail", async ({ page }) => {
+  await createGoetheA1();
+  // Without an arranged answer, the word type of "aber" is refused.
+  const { aber: _, ...otherTypes } = completions.wordType;
+  await answerDrafts({ ...completions, wordType: otherTypes });
+  await findWordsOfPage9(page);
+  await expect(createButton(page)).toHaveText("Create 3 Cards");
+  await createAndClose(page, "2 / 3");
+
+  await page.reload();
+
+  await expectOnlyAbfahrtArea(page);
+});
+
+test("remembers nothing when every card fails", async ({ page }) => {
+  await confirmAbfahrtArea(page);
+  await refuseWork("wordType", openAiRefusal(400, "invalid_request_error", null, "Invalid input"));
+  await createAndClose(page, "0 / 3");
+
+  await expect(extractedRegions(page)).toHaveCount(1);
+
+  await page.reload();
+
+  await expect(pageText(page, "aber")).toBeVisible();
+  await expect(extractedRegions(page)).toHaveCount(0);
+});
+
+test("remembers nothing when the learner leaves before the end", async ({ page }) => {
+  await confirmAbfahrtArea(page);
+  await holdAnswers("wordType");
+  await createButton(page).click();
+  await expect(progressCount(page, "0 / 3")).toBeVisible();
+  await expect(mark(page, "aber")).toHaveAccessibleDescription("In progress. aber: Detecting word type...");
+
+  await page.reload();
+
+  await expect(pageText(page, "aber")).toBeVisible();
+  await expect(extractedRegions(page)).toHaveCount(0);
+
+  await releaseAnswers("wordType");
+  // The calls go on without the learner and are logged once they are answered.
+  await expect
+    .poll(async () => (await rememberedCalls()).filter(({ task }) => task === "CLASSIFICATION").length)
+    .toBeGreaterThan(0);
+
+  expect(await rememberedAreas("goethe-a1")).toEqual([]);
+});
+
+test("an area is outlined once however often cards are created", async ({ page }) => {
+  await confirmAbfahrtArea(page);
+  await createAndClose(page, "3 / 3");
+  await confirmWord(page, "der Absender", "feladó");
+  await expect(createButton(page)).toHaveText("Create 1 Cards");
+
+  await createAndClose(page, "1 / 1");
+
+  await expect(extractedRegions(page)).toHaveCount(2);
+
+  await page.reload();
+
+  await expectAreasAround(page, ["aber", abfahrtExample], ["der Absender"]);
+});
+
+test("remembers the areas of two PDFs", async ({ page }) => {
+  await createKursbuch();
+  await openPage(page, "/sources/kursbuch/pages/1?pdf=Teil+1.pdf", "Kursbuch");
+  await confirmWord(page, "der Apfel", "alma");
+  await expect(createButton(page)).toHaveText("Create 1 Cards");
+  await documentChoice(page).selectOption("Teil 2.pdf");
+  await confirmWord(page, "die Birne", "körte");
+  await expect(createButton(page)).toHaveText("Create 2 Cards");
+  await createAndClose(page, "2 / 2");
+
+  await page.reload();
+
+  await expectOnlyAreaAround(page, "die Birne");
+
+  await documentChoice(page).selectOption("Teil 1.pdf");
+
+  await expectOnlyAreaAround(page, "der Apfel");
+});
+
+test("cancelling keeps the remembered areas", async ({ page }) => {
+  await confirmAbfahrtArea(page);
+  await createAndClose(page, "3 / 3");
+  await dragAround(page, "der Absender");
+  await expect(selectedArea(page, 1)).toBeVisible();
+
+  await cancelSelection(page).click();
+
+  await expect(selectedArea(page, 1)).toHaveCount(0);
+  await expectOnlyAbfahrtArea(page);
+  await expectMarked(page, { linked: [], others: [] });
+  await expect(pageText(page, "aber")).toHaveAccessibleDescription("");
+});
+
+test("areas that cannot be remembered are remembered with the next cards", async ({ page }) => {
+  await confirmAbfahrtArea(page);
+  let answer = () => {};
+  const answered = new Promise<void>((resolve) => (answer = resolve));
+  await page.route(
+    "**/api/source-page/areas",
+    async (route) => {
+      await answered;
+      await route.fulfill({ status: 503, json: { error: "Service unavailable" } });
+    },
+    { times: 1 },
+  );
+  const asked = page.waitForRequest("**/api/source-page/areas");
+  await createButton(page).click();
+  await asked;
+  await expect(progressCount(page, "3 / 3")).toBeVisible();
+  // Only once it is known whether the areas are remembered.
+  await expect(closeButton(page)).toHaveCount(0);
+
+  answer();
+
+  await expect(closeButton(page)).toBeVisible();
+  await expect(progressCount(page, "3 / 3")).toBeVisible();
+  await expect(notifications(page)).toHaveText(/^An error occurred\.\s*Service unavailable$/);
+  for (const id of ["aber-de", "abfahren-elindulni", "abfahrt-indulas"]) {
+    expect((await getCard(id))?.readiness).toBe("IN_REVIEW");
+  }
+
+  await closeProgress(page);
+
+  await expectOnlyAbfahrtArea(page);
+  await expectMarked(page, { linked: ["aber", "abfahren", "die Abfahrt"], others: [] });
+
+  await confirmWord(page, "der Absender", "feladó");
+  await expect(createButton(page)).toHaveText("Create 1 Cards");
+  await createAndClose(page, "1 / 1");
+  await page.reload();
+
+  await expectAreasAround(page, ["aber", abfahrtExample], ["der Absender"]);
+});
 
 test("only the outline comes back", async ({ page }) => {
   await createGoetheA1WithArea();

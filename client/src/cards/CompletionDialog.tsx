@@ -30,13 +30,16 @@ function hint(draft: DraftProgress): string {
 
 /**
  * Shows how far the completion of each draft is, and why drafts failed. Once
- * all are finished, it leads to the review of the completed cards.
+ * all are finished and the page is not `isBusy` with what follows from them, it
+ * can be closed and leads to the review of the completed cards.
  */
 export function CompletionDialog({
   progress,
+  isBusy = false,
   onClose,
 }: {
   progress: DraftProgress[]
+  isBusy?: boolean
   onClose: () => void
 }) {
   const failed = progress.filter((draft) => draft.state === "failed")
@@ -45,9 +48,12 @@ export function CompletionDialog({
   return (
     <ProgressDialog
       title="Creating Cards"
-      finished={progress.every(
-        ({ state }) => state === "completed" || state === "failed"
-      )}
+      finished={
+        !isBusy &&
+        progress.every(
+          ({ state }) => state === "completed" || state === "failed"
+        )
+      }
       onClose={onClose}
       actions={
         <AppLink href="/cards-in-review" className={buttonVariants()}>
