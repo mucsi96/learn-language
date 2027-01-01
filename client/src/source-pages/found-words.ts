@@ -1,7 +1,7 @@
 import type { FoundWord, Piece, SourceCard } from "./api"
-import { contains, type Area, type Point } from "./areas"
+import { contains, type Area, type PlacedArea, type Point } from "./areas"
 
-/** A found word with the number of the page it was found on. */
+/** A found word with the number of the page it is printed on, see `pageOf`. */
 export type WordOnPage = FoundWord & { page: number }
 
 /** A found word with its card, if it has one. */
@@ -26,24 +26,36 @@ export const ascent = 0.95
 /**
  * The found words that a piece of text stands for: those found in the areas it
  * belongs to that contain its text. Words that give the same card are listed
- * once. Hints printed after the word, such as the ending of its plural, don't
- * count.
+ * once.
  */
 export function wordsFor(
   piece: Piece,
   confirmed: ConfirmedAreas[]
 ): WordWithCard[] {
-  const printed = piece.text
-    .split(/[,/(-]/, 1)[0]
-    .trim()
-    .toLowerCase()
-  if (printed === "") return []
-  const corner = upperLeftCorner(piece)
   const words = confirmed
-    .filter(({ areas }) => areas.some((area) => contains(area, corner)))
+    .filter(({ areas }) => areas.some((area) => belongsTo(piece, area)))
     .flatMap(({ words }) => words ?? [])
-    .filter(({ word }) => word.toLowerCase().includes(printed))
+    .filter(({ word }) => standsFor(piece.text, word))
   return oncePerCard(words)
+}
+
+/** The texts of the pieces that belong to the area. */
+export const textsIn = (area: Area, pieces: Piece[]): string[] =>
+  pieces.filter((piece) => belongsTo(piece, area)).map(({ text }) => text)
+
+/**
+ * The page that a word found in `areas`, of which there is at least one, is
+ * printed on: that of the first area with a text that stands for the word, or
+ * of the first area when none has one.
+ */
+export function pageOf(
+  word: string,
+  areas: Pick<PlacedArea, "page" | "texts">[]
+): number {
+  const printedIn = areas.find(({ texts }) =>
+    texts.some((text) => standsFor(text, word))
+  )
+  return (printedIn ?? areas[0]).page
 }
 
 /**
@@ -61,6 +73,21 @@ export function newWords(
       )
   )
 }
+
+/**
+ * Whether the word contains the printed text. Hints printed after the word, such
+ * as the ending of its plural, don't count.
+ */
+function standsFor(text: string, word: string): boolean {
+  const printed = text
+    .split(/[,/(-]/, 1)[0]
+    .trim()
+    .toLowerCase()
+  return printed !== "" && word.toLowerCase().includes(printed)
+}
+
+const belongsTo = (piece: Piece, area: Area) =>
+  contains(area, upperLeftCorner(piece))
 
 /** The first of the words that give the same card. */
 const oncePerCard = <Word extends FoundWord>(words: Word[]): Word[] =>

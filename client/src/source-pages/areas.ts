@@ -8,7 +8,11 @@ export type Area = { left: number; top: number; right: number; bottom: number }
 export type PagePlace = { fileName: string; page: number }
 
 /** An area with the page and the PDF of the source it is on. */
-export type PlacedArea = PagePlace & { edges: Area }
+export type PlacedArea = PagePlace & {
+  edges: Area
+  /** The pieces of text in it, kept as its page may not be shown later. */
+  texts: string[]
+}
 
 /** The rectangle between two places, in whatever direction, without what is outside the page. */
 export function areaBetween(
