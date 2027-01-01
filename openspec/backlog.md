@@ -301,7 +301,7 @@ More control over images and audio, and hearing cards while studying.
 - [x] **F86 `page-card-extraction` (extend)** - Create vocabulary cards from a page.
   - Scope: "Create N Cards", counting the new words found on all pages of the source, completes each new word with the enabled models (classification, translation), shows progress and a "Review cards" link, creates cards in review with their page and new scheduling; usage is logged.
   - Notes: Depends on: F85, F56, F57.
-- [~] **F87 `page-card-extraction` (extend)** - Images and failures during card creation.
+- [x] **F87 `page-card-extraction` (extend)** - Images and failures during card creation.
   - Scope: images per model's count (none for zero); creation disabled past the daily image limit; a failed translation marks the word; billing failures explained in the progress dialog and the banner.
   - Notes: Depends on: F86, F71.
 - [ ] **F88 `page-card-extraction` (extend)** - Remember extracted regions per page and document.
