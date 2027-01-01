@@ -4,6 +4,7 @@ import { chooseOption, edges } from "../app.ts";
 import { createPdfSource, enableModels } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import {
+  abfahrtExample,
   cancelSelection,
   confirmAround,
   confirmSelection,
@@ -13,7 +14,6 @@ import {
   drag,
   dragAround,
   expectAround,
-  expectPageOf,
   extractedRegions,
   findAberAndSelectAbsender,
   highlighted,
@@ -28,11 +28,12 @@ import {
 import { makePdf, type PdfText, pdfSaying, textbook } from "../pdf-making.ts";
 import { openAiRefusal } from "../provider-billing.ts";
 import {
-  choosePages,
   documentChoice,
+  expectPageOf,
   goToPage,
+  goToPagesOf,
+  goToSources,
   nextPage,
-  openActionsMenu,
   openPages,
   pageContent,
   pageField,
@@ -43,7 +44,6 @@ import {
 } from "../source-pages.ts";
 
 const model = "gpt-5.6-sol";
-const abfahrtExample = "Vor der Abfahrt rufe ich an.";
 
 /**
  * Adds the PDF source "Lesebuch" of flowing text. Its pages have these texts, those of the first page in red and those of
@@ -78,19 +78,6 @@ async function selectAber(page: Page, last = "aber"): Promise<void> {
   await openPage9(page);
   await dragAround(page, "aber", last);
   await expectAround(selectedArea(page, 1), [pageText(page, "aber"), pageText(page, last)]);
-}
-
-/** Goes to the Sources page without loading the app anew. */
-async function goToSources(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Profile menu", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Sources", exact: true }).click();
-}
-
-/** Goes to the Sources page without loading the app anew and chooses "Pages" for the source named `name`. */
-async function goToPagesOf(page: Page, name: string): Promise<void> {
-  await goToSources(page);
-  await choosePages(await openActionsMenu(page, name));
-  await expectPageOf(page, name);
 }
 
 /** Goes to the Sources page without loading the app anew and adds the source `name` with the file `pdf` named `fileName`. */

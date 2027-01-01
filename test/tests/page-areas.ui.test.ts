@@ -4,6 +4,7 @@ import { edges, expectWithinScreenWidth } from "../app.ts";
 import { createPdfSource } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import {
+  abfahrtExample,
   cancelSelection,
   confirmSelection,
   cornersAround,
@@ -21,7 +22,6 @@ import { pdfSaying } from "../pdf-making.ts";
 import { nextPage, pageContent, pageText, scrollDown, scrolledDown } from "../source-pages.ts";
 
 const aber = "aber";
-const abfahrtExample = "Vor der Abfahrt rufe ich an.";
 const absender = "der Absender";
 const adresseExample = "Können Sie mir seine Adresse sagen?";
 

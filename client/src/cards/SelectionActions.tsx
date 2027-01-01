@@ -1,7 +1,9 @@
 import { useState } from "react"
 import { cn } from "cn"
+import { toast } from "sonner"
 import { ConfirmationDialog } from "@/components/confirmation-dialog"
 import { Button } from "@/components/ui/button"
+import { notice } from "@/lib/notice"
 import { useChangeCards, type CardSummary } from "./api"
 import { CompletionDialog } from "./CompletionDialog"
 import { useDraftCompletion } from "./draft-completion"
@@ -35,7 +37,10 @@ export function SelectionActions({
   onDone: () => void
 }) {
   const change = useChangeCards(sourceId)
-  const completion = useDraftCompletion(sourceId, onDone)
+  const completion = useDraftCompletion(sourceId, (completed) => {
+    if (completed > 0) toast.success(`${completed} card(s) completed`, notice)
+    onDone()
+  })
   // As they were when asked: a list refreshed behind the question changes
   // neither what it says nor what "Yes" does.
   const [question, setQuestion] = useState<Question | null>(null)
@@ -43,7 +48,7 @@ export function SelectionActions({
   const ids = cards.map((card) => card.id)
   const drafts = cards
     .filter((card) => card.readiness === "DRAFT")
-    .map((card) => card.id)
+    .map(({ id }) => ({ id, name: id }))
   const busy = change.isPending || completion.progress !== null
 
   return (

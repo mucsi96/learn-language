@@ -22,10 +22,14 @@ import {
 } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import {
+  abfahrtExample,
   confirmAround,
   createGoetheA1,
   existingCard,
+  expectMarked,
   extractedRegions,
+  findTranslated,
+  findWordsOfPage9,
   highlighted,
   loadingRegions,
   noCard,
@@ -38,7 +42,6 @@ import { openAiRefusal } from "../provider-billing.ts";
 import { addPdfButton, pageContent, pageField, pageText } from "../source-pages.ts";
 
 const model = "gpt-5.6-sol";
-const abfahrtExample = "Vor der Abfahrt rufe ich an.";
 const invalidInput = openAiRefusal(400, "invalid_request_error", null, "Invalid input");
 
 const notifications = (page: Page) => page.getByRole("region", { name: /^Notifications/ }).getByRole("listitem");
@@ -53,19 +56,6 @@ const abfahrtCard = { id: "abfahrt-indulas", word: "Abfahrt", hungarian: "indul√
 async function createGoetheA2WithAbfahren(groupId: string | null = null): Promise<void> {
   await createSource({ id: "goethe-a2", name: "Goethe A2", languageLevel: "A2", cardTypes: "VOCABULARY", groupId });
   await createVocabularyCard({ ...abfahrenCard, sourceId: "goethe-a2", sourcePageNumber: 8 });
-}
-
-/** Makes every model find exactly the words of `translations` and translate them into Hungarian like this. */
-async function findTranslated(translations: Record<string, string>): Promise<void> {
-  await findWords(...Object.keys(translations));
-  await answerDrafts({ hungarian: translations });
-}
-
-/** Opens page 9 of "Goethe A1" and has "aber", "abfahren" and "die Abfahrt" found and translated there. */
-async function findWordsOfPage9(page: Page): Promise<void> {
-  await findTranslated({ aber: "de", abfahren: "elindulni", "die Abfahrt": "indul√°s" });
-  await openPage9(page);
-  await confirmAround(page, "aber", abfahrtExample);
 }
 
 /**
@@ -84,14 +74,6 @@ async function findWordsOfFahren(page: Page, cards: (typeof abfahrenCard)[]) {
     words: list.getByRole("listitem"),
     links: list.getByRole("link"),
   };
-}
-
-/** Checks that exactly the pieces `linked` are links to a card, and exactly `others` are marked as words without one. */
-async function expectMarked(page: Page, { linked, others }: { linked: string[]; others: string[] }): Promise<void> {
-  await expect(highlighted(page)).toHaveText(others);
-  await expect(pageContent(page).getByRole("link")).toHaveText(linked);
-  for (const text of linked) await expect(wordLink(page, text)).toHaveAccessibleDescription(existingCard);
-  for (const text of others) await expect(pageText(page, text)).toHaveAccessibleDescription(noCard);
 }
 
 /** Checks that the Edit Card page shows the card of "abfahren". */

@@ -1,8 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useRef, useState } from "react"
-import { toast } from "sonner"
 import { fetchEvents } from "@/lib/api"
-import { notice } from "@/lib/notice"
 import { refreshBillingIssues } from "@/provider-billing/api"
 
 /** What the models are asked for while the learner waits. */
@@ -51,7 +49,10 @@ type CompletionState =
     }
   | CompletionOutcome
 
-export type DraftProgress = { id: string } & CompletionState
+/** A draft to complete, and what the learner knows it by until a model is asked about it. */
+type DraftToComplete = { id: string; name: string }
+
+export type DraftProgress = DraftToComplete & CompletionState
 
 /**
  * How many drafts are completed at the same time: enough that a slow one does
@@ -63,11 +64,18 @@ const cardsAtOnce = 4
 /**
  * Completes drafts of the source, one request per card, so a card that cannot
  * be completed stays a draft without stopping the others. `progress` tells how
- * far each of them is, from `start` until `close`. When all are finished, the
- * learner is told how many were completed and `onDone` is called, however it
- * went. Leaving the page gives up the cards not finished yet; they stay drafts.
+ * far each of them is, from `start` until `close`. When all are finished,
+ * `onDone` is called with how many were completed, however it went. Leaving the
+ * page gives up the cards not finished yet; they stay drafts.
+ *
+ * With `add`, `start` has the drafts added first. It resolves to why some were
+ * not, by their identifier, and these are not completed. Leaving the page does
+ * not give it up.
  */
-export function useDraftCompletion(sourceId: string, onDone: () => void) {
+export function useDraftCompletion(
+  sourceId: string,
+  onDone: (completed: number) => void
+) {
   const queryClient = useQueryClient()
   const [progress, setProgress] = useState<DraftProgress[] | null>(null)
   const leaving = useRef<AbortController>(null)
@@ -77,7 +85,7 @@ export function useDraftCompletion(sourceId: string, onDone: () => void) {
     setProgress(
       (progress) =>
         progress?.map((draft) =>
-          draft.id === id ? { id, ...state } : draft
+          draft.id === id ? { id, name: draft.name, ...state } : draft
         ) ?? null
     )
   }
@@ -102,13 +110,20 @@ export function useDraftCompletion(sourceId: string, onDone: () => void) {
     },
   })
 
-  async function start(ids: string[]) {
+  async function start(
+    drafts: DraftToComplete[],
+    add?: () => Promise<ReadonlyMap<string, string>>
+  ) {
     const { signal } = (leaving.current = new AbortController())
-    setProgress(ids.map((id) => ({ id, state: "waiting" })))
+    setProgress(drafts.map((draft) => ({ ...draft, state: "waiting" })))
+    const notAdded = await add?.().catch(
+      (error: Error) => new Map(drafts.map(({ id }) => [id, error.message]))
+    )
+    notAdded?.forEach((reason, id) => show(id, { state: "failed", reason }))
     let completed = 0
-    const waiting = ids.values()
+    const waiting = drafts.filter(({ id }) => !notAdded?.has(id)).values()
     async function completeWaiting() {
-      for (const id of waiting) {
+      for (const { id } of waiting) {
         if (signal.aborted) return
         const outcome = await complete({ id, signal }).catch(
           (error: Error): CompletionState => ({
@@ -124,9 +139,8 @@ export function useDraftCompletion(sourceId: string, onDone: () => void) {
     }
     await Promise.all(Array.from({ length: cardsAtOnce }, completeWaiting))
 
-    if (completed > 0) toast.success(`${completed} card(s) completed`, notice)
     // Not after the refresh: by then the dialog may be closed and other cards selected.
-    onDone()
+    onDone(completed)
     // Their content may have changed.
     queryClient.removeQueries({ queryKey: ["card", sourceId] })
     await Promise.all([

@@ -7,14 +7,14 @@ import {
   useRef,
   type ReactNode,
 } from "react"
-import type { FoundWord } from "./api"
 import { overlap, type PlacedArea } from "./areas"
+import type { WordOnPage } from "./found-words"
 
 /** Areas of a source confirmed together, and the words found in them; `null` until they are. */
 export type ConfirmedRequest = {
   id: number
   areas: PlacedArea[]
-  words: FoundWord[] | null
+  words: WordOnPage[] | null
 }
 
 /** The areas on the pages of a source. */
@@ -33,7 +33,7 @@ type SourceAction =
   | { type: "selected"; area: PlacedArea }
   | { type: "removed"; area: PlacedArea }
   | { type: "confirmed"; id: number; areas: PlacedArea[] }
-  | { type: "found"; id: number; words: FoundWord[] }
+  | { type: "found"; id: number; words: WordOnPage[] }
   | { type: "failed"; id: number }
   | { type: "cancelled" }
 
