@@ -4,8 +4,12 @@ import { contains, type Area, type PlacedArea, type Point } from "./areas"
 // What is said of found words here holds for found sentences as well, unless
 // they are told apart.
 
-/** A found word with the number of the page it is printed on, see `pageOf`. */
-export type FoundOnPage = Found & { page: number }
+/**
+ * A found word with the number of the page it is printed on, see `pageOf`. A
+ * sentence written from a photo is printed on none (`null`).
+ */
+export type FoundOnPage =
+  (FoundWord & { page: number }) | (FoundSentence & { page: number | null })
 
 /**
  * A found word with its card, if it has one. `resemblesCard` tells of a word
@@ -25,9 +29,12 @@ export type NewWord = FoundWord & {
 }
 
 /** A found sentence that a card can be made for. */
-export type NewSentence = FoundSentence & { page: number }
+export type NewSentence = FoundSentence & { page: number | null }
 
 export type NewFound = NewWord | NewSentence
+
+/** What a card is made for, with the page that the card is from. */
+export type FoundForCard = NewFound & { page: number }
 
 /** Whether it is a word and no sentence. */
 export const isWord = <Item extends Found>(

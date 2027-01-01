@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { fetchApi, fetchFound } from "@/lib/api"
+import { refreshBillingIssues } from "@/provider-billing/api"
+import { refreshSourceCards, type FoundSentence } from "@/source-pages/api"
 
 /** A photo of a grammar lesson that waits for the learner at an image collection. */
 export type PendingPhoto = {
@@ -46,5 +48,34 @@ export function useDiscardPhoto(sourceId: string) {
       fetchApi<void>(pendingPhotoUrl(sourceId), { method: "DELETE" }),
     onSuccess: () =>
       queryClient.invalidateQueries({ queryKey: pendingPhotoKey(sourceId) }),
+  })
+}
+
+/**
+ * Has AI write new sentences, as many as given, for the lesson on the photo that
+ * waits at the source, which is then deleted. It has succeeded once
+ * `usePendingPhoto` has asked again which photo waits and the source's cards are
+ * read, so what changed meanwhile counts for the sentences.
+ */
+export function useCreateSentences(sourceId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (count: number): Promise<FoundSentence[]> => {
+      const { sentences } = await fetchApi<{
+        sentences: Omit<FoundSentence, "type">[]
+      }>("/api/pending-photo/sentences", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sourceId, count }),
+      })
+      return sentences.map((sentence) => ({ type: "GRAMMAR", ...sentence }))
+    },
+    onSuccess: async () => {
+      void refreshBillingIssues(queryClient)
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: pendingPhotoKey(sourceId) }),
+        refreshSourceCards(queryClient, sourceId),
+      ])
+    },
   })
 }

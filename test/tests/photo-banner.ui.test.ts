@@ -12,12 +12,22 @@ import { createImageCollection, createPendingPhoto, pendingPhotos, sourceIds } f
 import { expect, test } from "../fixtures.ts";
 import { browseButton, dropZone, picture } from "../page-images.ts";
 import { addImageCollection } from "../pdf-sources.ts";
-import { banner, createPhotoGrammarA1, discardPhoto, expectNoPhotoAt, page1Of, photo } from "../photo-grammar.ts";
-import { largePicture, phonePhoto, redPicture, sidewaysPhoto, yellowPicture } from "../pictures.ts";
+import {
+  banner,
+  createFromPhoto,
+  createPhotoGrammarA1,
+  discardPhoto,
+  expectNoPhotoAt,
+  howManyCards,
+  lektion,
+  page1Of,
+  photo,
+  photoError,
+} from "../photo-grammar.ts";
+import { phonePhoto, redPicture, sidewaysPhoto, yellowPicture } from "../pictures.ts";
 import { nextPage, openActions, pageContent } from "../source-pages.ts";
 
 const grammarA1 = page1Of("grammar-a1");
-const lektion = { fileName: "lektion.png", data: largePicture.png };
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 60 * 60 * 1000);
 
 /** Checks that `upper` ends before `lower` begins. */
@@ -51,8 +61,17 @@ test("shows the photo on every page", async ({ page }) => {
   await expect(
     banner(page).getByRole("heading", { level: 2, name: "Photo ready for grammar cards", exact: true }),
   ).toBeVisible();
+  await expect(
+    banner(page).getByText("A photo of a grammar lesson is waiting. Choose how many cards to generate.", {
+      exact: true,
+    }),
+  ).toBeVisible();
   await expect(photo(page)).toBeVisible();
   expect(await pictureColor(photo(page))).toBe(yellowPicture.color);
+  await expect(howManyCards(page)).toBeEnabled();
+  await expect(banner(page).getByText("How many cards?", { exact: true })).toBeVisible();
+  await expect(createFromPhoto(page)).toBeEnabled();
+  await expect(createFromPhoto(page)).toHaveText("Create grammar cards");
   await expect(discardPhoto(page)).toBeEnabled();
   await expect(discardPhoto(page)).toHaveText("Discard photo");
 
@@ -75,7 +94,7 @@ test("a photo waits for 24 hours", async ({ page }) => {
 });
 
 test("a deleted source takes its photo with it", async ({ page }) => {
-  await createPhotoGrammarA1({ photo: lektion });
+  await createPhotoGrammarA1();
 
   const menu = await openActions(page, "Grammar A1");
   await menu.getByRole("menuitem", { name: "Delete", exact: true }).click();
@@ -108,19 +127,25 @@ test("fits a phone screen", async ({ page }) => {
   await page.goto(grammarA1);
 
   await expect.poll(() => heightToWidth(photo(page))).toBeCloseTo(4 / 3, 2);
-  await expectWithinScreenWidth(page, [banner(page), photo(page), discardPhoto(page)]);
+  await expectWithinScreenWidth(page, [
+    banner(page),
+    photo(page),
+    howManyCards(page),
+    createFromPhoto(page),
+    discardPhoto(page),
+  ]);
   await expectNoSidewaysScrolling(page);
 });
 
 test("a failed discarding can be tried again", async ({ page }) => {
-  await createPhotoGrammarA1({ photo: lektion });
+  await createPhotoGrammarA1();
   await page.goto(grammarA1);
   await expect(photo(page)).toBeVisible();
   const letDiscardingSucceed = await failDiscarding(page);
 
   await discardPhoto(page).click();
 
-  await expect(banner(page).getByRole("alert")).toHaveText("Service unavailable");
+  await expect(photoError(page)).toHaveText("Service unavailable");
   await expect(photo(page)).toBeVisible();
   expect(await pendingPhotos("grammar-a1")).toHaveLength(1);
 

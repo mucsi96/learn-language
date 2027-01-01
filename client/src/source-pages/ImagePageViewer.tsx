@@ -42,6 +42,7 @@ export function ImagePageViewer({
   page: ImagePage | undefined
   isLoading: boolean
 }) {
+  const pageNumber = page?.page ?? requestedPage
   const image = page?.image
   // What became of the picture of `image`. It belongs to one visit of the page: when
   // the page is opened again, it has another `image` and its picture is loaded anew.
@@ -59,6 +60,7 @@ export function ImagePageViewer({
   const cardMaking = useCardMaking(
     sourceId,
     source,
+    pageNumber,
     sourcePagePath(sourceId, requestedPage)
   )
   const { data: photo } = usePendingPhoto(
@@ -112,7 +114,7 @@ export function ImagePageViewer({
     <PageViewerFrame
       sourceId={sourceId}
       sourceName={source?.name}
-      page={page?.page ?? requestedPage}
+      page={pageNumber}
       pathOfPage={(number) => sourcePagePath(sourceId, number)}
       isLoading={isLoading || (!!image && outcome === undefined)}
       isPageShown={outcome === "loaded"}
@@ -144,6 +146,7 @@ export function ImagePageViewer({
           key={photo.id}
           sourceId={sourceId}
           photo={photo}
+          sentences={cardMaking.photoSentences}
           onFocusLost={focusPageArea}
         />
       )}

@@ -1,3 +1,4 @@
+import { useCreateSentences } from "@/photo-grammar/api"
 import { useFindWords, useSourceCards, type SourceCard } from "./api"
 import type { PlacedArea } from "./areas"
 import {
@@ -10,11 +11,22 @@ import {
   type FoundWithCard,
 } from "./found-words"
 import { onlyPageCardType, type PageCardType } from "./page-card-types"
-import { useSourceAreas, type ConfirmedRequest } from "./source-words"
+import {
+  useSourceAreas,
+  type ConfirmedRequest,
+  type PhotoWork,
+} from "./source-words"
 
 /** Areas confirmed together as the page shows them, each word with its card if it has one. */
 export type ShownRequest = Omit<ConfirmedRequest, "words"> & {
   words: FoundWithCard[] | null
+}
+
+/** Having sentences written from the photo of a grammar lesson, and how far that is. */
+export type PhotoSentences = PhotoWork & {
+  chooseCount: (count: number) => void
+  /** Has them written from the photo `photoId`, which waits at the source. */
+  create: (photoId: string) => void
 }
 
 /**
@@ -36,6 +48,10 @@ export type ShownRequest = Omit<ConfirmedRequest, "words"> & {
  * can be confirmed. The only one counts as chosen when the source gets further
  * `cardTypes` while it has areas. When the source loses a card type, the areas
  * confirmed with it are gone, and so is the choice of it.
+ *
+ * With `photoSentences` sentences are written from a photo instead of found in
+ * areas. Once they are there they are treated alike, as a confirmed request
+ * without areas.
  */
 export function useSourceWords(
   sourceId: string,
@@ -43,9 +59,14 @@ export function useSourceWords(
 ) {
   const { areas, dispatch, nextId } = useSourceAreas(sourceId, cardTypes)
   const { mutateAsync: findWords } = useFindWords(sourceId)
-  const { selected, confirmed, removedWords } = areas
+  const { mutateAsync: createSentences } = useCreateSentences(sourceId)
+  const { selected, confirmed, removedWords, photo } = areas
   const cardType = onlyPageCardType(cardTypes ?? []) ?? areas.cardType
-  const { data: cards } = useSourceCards(sourceId, confirmed.length > 0)
+  const isWriting = photo.creation?.error === null
+  const { data: cards } = useSourceCards(
+    sourceId,
+    confirmed.length > 0 || isWriting
+  )
   const shown = confirmed.map((request): ShownRequest => ({
     ...request,
     words:
@@ -85,6 +106,30 @@ export function useSourceWords(
         () => dispatch({ type: "failed", id })
       )
     },
+    photoSentences: {
+      ...photo,
+      chooseCount: (count) => dispatch({ type: "photoCountChosen", count }),
+      create: (photoId) => {
+        if (isWriting) return
+        const id = nextId()
+        dispatch({ type: "sentencesRequested", photoId })
+        // The promise, for the same reason as in `confirm`.
+        createSentences(photo.count).then(
+          (sentences) =>
+            dispatch({
+              type: "sentencesWritten",
+              id,
+              words: sentences.map((found) => ({ ...found, page: null })),
+            }),
+          (error: Error) =>
+            dispatch({
+              type: "sentencesFailed",
+              photoId,
+              error: error.message,
+            })
+        )
+      },
+    } satisfies PhotoSentences,
   }
 }
 

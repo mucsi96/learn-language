@@ -2,7 +2,7 @@ import { useState } from "react"
 import { cardTypeOrder } from "@/cards/card-import"
 import type { SourceDetails } from "@/sources/api"
 import type { PlacedArea } from "./areas"
-import type { NewFound } from "./found-words"
+import type { FoundForCard } from "./found-words"
 import { isPageCardType } from "./page-card-types"
 import { useCardCreation } from "./useCardCreation"
 import { useDuplicateReview } from "./useDuplicateReview"
@@ -18,12 +18,17 @@ import { useSourceWords } from "./useSourceWords"
  * `remove` and `removeWords` as `useSourceWords` tells. The rest, from confirming
  * the areas to the finished cards, is done by `CardMakingSteps` with the `steps`.
  *
+ * `photoSentences` is what `PendingPhotoBanner` needs to have sentences written from
+ * a photo, which then count as found. Their cards are from the page `page`, the
+ * number of the one shown.
+ *
  * `visit` is the address of the page opened, for each of which the room for
  * pictures is checked again.
  */
 export function useCardMaking(
   sourceId: string,
   source: SourceDetails | null | undefined,
+  page: number,
   visit: string
 ) {
   const cardTypes = cardTypeOrder.filter((type) =>
@@ -39,6 +44,7 @@ export function useCardMaking(
     newWords,
     cardType,
     isFinding,
+    photoSentences,
     chooseCardType,
     select,
     remove,
@@ -49,7 +55,7 @@ export function useCardMaking(
   const creation = useCardCreation(sourceId)
   // What grammar cards are to be created from once the learner has chosen their topic.
   const [withoutTopic, setWithoutTopic] = useState<{
-    words: NewFound[]
+    words: FoundForCard[]
     areas: PlacedArea[]
   } | null>(null)
   const review = useDuplicateReview({
@@ -57,7 +63,11 @@ export function useCardMaking(
     newWords,
     confirmed,
     onSkip: removeWords,
-    onReviewed: (words, areas) => {
+    onReviewed: (reviewed, areas) => {
+      const words = reviewed.map((found) => ({
+        ...found,
+        page: found.page ?? page,
+      }))
       if (words.some(({ type }) => type === "GRAMMAR"))
         setWithoutTopic({ words, areas })
       else creation.create(words, areas, null)
@@ -83,6 +93,7 @@ export function useCardMaking(
     select,
     remove,
     removeWords,
+    photoSentences,
     steps: {
       selection: {
         selectedCount: selected.length,
