@@ -4,7 +4,7 @@ import { cardPagePath, returnAfterDelete } from "@/cards/api"
 import { AppLink } from "@/components/nav-link"
 import { Button } from "@/components/ui/button"
 import type { Piece, PdfPage } from "./api"
-import { coverSamePart, isOnPage, type PlacedArea } from "./areas"
+import { isOnPage, type PlacedArea } from "./areas"
 import {
   ascent,
   cardIdOf,
@@ -15,7 +15,7 @@ import {
   type FoundWithCard,
   type WordStatus,
 } from "./found-words"
-import { PageArea } from "./PageArea"
+import { PageAreas } from "./PageAreas"
 import { PiecePopover } from "./PiecePopover"
 import { SeveralWords } from "./SeveralWords"
 import { useAreaDrag } from "./useAreaDrag"
@@ -61,20 +61,6 @@ export function PageContent({
       .filter((area) => isOnPage(area, page))
       .map(({ edges }) => edges),
   }))
-  const extracted = [
-    ...page.rememberedAreas,
-    // One that is remembered by now is already among them.
-    ...confirmedHere
-      .flatMap(({ areas }) => areas)
-      .filter(
-        (area) =>
-          !page.rememberedAreas.some((other) => coverSamePart(area, other))
-      ),
-  ]
-  const selectedHere = selected
-    // Numbered across all pages of the source.
-    .map((area, index) => ({ area, number: index + 1 }))
-    .filter(({ area }) => isOnPage(area, page))
   function removeWord(cardId: string) {
     onRemoveWord(cardId)
     // The piece may be no button any more, so it cannot get the focus back.
@@ -105,20 +91,14 @@ export function PageContent({
           />
         ))}
       </svg>
-      {extracted.map((area, index) => (
-        <PageArea key={index} page={page} area={area} state="extracted" />
-      ))}
-      {selectedHere.map(({ area, number }) => (
-        <PageArea
-          key={number}
-          page={page}
-          area={area.edges}
-          state="selected"
-          number={number}
-          onRemove={() => onRemove(area)}
-        />
-      ))}
-      {dragged && <PageArea page={page} area={dragged} state="dragged" />}
+      <PageAreas
+        page={page}
+        remembered={page.rememberedAreas}
+        confirmed={confirmed}
+        selected={selected}
+        dragged={dragged}
+        onRemove={onRemove}
+      />
     </section>
   )
 }

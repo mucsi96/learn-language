@@ -1,7 +1,10 @@
-/** A place on a page, in points from its top left corner. */
+/** How large a page is, in the unit that places and areas on it are given in: points for a page of a PDF. */
+export type PageSize = { width: number; height: number }
+
+/** A place on a page, from its top left corner. */
 export type Point = { x: number; y: number }
 
-/** A rectangle on a page. Its edges are in points, from the page's top left corner. */
+/** A rectangle on a page. Its edges are measured from the page's top left corner. */
 export type Area = { left: number; top: number; right: number; bottom: number }
 
 /** A page of one of a source's PDFs. */
@@ -15,11 +18,7 @@ export type PlacedArea = PagePlace & {
 }
 
 /** The rectangle between two places, in whatever direction, without what is outside the page. */
-export function areaBetween(
-  start: Point,
-  end: Point,
-  page: { width: number; height: number }
-): Area {
+export function areaBetween(start: Point, end: Point, page: PageSize): Area {
   const within = (length: number, value: number) =>
     Math.min(Math.max(value, 0), length)
   return {
