@@ -11,6 +11,7 @@ import { sourceKey } from "@/sources/api"
 import type { PlacedArea } from "./areas"
 import type { NewWord } from "./found-words"
 import { useForgetPdfAreas } from "./source-words"
+import { refreshImageRoom } from "./useImageRoom"
 
 /** A piece of text on one line. Lengths are in points, from the page's top left corner. */
 export type Piece = {
@@ -134,8 +135,8 @@ export const refreshSourceCards = (
 
 /**
  * Has AI find the words in areas of the source's pages, all of them together. It
- * has succeeded once the source's cards are read again, so one added meanwhile
- * counts for the words.
+ * has succeeded once the source's cards are read and the room for pictures is
+ * checked again, so what changed meanwhile counts for the words.
  */
 export function useFindWords(sourceId: string) {
   const queryClient = useQueryClient()
@@ -158,10 +159,13 @@ export function useFindWords(sourceId: string) {
       )
       return words
     },
-    onSuccess: () => {
+    onSuccess: async () => {
       // Words are also found when a provider refused to translate them or another model took over.
       void refreshBillingIssues(queryClient)
-      return refreshSourceCards(queryClient, sourceId)
+      await Promise.all([
+        refreshSourceCards(queryClient, sourceId),
+        refreshImageRoom(queryClient),
+      ])
     },
   })
 }

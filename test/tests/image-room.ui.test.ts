@@ -1,9 +1,10 @@
 // Whether the daily image limit leaves room for the pictures of the words found on a source's pages.
 import type { Page } from "@playwright/test";
 import { answerDrafts, answerScenes, answerWords, drawPicture, findNoSpeakers, type FoundWord } from "../ai.ts";
-import { edges, expectNoSidewaysScrolling, expectReadableTogether } from "../app.ts";
-import { createVocabularyCard, progressDialog } from "../cards.ts";
+import { edges, expectNoSidewaysScrolling, expectReadableTogether, goWithinApp } from "../app.ts";
+import { closeProgress, createVocabularyCard, failures, progressDialog } from "../cards.ts";
 import {
+  createSource,
   enableModels,
   getCard,
   rememberedCalls,
@@ -12,9 +13,18 @@ import {
   setImageLimits,
 } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
-import { abfahrtExample, confirmAround, createButton, createGoetheA1, openPage9 } from "../page-areas.ts";
+import { clearTodaysLogs, setDailyLimit } from "../image-limits.ts";
+import {
+  abfahrtExample,
+  cancelSelection,
+  confirmAround,
+  createButton,
+  createGoetheA1,
+  dragAround,
+  openPage9,
+} from "../page-areas.ts";
 import { yellowPicture } from "../pictures.ts";
-import { nextPage, pageText, previousPage } from "../source-pages.ts";
+import { expectPageOf, nextPage, pageText, previousPage } from "../source-pages.ts";
 
 const sunburst = "gpt-image-2.6-sunburst";
 const flare = "gpt-image-2.6-flare";
@@ -41,6 +51,7 @@ const hungarian = {
   [zugAn]: "Mikor érkezik a vonat?",
 };
 
+const notifications = (page: Page) => page.getByRole("region", { name: /^Notifications/ }).getByRole("listitem");
 const shortage = (page: Page) => page.getByText(/^Daily image limit reached/);
 
 /** Makes each image model draw as many pictures of an example as given, and the others none. */
@@ -69,22 +80,11 @@ async function expectNoRoom(page: Page, count: number, reason: string): Promise<
   await expect(createButton(page)).toHaveAccessibleDescription(reason);
 }
 
-test.beforeEach(async () => {
-  await enableModels(
-    ["EXTRACTION", "TRANSLATION", "CLASSIFICATION", "IMAGE_DESCRIPTION"].map((task) => ({
-      model: "gpt-5.6-sol",
-      task,
-      primary: true,
-    })),
-  );
-  await answerDrafts({ hungarian });
-  await createGoetheA1();
-});
-
-test("creates cards whose pictures just fit", async ({ page }) => {
-  await drawPerExample({ [flare]: 2 });
-  await setImageLimits({ daily: 10 });
-  await rememberPictures(4);
+/**
+ * Arranges all that completing the cards for the words of page 9 asks the models for, with a scene for each of the
+ * `pictures` that an example gets.
+ */
+async function answerCompletion(pictures = 2): Promise<void> {
   await findNoSpeakers();
   await answerDrafts({
     wordType: { abfahren: "VERB", "die Abfahrt": "NOUN" },
@@ -105,25 +105,56 @@ test("creates cards whose pictures just fit", async ({ page }) => {
     },
   });
   for (const example of [zwoelfUhr, wannZug, abfahrtExample]) {
-    await answerScenes(["A full car at noon", "An empty track"], example);
+    await answerScenes(["A full car at noon", "An empty track"].slice(0, pictures), example);
   }
   await drawPicture(flare, yellowPicture);
+}
+
+/** Has the cards created and waits until the dialog tells that `completed`, such as "1 / 1", are completed. */
+async function createCards(page: Page, completed: string): Promise<void> {
+  await createButton(page).click();
+  await expect(progressDialog(page).getByText(completed, { exact: true })).toBeVisible();
+}
+
+/** The examples of a stored card, each with how many pictures it has. */
+async function pictureCounts(cardId: string): Promise<[string, number][]> {
+  const { examples } = (await getCard(cardId))?.data as { examples: { de: string; images?: object[] }[] };
+  return examples.map(({ de, images = [] }) => [de, images.length]);
+}
+
+/** How many image calls the product remembers. */
+const imageCalls = async () => (await rememberedCalls()).filter(({ type }) => type === "IMAGE").length;
+
+test.beforeEach(async () => {
+  await enableModels(
+    ["EXTRACTION", "TRANSLATION", "CLASSIFICATION", "IMAGE_DESCRIPTION"].map((task) => ({
+      model: "gpt-5.6-sol",
+      task,
+      primary: true,
+    })),
+  );
+  await answerDrafts({ hungarian });
+  await createGoetheA1();
+});
+
+test("creates cards whose pictures just fit", async ({ page }) => {
+  await drawPerExample({ [flare]: 2 });
+  await setImageLimits({ daily: 10 });
+  await rememberPictures(4);
+  await answerCompletion();
 
   await findOnPage9(page);
 
   await expectRoom(page, 2);
 
-  await createButton(page).click();
+  await createCards(page, "2 / 2");
 
-  await expect(progressDialog(page).getByText("2 / 2", { exact: true })).toBeVisible();
-  const cards = await Promise.all(["abfahren-elindulni", "abfahrt-indulas"].map(getCard));
-  const examples = cards.flatMap((card) => (card?.data as { examples: { de: string; images: object[] }[] }).examples);
-  expect(examples.map(({ de, images }) => [de, images.length])).toEqual([
+  expect([...(await pictureCounts("abfahren-elindulni")), ...(await pictureCounts("abfahrt-indulas"))]).toEqual([
     [zwoelfUhr, 2],
     [wannZug, 2],
     [abfahrtExample, 2],
   ]);
-  expect((await rememberedCalls()).filter(({ type }) => type === "IMAGE")).toHaveLength(10);
+  expect(await imageCalls()).toBe(10);
 });
 
 test("one picture too many makes creating unavailable", async ({ page }) => {
@@ -223,8 +254,146 @@ test("cards can be created when the room cannot be checked", async ({ page }) =>
 
   await findOnPage9(page);
 
-  await expect(
-    page.getByRole("region", { name: /^Notifications/ }).getByRole("listitem"),
-  ).toHaveText("An error occurred.Service unavailable");
+  await expect(notifications(page)).toHaveText("An error occurred.Service unavailable");
   await expectRoom(page, 2);
 });
+
+test("creating cards uses up the limit", async ({ page }) => {
+  await drawPerExample({ [flare]: 2 });
+  await setImageLimits({ daily: 3 });
+  await answerCompletion();
+  await findOnPage9(page, [{ word: "abfahren", examples: [zwoelfUhr] }]);
+  await expectRoom(page, 1);
+
+  await createCards(page, "1 / 1");
+  await closeProgress(page);
+  await answerWords([{ word: "die Abfahrt", examples: [abfahrtExample] }]);
+  await confirmAround(page, "die Abfahrt");
+
+  await expectNoRoom(page, 1, "Daily image limit reached (2/3 used, 2 needed)");
+});
+
+test("the room is checked for a word left after creating cards", async ({ page }) => {
+  await drawPerExample({ [flare]: 2 });
+  await setImageLimits({ daily: 4 });
+  await answerCompletion();
+  // A card outside the group keeps "die Abfahrt" from getting one.
+  await createSource({ id: "goethe-a2", name: "Goethe A2", languageLevel: "A2", cardTypes: "VOCABULARY" });
+  await createVocabularyCard({
+    id: "abfahrt-indulas",
+    sourceId: "goethe-a2",
+    word: "die Abfahrt",
+    hungarian: "indulás",
+  });
+  await findOnPage9(page, [
+    { word: "abfahren", examples: [zwoelfUhr] },
+    { word: "die Abfahrt", examples: [abfahrtExample] },
+  ]);
+  await expectRoom(page, 2);
+  await rememberPictures(1);
+
+  await createCards(page, "1 / 2");
+  await closeProgress(page);
+
+  await expectNoRoom(page, 1, "Daily image limit reached (3/4 used, 2 needed)");
+});
+
+test("finding more words on the same page checks the room again", async ({ page }) => {
+  await drawPerExample({ [flare]: 2 });
+  await setImageLimits({ daily: 7 });
+  await findOnPage9(page, [{ word: "abfahren", examples: [zwoelfUhr] }]);
+  await expectRoom(page, 1);
+  await rememberPictures(4);
+
+  await answerWords([{ word: "die Abfahrt", examples: [abfahrtExample] }]);
+  await confirmAround(page, "die Abfahrt");
+
+  await expectNoRoom(page, 2, "Daily image limit reached (4/7 used, 4 needed)");
+});
+
+test("new words after none wait for the check", async ({ page }) => {
+  await drawPerExample({ [flare]: 2 });
+  await setImageLimits({ daily: 10 });
+  await findOnPage9(page);
+  await expectRoom(page, 2);
+  await dragAround(page, "der Absender");
+  await cancelSelection(page).click();
+  await expect(createButton(page)).toHaveCount(0);
+  await rememberPictures(5);
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/image-limits/today", async (route) => {
+    await released;
+    // Still signed in.
+    await route.fallback();
+  });
+
+  await confirmAround(page, "aber", abfahrtExample);
+
+  await expect(createButton(page)).toHaveText("Create 2 Cards");
+  await expect(createButton(page)).toBeDisabled();
+
+  release();
+
+  await expectNoRoom(page, 2, "Daily image limit reached (5/10 used, 6 needed)");
+});
+
+for (const { way, path, makeRoom } of [
+  {
+    way: "raising the limit",
+    path: "/settings/image-models",
+    makeRoom: (page: Page) => setDailyLimit(page, 11),
+  },
+  { way: "clearing the log", path: "/model-usage", makeRoom: clearTodaysLogs },
+]) {
+  test(`${way} makes room`, async ({ page }) => {
+    await drawPerExample({ [flare]: 2 });
+    await setImageLimits({ daily: 10 });
+    await rememberPictures(5);
+    await findOnPage9(page);
+    await expectNoRoom(page, 2, "Daily image limit reached (5/10 used, 6 needed)");
+
+    await goWithinApp(page, path);
+    await makeRoom(page);
+
+    await goWithinApp(page, "/sources/goethe-a1/pages/9");
+
+    await expectPageOf(page, "Goethe A1");
+    await expectRoom(page, 2);
+  });
+}
+
+test("creates the cards when the limit is reached after the check", async ({ page }) => {
+  await drawPerExample({ [flare]: 1 });
+  await setImageLimits({ daily: 2 });
+  await answerCompletion(1);
+  await findOnPage9(page, [{ word: "abfahren", examples: [zwoelfUhr, wannZug] }]);
+  await expectRoom(page, 1);
+
+  await rememberPictures(1);
+  await returnToTab(page);
+  await createCards(page, "1 / 1");
+
+  await expect(failures(page)).toHaveCount(0);
+  await expect(progressDialog(page).getByText("Some cards could not be created")).toHaveCount(0);
+  await expect(notifications(page).filter({ hasText: "An error occurred." })).toHaveCount(0);
+  expect((await getCard("abfahren-elindulni"))?.readiness).toBe("IN_REVIEW");
+  const counts = (await pictureCounts("abfahren-elindulni")).map(([, count]) => count);
+  expect(counts.toSorted()).toEqual([0, 1]);
+  expect(await imageCalls()).toBe(2);
+});
+
+/**
+ * Tells the page that its tab is shown again, as the browser would, and checks that the room is not checked for it. The
+ * source's cards are read again then, so a check would have been sent with them.
+ */
+async function returnToTab(page: Page): Promise<void> {
+  const checks: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/image-limits/today")) checks.push(request.url());
+  });
+  const cardsRead = page.waitForResponse("**/api/source-page/cards?*");
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
+  await cardsRead;
+  expect(checks).toEqual([]);
+}
