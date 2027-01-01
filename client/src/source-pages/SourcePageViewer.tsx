@@ -3,6 +3,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { cn } from "cn"
 import { useState } from "react"
 import { cardsPagePath } from "@/cards/api"
+import { CompletionDialog } from "@/cards/CompletionDialog"
 import { AppLink } from "@/components/nav-link"
 import { buttonVariants } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
@@ -16,6 +17,7 @@ import { PageContent } from "./PageContent"
 import { PageField } from "./PageField"
 import { useKeptScrollPosition } from "./scroll-position"
 import { SelectionBar } from "./SelectionBar"
+import { useCardCreation } from "./useCardCreation"
 import { useSourceWords } from "./useSourceWords"
 
 /**
@@ -55,8 +57,17 @@ export function SourcePageViewer({
     navigate(sourcePagePath(sourceId, 1, fileName))
   const isForVocabularyOnly =
     source?.cardTypes.length === 1 && source.cardTypes[0] === "VOCABULARY"
-  const { selected, confirmed, isFinding, select, remove, cancel, confirm } =
-    useSourceWords(sourceId)
+  const {
+    selected,
+    confirmed,
+    newWords,
+    isFinding,
+    select,
+    remove,
+    cancel,
+    confirm,
+  } = useSourceWords(sourceId)
+  const creation = useCardCreation(sourceId, newWords)
   const [isFileRejected, setIsFileRejected] = useState(false)
   useKeptScrollPosition(shownPage !== undefined)
 
@@ -134,10 +145,18 @@ export function SourcePageViewer({
       {/* For the areas of all pages, so also while none is shown. */}
       <SelectionBar
         selectedCount={selected.length}
+        newWordCount={creation.isCreating ? 0 : newWords.length}
         isFinding={isFinding}
         onCancel={cancel}
         onConfirm={confirm}
+        onCreate={creation.create}
       />
+      {creation.progress && (
+        <CompletionDialog
+          progress={creation.progress}
+          onClose={creation.close}
+        />
+      )}
     </section>
   )
 }

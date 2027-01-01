@@ -3,11 +3,13 @@ import {
   useMutation,
   useQuery,
   useQueryClient,
+  type QueryClient,
 } from "@tanstack/react-query"
 import { fetchApi } from "@/lib/api"
 import { refreshBillingIssues } from "@/provider-billing/api"
 import { sourceKey } from "@/sources/api"
 import type { PlacedArea } from "./areas"
+import type { NewWord } from "./found-words"
 import { useForgetPdfAreas } from "./source-words"
 
 /** A piece of text on one line. Lengths are in points, from the page's top left corner. */
@@ -77,10 +79,15 @@ export function useSourcePage(
 export type FoundWord = {
   /** In its dictionary form; a noun has its article. */
   word: string
-  /** `null` when the word could not be translated. */
+  forms: string[]
+  examples: string[]
+  /** In Hungarian; `null` when the word could not be translated. */
   translation: {
     /** The identifier the word's card has, if there is one. */
     cardId: string
+    word: string
+    /** One for each of the word's examples, in their order. */
+    examples: string[]
   } | null
 }
 
@@ -114,6 +121,13 @@ export function useSourceCards(sourceId: string, enabled: boolean) {
   })
 }
 
+/** Has the cards of `useSourceCards` read again. Resolves once they are, also when that failed. */
+export const refreshSourceCards = (
+  queryClient: QueryClient,
+  sourceId: string
+): Promise<void> =>
+  queryClient.invalidateQueries({ queryKey: sourceCardsKey(sourceId) })
+
 /**
  * Has AI find the words in areas of the source's pages, all of them together. It
  * has succeeded once the source's cards are read again, so one added meanwhile
@@ -136,10 +150,36 @@ export function useFindWords(sourceId: string) {
     onSuccess: () => {
       // Words are also found when a provider refused to translate them or another model took over.
       void refreshBillingIssues(queryClient)
-      return queryClient.invalidateQueries({
-        queryKey: sourceCardsKey(sourceId),
-      })
+      return refreshSourceCards(queryClient, sourceId)
     },
+  })
+}
+
+/**
+ * Adds a draft to the source for each of the words, and asks no AI model.
+ * Resolves to the cards that were there already, which stay as they are.
+ */
+export function useAddWordCards(sourceId: string) {
+  return useMutation({
+    mutationFn: (words: NewWord[]) =>
+      fetchApi<SourceCard[]>("/api/source-page/word-cards", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sourceId,
+          // The server works out the identifiers itself.
+          words: words.map(({ page, word, forms, examples, translation }) => ({
+            page,
+            word,
+            forms,
+            examples,
+            translation: {
+              word: translation.word,
+              examples: translation.examples,
+            },
+          })),
+        }),
+      }),
   })
 }
 

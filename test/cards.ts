@@ -1,4 +1,6 @@
-// Arranges study cards in the shape the product stores them, and the pictures they show.
+// Arranges study cards in the shape the product stores them, and the pictures they show, and finds what the dialog
+// "Creating Cards" shows while drafts are completed.
+import { expect, type Page } from "@playwright/test";
 import { createCard, createExampleImage } from "./db.ts";
 import { greenPicture, yellowPicture } from "./pictures.ts";
 
@@ -170,4 +172,22 @@ export async function createGrammarCard({
     },
     ...card,
   });
+}
+
+export const progressDialog = (page: Page) => page.getByRole("dialog", { name: "Creating Cards", exact: true });
+
+/** The mark of the card called `name` in the progress dialog. */
+export const mark = (page: Page, name: string) => progressDialog(page).getByRole("button", { name, exact: true });
+
+/** The failures the progress dialog lists. */
+export const failures = (page: Page) => progressDialog(page).getByRole("log").getByRole("listitem");
+
+/** Leads from the progress dialog to the cards waiting in review, once all cards are finished. */
+export const reviewLink = (page: Page) =>
+  progressDialog(page).getByRole("link", { name: "Review cards", exact: true });
+
+/** Closes the progress dialog, which hides the page behind it, once all cards are finished. */
+export async function closeProgress(page: Page): Promise<void> {
+  await progressDialog(page).getByRole("button", { name: "Close", exact: true }).click();
+  await expect(progressDialog(page)).toHaveCount(0);
 }

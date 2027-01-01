@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { Piece } from "./api"
-import { wordsFor } from "./found-words"
+import { newWords, wordsFor, type WordWithCard } from "./found-words"
 
 const piece = (text: string, place: Partial<Piece> = {}): Piece => ({
   text,
@@ -14,8 +14,17 @@ const piece = (text: string, place: Partial<Piece> = {}): Piece => ({
 
 const around = { left: 80, top: 80, right: 200, bottom: 120 }
 
-const found = (...words: string[]) =>
-  words.map((word) => ({ word, translation: null, card: null }))
+/** The word, whose card would have the identifier `cardId`; it is not translated when that is `null`. */
+const foundWord = (word: string, cardId: string | null): WordWithCard => ({
+  word,
+  forms: [],
+  examples: [],
+  translation: cardId === null ? null : { cardId, word: "", examples: [] },
+  page: 9,
+  card: null,
+})
+
+const found = (...words: string[]) => words.map((word) => foundWord(word, null))
 
 const textsFor = (...args: Parameters<typeof wordsFor>) =>
   wordsFor(...args).map(({ word }) => word)
@@ -56,11 +65,9 @@ describe("wordsFor", () => {
     ["no translation", ["Fahrt", null], ["Fahrt", null], ["Fahrt"]],
     ["other words", ["Fahrt", null], ["Abfahrt", null], ["Fahrt", "Abfahrt"]],
   ] as const)("lists two words with %s", (_, first, second, expected) => {
-    const words = [first, second].map(([word, cardId]) => ({
-      word,
-      translation: cardId === null ? null : { cardId },
-      card: null,
-    }))
+    const words = [first, second].map(([word, cardId]) =>
+      foundWord(word, cardId)
+    )
 
     expect(textsFor(piece("Fahrt"), [{ areas: [around], words }])).toEqual(
       expected
@@ -87,5 +94,47 @@ describe("wordsFor", () => {
     const confirmed = [{ areas: [corner], words: found("aber") }]
 
     expect(textsFor(piece("aber", { angle }), confirmed)).toEqual(["aber"])
+  })
+})
+
+describe("newWords", () => {
+  it("counts the words of all areas in the order they were confirmed", () => {
+    const confirmed = [
+      { words: [foundWord("aber", "a"), foundWord("abfahren", "b")] },
+      { words: null },
+      { words: [foundWord("ankommen", "c")] },
+    ]
+
+    expect(newWords(confirmed).map(({ word }) => word)).toEqual([
+      "aber",
+      "abfahren",
+      "ankommen",
+    ])
+  })
+
+  it("leaves out words with a card and those without a translation", () => {
+    const aber = {
+      ...foundWord("aber", "a"),
+      card: { id: "a", sourceId: "goethe-a1" },
+    }
+    const words = [aber, foundWord("und", null), foundWord("abfahren", "b")]
+
+    expect(newWords([{ words }]).map(({ word }) => word)).toEqual(["abfahren"])
+  })
+
+  it("takes the word found first of those that give the same card", () => {
+    const first = { ...foundWord("die Fahrt", "a"), examples: ["Gute Fahrt!"] }
+    const later = { ...foundWord("Fahrt", "a"), page: 10 }
+    const otherMeaning = foundWord("die Fahrt", "b")
+
+    const words = newWords([
+      { words: [first] },
+      { words: [later, otherMeaning] },
+    ])
+
+    expect(words).toMatchObject([
+      { word: "die Fahrt", examples: ["Gute Fahrt!"], page: 9 },
+      { translation: { cardId: "b" } },
+    ])
   })
 })

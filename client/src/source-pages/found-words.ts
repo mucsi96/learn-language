@@ -1,8 +1,16 @@
 import type { FoundWord, Piece, SourceCard } from "./api"
 import { contains, type Area, type Point } from "./areas"
 
+/** A found word with the number of the page it was found on. */
+export type WordOnPage = FoundWord & { page: number }
+
 /** A found word with its card, if it has one. */
-export type WordWithCard = FoundWord & { card: SourceCard | null }
+export type WordWithCard = WordOnPage & { card: SourceCard | null }
+
+/** A found word that a card can be made for. */
+export type NewWord = WordOnPage & {
+  translation: NonNullable<FoundWord["translation"]>
+}
 
 /** Areas confirmed together, and the words found in them; `null` until these can be shown. */
 export type ConfirmedAreas = { areas: Area[]; words: WordWithCard[] | null }
@@ -35,11 +43,31 @@ export function wordsFor(
     .filter(({ areas }) => areas.some((area) => contains(area, corner)))
     .flatMap(({ words }) => words ?? [])
     .filter(({ word }) => word.toLowerCase().includes(printed))
-  return words.filter(
+  return oncePerCard(words)
+}
+
+/**
+ * The words found in all `confirmed` areas that have a translation and no card.
+ * Of words that give the same card, the one found first counts.
+ */
+export function newWords(
+  confirmed: Pick<ConfirmedAreas, "words">[]
+): NewWord[] {
+  return oncePerCard(
+    confirmed
+      .flatMap(({ words }) => words ?? [])
+      .flatMap(({ card, translation, ...word }) =>
+        translation && !card ? [{ ...word, translation }] : []
+      )
+  )
+}
+
+/** The first of the words that give the same card. */
+const oncePerCard = <Word extends FoundWord>(words: Word[]): Word[] =>
+  words.filter(
     (word, index) =>
       words.findIndex((other) => giveSameCard(other, word)) === index
   )
-}
 
 /** Without a translation only the words themselves can be compared. */
 const giveSameCard = (one: FoundWord, other: FoundWord) =>

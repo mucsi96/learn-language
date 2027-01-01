@@ -67,3 +67,22 @@ export const choosePages = (menu: Locator) => menu.getByRole("menuitem", { name:
 export async function openPages(page: Page, name: string): Promise<void> {
   await choosePages(await openActions(page, name));
 }
+
+/** Waits for a page of the source and for the name of the source, as selecting is offered only from then on. */
+export async function expectPageOf(page: Page, sourceName: string): Promise<void> {
+  await expect(page.getByRole("heading", { level: 1, name: sourceName, exact: true })).toBeVisible();
+  await expect(pageContent(page)).toBeVisible();
+}
+
+/** Goes to the Sources page without loading the app anew. */
+export async function goToSources(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Profile menu", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Sources", exact: true }).click();
+}
+
+/** Goes to the Sources page without loading the app anew and chooses "Pages" for the source named `name`. */
+export async function goToPagesOf(page: Page, name: string): Promise<void> {
+  await goToSources(page);
+  await choosePages(await openActionsMenu(page, name));
+  await expectPageOf(page, name);
+}

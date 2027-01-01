@@ -4,6 +4,7 @@ import {
   answerDrafts,
   answerScenes,
   drawPicture,
+  drawnScenes,
   drawScene,
   findNoSpeakers,
   holdAnswers,
@@ -25,10 +26,15 @@ import {
 } from "../app.ts";
 import {
   type CardExample,
+  closeProgress,
   createGrammarCard,
   createPictures,
   createSentenceCard,
   createVocabularyCard,
+  failures,
+  mark,
+  progressDialog,
+  reviewLink,
   yellowPictureId,
 } from "../cards.ts";
 import {
@@ -51,25 +57,8 @@ import { forgetEarlierWork, isAMinuteLater, minuteAndATry, nextMinute } from "..
 import { billingAlert, billingReason, billingRefusals } from "../provider-billing.ts";
 
 const cardsTable = (page: Page) => page.getByRole("table", { name: "Cards", exact: true });
-const progressDialog = (page: Page) => page.getByRole("dialog", { name: "Creating Cards", exact: true });
-
-/** The mark of the card in the progress dialog. */
-const mark = (page: Page, id: string) => progressDialog(page).getByRole("button", { name: id, exact: true });
-
-/** The failures the progress dialog lists. */
-const failures = (page: Page) => progressDialog(page).getByRole("log").getByRole("listitem");
-
 const notification = (page: Page, text: string) =>
   page.getByRole("region", { name: /^Notifications/ }).getByRole("listitem").filter({ hasText: text });
-
-/** Leads from the progress dialog to the cards waiting in review, once all cards are finished. */
-const reviewLink = (page: Page) => progressDialog(page).getByRole("link", { name: "Review cards", exact: true });
-
-/** Closes the progress dialog, which hides the page behind it, once all cards are finished. */
-async function closeProgress(page: Page): Promise<void> {
-  await progressDialog(page).getByRole("button", { name: "Close", exact: true }).click();
-  await expect(progressDialog(page)).toHaveCount(0);
-}
 
 const grammatik = { id: "grammatik", name: "Grammatik", languageLevel: "A1", cardTypes: "GRAMMAR" };
 const wortschatz = { id: "wortschatz", name: "Wortschatz", languageLevel: "A1", cardTypes: "VOCABULARY" };
@@ -1958,14 +1947,6 @@ test("logs the calls that illustrate a sentence", async ({ page }) => {
       { ...drawing, Model: "gpt-image-2.6-sunburst-medium" },
     ]);
 });
-
-/** The scenes that image models were asked to draw so far, in the order they were asked. */
-async function drawnScenes(): Promise<string[]> {
-  const requests = await aiRequests();
-  return requests
-    .filter(({ path }) => path === "/openai/v1/images/generations")
-    .map(({ body }) => String(body.prompt).split("Scene: ")[1]);
-}
 
 /** The part of the progress dialog about the calls to image models. */
 const imageCalls = (page: Page) => progressDialog(page).getByRole("region", { name: "Image API", exact: true });

@@ -256,6 +256,14 @@ export async function sceneRequests(): Promise<SceneRequest[]> {
   return recorded<SceneRequest>("scenes");
 }
 
+/** The scenes that image models were asked to draw so far, in the order they were asked. */
+export async function drawnScenes(): Promise<string[]> {
+  const requests = await aiRequests();
+  return requests
+    .filter(({ path }) => path === "/openai/v1/images/generations")
+    .map(({ body }) => String(body.prompt).split("Scene: ")[1]);
+}
+
 /** A question for the words in pictures of a page: who was asked, the whole prompt, and the pictures, each as base64. */
 export type WordRequest = { model: string; prompt: string; pictures: { mimeType: string; data: string }[] };
 

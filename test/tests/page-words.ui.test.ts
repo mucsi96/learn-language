@@ -17,6 +17,7 @@ import { edges, themeColor } from "../app.ts";
 import { createKnownWords, createPdfSource, disableModels, enableModels, rememberedCalls } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import {
+  abfahrtExample,
   cancelSelection,
   confirmAround,
   confirmSelection,
@@ -40,7 +41,6 @@ import { billingAlert, billingReason, billingRefusals, openAiRefusal } from "../
 import { addPdfButton, nextPage, pageContent, pageText } from "../source-pages.ts";
 
 const model = "gpt-5.6-sol";
-const abfahrtExample = "Vor der Abfahrt rufe ich an.";
 const adresseExample = "Können Sie mir seine Adresse sagen?";
 const invalidInput = openAiRefusal(400, "invalid_request_error", null, "Invalid input");
 

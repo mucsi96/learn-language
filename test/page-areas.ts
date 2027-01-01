@@ -1,16 +1,18 @@
 // Selecting areas of a PDF source's page with the mouse, and what the page then shows.
 import { expect, type Locator, type Page } from "@playwright/test";
-import { findWords, type WordRequest } from "./ai.ts";
+import { answerDrafts, findWords, type WordRequest } from "./ai.ts";
 import { edges } from "./app.ts";
 import { addPdf, createPdfSource } from "./db.ts";
 import { makePdf, textbook } from "./pdf-making.ts";
 import { pictureContent } from "./pictures.ts";
-import { pageContent, pageText } from "./source-pages.ts";
+import { expectPageOf, pageContent, pageText } from "./source-pages.ts";
 
 /** The description of a highlighted word without a card. */
 export const noCard = "Card does not exist";
 /** The description of a highlighted word with a card. */
 export const existingCard = "Card exists";
+/** The last piece of the first group of words on page 9 of "Goethe A1", which begins with "aber". */
+export const abfahrtExample = "Vor der Abfahrt rufe ich an.";
 
 export const selectedArea = (page: Page, number: number) =>
   pageContent(page).getByRole("region", { name: `Selected area ${number}`, exact: true });
@@ -21,6 +23,8 @@ export const extractedRegions = (page: Page) =>
 export const confirmSelection = (page: Page) => page.getByRole("button", { name: /^Confirm selection/ });
 export const cancelSelection = (page: Page) => page.getByRole("button", { name: "Cancel selection", exact: true });
 export const loadingRegions = (page: Page) => page.getByRole("status", { name: "Loading regions", exact: true });
+/** The button that makes cards for the new words, whatever their number. */
+export const createButton = (page: Page) => page.getByRole("button", { name: /^Create/ });
 /** The link to the card of the word that the piece `text` stands for. */
 export const wordLink = (page: Page, text: string) =>
   pageContent(page).getByRole("link", { name: text, exact: true });
@@ -57,12 +61,6 @@ export async function createKursbuch(): Promise<void> {
 export async function openPage(page: Page, path: string, sourceName: string): Promise<void> {
   await page.goto(path);
   await expectPageOf(page, sourceName);
-}
-
-/** Waits for a page of the source and for the name of the source, as selecting is offered only from then on. */
-export async function expectPageOf(page: Page, sourceName: string): Promise<void> {
-  await expect(page.getByRole("heading", { level: 1, name: sourceName, exact: true })).toBeVisible();
-  await expect(pageContent(page)).toBeVisible();
 }
 
 /** Opens page 9 of "Goethe A1". */
@@ -106,6 +104,30 @@ export async function dragAround(page: Page, first: PieceOrText, last = first): 
 export async function confirmAround(page: Page, first: string, last = first): Promise<void> {
   await dragAround(page, first, last);
   await confirmSelection(page).click();
+}
+
+/** Makes every model find exactly the words of `translations` and translate them into Hungarian like this. */
+export async function findTranslated(translations: Record<string, string>): Promise<void> {
+  await findWords(...Object.keys(translations));
+  await answerDrafts({ hungarian: translations });
+}
+
+/**
+ * Opens page 9 of "Goethe A1" and has "aber", "abfahren" and "die Abfahrt" found and translated there, the second as
+ * `abfahren`.
+ */
+export async function findWordsOfPage9(page: Page, abfahren = "elindulni"): Promise<void> {
+  await findTranslated({ aber: "de", abfahren, "die Abfahrt": "indulás" });
+  await openPage9(page);
+  await confirmAround(page, "aber", abfahrtExample);
+}
+
+/** Checks that exactly the pieces `linked` are links to a card, and exactly `others` are marked as words without one. */
+export async function expectMarked(page: Page, { linked, others }: { linked: string[]; others: string[] }): Promise<void> {
+  await expect(highlighted(page)).toHaveText(others);
+  await expect(pageContent(page).getByRole("link")).toHaveText(linked);
+  for (const text of linked) await expect(wordLink(page, text)).toHaveAccessibleDescription(existingCard);
+  for (const text of others) await expect(pageText(page, text)).toHaveAccessibleDescription(noCard);
 }
 
 /** Opens page 9 of "Goethe A1", has "aber" found there and selects another area around "der Absender". */

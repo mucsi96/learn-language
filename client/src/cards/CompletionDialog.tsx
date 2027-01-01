@@ -18,13 +18,13 @@ const stepTexts: Record<CompletionStep, string> = {
 function hint(draft: DraftProgress): string {
   switch (draft.state) {
     case "waiting":
-      return `${draft.id}: Queued`
+      return `${draft.name}: Queued`
     case "working":
       return `${draft.text}: ${stepTexts[draft.step]}`
     case "completed":
       return `${draft.text}: Done`
     case "failed":
-      return `${draft.id}: Error - ${draft.reason}`
+      return `${draft.name}: Error - ${draft.reason}`
   }
 }
 
@@ -59,7 +59,7 @@ export function CompletionDialog({
         heading="Cards"
         marks={progress.map((draft) => ({
           id: draft.id,
-          name: draft.id,
+          name: draft.name,
           state: draft.state,
           hint: hint(draft),
         }))}
