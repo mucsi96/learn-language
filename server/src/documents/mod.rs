@@ -20,7 +20,8 @@ mod store;
 
 pub use areas::{AreaOnPage, RememberedArea, areas_on, remember_areas};
 pub use images::{
-    AddedImage, PageImage, add_image, check_image_name, delete_image, image_content, image_on,
+    AddedImage, PageImage, add_image, check_image_name, delete_image, image_content,
+    image_content_type, image_on, not_an_image,
 };
 pub use retention::remove_unused_documents;
 pub use store::{Document, attach, content, file_exists, of_source, save_file};

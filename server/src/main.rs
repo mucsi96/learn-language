@@ -5,7 +5,8 @@ use std::time::Duration;
 
 use learn_language_server::{
     AppState, ai::AiClient, api_tokens::TokenCipher, app, auth::Auth, config::Config, db,
-    health::VoiceChecks, remove_unused_documents, remove_unused_pictures, usage_limits::Turns,
+    delete_expired_photos, health::VoiceChecks, remove_unused_documents, remove_unused_pictures,
+    usage_limits::Turns,
 };
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
@@ -72,6 +73,8 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
     if let Err(error) = remove_unused_documents(&pool).await {
         tracing::error!(%error, "cannot remove unused documents");
     }
+
+    tokio::spawn(delete_expired_photos(pool.clone()));
 
     let ai = AiClient::new(config.ai, pool.clone())?;
     let state = AppState {

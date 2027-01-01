@@ -35,8 +35,9 @@ pub enum AppError {
     /// A request the current state does not allow, with a message for the caller.
     #[error("conflict: {0}")]
     Conflict(Cow<'static, str>),
-    #[error("request body too large")]
-    PayloadTooLarge,
+    /// A request body over the route's limit, with a message for the caller.
+    #[error("too large: {0}")]
+    PayloadTooLarge(&'static str),
     /// An AI provider refused the work for billing reasons, which the caller is told.
     #[error("{} refused the work for billing reasons", .0.name())]
     ProviderBilling(BillingProvider),
@@ -56,6 +57,9 @@ pub enum AppError {
 }
 
 impl AppError {
+    /// For a route that has no message of its own.
+    pub const BODY_TOO_LARGE: Self = Self::PayloadTooLarge("Request body too large");
+
     pub fn unavailable(source: impl Into<Source>) -> Self {
         Self::Unavailable(source.into())
     }
@@ -84,7 +88,7 @@ impl AppError {
             Self::NotFound => (StatusCode::NOT_FOUND, "Not found"),
             Self::Missing(message) => (StatusCode::NOT_FOUND, *message),
             Self::Conflict(message) => (StatusCode::CONFLICT, message.as_ref()),
-            Self::PayloadTooLarge => (StatusCode::PAYLOAD_TOO_LARGE, "Request body too large"),
+            Self::PayloadTooLarge(message) => (StatusCode::PAYLOAD_TOO_LARGE, *message),
             Self::ProviderBilling(provider) => {
                 tracing::warn!(error = %self);
                 return (StatusCode::PAYMENT_REQUIRED, provider.reason().into());
@@ -162,7 +166,7 @@ impl From<PathRejection> for AppError {
 impl From<JsonRejection> for AppError {
     fn from(rejection: JsonRejection) -> Self {
         match rejection.status() {
-            StatusCode::PAYLOAD_TOO_LARGE => Self::PayloadTooLarge,
+            StatusCode::PAYLOAD_TOO_LARGE => Self::BODY_TOO_LARGE,
             _ => Self::BadRequest,
         }
     }

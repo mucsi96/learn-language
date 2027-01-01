@@ -124,10 +124,13 @@ pub fn check_image_name(file_name: &str) -> Result<(), AppError> {
     if image_content_type(file_name).is_some() && file_name.chars().count() <= MAX_FILE_NAME_LEN {
         Ok(())
     } else {
-        Err(AppError::Invalid(
-            "Only image files (PNG, JPG, JPEG, GIF, WEBP) are allowed".into(),
-        ))
+        Err(not_an_image())
     }
+}
+
+/// The refusal of a file that is not named like an image.
+pub fn not_an_image() -> AppError {
+    AppError::Invalid("Only image files (PNG, JPG, JPEG, GIF, WEBP) are allowed".into())
 }
 
 /// The picture of the page image `id`. It is part of reading a page, so it takes the
@@ -154,7 +157,7 @@ pub async fn picture(
 
 /// The content type of an image file, by the ending of its name in upper or lower
 /// case; none for any other file.
-fn image_content_type(file_name: &str) -> Option<&'static str> {
+pub fn image_content_type(file_name: &str) -> Option<&'static str> {
     let (_, ending) = file_name.rsplit_once('.')?;
     match ending.to_ascii_lowercase().as_str() {
         "png" => Some("image/png"),

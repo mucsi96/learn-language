@@ -175,7 +175,10 @@ where
 /// A signed-in learner with the `createDeck` role, needed for every change and
 /// for the known words, the API tokens, the model choices and the voices, even
 /// to list them.
-pub struct CreateDeck;
+pub struct CreateDeck {
+    /// The verified token's `sub`: whose data a request may change.
+    pub user_id: String,
+}
 
 impl<S> FromRequestParts<S> for CreateDeck
 where
@@ -185,8 +188,8 @@ where
     type Rejection = AppError;
 
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
-        require_role(parts, state, CREATE_DECK).await?;
-        Ok(Self)
+        let user_id = require_role(parts, state, CREATE_DECK).await?;
+        Ok(Self { user_id })
     }
 }
 

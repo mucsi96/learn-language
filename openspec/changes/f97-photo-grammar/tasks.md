@@ -4,7 +4,7 @@ Every checkbox can be merged on its own. The names of the test files are those o
 
 ## 1. Waiting photos on the server
 
-- [ ] 1.1 The server keeps a photo for 24 hours for the learner who captured it. The migration `create_pending_photos` and `schema.rs`; `user_id` in `CreateDeck`; `photo_grammar/` with `GET`, `PUT` and `DELETE /api/pending-photo` and `GET /api/pending-photo/{id}`; `require_grammar_collection`; the message of `AppError::PayloadTooLarge`; `documents::image_content_type` made public; deleting expired photos at the start and every 30 minutes. Test helpers `createPendingPhoto` and `pendingPhotos`. Verify in api with "refuses to keep another kind of file" and "deletes an expired photo when the service starts". Scenarios: Another kind of file (its request).
+- [x] 1.1 The server keeps a photo for 24 hours for the learner who captured it. The migration `create_pending_photos` and `schema.rs`; `user_id` in `CreateDeck`; `photo_grammar/` with `GET`, `PUT` and `DELETE /api/pending-photo` and `GET /api/pending-photo/{id}`; `require_grammar_collection`; the message of `AppError::PayloadTooLarge`; `documents::image_content_type` made public; deleting expired photos at the start and every 30 minutes. Test helpers `createPendingPhoto` and `pendingPhotos`. Verify in api with "refuses to keep another kind of file" and "deletes an expired photo when the service starts". Scenarios: Another kind of file (its request).
 
 ## 2. From a waiting photo to grammar cards
 

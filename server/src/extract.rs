@@ -45,7 +45,7 @@ impl<S: Send + Sync> FromRequest<S> for Bytes {
             Err(error) if is_too_large(&error) => {
                 // The answer is the same when the rest does not come in time.
                 let _ = timeout(REST_TIMEOUT, discard_rest(body)).await;
-                Err(AppError::PayloadTooLarge)
+                Err(AppError::BODY_TOO_LARGE)
             }
             Err(_) => Err(AppError::BadRequest),
         }

@@ -34,6 +34,7 @@ mod known_lemmas;
 mod known_words;
 mod learning_partners;
 mod model_usage;
+mod photo_grammar;
 mod pomodoro;
 mod provider_billing;
 mod schema;
@@ -48,6 +49,7 @@ mod voices;
 
 pub use cards::remove_unused_pictures;
 pub use documents::remove_unused_documents;
+pub use photo_grammar::delete_expired_photos;
 
 /// What handlers share. Each field is extracted on its own with `State<T>`.
 #[derive(Clone, FromRef)]
@@ -85,6 +87,7 @@ pub fn app(state: AppState) -> Router {
         .merge(known_words::routes())
         .merge(learning_partners::routes())
         .merge(model_usage::routes())
+        .merge(photo_grammar::routes())
         .merge(pomodoro::routes())
         .merge(provider_billing::routes())
         .merge(source_groups::routes())

@@ -3,6 +3,7 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from "node:crypto";
 import pg from "pg";
 import { resetAi } from "./ai.ts";
+import { anna, type User } from "./auth.ts";
 import { pod } from "./pod.ts";
 import { wav } from "./wav.ts";
 
@@ -1016,6 +1017,40 @@ export async function pageImageId(sourceId: string, page: number): Promise<numbe
     [sourceId, page],
   );
   return rows[0].id;
+}
+
+/** The content types of photos by the ending of their file name, as far as tests arrange them. */
+const photoTypes: Record<string, string> = { png: "image/png", jpg: "image/jpeg" };
+
+/** Lets a photo wait at the source `sourceId` for 24 hours from `capturedAt`, by default one that Anna has just captured. */
+export async function createPendingPhoto({
+  sourceId,
+  fileName,
+  data,
+  capturedAt = new Date(),
+  userId = anna,
+}: PageImageFile & { sourceId: string; capturedAt?: Date; userId?: User }): Promise<void> {
+  await pool.query(
+    `INSERT INTO learn_language.pending_photos
+       (id, user_id, source_id, image_data, content_type, created_at, expires_at)
+     VALUES ($1, $2, $3, $4, $5, $6::timestamptz AT TIME ZONE 'UTC',
+             $6::timestamptz AT TIME ZONE 'UTC' + interval '24 hours')`,
+    [randomUUID(), userId, sourceId, data, photoTypes[fileName.slice(fileName.lastIndexOf(".") + 1)], capturedAt],
+  );
+}
+
+/** A photo for grammar cards, as the product stores it. */
+export type StoredPhoto = { userId: string; contentType: string; data: Buffer; capturedAt: Date; expiresAt: Date };
+
+/** The photos stored for the source `sourceId`, also expired ones, in the order they were captured. */
+export async function pendingPhotos(sourceId: string): Promise<StoredPhoto[]> {
+  const { rows } = await pool.query<StoredPhoto>(
+    `SELECT user_id AS "userId", content_type AS "contentType", image_data AS data,
+            created_at AT TIME ZONE 'UTC' AS "capturedAt", expires_at AT TIME ZONE 'UTC' AS "expiresAt"
+     FROM learn_language.pending_photos WHERE source_id = $1 ORDER BY created_at`,
+    [sourceId],
+  );
+  return rows;
 }
 
 /** The edges of an area from its page's top left corner: in points, or for a page image in shares of its width and height. */
