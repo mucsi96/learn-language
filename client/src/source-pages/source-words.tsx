@@ -135,21 +135,24 @@ function reduceSource(areas: SourceAreas, action: SourceAction): SourceAreas {
 }
 
 /**
- * The areas once the source is known to have `cardTypes`. Areas from when it had
- * a single one were meant for that, so it counts as chosen when further ones
- * join it.
+ * The areas once the source is known to have `cardTypes`. What was confirmed or
+ * chosen for a card type it no longer has is gone. Areas from when it had a
+ * single one were meant for that, so it counts as chosen when further ones join
+ * it.
  */
 function withCardTypes(areas: SourceAreas, cardTypes: string[]): SourceAreas {
-  const before = areas.onlyCardType
-  const onlyCardType = onlyPageCardType(cardTypes)
-  if (onlyCardType === before) return areas
-  const hasAreas = areas.selected.length > 0 || areas.confirmed.length > 0
-  const isJoined =
-    before !== null && cardTypes.length > 1 && cardTypes.includes(before)
+  const confirmed = areas.confirmed.filter(({ cardType }) =>
+    cardTypes.includes(cardType)
+  )
+  const hasAreas = areas.selected.length > 0 || confirmed.length > 0
+  const meant = hasAreas && cardTypes.length > 1 ? areas.onlyCardType : null
+  const cardType = areas.cardType ?? meant
   return {
     ...areas,
-    onlyCardType,
-    cardType: isJoined && hasAreas ? before : areas.cardType,
+    confirmed,
+    cardType:
+      cardType !== null && cardTypes.includes(cardType) ? cardType : null,
+    onlyCardType: onlyPageCardType(cardTypes),
   }
 }
 

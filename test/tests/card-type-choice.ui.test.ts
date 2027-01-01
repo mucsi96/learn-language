@@ -27,6 +27,7 @@ import {
   expectAround,
   extractedRegions,
   findTranslated,
+  highlighted,
   loadingRegions,
   noCard,
   openMultiA1,
@@ -97,6 +98,32 @@ async function addGrammarAndReturn(page: Page): Promise<void> {
   // The dialog closes before the change is stored.
   await expect.poll(() => getSource("goethe-a1")).toMatchObject({ cardTypes: "VOCABULARY,GRAMMAR" });
   await goToPagesOf(page, "Goethe A1");
+}
+
+/**
+ * Gives "Multi A1" the card type "Speech" next to "Vocabulary" or takes it away, and opens its pages again, all without
+ * loading the app anew.
+ */
+async function setSpeechAndReturn(page: Page, hasSpeech: boolean): Promise<void> {
+  await goToEdit(page, "Multi A1");
+  await cardType(page, "Speech").setChecked(hasSpeech);
+  await update(page);
+  // The dialog closes before the change is stored.
+  await expect
+    .poll(() => getSource("multi-a1"))
+    .toMatchObject({ cardTypes: hasSpeech ? "VOCABULARY,SPEECH" : "VOCABULARY" });
+  await goToPagesOf(page, "Multi A1");
+}
+
+/** Opens page 9 of "Multi A1" for words and sentences, chooses "Speech" and has `abfahrtExample` found there. */
+async function findAbfahrtSentence(page: Page): Promise<void> {
+  await answerSentences([abfahrtExample]);
+  await createMultiA1({ cardTypes: "VOCABULARY,SPEECH", formatType: "WORD_LIST_WITH_EXAMPLES" });
+  await openMultiA1(page);
+  await chooseSpeech(page);
+  await confirmAround(page, abfahrtExample);
+  await expect(pageText(page, abfahrtExample)).toHaveAccessibleDescription(noCard);
+  await expect(createButton(page)).toHaveText("Create 1 Cards");
 }
 
 test.beforeEach(() =>
@@ -463,4 +490,39 @@ test("Speech counts as chosen for sentences found before", async ({ page }) => {
   await expectLocked(page, "Speech");
   await expect(pageText(page, "Guten Tag!")).toHaveAccessibleDescription(noCard);
   await expect(createButton(page)).toHaveText("Create 1 Cards");
+});
+
+test("taking Speech away clears the sentences found", async ({ page }) => {
+  await findAbfahrtSentence(page);
+
+  await setSpeechAndReturn(page, false);
+
+  await expect(page).toHaveURL(/\/sources\/multi-a1\/pages\/9$/);
+  await expect(pageText(page, abfahrtExample)).toBeVisible();
+  await expect(cardTypeChoice(page)).toHaveCount(0);
+  await expect(extractedRegions(page)).toHaveCount(0);
+  await expect(createButton(page)).toHaveCount(0);
+  await expect(highlighted(page)).toHaveCount(0);
+
+  await findTranslated({ aber: "de" });
+  await confirmAround(page, "aber");
+
+  await expect(pageText(page, "aber")).toHaveAccessibleDescription(noCard);
+});
+
+test("taking Speech away keeps the areas selected and forgets the choice", async ({ page }) => {
+  await findAbfahrtSentence(page);
+  await dragAround(page, "aber");
+  await expect(selectedArea(page, 1)).toBeVisible();
+
+  await setSpeechAndReturn(page, false);
+
+  await expect(cardTypeChoice(page)).toHaveCount(0);
+  await expectAround(selectedArea(page, 1), [pageText(page, "aber")]);
+  await expect(extractedRegions(page)).toHaveCount(0);
+
+  await setSpeechAndReturn(page, true);
+
+  await expectUnlocked(page);
+  await expect(selectedArea(page, 1)).toBeVisible();
 });

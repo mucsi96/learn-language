@@ -34,7 +34,8 @@ export type ShownRequest = Omit<ConfirmedRequest, "words"> & {
  * one the learner chose with `chooseCardType`. It decides whether `confirm` has
  * words or sentences found, which are treated alike. While it is `null`, nothing
  * can be confirmed. The only one counts as chosen when the source gets further
- * `cardTypes` while it has areas.
+ * `cardTypes` while it has areas. When the source loses a card type, the areas
+ * confirmed with it are gone, and so is the choice of it.
  */
 export function useSourceWords(
   sourceId: string,
