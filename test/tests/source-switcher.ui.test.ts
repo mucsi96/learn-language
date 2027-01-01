@@ -1,21 +1,16 @@
 import type { Page } from "@playwright/test";
 import { createCard, createSource, getCard, getReviewLogs } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
+import { entry, placeholder, switcher, switchTo } from "../source-switcher.ts";
 
 // Cards graded today come back before the learner's midnight, so the browser's
 // day must have hours left: UTC, or twelve hours behind it late in the UTC day.
 const timezoneId = new Date().getUTCHours() >= 23 ? "Etc/GMT+12" : "UTC";
 test.use({ timezoneId });
 
-/** The header's source switcher button named `name`. */
-const switcher = (page: Page, name: string) =>
-  page.getByRole("banner").getByRole("button", { name, exact: true });
-/** The switcher's menu entry named `name`. */
-const entry = (page: Page, name: string) => page.getByRole("menuitem", { name, exact: true });
 /** The count labelled with the learning state `state` in the menu entry named `source`. */
 const entryCount = (page: Page, source: string, state: string) =>
   entry(page, source).getByRole("listitem", { name: state, exact: true });
-const placeholder = (page: Page) => page.getByRole("banner").getByRole("status", { name: "Loading sources", exact: true });
 const startButton = (page: Page) => page.getByRole("button", { name: "Start study session", exact: true });
 const continueButton = (page: Page) => page.getByRole("button", { name: "Continue study session", exact: true });
 const readyToStudy = (page: Page) => page.getByRole("heading", { name: "Ready to study?", exact: true });
@@ -83,12 +78,6 @@ async function gradeCorrect(page: Page, front: string): Promise<void> {
   await flashcard(page).click();
   await correctButton(page).click();
   await expect(correctButton(page)).toHaveCount(0);
-}
-
-/** Opens the switcher of the source named `current` and chooses the source named `chosen`. */
-async function switchTo(page: Page, current: string, chosen: string): Promise<void> {
-  await switcher(page, current).click();
-  await entry(page, chosen).click();
 }
 
 test("the switcher names the studied source before the session starts", async ({ page }) => {
