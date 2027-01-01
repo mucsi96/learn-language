@@ -17,6 +17,7 @@ import { pageTitle } from "@/lib/title"
 import {
   cardPagePath,
   cardViewFrom,
+  returnAfterDelete,
   useCards,
   type CardSummary,
   type CardView,
@@ -256,11 +257,8 @@ function CardRow({
 }) {
   const opens = card.readiness !== "DRAFT"
 
-  // The Edit Card page goes back here after deleting the card.
   function open() {
-    navigate(cardPagePath(sourceId, card.id), {
-      state: { fromCardsPage: true },
-    })
+    navigate(cardPagePath(sourceId, card.id), { state: returnAfterDelete })
   }
 
   function openOnEnter(event: KeyboardEvent<HTMLTableRowElement>) {
