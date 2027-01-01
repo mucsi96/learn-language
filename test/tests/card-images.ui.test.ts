@@ -10,7 +10,6 @@ import {
   sceneRequests,
 } from "../ai.ts";
 import {
-  chooseOption,
   edges,
   expectNoSidewaysScrolling,
   expectNoSidewaysScrollingIn,
@@ -26,7 +25,6 @@ import {
   enableModels,
   getCard,
   imageCallTimes,
-  storedLimits,
   rememberedCalls,
   rememberedUsage,
   rememberCalls,
@@ -35,6 +33,7 @@ import {
   setImageLimits,
 } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
+import { clearTodaysLogs, setDailyLimit } from "../image-limits.ts";
 import { bluePicture, greenPicture, redPicture, yellowPicture } from "../pictures.ts";
 import { forgetEarlierWork, isAMinuteLater, minuteAndATry, nextMinute } from "../rate-limits.ts";
 import { billingReason, billingRefusals, openAiRefusal } from "../provider-billing.ts";
@@ -1433,10 +1432,18 @@ test("the daily limit counts image calls since midnight UTC", async ({ page }) =
   await expect(addButton(page)).toBeDisabled();
 });
 
-for (const { way, makeRoom } of [
-  { way: "raising the daily limit", makeRoom: (page: Page) => setDailyLimit(page, 3) },
-  { way: "removing the daily limit", makeRoom: (page: Page) => setDailyLimit(page, 0) },
-  { way: "clearing today's logs", makeRoom: clearTodaysLogs },
+for (const { way, path, makeRoom } of [
+  {
+    way: "raising the daily limit",
+    path: "/settings/image-models",
+    makeRoom: (page: Page) => setDailyLimit(page, 3),
+  },
+  {
+    way: "removing the daily limit",
+    path: "/settings/image-models",
+    makeRoom: (page: Page) => setDailyLimit(page, 0),
+  },
+  { way: "clearing today's logs", path: "/model-usage", makeRoom: clearTodaysLogs },
 ]) {
   test(`${way} makes room for pictures`, async ({ page }) => {
     await arrangeModels({ [flare]: 1 });
@@ -1446,29 +1453,13 @@ for (const { way, makeRoom } of [
     await openAbfahren(page);
     await expect(limitReached(page)).toHaveText("Daily image limit reached (2/2)");
 
+    await page.goto(path);
     await makeRoom(page);
     await openAbfahrenKnowingToday(page);
 
     await expect(addButton(page)).toBeEnabled();
     await expect(limitReached(page)).toHaveCount(0);
   });
-}
-
-/** Sets the daily limit on the Image Models page. */
-async function setDailyLimit(page: Page, limit: number): Promise<void> {
-  await page.goto("/settings/image-models");
-  const dailyLimit = page.getByRole("spinbutton", { name: "Image daily limit", exact: true });
-  await dailyLimit.fill(String(limit));
-  await dailyLimit.blur();
-  await expect.poll(async () => (await storedLimits())["image-daily-limit"]).toBe(limit);
-}
-
-/** Clears the calls of today on the Model Usage page. */
-async function clearTodaysLogs(page: Page): Promise<void> {
-  await page.goto("/model-usage");
-  await chooseOption(page, page.getByRole("combobox", { name: "Filter by date", exact: true }), "Today");
-  await page.getByRole("button", { name: "Clear logs", exact: true }).click();
-  await expect.poll(rememberedCalls).toEqual([]);
 }
 
 test("refuses pictures when the limit was reached in another tab", async ({ page }) => {
