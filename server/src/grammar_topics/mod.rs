@@ -1,7 +1,7 @@
 //! The learner's list of grammar topics, which grammar cards are created for.
 
 use axum::http::StatusCode;
-use axum::routing::get;
+use axum::routing::{delete, get};
 use axum::{Json, Router};
 use diesel::result::{DatabaseErrorKind, Error as DieselError};
 use diesel::{Queryable, Selectable};
@@ -17,7 +17,9 @@ use crate::schema::learn_language::grammar_topics;
 mod store;
 
 pub fn routes() -> Router<AppState> {
-    Router::new().route("/grammar-topics", get(list).post(create))
+    Router::new()
+        .route("/grammar-topics", get(list).post(create))
+        .route("/grammar-topics/{id}", delete(remove))
 }
 
 /// A grammar topic, as the Grammar Topics page shows it.
@@ -52,6 +54,17 @@ async fn create(
         .await
         .map_err(|error| saving_error(error, name))?;
     Ok((StatusCode::CREATED, Json(added)))
+}
+
+/// Deletes a topic for good. Cards keep the topic name they were given. A topic
+/// that is already gone is what the learner asked for, not an error.
+async fn remove(
+    _: CreateDeck,
+    DbConn(mut conn): DbConn,
+    extract::Path(id): extract::Path<i32>,
+) -> Result<StatusCode, AppError> {
+    store::delete(&mut conn, id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Longest topic name, in characters, as the database stores it.

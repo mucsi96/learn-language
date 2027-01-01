@@ -22,3 +22,11 @@ pub async fn add(conn: &mut AsyncPgConnection, name: &str) -> diesel::QueryResul
         .get_result(conn)
         .await
 }
+
+/// Deletes the topic `id`, if there is one.
+pub async fn delete(conn: &mut AsyncPgConnection, id: i32) -> diesel::QueryResult<()> {
+    diesel::delete(grammar_topics::table.find(id))
+        .execute(conn)
+        .await?;
+    Ok(())
+}

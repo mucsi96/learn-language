@@ -31,3 +31,17 @@ export function useAddGrammarTopic() {
       queryClient.invalidateQueries({ queryKey: grammarTopicsKey }),
   })
 }
+
+/**
+ * Deletes a grammar topic for good. The topics are refreshed whether or not
+ * deleting succeeds.
+ */
+export function useDeleteGrammarTopic() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) =>
+      fetchApi<void>(`/api/grammar-topics/${id}`, { method: "DELETE" }),
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: grammarTopicsKey }),
+  })
+}
