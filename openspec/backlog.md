@@ -307,7 +307,7 @@ More control over images and audio, and hearing cards while studying.
 - [x] **F88 `page-card-extraction` (extend)** - Remember extracted regions per page and document.
   - Scope: regions used for cards are outlined on later visits, per document.
   - Notes: Depends on: F86, F82.
-- [~] **F89 `page-card-extraction` (extend)** - Catch duplicate cards.
+- [x] **F89 `page-card-extraction` (extend)** - Catch duplicate cards.
   - Scope: words resembling an existing card of this source or its group are marked with a warning and can be removed; before creating, AI duplicate detection lists possible duplicates to skip; cancel aborts.
   - Notes: Depends on: F86.
 - [ ] **F90 `page-card-extraction` (extend)** - Choose the card type on a page.
