@@ -594,18 +594,22 @@ async fn create(
     let now = Utc::now().naive_utc();
     let saved = store::save(&mut conn, &card, now)
         .await
-        .map_err(|error| match error {
-            DieselError::DatabaseError(DatabaseErrorKind::ForeignKeyViolation, _) => {
-                AppError::NotFound
-            }
-            error => error.into(),
-        })?;
+        .map_err(new_card_error)?;
     if !saved {
         return Err(AppError::Conflict(
             "A card with this id already exists".into(),
         ));
     }
     Ok((StatusCode::CREATED, Json(CreatedCard { id: card.id })))
+}
+
+/// A failure to store new cards: their source is not found when it was deleted
+/// meanwhile.
+pub(crate) fn new_card_error(error: DieselError) -> AppError {
+    match error {
+        DieselError::DatabaseError(DatabaseErrorKind::ForeignKeyViolation, _) => AppError::NotFound,
+        error => error.into(),
+    }
 }
 
 /// Longest card or source id, in characters, as the database stores it.
@@ -617,6 +621,8 @@ const MAX_ID_LEN: usize = 255;
 pub struct NewCard {
     /// The source's identifier, which may be empty.
     source_id: String,
+    /// The page of the source it comes from, or 0 when none is told.
+    source_page: i32,
     id: String,
     content: CardContent,
 }
@@ -630,13 +636,12 @@ enum CardContent {
         topic: Option<String>,
         category: Option<String>,
     },
-    /// A German word, its translations, its other forms and at most one German
-    /// example sentence.
+    /// A German word, its translations, its other forms and its example sentences.
     Vocabulary {
         word: String,
         translation: Translation,
         forms: Vec<String>,
-        example: Option<String>,
+        examples: Vec<ExampleSentence>,
     },
     /// A German sentence with its translations.
     Speech {
@@ -653,6 +658,13 @@ enum CardContent {
     },
 }
 
+/// A German sentence that shows how a word is used.
+pub(crate) struct ExampleSentence {
+    pub german: String,
+    /// Its Hungarian translation, if there is one yet.
+    pub hungarian: Option<String>,
+}
+
 impl NewCard {
     /// The vocabulary card `id` of a `word` looked up in a book, with the
     /// `example` the reader got. It belongs to the source whatever card types
@@ -667,14 +679,62 @@ impl NewCard {
     ) -> Self {
         Self {
             source_id: source_id.to_owned(),
+            source_page: 0,
             id,
             content: CardContent::Vocabulary {
                 word: word.to_owned(),
                 translation,
                 forms: forms.to_vec(),
-                example: Some(example.to_owned()),
+                examples: vec![ExampleSentence {
+                    german: example.to_owned(),
+                    hungarian: None,
+                }],
             },
         }
+    }
+
+    /// The vocabulary card of a `word` found on the page `source_page` of the source,
+    /// with the identifier that the word and its `hungarian` translation give. Refuses
+    /// blank texts and a word too long for an identifier.
+    pub(crate) fn found_on_page(
+        source_id: &str,
+        source_page: i32,
+        word: String,
+        hungarian: String,
+        forms: Vec<String>,
+        examples: Vec<ExampleSentence>,
+    ) -> Result<Self, &'static str> {
+        let word = required(word, "a vocabulary card needs a word")?;
+        let hungarian = required(hungarian, "a found word needs a translation")?;
+        let forms = forms
+            .into_iter()
+            .map(|form| required(form, "a form must not be blank"))
+            .collect::<Result<_, _>>()?;
+        let examples = examples
+            .into_iter()
+            .map(|ExampleSentence { german, hungarian }| {
+                Ok(ExampleSentence {
+                    german: required(german, "an example must not be blank")?,
+                    hungarian: hungarian
+                        .map(|text| required(text, "an example's translation must not be blank"))
+                        .transpose()?,
+                })
+            })
+            .collect::<Result<_, &'static str>>()?;
+        Ok(Self {
+            source_id: source_id.to_owned(),
+            source_page,
+            id: storable_id(word_id(&word, &hungarian))?,
+            content: CardContent::Vocabulary {
+                word,
+                translation: Translation {
+                    hu: Some(hungarian),
+                    ..Translation::default()
+                },
+                forms,
+                examples,
+            },
+        })
     }
 }
 
@@ -755,6 +815,14 @@ fn required(text: String, problem: &'static str) -> Result<String, &'static str>
     }
 }
 
+/// The card identifier `id`, unless it is too long to be stored.
+fn storable_id(id: String) -> Result<String, &'static str> {
+    if id.chars().count() > MAX_ID_LEN {
+        return Err("a card id must have at most 255 characters");
+    }
+    Ok(id)
+}
+
 /// The trimmed `text`, or none when nothing is left of it.
 fn optional(text: Option<String>) -> Option<String> {
     text.map(|text| text.trim().to_owned())
@@ -802,7 +870,13 @@ impl TryFrom<NewCardInput> for NewCard {
                         ch: optional(ch),
                     },
                     forms: Vec::new(),
-                    example: optional(example),
+                    examples: optional(example)
+                        .into_iter()
+                        .map(|german| ExampleSentence {
+                            german,
+                            hungarian: None,
+                        })
+                        .collect(),
                 },
             ),
             NewCardInput::Speech {
@@ -845,12 +919,10 @@ impl TryFrom<NewCardInput> for NewCard {
         if source_id.chars().count() > MAX_ID_LEN {
             return Err("a source id must have at most 255 characters");
         }
-        let id = required(id, "a card needs an id")?;
-        if id.chars().count() > MAX_ID_LEN {
-            return Err("a card id must have at most 255 characters");
-        }
+        let id = storable_id(required(id, "a card needs an id")?)?;
         Ok(Self {
             source_id,
+            source_page: 0,
             id,
             content,
         })

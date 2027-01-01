@@ -1,6 +1,6 @@
 //! Reading the pages of a PDF source: the text of one page, each piece where it
 //! is printed, the words that chat models find in areas of it, and the cards such
-//! words can have.
+//! words have or get.
 
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -16,6 +16,7 @@ use crate::{cards, documents, sources};
 
 mod pdf_page;
 mod pieces;
+mod word_cards;
 mod words;
 
 use pdf_page::{PdfPage, Unreadable};
@@ -27,6 +28,7 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/source-page", post(read))
         .route("/source-page/cards", get(list_cards))
+        .route("/source-page/word-cards", post(word_cards::create))
         .route("/source-page/words", post(words::find))
 }
 
@@ -93,6 +95,13 @@ struct SourceCard {
     source_id: String,
 }
 
+impl From<(String, String)> for SourceCard {
+    /// From the identifiers of the card and its source.
+    fn from((id, source_id): (String, String)) -> Self {
+        Self { id, source_id }
+    }
+}
+
 /// Every card that counts for the words found on the source's pages: those of
 /// the source and of the other sources in its group, in no particular order. An
 /// unknown source is not found.
@@ -107,7 +116,7 @@ async fn list_cards(
     let cards = cards::store::in_source_or_group(&mut conn, &source_id, group_id.as_deref())
         .await?
         .into_iter()
-        .map(|(id, source_id)| SourceCard { id, source_id })
+        .map(SourceCard::from)
         .collect();
     Ok(Json(cards))
 }
