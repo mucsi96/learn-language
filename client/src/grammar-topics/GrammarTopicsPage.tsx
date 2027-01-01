@@ -1,4 +1,7 @@
+import { Delete02Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { useId, useState, type FormEvent } from "react"
+import { ConfirmationDialog } from "@/components/confirmation-dialog"
 import { Button } from "@/components/ui/button"
 import {
   Empty,
@@ -8,11 +11,25 @@ import {
 } from "@/components/ui/empty"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import { pageTitle } from "@/lib/title"
-import { useAddGrammarTopic, useGrammarTopics } from "./api"
+import {
+  useAddGrammarTopic,
+  useDeleteGrammarTopic,
+  useGrammarTopics,
+  type GrammarTopic,
+} from "./api"
 
-/** The settings page that lists the learner's grammar topics and adds new ones. */
+/** The settings page that lists, adds and deletes the learner's grammar topics. */
 export function GrammarTopicsPage() {
+  const [deleting, setDeleting] = useState<GrammarTopic | null>(null)
+  // Held here, not in the dialog, which closes before the request finishes.
+  const deleteTopic = useDeleteGrammarTopic()
+
   return (
     <section className="flex min-w-0 flex-col gap-6">
       <title>{pageTitle("Grammar Topics")}</title>
@@ -27,7 +44,14 @@ export function GrammarTopicsPage() {
         </p>
       </header>
       <AddTopicForm />
-      <TopicList />
+      <TopicList onDelete={setDeleting} />
+      <ConfirmationDialog
+        open={deleting !== null}
+        onClose={() => setDeleting(null)}
+        onConfirm={() => deleting && deleteTopic.mutate(deleting.id)}
+      >
+        Delete grammar topic "{deleting?.name}"?
+      </ConfirmationDialog>
     </section>
   )
 }
@@ -72,7 +96,7 @@ function AddTopicForm() {
   )
 }
 
-function TopicList() {
+function TopicList({ onDelete }: { onDelete: (topic: GrammarTopic) => void }) {
   const { data: topics, isPending } = useGrammarTopics()
 
   if (isPending) {
@@ -107,10 +131,38 @@ function TopicList() {
   return (
     <ul aria-label="Grammar topics" className="flex flex-col divide-y">
       {topics.map((topic) => (
-        <li key={topic.id} className="py-2 break-words">
-          {topic.name}
+        <li key={topic.id} className="flex items-center gap-2 py-1">
+          <span className="min-w-0 flex-1 break-words">{topic.name}</span>
+          <DeleteButton topic={topic} onClick={() => onDelete(topic)} />
         </li>
       ))}
     </ul>
+  )
+}
+
+/** Its hint closes on the way to the button of the entry above, which it covers. */
+function DeleteButton({
+  topic,
+  onClick,
+}: {
+  topic: GrammarTopic
+  onClick: () => void
+}) {
+  return (
+    <Tooltip disableHoverablePopup>
+      <TooltipTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={`Delete ${topic.name}`}
+            onClick={onClick}
+          >
+            <HugeiconsIcon icon={Delete02Icon} strokeWidth={2} aria-hidden />
+          </Button>
+        }
+      />
+      <TooltipContent>Delete topic</TooltipContent>
+    </Tooltip>
   )
 }

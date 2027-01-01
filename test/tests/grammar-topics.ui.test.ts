@@ -56,7 +56,21 @@ test("lists topics by name regardless of case and umlauts", async ({ page }) => 
   await page.goto(address);
 
   await expect(topicEntries(page)).toHaveText(["Akkusativ", "dativ", "Präsens", "Pronomen"]);
+  for (const name of ["Akkusativ", "dativ", "Präsens", "Pronomen"]) {
+    await expect(topicEntries(page).filter({ hasText: name }).getByRole("button")).toHaveAccessibleName(
+      `Delete ${name}`,
+    );
+  }
   await expect(emptyState(page)).toHaveCount(0);
+});
+
+test("pointing at the buttons explains them", async ({ page }) => {
+  await createGrammarTopic("Akkusativ");
+  await page.goto(address);
+
+  await deleteButton(page, "Akkusativ").hover();
+
+  await expect(page.getByText("Delete topic", { exact: true })).toBeVisible();
 });
 
 test("adds a grammar topic, then another one", async ({ page }) => {
@@ -184,6 +198,76 @@ test("a failed addition keeps the name for another try", async ({ page }) => {
   await expect(nameField(page)).toHaveValue("");
 });
 
+test("deletes a grammar topic after confirmation", async ({ page }) => {
+  await createGrammarTopic("Akkusativ");
+  await page.goto(address);
+  await expect(topicEntries(page)).toHaveText(["Akkusativ"]);
+
+  await deleteButton(page, "Akkusativ").click();
+
+  await expect(confirmation(page)).toBeVisible();
+  await expect(confirmation(page).getByText('Delete grammar topic "Akkusativ"?', { exact: true })).toBeVisible();
+
+  await answer(page, "Yes");
+
+  await expect(confirmation(page)).toHaveCount(0);
+  await expect(emptyState(page)).toBeVisible();
+  await expect(page.getByText("Akkusativ", { exact: true })).toHaveCount(0);
+  expect(await grammarTopics()).toEqual([]);
+});
+
+test("deletes only the chosen topic", async ({ page }) => {
+  await createGrammarTopic("Akkusativ");
+  await createGrammarTopic("Dativ");
+  await page.goto(address);
+
+  await deleteButton(page, "Akkusativ").click();
+  await answer(page, "Yes");
+
+  await expect(topicEntries(page)).toHaveText(["Dativ"]);
+  expect(await grammarTopics()).toEqual(["Dativ"]);
+});
+
+test("answering No or pressing Escape keeps the topic", async ({ page }) => {
+  await createGrammarTopic("Akkusativ");
+  await page.goto(address);
+
+  await deleteButton(page, "Akkusativ").click();
+  await answer(page, "No");
+
+  await expect(confirmation(page)).toHaveCount(0);
+  await expect(topicEntries(page)).toHaveText(["Akkusativ"]);
+
+  await deleteButton(page, "Akkusativ").click();
+  await expect(confirmation(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await expect(confirmation(page)).toHaveCount(0);
+  await expect(topicEntries(page)).toHaveText(["Akkusativ"]);
+  expect(await grammarTopics()).toEqual(["Akkusativ"]);
+});
+
+test("deleting a topic that another tab already deleted shows no error", async ({ page: firstTab, context }) => {
+  await createGrammarTopic("Akkusativ");
+  await createGrammarTopic("Dativ");
+  const secondTab = await context.newPage();
+  for (const tab of [firstTab, secondTab]) {
+    await tab.goto(address);
+    await expect(topicEntries(tab)).toHaveText(["Akkusativ", "Dativ"]);
+  }
+  await deleteButton(firstTab, "Akkusativ").click();
+  await answer(firstTab, "Yes");
+  await expect(topicEntries(firstTab)).toHaveText(["Dativ"]);
+  await expect(topicEntries(secondTab)).toHaveText(["Akkusativ", "Dativ"]);
+
+  await deleteButton(secondTab, "Akkusativ").click();
+  await answer(secondTab, "Yes");
+
+  await expect(topicEntries(secondTab)).toHaveText(["Dativ"]);
+  await expect(errors(secondTab)).toHaveCount(0);
+  expect(await grammarTopics()).toEqual(["Dativ"]);
+});
+
 async function addTopic(page: Page, name: string) {
   await nameField(page).fill(name);
   await addButton(page).click();
@@ -215,6 +299,19 @@ function nameField(page: Page) {
 
 function addButton(page: Page) {
   return page.getByRole("button", { name: "Add topic", exact: true });
+}
+
+function deleteButton(page: Page, name: string) {
+  return topicList(page).getByRole("button", { name: `Delete ${name}`, exact: true });
+}
+
+function confirmation(page: Page) {
+  return page.getByRole("dialog", { name: "Confirmation", exact: true });
+}
+
+/** Answers the open confirmation dialog. */
+async function answer(page: Page, choice: "Yes" | "No") {
+  await confirmation(page).getByRole("button", { name: choice, exact: true }).click();
 }
 
 /** The app's error notifications. */

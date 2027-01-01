@@ -49,6 +49,21 @@ describe("adding a grammar topic", () => {
   });
 });
 
+describe("deleting a grammar topic", () => {
+  test("refuses to delete a topic without permission to create decks", async () => {
+    const id = await createGrammarTopic("Akkusativ");
+
+    const response = await fetch(`${topicsUrl}/${id}`, {
+      method: "DELETE",
+      headers: fromApp(await getReaderAccessToken()),
+    });
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "Forbidden" });
+    expect(await grammarTopics()).toEqual(["Akkusativ"]);
+  });
+});
+
 describe("listing grammar topics", () => {
   test("refuses to list topics without permission to read decks", async () => {
     await createGrammarTopic("Akkusativ");
