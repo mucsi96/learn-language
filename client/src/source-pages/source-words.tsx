@@ -2,6 +2,7 @@ import {
   createContext,
   use,
   useCallback,
+  useEffect,
   useMemo,
   useReducer,
   useRef,
@@ -27,6 +28,8 @@ type SourceAreas = {
   removedWords: string[]
   /** Chosen by the learner; `null` until then, and for a source that needs no choice. */
   cardType: CardType | null
+  /** Whether vocabulary was the only card type the last time the source was read with it. */
+  isForVocabularyOnly: boolean
 }
 
 const noAreas: SourceAreas = {
@@ -34,6 +37,7 @@ const noAreas: SourceAreas = {
   confirmed: [],
   removedWords: [],
   cardType: null,
+  isForVocabularyOnly: false,
 }
 
 /** The areas by the identifier of their source. */
@@ -48,6 +52,7 @@ type SourceAction =
   | { type: "cancelled" }
   | { type: "wordsRemoved"; cardIds: string[] }
   | { type: "cardTypeChosen"; cardType: CardType }
+  | { type: "cardTypesRead"; cardTypes: string[] }
 
 type Action =
   | (SourceAction & { sourceId: string })
@@ -63,7 +68,10 @@ function reduce(state: State, action: Action): State {
     )
   }
   const areas = state.get(action.sourceId) ?? noAreas
-  return new Map(state).set(action.sourceId, reduceSource(areas, action))
+  const changed = reduceSource(areas, action)
+  return changed === areas
+    ? state
+    : new Map(state).set(action.sourceId, changed)
 }
 
 function reduceSource(areas: SourceAreas, action: SourceAction): SourceAreas {
@@ -107,6 +115,29 @@ function reduceSource(areas: SourceAreas, action: SourceAction): SourceAreas {
       return { ...areas, removedWords: [...removedWords, ...action.cardIds] }
     case "cardTypeChosen":
       return { ...areas, cardType: action.cardType }
+    case "cardTypesRead":
+      return withCardTypes(areas, action.cardTypes)
+  }
+}
+
+/**
+ * The areas once the source is known to have `cardTypes`. Areas from when
+ * vocabulary was the only one were meant for it, so it counts as chosen when
+ * further ones join it.
+ */
+function withCardTypes(areas: SourceAreas, cardTypes: string[]): SourceAreas {
+  // Without vocabulary there is no choice to prepare.
+  if (!cardTypes.includes("VOCABULARY")) return areas
+  const isForVocabularyOnly = cardTypes.length === 1
+  if (isForVocabularyOnly === areas.isForVocabularyOnly) return areas
+  const hasAreas = areas.selected.length > 0 || areas.confirmed.length > 0
+  return {
+    ...areas,
+    isForVocabularyOnly,
+    cardType:
+      !isForVocabularyOnly && hasAreas
+        ? (areas.cardType ?? "VOCABULARY")
+        : areas.cardType,
   }
 }
 
@@ -149,9 +180,20 @@ function useSourceWordsStore() {
   return store
 }
 
-/** The areas of the source, and how they change. For the page viewer, `useSourceWords` is the way to them. */
-export function useSourceAreas(sourceId: string) {
+/**
+ * The areas of the source, and how they change. `cardTypes` are those of the
+ * source, `undefined` until they are read. For the page viewer,
+ * `useSourceWords` is the way to them.
+ */
+export function useSourceAreas(
+  sourceId: string,
+  cardTypes: string[] | undefined
+) {
   const { state, dispatch, nextId } = useSourceWordsStore()
+  // The card types may also change in another tab, so what counts is when they are read.
+  useEffect(() => {
+    if (cardTypes) dispatch({ type: "cardTypesRead", sourceId, cardTypes })
+  }, [dispatch, sourceId, cardTypes])
   return {
     areas: state.get(sourceId) ?? noAreas,
     dispatch: (action: SourceAction) => dispatch({ ...action, sourceId }),
