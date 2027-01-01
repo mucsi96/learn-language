@@ -4,7 +4,8 @@
 // (GET /requests, GET /translations for the drafts' texts, GET /speakers for who
 // says their sentences, GET /scenes for what pictures show, GET /word-requests
 // for the words in pictures of a page, GET /sentence-requests for the sentences in
-// them, and GET /duplicate-requests for words that may have a card already); until
+// them, GET /duplicate-requests for words that may have a card already, and
+// GET /photo-requests for the lesson on a photo and the exercises for it); until
 // they say it, a call is refused with 503, and the account at ElevenLabs has no
 // voices.
 // They can also have a call refused in the provider's own words, or not answered.
@@ -23,6 +24,8 @@ const port = 8154;
  *   drafts: { model?: string, answers: Record<string, Record<string, string>> }[],
  *   otherSpeakers?: string,
  *   duplicates: { model?: string, text: string }[],
+ *   lesson: { model?: string, text: string }[],
+ *   exercises: { model?: string, text: string }[],
  *   chatTokens: { input: number, answer: number, thinking: number },
  *   pictures: Record<string, string>,
  *   scenePictures: Record<string, string>,
@@ -49,12 +52,15 @@ let wordRequests;
 let sentenceRequests;
 /** @type {{ model: string, newWords: object[], cards: object[], prompt: string }[]} */
 let duplicateRequests;
+/** @type {{ model: string, prompt: string, pictures: { mimeType: string, data: string }[] }[]} */
+let photoRequests;
 /**
  * What is held back until it is released: the answers of a model or a voice, by
  * the provider's name for it, what any voice reads, by the text, what any image
  * model draws, by the scene, or the answers about a draft, by what is asked for,
  * such as `hungarian` or `gender`, or by a text asked about, such as a typed answer,
- * or those about duplicates, under `duplicates`.
+ * or those about duplicates, under `duplicates`, the lesson on a photo, under
+ * `lesson`, or the exercises for it, under `exercises`.
  * @type {Map<string, PromiseWithResolvers<void>>}
  */
 const held = new Map();
@@ -76,6 +82,8 @@ function reset() {
     checks: {},
     drafts: [],
     duplicates: [],
+    lesson: [],
+    exercises: [],
     chatTokens: { input: 150, answer: 30, thinking: 20 },
     pictures: {},
     scenePictures: {},
@@ -91,6 +99,7 @@ function reset() {
   wordRequests = [];
   sentenceRequests = [];
   duplicateRequests = [];
+  photoRequests = [];
   [...held.keys()].forEach(release);
 }
 reset();
@@ -98,8 +107,8 @@ reset();
 /**
  * How the provider refuses the call, if that was arranged for one of `names`: a
  * model, a voice, a text to read, a scene to draw, what is asked for about a
- * draft, such as `hungarian`, or a text asked about, `duplicates` for the question
- * for them, or `voices` for ElevenLabs' list of voices.
+ * draft, such as `hungarian`, or a text asked about, `duplicates`, `lesson` or
+ * `exercises` for the question for them, or `voices` for ElevenLabs' list of voices.
  */
 function arrangedRefusal(...names) {
   const refused = names.map((name) => answers.refusals[name]).find((candidate) => candidate);
@@ -396,9 +405,15 @@ function arrangedAnswer(model, { property, texts, isTranslation }) {
   return values.length > 0 ? JSON.stringify({ [property]: isTranslation ? values : values[0] }) : undefined;
 }
 
-/** The model's answer to a question for duplicates: the one arranged last for it or for every model. */
-const arrangedDuplicates = (model) =>
-  answers.duplicates.findLast((arranged) => (arranged.model ?? model) === model)?.text;
+/**
+ * Questions with one arranged answer whatever they are about, by its name, and the
+ * property that only their answer has.
+ */
+const namedQuestions = { duplicates: "duplicates", lesson: "title", exercises: "exercises" };
+
+/** The model's answer to the question `name` of these: the one arranged last for it or for every model. */
+const arrangedByName = (model, name) =>
+  answers[name].findLast((arranged) => (arranged.model ?? model) === model)?.text;
 
 /**
  * Answers the question that `read` finds in a request with `chat`, once the
@@ -414,9 +429,10 @@ const arranged = (read, chat) => async (body, address) => {
   if (asksForScenes) sceneRequests.push({ material, prompt });
   if ("words" in schema.properties) wordRequests.push({ model, prompt, pictures });
   if ("sentences" in schema.properties) sentenceRequests.push({ model, prompt, pictures });
-  const asksForDuplicates = "duplicates" in schema.properties;
-  if (asksForDuplicates) duplicateRequests.push({ model, ...material, prompt });
-  const isAboutDraft = material && typed === undefined && !asksForScenes && !asksForDuplicates;
+  const named = Object.keys(namedQuestions).find((name) => namedQuestions[name] in schema.properties);
+  if (named === "duplicates") duplicateRequests.push({ model, ...material, prompt });
+  if (named === "lesson" || named === "exercises") photoRequests.push({ model, prompt, pictures });
+  const isAboutDraft = material && typed === undefined && !asksForScenes && !named;
   const asked = isAboutDraft ? draftAsked(material, schema) : undefined;
   if (asked?.isTranslation) translations.push({ language: asked.property, texts: asked.texts, prompt });
   if (asked?.property === "speaker") speakerRequests.push({ sentence: asked.texts[0], prompt });
@@ -424,7 +440,7 @@ const arranged = (read, chat) => async (body, address) => {
     model,
     ...(typed === undefined ? [] : [typed]),
     ...(asked ? [asked.property, ...asked.texts] : []),
-    ...(asksForDuplicates ? ["duplicates"] : []),
+    ...(named ? [named] : []),
   ];
   await released(...names);
   const refused = arrangedRefusal(...names);
@@ -432,7 +448,7 @@ const arranged = (read, chat) => async (body, address) => {
   const text =
     answers.modelTexts[model] ??
     answers.checks[typed] ??
-    (asksForDuplicates ? arrangedDuplicates(model) : undefined) ??
+    (named ? arrangedByName(model, named) : undefined) ??
     (asked ? arrangedAnswer(model, asked) : answers.scenes[material?.sentence ?? material?.context]) ??
     answers.text;
   return text === undefined ? refusal(503, "No chat answer was arranged") : chat(model, text);
@@ -511,6 +527,8 @@ function answer(method, url, headers, body) {
       return ok(sentenceRequests);
     case "GET /duplicate-requests":
       return ok(duplicateRequests);
+    case "GET /photo-requests":
+      return ok(photoRequests);
     case "POST /reset":
       reset();
       return ok({});
@@ -526,6 +544,8 @@ function answer(method, url, headers, body) {
         refusals: { ...answers.refusals, ...body.refusals },
         drafts: [...answers.drafts, ...(body.drafts ?? [])],
         duplicates: [...answers.duplicates, ...(body.duplicates ?? [])],
+        lesson: [...answers.lesson, ...(body.lesson ?? [])],
+        exercises: [...answers.exercises, ...(body.exercises ?? [])],
       };
       return ok({});
     case "POST /hold":

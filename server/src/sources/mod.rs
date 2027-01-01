@@ -578,7 +578,7 @@ fn format_type_for(
 }
 
 /// The CEFR level of a source's language.
-#[derive(Clone, Copy, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
 pub(crate) enum LanguageLevel {
     A1,
     A2,
@@ -589,7 +589,7 @@ pub(crate) enum LanguageLevel {
 }
 
 impl LanguageLevel {
-    const ALL: [Self; 6] = [Self::A1, Self::A2, Self::B1, Self::B2, Self::C1, Self::C2];
+    pub(crate) const ALL: [Self; 6] = [Self::A1, Self::A2, Self::B1, Self::B2, Self::C1, Self::C2];
 
     pub(crate) fn as_str(self) -> &'static str {
         match self {

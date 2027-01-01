@@ -96,6 +96,14 @@ pub async fn discard(
     Ok(())
 }
 
+/// Deletes the photo `id`, unless it is gone already. One captured in its place stays.
+pub async fn delete(conn: &mut AsyncPgConnection, id: Uuid) -> diesel::QueryResult<()> {
+    diesel::delete(pending_photos::table.find(id))
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
 /// Deletes every photo that no longer waits. Returns how many it deleted.
 pub async fn delete_expired(
     conn: &mut AsyncPgConnection,
