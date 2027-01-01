@@ -51,6 +51,7 @@ export function PdfPageViewer({
   const cardMaking = useCardMaking(
     sourceId,
     source,
+    pageNumber,
     sourcePagePath(sourceId, requestedPage, requestedPdf)
   )
   const [isFileRejected, setIsFileRejected] = useState(false)

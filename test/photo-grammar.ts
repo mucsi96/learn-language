@@ -2,7 +2,11 @@
 import { expect, type Page } from "@playwright/test";
 import { createImageCollection, createPendingPhoto, type PageImageFile } from "./db.ts";
 import { dropZone } from "./page-images.ts";
+import { largePicture } from "./pictures.ts";
 import { nextPage, pageField } from "./source-pages.ts";
+
+/** A photo of a lesson, for tests that are not about what it shows. */
+export const lektion: PageImageFile = { fileName: "lektion.png", data: largePicture.png };
 
 /** The address of page 1 of the source `sourceId`. */
 export const page1Of = (sourceId: string) => `/sources/${sourceId}/pages/1`;
@@ -14,14 +18,25 @@ export const photo = (page: Page) =>
 export const discardPhoto = (page: Page) =>
   banner(page).getByRole("button", { name: "Discard pending photo", exact: true });
 
+export const howManyCards = (page: Page) =>
+  banner(page).getByRole("combobox", { name: "How many cards?", exact: true });
+export const createFromPhoto = (page: Page) =>
+  banner(page).getByRole("button", { name: "Create grammar cards from this photo", exact: true });
+export const generatingCards = (page: Page) =>
+  banner(page).getByRole("status", { name: "Generating cards", exact: true });
+/** Why creating sentences from the photo or discarding it has failed. */
+export const photoError = (page: Page) => banner(page).getByRole("alert");
+/** The button that makes cards for the new sentences, unlike the one in the banner, whose name also begins with "Create". */
+export const createCardsButton = (page: Page) => page.getByRole("button", { name: /^Create \d+ Cards$/ });
+
 /** Adds the image collection "Grammar A1" for grammar cards with `images` as its pages, at which Anna's `photo` waits. */
 export async function createPhotoGrammarA1({
   images = [],
-  photo,
+  photo = lektion,
 }: {
   images?: PageImageFile[];
-  photo: PageImageFile & { capturedAt?: Date };
-}): Promise<void> {
+  photo?: PageImageFile & { capturedAt?: Date };
+} = {}): Promise<void> {
   await createImageCollection({ id: "grammar-a1", name: "Grammar A1", cardTypes: "GRAMMAR", images });
   await createPendingPhoto({ sourceId: "grammar-a1", ...photo });
 }

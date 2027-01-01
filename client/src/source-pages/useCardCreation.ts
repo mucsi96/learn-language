@@ -3,7 +3,7 @@ import { useRef, useState } from "react"
 import { useDraftCompletion } from "@/cards/draft-completion"
 import { refreshSourceCards, useAddCards, useRememberAreas } from "./api"
 import type { PlacedArea } from "./areas"
-import { cardIdOf, germanOf, type NewFound } from "./found-words"
+import { cardIdOf, germanOf, type FoundForCard } from "./found-words"
 import { refreshImageRoom } from "./useImageRoom"
 
 /**
@@ -16,7 +16,7 @@ import { refreshImageRoom } from "./useImageRoom"
  * whether their cards can be created are up to date.
  *
  * Once all cards are finished and at least one is completed, the `areas` given to
- * `create`, in which the words were found, are remembered.
+ * `create`, in which the words were found, are remembered, if there are any.
  * `isRemembering` is true from `create` until that has succeeded or failed, or
  * is known not to happen.
  */
@@ -30,7 +30,7 @@ export function useCardCreation(sourceId: string) {
   const createdFrom = useRef<PlacedArea[]>([])
 
   async function remember(completed: number) {
-    if (completed > 0) {
+    if (completed > 0 && createdFrom.current.length > 0) {
       // A failure is reported as everywhere in the app. The areas are sent again
       // with the next cards, like all that are still confirmed by then.
       await rememberAreas(createdFrom.current).catch(() => {})
@@ -50,7 +50,7 @@ export function useCardCreation(sourceId: string) {
     }
   )
 
-  async function addDrafts(found: NewFound[], grammarTopic: string | null) {
+  async function addDrafts(found: FoundForCard[], grammarTopic: string | null) {
     const existing = await addCards({ found, grammarTopic })
     return new Map(
       existing.map((card) => [
@@ -61,7 +61,7 @@ export function useCardCreation(sourceId: string) {
   }
 
   function create(
-    words: NewFound[],
+    words: FoundForCard[],
     areas: PlacedArea[],
     grammarTopic: string | null
   ) {

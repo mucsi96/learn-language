@@ -15,12 +15,7 @@ import {
   type PagePlace,
   type PlacedArea,
 } from "./areas"
-import {
-  isWord,
-  type NewFound,
-  type NewSentence,
-  type NewWord,
-} from "./found-words"
+import { isWord, type FoundForCard, type NewWord } from "./found-words"
 import type { PageCardType } from "./page-card-types"
 import { useForgetImageAreas, useForgetPdfAreas } from "./source-words"
 import { refreshImageRoom } from "./useImageRoom"
@@ -143,17 +138,20 @@ export type FoundWord = {
   } | null
 }
 
-/** A sentence that AI found on a page. It is not translated before it gets a card. */
+/**
+ * A sentence that AI found on a page or wrote from a photo of a grammar lesson. It is
+ * not translated before it gets a card.
+ */
 export type FoundSentence = {
   type: "SPEECH" | "GRAMMAR"
   /**
-   * As it is printed. For a grammar card its blanks are filled in, each between
-   * square brackets.
+   * As it is printed, or written anew from a photo. For a grammar card its blanks are
+   * filled in, each between square brackets.
    */
   sentence: string
   /** The identifier the sentence's card has, if there is one. */
   cardId: string
-  /** The name of the model that found it. */
+  /** The name of the model that found or wrote it. */
   extractionModel: string
 }
 
@@ -365,7 +363,7 @@ export function useAddCards(sourceId: string) {
       found,
       grammarTopic,
     }: {
-      found: NewFound[]
+      found: FoundForCard[]
       grammarTopic: string | null
     }) => {
       const words = found.filter(isWord)
@@ -408,7 +406,7 @@ const addWordCards = (sourceId: string, words: NewWord[]) =>
 
 function addSentenceCards(
   sourceId: string,
-  found: NewSentence[],
+  found: (FoundSentence & { page: number })[],
   grammarTopic: string | null
 ) {
   const sentences = found.map(({ page, sentence, extractionModel }) => ({

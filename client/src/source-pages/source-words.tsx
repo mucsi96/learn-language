@@ -14,13 +14,26 @@ import { onlyPageCardType, type PageCardType } from "./page-card-types"
 
 /**
  * Areas of a source confirmed together to make cards of the `cardType`, and the
- * words or sentences found in them; `null` until they are.
+ * words or sentences found in them; `null` until they are. Sentences written from
+ * a photo of a grammar lesson are an entry of their own, without areas.
  */
 export type ConfirmedRequest = {
   id: number
   cardType: PageCardType
+  fromPhoto: boolean
   areas: PlacedArea[]
   words: FoundOnPage[] | null
+}
+
+/** Having sentences written from the photo that waits at a source. */
+export type PhotoWork = {
+  /** How many sentences the learner wants. */
+  count: number
+  /**
+   * The last try, and the photo it began with; `null` before the first one and after
+   * a success. Without an `error` it is under way.
+   */
+  creation: { photoId: string; error: string | null } | null
 }
 
 /** The areas on the pages of a source, the words removed from it, and the kind of cards to make. */
@@ -34,7 +47,11 @@ type SourceAreas = {
   cardType: PageCardType | null
   /** The source's only card type when it was read last; `null` if it had several or none for pages. */
   onlyCardType: PageCardType | null
+  /** Kept here, as it goes on when the page viewer is left. */
+  photo: PhotoWork
 }
+
+const noPhotoWork: PhotoWork = { count: 10, creation: null }
 
 const noAreas: SourceAreas = {
   selected: [],
@@ -42,6 +59,7 @@ const noAreas: SourceAreas = {
   removedWords: [],
   cardType: null,
   onlyCardType: null,
+  photo: noPhotoWork,
 }
 
 /** The areas by the identifier of their source. */
@@ -62,6 +80,10 @@ type SourceAction =
   | { type: "wordsRemoved"; cardIds: string[] }
   | { type: "cardTypeChosen"; cardType: PageCardType }
   | { type: "cardTypesRead"; cardTypes: string[] }
+  | { type: "photoCountChosen"; count: number }
+  | { type: "sentencesRequested"; photoId: string }
+  | { type: "sentencesWritten"; id: number; words: FoundOnPage[] }
+  | { type: "sentencesFailed"; photoId: string; error: string }
 
 type Action =
   | (SourceAction & { sourceId: string })
@@ -81,7 +103,7 @@ function reduce(state: State, action: Action): State {
 }
 
 function reduceSource(areas: SourceAreas, action: SourceAction): SourceAreas {
-  const { selected, confirmed, removedWords } = areas
+  const { selected, confirmed, removedWords, photo } = areas
   switch (action.type) {
     case "selected":
       return selected.some((other) => overlap(other, action.area))
@@ -101,6 +123,7 @@ function reduceSource(areas: SourceAreas, action: SourceAction): SourceAreas {
           {
             id: action.id,
             cardType: action.cardType,
+            fromPhoto: false,
             areas: action.areas,
             words: null,
           },
@@ -128,6 +151,36 @@ function reduceSource(areas: SourceAreas, action: SourceAction): SourceAreas {
       return { ...areas, cardType: action.cardType }
     case "cardTypesRead":
       return withCardTypes(areas, action.cardTypes)
+    case "photoCountChosen":
+      return { ...areas, photo: { ...photo, count: action.count } }
+    case "sentencesRequested":
+      return {
+        ...areas,
+        photo: { ...photo, creation: { photoId: action.photoId, error: null } },
+      }
+    case "sentencesWritten":
+      return {
+        ...areas,
+        confirmed: [
+          ...confirmed,
+          {
+            id: action.id,
+            cardType: "GRAMMAR",
+            fromPhoto: true,
+            areas: [],
+            words: action.words,
+          },
+        ],
+        photo: noPhotoWork,
+      }
+    case "sentencesFailed":
+      return {
+        ...areas,
+        photo: {
+          ...photo,
+          creation: { photoId: action.photoId, error: action.error },
+        },
+      }
   }
 }
 
@@ -185,9 +238,9 @@ const SourceWordsContext = createContext<{
 
 /**
  * Keeps the areas selected and confirmed on the pages of every source, and the
- * words found in them and removed, and the card type chosen for it, for as long
- * as it is shown. Placed around the whole app, that is until the app is loaded
- * anew.
+ * words found in them and removed, the card type chosen for it, and how far
+ * sentences are written from its photo, for as long as it is shown. Placed around
+ * the whole app, that is until the app is loaded anew.
  */
 export function SourceWordsProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(reduce, new Map())

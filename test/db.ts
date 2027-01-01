@@ -201,8 +201,11 @@ export async function enableModels(
   );
 }
 
-/** Makes the product remember `model` as the only enabled and primary one of every AI task. */
-export const enableForEveryTask = (model: string) =>
+/**
+ * Makes the product remember `model` as the only enabled and primary one of every AI task, or as only enabled for the
+ * task `notPrimaryFor`.
+ */
+export const enableForEveryTask = (model: string, notPrimaryFor?: string) =>
   enableModels(
     [
       "TRANSLATION",
@@ -214,7 +217,7 @@ export const enableForEveryTask = (model: string) =>
       "ANSWER_CHECK",
       "LESSON_DESCRIPTION",
       "CARD_GENERATION",
-    ].map((task) => ({ model, task, primary: true })),
+    ].map((task) => ({ model, task, primary: task !== notPrimaryFor })),
   );
 
 /** Forgets the models enabled for every task. */
@@ -961,22 +964,24 @@ export async function addPdf({
 /** A page image: the file it was added from. */
 export type PageImageFile = { fileName: string; data: Buffer };
 
-/** Adds an image collection at the level A1, with `images` as its pages from page 1 on. */
+/** Adds an image collection, by default at the level A1, with `images` as its pages from page 1 on. */
 export async function createImageCollection({
   id,
   name,
+  languageLevel = "A1",
   cardTypes = "VOCABULARY",
   formatType = "FLOWING_TEXT",
   images,
   lastVisitedPage = null,
 }: Pick<SourceRow, "id" | "name" | "cardTypes"> & {
+  languageLevel?: string;
   /** `FLOWING_TEXT` by default; `null` stores none. */
   formatType?: string | null;
   images: PageImageFile[];
   /** None (`null`) by default. */
   lastVisitedPage?: number | null;
 }): Promise<void> {
-  await createSource({ id, name, languageLevel: "A1", sourceType: "IMAGES", cardTypes });
+  await createSource({ id, name, languageLevel, sourceType: "IMAGES", cardTypes });
   await pool.query(
     `UPDATE learn_language.sources
      SET start_page = 1, format_type = $2, bookmarked_page = $3 WHERE id = $1`,
