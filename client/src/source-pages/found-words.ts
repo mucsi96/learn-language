@@ -15,10 +15,18 @@ export type NewWord = WordOnPage & {
 /** Areas confirmed together, and the words found in them; `null` until these can be shown. */
 export type ConfirmedAreas = { areas: Area[]; words: WordWithCard[] | null }
 
-/** What assistive technology says about a found word without a card. */
-export const noCard = "Card does not exist"
-/** What assistive technology says about a found word with a card. */
-export const existingCard = "Card exists"
+/**
+ * How far found words are on the way to a card: they have one, one can be made,
+ * or that is not possible because the translation failed.
+ */
+export type WordStatus = "card" | "new" | "failed"
+
+/** What assistive technology says about found words with each status. */
+export const statusDescriptions: Record<WordStatus, string> = {
+  card: "Card exists",
+  new: "Card does not exist",
+  failed: "Hungarian translation failed",
+}
 
 /** How far a text reaches above its baseline, in font sizes. */
 export const ascent = 0.95
@@ -37,6 +45,15 @@ export function wordsFor(
     .flatMap(({ words }) => words ?? [])
     .filter(({ word }) => standsFor(piece.text, word))
   return oncePerCard(words)
+}
+
+/**
+ * The status of a found word, or of all words that a piece stands for, of which
+ * there is at least one: a single one that failed or has no card shows.
+ */
+export function statusOf(words: WordWithCard[]): WordStatus {
+  if (words.every(({ card }) => card)) return "card"
+  return words.some(({ translation }) => !translation) ? "failed" : "new"
 }
 
 /** The texts of the pieces that belong to the area. */

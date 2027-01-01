@@ -26,7 +26,9 @@ import {
   dragAround,
   expectAround,
   extractedRegions,
+  failedTranslation,
   findAberAndSelectAbsender,
+  findTranslated,
   highlighted,
   loadingRegions,
   noCard,
@@ -74,7 +76,12 @@ async function wordsInResponse(page: Page): Promise<FoundWord[]> {
   return words;
 }
 
-test.beforeEach(() => enableModels([{ model, task: "EXTRACTION", primary: true }]));
+test.beforeEach(() =>
+  enableModels([
+    { model, task: "EXTRACTION", primary: true },
+    { model, task: "TRANSLATION", primary: true },
+  ]),
+);
 
 test("two areas are one request with their pictures", async ({ page }) => {
   await findWords();
@@ -123,7 +130,7 @@ test("reads the PDF shown, not the one opened last", async ({ page, context }) =
 });
 
 test("the page stays usable while words are being found", async ({ page }) => {
-  await findWords("aber");
+  await findTranslated({ aber: "de" });
   await holdAnswers(model);
   await createGoetheA1();
   await openPage9(page);
@@ -146,7 +153,7 @@ test("the page stays usable while words are being found", async ({ page }) => {
 });
 
 test("highlights the words found", async ({ page }) => {
-  await findWords("aber", "abfahren", "die Abfahrt");
+  await findTranslated({ aber: "de", abfahren: "elindulni", "die Abfahrt": "indulás" });
   await createGoetheA1();
   await openPage9(page);
 
@@ -165,7 +172,7 @@ test("highlights the words found", async ({ page }) => {
 });
 
 test("a word printed elsewhere is not highlighted there", async ({ page }) => {
-  await findWords("aber");
+  await findTranslated({ aber: "de" });
   await createPdfSource({ id: "goethe-a1", name: "Goethe A1", pdf: pdfSaying(["aber", "Seite 1", "aber"]) });
   await openPage(page, "/sources/goethe-a1/pages/1", "Goethe A1");
   const [upper, lower] = [pageText(page, "aber").first(), pageText(page, "aber").last()];
@@ -180,7 +187,12 @@ test("a word printed elsewhere is not highlighted there", async ({ page }) => {
 });
 
 test("ignores printed hints and case", async ({ page }) => {
-  await findWords("das Angebot", "der Aufzug", "ankommen", "der Kollege");
+  await findTranslated({
+    "das Angebot": "ajánlat",
+    "der Aufzug": "lift",
+    ankommen: "megérkezni",
+    "der Kollege": "kolléga",
+  });
   await createPdfSource({
     id: "goethe-b1",
     name: "Goethe B1",
@@ -198,7 +210,7 @@ test("ignores printed hints and case", async ({ page }) => {
 });
 
 test("a piece for several words lists them", async ({ page }) => {
-  await findWords("fahren", "abfahren", "der Zug");
+  await findTranslated({ fahren: "menni", abfahren: "elindulni", "der Zug": "vonat" });
   await createPdfSource({ id: "goethe-a1", name: "Goethe A1", pdf: pdfSaying("fahren") });
   await openPage(page, "/sources/goethe-a1/pages/1", "Goethe A1");
   const piece = pageContent(page).getByRole("button", { name: "fahren", exact: true });
@@ -219,7 +231,7 @@ test("a piece for several words lists them", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(words).toHaveCount(0);
   await expect(piece).toBeFocused();
-  await findWords("fahren", "losfahren");
+  await findTranslated({ fahren: "menni", losfahren: "nekiindulni" });
   await confirmAround(page, "fahren");
   await expect(extractedRegions(page)).toHaveCount(2);
   await expect(loadingRegions(page)).toHaveCount(0);
@@ -235,12 +247,12 @@ test("a piece for several words lists them", async ({ page }) => {
 });
 
 test("finds the words of further areas", async ({ page }) => {
-  await findWords("aber", "abfahren", "die Abfahrt");
+  await findTranslated({ aber: "de", abfahren: "elindulni", "die Abfahrt": "indulás" });
   await createGoetheA1();
   await openPage9(page);
   await confirmAround(page, "aber", abfahrtExample);
   await expect(pageText(page, "aber")).toHaveAccessibleDescription(noCard);
-  await findWords("der Absender", "Achtung", "die Adresse");
+  await findTranslated({ "der Absender": "feladó", Achtung: "figyelem", "die Adresse": "cím" });
 
   await dragAround(page, "der Absender", adresseExample);
 
@@ -293,7 +305,7 @@ test("an area can be selected again after a failure", async ({ page }) => {
   await expect(pageText(page, "der Absender")).toHaveAccessibleDescription("");
 
   await acceptWork(model);
-  await findWords("der Absender");
+  await findTranslated({ "der Absender": "feladó" });
   await dragAround(page, "der Absender");
   // With the keyboard, as the notification covers the button for some seconds.
   await confirmSelection(page).press("Enter");
@@ -456,7 +468,7 @@ test("asks for a new example for flowing text", async ({ page }) => {
 
 test("leaves out known words", async ({ page }) => {
   await createKnownWords([{ word: "aber" }, { word: "abfahrt" }]);
-  await findWords("Aber", "abfahren", "die Abfahrt");
+  await findTranslated({ Aber: "de", abfahren: "elindulni", "die Abfahrt": "indulás" });
   await createGoetheA1();
   await openPage9(page);
 
@@ -505,8 +517,7 @@ test("asks every enabled model and no other", async ({ page }) => {
     { model: "gemini-3.1-pro-preview", task: "CLASSIFICATION", primary: true },
     { model: "gemini-3.1-pro-preview", task: "TRANSLATION", primary: true },
   ]);
-  await findWords("aber", "abfahren", "die Abfahrt");
-  await answerDrafts({ hungarian: { aber: "de", abfahren: "elindulni", "die Abfahrt": "indulás" } });
+  await findTranslated({ aber: "de", abfahren: "elindulni", "die Abfahrt": "indulás" });
   await createGoetheA1();
   await openPage9(page);
 
@@ -533,9 +544,11 @@ test("the primary model's words count", async ({ page }) => {
   await enableOnly([
     { model: "gpt-5.6-sol", task: "EXTRACTION" },
     { model: "gemini-3.1-pro-preview", task: "EXTRACTION", primary: true },
+    { model: "gpt-5.6-sol", task: "TRANSLATION", primary: true },
   ]);
-  await answerWords([{ word: "aber" }], "gpt-5.6-sol");
+  await findWords("aber");
   await answerWords([{ word: "abfahren" }], "gemini-3.1-pro-preview");
+  await answerDrafts({ hungarian: { abfahren: "elindulni" } });
   await holdAnswers("gemini-3.1-pro-preview");
   await createGoetheA1();
   await openPage9(page);
@@ -554,7 +567,9 @@ test("another model takes over from the primary one", async ({ page }) => {
     { model: "gpt-5.5", task: "EXTRACTION" },
     { model: "claude-sonnet-5", task: "EXTRACTION" },
     { model: "grok-4.6", task: "EXTRACTION", primary: true },
+    { model, task: "TRANSLATION", primary: true },
   ]);
+  await answerDrafts({ hungarian: { abfahren: "elindulni" } });
   await answerText("Sorry, I cannot help with that.", "grok-4.6");
   await answerWords([{ word: "aber" }], "claude-sonnet-5");
   await answerWords([{ word: "abfahren" }], "gpt-5.5");
@@ -625,7 +640,8 @@ test("explains a refusal for billing reasons", async ({ page }) => {
 
 test("asks for the translation of each word that is not known", async ({ page }) => {
   const abfahrenExamples = ["Wir fahren um zwölf Uhr ab.", "Wann fährt der Zug ab?"];
-  await enableModels([
+  await enableOnly([
+    { model, task: "EXTRACTION", primary: true },
     { model, task: "TRANSLATION" },
     { model: "gemini-3.1-pro-preview", task: "TRANSLATION", primary: true },
   ]);
@@ -670,20 +686,6 @@ test("asks for the translation of each word that is not known", async ({ page })
   }
 });
 
-test("finds words without a model for Translation", async ({ page }) => {
-  await enableOnly([{ model, task: "EXTRACTION", primary: true }]);
-  await findWords("aber", "abfahren", "die Abfahrt");
-  await createGoetheA1();
-  await openPage9(page);
-
-  await confirmAround(page, "aber", abfahrtExample);
-
-  await expect(highlighted(page)).toHaveText(["aber", "abfahren", "die Abfahrt"]);
-  for (const piece of await highlighted(page).all()) await expect(piece).toHaveAccessibleDescription(noCard);
-  await expect(notifications(page)).toHaveCount(0);
-  expect(await rememberedCalls()).toEqual([{ model, type: "CHAT", task: "EXTRACTION" }]);
-});
-
 test("shows the billing alert when translating is refused", async ({ page }) => {
   await enableOnly([
     { model: "gemini-3.1-pro-preview", task: "EXTRACTION", primary: true },
@@ -697,7 +699,7 @@ test("shows the billing alert when translating is refused", async ({ page }) => 
 
   await confirmAround(page, "aber");
 
-  await expect(pageText(page, "aber")).toHaveAccessibleDescription(noCard);
+  await expect(pageText(page, "aber")).toHaveAccessibleDescription(failedTranslation);
   // At once, and not only when billing is checked the next time.
   await expect(billingAlert(page, "OpenAI")).toBeVisible({ timeout: 3_000 });
   await expect(notifications(page)).toHaveCount(0);

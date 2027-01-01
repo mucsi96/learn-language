@@ -5,10 +5,11 @@ import type { Piece, SourcePage } from "./api"
 import { isOnPage, type PlacedArea } from "./areas"
 import {
   ascent,
-  existingCard,
-  noCard,
+  statusDescriptions,
+  statusOf,
   textsIn,
   wordsFor,
+  type WordStatus,
   type WordWithCard,
 } from "./found-words"
 import { PageArea } from "./PageArea"
@@ -105,27 +106,32 @@ const descent = 0.3
 const padding = 0.2
 
 /**
- * What a piece stands for: no found word, one without a card, only words with a
- * card, or several of which any has none.
+ * The colours of a piece by the status of its words. The frame is filled when
+ * the piece can be clicked.
  */
-type PieceKind = "plain" | "word" | "card" | "several"
-
-const kindOf = (words: WordWithCard[]): PieceKind => {
-  if (words.length === 0) return "plain"
-  if (words.every(({ card }) => card)) return "card"
-  return words.length > 1 ? "several" : "word"
-}
-
-/** The colours of a piece. The frame of one that can be clicked is filled. */
-const coloursOf: Record<PieceKind, { frame: string; text: string }> = {
-  plain: { frame: "fill-none stroke-border", text: "fill-foreground" },
-  word: { frame: "fill-none stroke-warn", text: "fill-warn-soft" },
+const coloursOf: Record<
+  WordStatus,
+  { frame: string; filled: string; text: string }
+> = {
   card: {
-    frame: "fill-success/20 stroke-success-soft",
+    frame: "stroke-success-soft",
+    filled: "fill-success/20",
     text: "fill-success-soft",
   },
-  several: { frame: "fill-warn/20 stroke-warn", text: "fill-warn-soft" },
+  new: {
+    frame: "stroke-warn",
+    filled: "fill-warn/20",
+    text: "fill-warn-soft",
+  },
+  // The dashes tell it apart without its colour.
+  failed: {
+    frame: "stroke-destructive [stroke-dasharray:4_3]",
+    filled: "fill-destructive/20",
+    text: "fill-destructive-soft",
+  },
 }
+/** The colours of a piece that stands for no found word. */
+const plain = { frame: "stroke-border", filled: "", text: "fill-foreground" }
 
 /**
  * A piece of text, highlighted when it stands for any of the found `words`. One
@@ -140,9 +146,9 @@ function PrintedPiece({
   words: WordWithCard[]
 }) {
   const { text, x, y, width, size, angle } = piece
-  const kind = kindOf(words)
-  const colours = coloursOf[kind]
-  const isClickable = kind === "several" || kind === "card"
+  const status = words.length > 0 ? statusOf(words) : undefined
+  const colours = status ? coloursOf[status] : plain
+  const isClickable = words.length > 1 || status === "card"
   const transform = `translate(${x} ${y}) rotate(${angle})`
   const clickable = "group cursor-pointer outline-none"
   const printed = (
@@ -157,6 +163,7 @@ function PrintedPiece({
         pointerEvents="all"
         className={cn(
           colours.frame,
+          isClickable ? colours.filled : "fill-none",
           isClickable &&
             "group-focus-visible:stroke-ring group-focus-visible:stroke-2"
         )}
@@ -166,10 +173,11 @@ function PrintedPiece({
         fontSize={size}
         textLength={width}
         lengthAdjust="spacingAndGlyphs"
-        {...(kind === "word" && {
-          role: "mark",
-          "aria-description": noCard,
-        })}
+        {...(status &&
+          !isClickable && {
+            role: "mark",
+            "aria-description": statusDescriptions[status],
+          })}
         className={colours.text}
       >
         {text}
@@ -195,7 +203,7 @@ function PrintedPiece({
         <AppLink
           href={cardPagePath(card.sourceId, card.id)}
           state={returnAfterDelete}
-          aria-description={existingCard}
+          aria-description={statusDescriptions.card}
           className={clickable}
         >
           {printed}

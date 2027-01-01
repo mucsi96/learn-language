@@ -3,6 +3,7 @@ import type { Piece } from "./api"
 import {
   newWords,
   pageOf,
+  statusOf,
   textsIn,
   wordsFor,
   type WordWithCard,
@@ -104,6 +105,27 @@ describe("wordsFor", () => {
     const confirmed = [{ areas: [corner], words: found("aber") }]
 
     expect(textsFor(piece("aber", { angle }), confirmed)).toEqual(["aber"])
+  })
+})
+
+describe("statusOf", () => {
+  const withCard = {
+    ...foundWord("abfahren", "a"),
+    card: { id: "a", sourceId: "goethe-a1" },
+  }
+  const withoutCard = foundWord("fahren", "b")
+  const untranslated = foundWord("losfahren", null)
+
+  it.each([
+    ["a word with a card", [withCard], "card"],
+    ["a word without a card", [withoutCard], "new"],
+    ["a word that was not translated", [untranslated], "failed"],
+    ["words that all have a card", [withCard, withCard], "card"],
+    ["words of which one has no card", [withCard, withoutCard], "new"],
+    ["a card and a failed word", [withCard, untranslated], "failed"],
+    ["a new and a failed word", [withoutCard, untranslated], "failed"],
+  ] as const)("tells the status of %s", (_, words, expected) => {
+    expect(statusOf([...words])).toBe(expected)
   })
 })
 
