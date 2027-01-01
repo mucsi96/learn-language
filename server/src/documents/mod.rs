@@ -1,4 +1,5 @@
-//! The PDF files of the sources, and which source has which.
+//! The PDF files of the sources, which source has which, and the areas of their
+//! pages that are remembered.
 
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
@@ -12,8 +13,10 @@ use crate::db::DbConn;
 use crate::error::AppError;
 use crate::extract;
 
+mod areas;
 mod store;
 
+pub use areas::{RememberedArea, areas_on};
 pub use store::{Document, attach, content, file_exists, of_source, save_file};
 
 /// The largest PDF that is taken, in bytes.

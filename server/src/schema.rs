@@ -110,6 +110,20 @@ pub mod learn_language {
     }
 
     diesel::table! {
+        learn_language.extraction_regions (id) {
+            id -> Int4,
+            #[max_length = 255]
+            source_id -> Varchar,
+            page_number -> Int4,
+            x -> Float8,
+            y -> Float8,
+            width -> Float8,
+            height -> Float8,
+            document_id -> Nullable<Int4>,
+        }
+    }
+
+    diesel::table! {
         learn_language.image_generation_jobs (id) {
             id -> Uuid,
             #[max_length = 20]
@@ -306,6 +320,7 @@ pub mod learn_language {
     diesel::joinable!(card_audio -> cards (card_id));
     diesel::joinable!(cards -> sources (source_id));
     diesel::joinable!(documents -> sources (source_id));
+    diesel::joinable!(extraction_regions -> sources (source_id));
     diesel::joinable!(review_logs -> cards (card_id));
     diesel::joinable!(review_logs -> learning_partners (learning_partner_id));
     diesel::joinable!(sources -> learning_partners (learning_partner_id));
@@ -324,6 +339,7 @@ pub mod learn_language {
         document_files,
         documents,
         example_images,
+        extraction_regions,
         image_generation_jobs,
         image_model_settings,
         known_words,

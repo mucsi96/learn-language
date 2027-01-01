@@ -4,33 +4,40 @@ import { createVocabularyCard } from "../cards.ts";
 import { addPdf, cardIds, createPdfSource, createSource, getSource, pdfSettings, sourceIds } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { pdfSaying, textbook } from "../pdf-making.ts";
+import {
+  addDialog,
+  addPdfSource,
+  browse,
+  cardType,
+  chosenFile,
+  create,
+  createButton,
+  editDialog,
+  fillInPdfSource,
+  formatType,
+  languageLevel,
+  nameField,
+  openAdd,
+  openEdit,
+  pdfArea,
+  pickFile,
+  sourceDialog,
+  sourceType,
+  startPage,
+  update,
+  updateButton,
+} from "../pdf-sources.ts";
 import { choosePages, documentChoice, openActions, openActionsMenu, openPages, pageText } from "../source-pages.ts";
 
-const addDialog = (page: Page) => page.getByRole("dialog", { name: "Add New Source", exact: true });
-const editDialog = (page: Page) => page.getByRole("dialog", { name: "Edit Source", exact: true });
-/** Whichever of the two dialogs is open: they show the same fields. */
-const sourceDialog = (page: Page) => addDialog(page).or(editDialog(page));
-const nameField = (page: Page) => sourceDialog(page).getByRole("textbox", { name: "Name", exact: true });
-const cardType = (page: Page, name: string) => sourceDialog(page).getByRole("checkbox", { name, exact: true });
-const languageLevel = (page: Page) =>
-  sourceDialog(page).getByRole("combobox", { name: "Language Level", exact: true });
 const sourceTypes = (page: Page) =>
   sourceDialog(page).getByRole("radiogroup", { name: "Source Type", exact: true }).getByRole("radio");
-const sourceType = (page: Page, name: string) => sourceDialog(page).getByRole("radio", { name, exact: true });
-const formatType = (page: Page) => sourceDialog(page).getByRole("combobox", { name: "Format Type", exact: true });
-const content = (page: Page) => sourceDialog(page).getByRole("group", { name: "Content", exact: true });
 const pdfHint = (page: Page) => sourceDialog(page).getByText("PDF files only", { exact: true });
 const dropText = (page: Page) =>
   sourceDialog(page).getByText("Drag and drop a PDF file here or browse", { exact: true });
-const pdfArea = (page: Page) => content(page).getByRole("group", { name: "PDF", exact: true });
-const chosenFile = (page: Page, fileName: string) => pdfArea(page).getByText(fileName, { exact: true });
 const notAPdf = (page: Page) => pdfArea(page).getByRole("alert");
 const removeFile = (page: Page) => pdfArea(page).getByRole("button", { name: "Remove file", exact: true });
-const startPage = (page: Page) => content(page).getByRole("spinbutton", { name: "Start Page", exact: true });
 const typingPractice = (page: Page) =>
   sourceDialog(page).getByRole("checkbox", { name: "Practice typing the answer", exact: true });
-const createButton = (page: Page) => addDialog(page).getByRole("button", { name: "Create", exact: true });
-const updateButton = (page: Page) => editDialog(page).getByRole("button", { name: "Update", exact: true });
 const listedSources = (page: Page) => tableColumns(page.getByRole("table", { name: "Sources" }), ["Name", "Level"]);
 
 const uploadingPdf = (page: Page) => addDialog(page).getByRole("status", { name: "Uploading PDF", exact: true });
@@ -39,69 +46,9 @@ const notifications = (page: Page) => page.getByRole("region", { name: /^Notific
 
 const megabyte = 1024 * 1024;
 
-/** Loads the Sources page and opens the Add Source dialog. */
-async function openAdd(page: Page): Promise<void> {
-  await page.goto("/sources");
-  await page.getByRole("button", { name: "Add Source", exact: true }).click();
-  await expect(addDialog(page)).toBeVisible();
-}
-
-/** Picks a file with "browse", whether or not the dialog takes it. */
-async function pickFile(page: Page, fileName: string, data: Buffer): Promise<void> {
-  const choosing = page.waitForEvent("filechooser");
-  await pdfArea(page).getByRole("button", { name: "browse", exact: true }).click();
-  await (await choosing).setFiles({ name: fileName, mimeType: "application/pdf", buffer: data });
-}
-
-/** Chooses a PDF with "browse". */
-async function browse(page: Page, fileName: string, pdf: Buffer): Promise<void> {
-  await pickFile(page, fileName, pdf);
-  await expect(chosenFile(page, fileName)).toBeVisible();
-}
-
 /** Drops a file on the area for the PDF. */
 async function dropFile(page: Page, fileName: string): Promise<void> {
   await pdfArea(page).drop({ files: { name: fileName, mimeType: "application/pdf", buffer: textbook(2) } });
-}
-
-type NewPdfSource = {
-  name: string;
-  /** "test.pdf" by default. */
-  fileName?: string;
-  /** Two pages by default. */
-  pdf?: Buffer;
-  /** Left as preset by default. */
-  startPage?: string;
-  /** "Speech" by default. */
-  cardType?: string;
-  /** "A1 - Beginner" by default. */
-  level?: string;
-  /** Not chosen by default. */
-  formatType?: string;
-};
-
-/** Loads the Sources page and fills in the Add Source dialog for a PDF source. */
-async function fillInPdfSource(page: Page, source: NewPdfSource): Promise<void> {
-  await openAdd(page);
-  await nameField(page).fill(source.name);
-  await cardType(page, source.cardType ?? "Speech").check();
-  await sourceType(page, "PDF Document").check();
-  await browse(page, source.fileName ?? "test.pdf", source.pdf ?? textbook(2));
-  if (source.startPage !== undefined) await startPage(page).fill(source.startPage);
-  await chooseOption(page, languageLevel(page), source.level ?? "A1 - Beginner");
-  if (source.formatType !== undefined) await chooseOption(page, formatType(page), source.formatType);
-}
-
-/** Creates the source filled in; the dialog closes once it is stored. */
-async function create(page: Page): Promise<void> {
-  await createButton(page).click();
-  await expect(addDialog(page)).toHaveCount(0);
-}
-
-/** Adds a PDF source through the dialog. */
-async function addPdfSource(page: Page, source: NewPdfSource): Promise<void> {
-  await fillInPdfSource(page, source);
-  await create(page);
 }
 
 /** Holds back the uploads from now on, until the returned function is called. */
@@ -113,19 +60,6 @@ async function holdBackUploads(page: Page): Promise<() => void> {
     await route.fallback();
   });
   return release;
-}
-
-/** Loads the Sources page and opens the Edit Source dialog of the source named `name`, once it shows its settings. */
-async function openEdit(page: Page, name: string): Promise<void> {
-  const menu = await openActions(page, name);
-  await menu.getByRole("menuitem", { name: "Edit", exact: true }).click();
-  await expect(nameField(page)).toHaveValue(name);
-}
-
-/** Saves the Edit Source dialog, which closes before the changes are stored. */
-async function update(page: Page): Promise<void> {
-  await updateButton(page).click();
-  await expect(editDialog(page)).toHaveCount(0);
 }
 
 test("creates a PDF source", async ({ page }) => {

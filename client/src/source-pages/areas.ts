@@ -49,6 +49,16 @@ export function overlap(one: PlacedArea, other: PlacedArea): boolean {
   )
 }
 
+/**
+ * Whether two areas of one page have the same edges, in the single precision the
+ * server keeps of them.
+ */
+export function coverSamePart(one: Area, other: Area): boolean {
+  return (["left", "top", "right", "bottom"] as const).every(
+    (edge) => Math.fround(one[edge]) === Math.fround(other[edge])
+  )
+}
+
 export function contains(area: Area, { x, y }: Point): boolean {
   return area.left <= x && x <= area.right && area.top <= y && y <= area.bottom
 }

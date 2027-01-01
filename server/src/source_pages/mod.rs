@@ -19,7 +19,7 @@ mod pieces;
 mod word_cards;
 mod words;
 
-use pdf_page::{PdfPage, Unreadable};
+use pdf_page::{Area, PdfPage, Unreadable};
 use pieces::Piece;
 
 pub fn routes() -> Router<AppState> {
@@ -57,6 +57,16 @@ struct SourcePage {
     pieces: Vec<Piece>,
 }
 
+/// A page as the learner visits it.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct VisitedPage {
+    #[serde(flatten)]
+    source_page: SourcePage,
+    /// The areas of it that cards were created from.
+    remembered_areas: Vec<Area>,
+}
+
 /// The page of one of the source's PDFs, which becomes the source's last visited
 /// page.
 async fn read(
@@ -67,7 +77,7 @@ async fn read(
         page,
         file_name,
     }): extract::Query<PageQuery>,
-) -> Result<Json<SourcePage>, AppError> {
+) -> Result<Json<VisitedPage>, AppError> {
     let document = sources::document_to_show(&mut conn, &id, file_name.as_deref())
         .await?
         .ok_or(AppError::NotFound)?;
@@ -76,7 +86,15 @@ async fn read(
         .ok_or(AppError::NotFound)?;
     let source_page = spawn_blocking(move || extract_page(document.file_name, pdf, page)).await??;
     sources::remember_page(&mut conn, &id, document.id, source_page.page).await?;
-    Ok(Json(source_page))
+    let remembered_areas = documents::areas_on(&mut conn, document.id, source_page.page)
+        .await?
+        .into_iter()
+        .map(Area::from)
+        .collect();
+    Ok(Json(VisitedPage {
+        source_page,
+        remembered_areas,
+    }))
 }
 
 #[derive(Deserialize)]

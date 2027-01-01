@@ -910,6 +910,28 @@ export async function addPdf({
   }
 }
 
+/** The edges of an area of a page, in points from the page's top left corner. */
+export type AreaEdges = { left: number; top: number; right: number; bottom: number };
+
+/** Makes the product remember an area of a page of the source's PDF `fileName`, as if cards had been created from it. */
+export async function rememberArea({
+  sourceId,
+  fileName,
+  page,
+  edges: { left, top, right, bottom },
+}: {
+  sourceId: string;
+  fileName: string;
+  page: number;
+  edges: AreaEdges;
+}): Promise<void> {
+  await pool.query(
+    `INSERT INTO learn_language.extraction_regions (source_id, document_id, page_number, x, y, width, height)
+     SELECT source_id, id, $3, $4, $5, $6, $7 FROM learn_language.documents WHERE source_id = $1 AND file_name = $2`,
+    [sourceId, fileName, page, left, top, right - left, bottom - top],
+  );
+}
+
 /** The page of the source with the identifier `id` shown last, and the PDF it belongs to. */
 export async function lastVisited(
   id: string,
