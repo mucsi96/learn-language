@@ -21,6 +21,7 @@ import {
 } from "../ai.ts";
 import { expectNoSidewaysScrolling, pictureColor, tableColumns } from "../app.ts";
 import { closeProgress, createVocabularyCard, failures, mark, progressDialog, reviewLink } from "../cards.ts";
+import { closeButton, completions, createCards, findNewWords, progressCount } from "../creating-cards.ts";
 import {
   cardIds,
   createPdfSource,
@@ -78,14 +79,6 @@ const flare = "gpt-image-2.6-flare";
 const zwoelfUhr = "Wir fahren um zwölf Uhr ab.";
 const wannZug = "Wann fährt der Zug ab?";
 
-/** What models answer about the words of page 9 when their cards are completed. Their Hungarian is known by then. */
-const completions = {
-  wordType: { aber: "CONJUNCTION", abfahren: "VERB", "die Abfahrt": "NOUN" },
-  gender: { "die Abfahrt": "FEMININE" },
-  english: { aber: "but", abfahren: "to depart, to leave", "die Abfahrt": "departure" },
-  swissGerman: { aber: "aber", abfahren: "abfahra, verlah", "die Abfahrt": "Abfahrt" },
-} satisfies DraftAnswers;
-
 /** What models translate the examples of the words of page 9 as. */
 const exampleTranslations = {
   hungarian: {
@@ -107,25 +100,12 @@ const exampleTranslations = {
 
 const cardsTable = (page: Page) => page.getByRole("table", { name: "Cards", exact: true });
 const germanFields = (page: Page) => page.getByRole("textbox", { name: "German translation", exact: true });
-/** The number of completed cards and of all cards in the progress dialog, such as "2 / 3". */
-const progressCount = (page: Page, count: string) => progressDialog(page).getByText(count, { exact: true });
-const closeButton = (page: Page) => progressDialog(page).getByRole("button", { name: "Close", exact: true });
 const completedMessage = (page: Page) =>
   page.getByRole("region", { name: /^Notifications/ }).getByRole("listitem").filter({ hasText: "card(s) completed" });
 
 /** Makes `model` the only enabled and primary one of these tasks. */
 const enableFor = (model: string, ...tasks: string[]) =>
   enableModels(tasks.map((task) => ({ model, task, primary: true })));
-
-/**
- * Opens page 9 of "Goethe A1" and has "aber", "abfahren" and "die Abfahrt" found there, without examples. `count` of
- * them have no card. The models know all that completing their cards asks for.
- */
-async function findNewWords(page: Page, count = 3): Promise<void> {
-  await answerDrafts(completions);
-  await findWordsOfPage9(page, "elindulni, elhagyni");
-  await expect(createButton(page)).toHaveText(`Create ${count} Cards`);
-}
 
 /** Opens page 9 of "Goethe A1" and has only "aber" found there. */
 async function findAber(page: Page): Promise<void> {
@@ -150,13 +130,6 @@ async function findAbfahren(page: Page, examples: string[], first = "abfahren", 
   await openPage9(page);
   await confirmAround(page, first, last);
   await expect(createButton(page)).toHaveText("Create 1 Cards");
-}
-
-/** Has the cards made and waits until the dialog tells that `completed`, such as "3 / 3", are completed. */
-async function createCards(page: Page, completed: string): Promise<void> {
-  await createButton(page).click();
-  await expect(progressCount(page, completed)).toBeVisible();
-  await expect(closeButton(page)).toBeVisible();
 }
 
 /** Opens the draft view of the Cards page and checks that it lists exactly this card. */

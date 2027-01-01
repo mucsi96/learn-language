@@ -8,7 +8,7 @@ import {
 import { fetchApi } from "@/lib/api"
 import { refreshBillingIssues } from "@/provider-billing/api"
 import { sourceKey } from "@/sources/api"
-import type { Area, PlacedArea } from "./areas"
+import { coverSamePart, isOnPage, type Area, type PlacedArea } from "./areas"
 import type { NewWord } from "./found-words"
 import { useForgetPdfAreas } from "./source-words"
 import { refreshImageRoom } from "./useImageRoom"
@@ -42,11 +42,14 @@ export type SourcePage = {
   rememberedAreas: Area[]
 }
 
+/** The key of all pages of the source. */
+const sourcePagesKey = (sourceId: string) => ["source-page", sourceId]
+
 const sourcePageKey = (
   sourceId: string,
   page: number,
   fileName: string | null
-) => ["source-page", sourceId, page, fileName]
+) => [...sourcePagesKey(sourceId), page, fileName]
 
 /**
  * The page `page` of the source's PDF `fileName`, or of the PDF shown last when
@@ -135,6 +138,20 @@ export const refreshSourceCards = (
 ): Promise<void> =>
   queryClient.invalidateQueries({ queryKey: sourceCardsKey(sourceId) })
 
+/** A request about areas of the source's pages. */
+const areasRequest = (sourceId: string, areas: PlacedArea[]) => ({
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({
+    sourceId,
+    areas: areas.map(({ fileName, page, edges }) => ({
+      fileName,
+      page,
+      edges,
+    })),
+  }),
+})
+
 /**
  * Has AI find the words in areas of the source's pages, all of them together. It
  * has succeeded once the source's cards are read and the room for pictures is
@@ -146,18 +163,7 @@ export function useFindWords(sourceId: string) {
     mutationFn: async (areas: PlacedArea[]) => {
       const { words } = await fetchApi<{ words: FoundWord[] }>(
         "/api/source-page/words",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            sourceId,
-            areas: areas.map(({ fileName, page, edges }) => ({
-              fileName,
-              page,
-              edges,
-            })),
-          }),
-        }
+        areasRequest(sourceId, areas)
       )
       return words
     },
@@ -171,6 +177,39 @@ export function useFindWords(sourceId: string) {
     },
   })
 }
+
+/**
+ * Has areas of the source's pages remembered, also those that are already. An
+ * open page then has them among its `rememberedAreas` without being read again;
+ * any other page is read when it is opened.
+ */
+export function useRememberAreas(sourceId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (areas: PlacedArea[]) =>
+      fetchApi<void>("/api/source-page/areas", areasRequest(sourceId, areas)),
+    onSuccess: (_, areas) => {
+      queryClient.setQueriesData<SourcePage>(
+        { queryKey: sourcePagesKey(sourceId) },
+        (page) => page && withRemembered(page, areas)
+      )
+    },
+  })
+}
+
+/** The page with those of `areas` that are on it among its remembered ones, each once. */
+const withRemembered = (page: SourcePage, areas: PlacedArea[]): SourcePage => ({
+  ...page,
+  rememberedAreas: areas
+    .filter((area) => isOnPage(area, page))
+    .reduce(
+      (remembered, { edges }) =>
+        remembered.some((other) => coverSamePart(edges, other))
+          ? remembered
+          : [...remembered, edges],
+      page.rememberedAreas
+    ),
+})
 
 /**
  * Adds a draft to the source for each of the words, and asks no AI model.
