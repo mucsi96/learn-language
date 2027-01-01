@@ -147,7 +147,7 @@ export async function findWordsOfPage9(page: Page, abfahren = "elindulni"): Prom
 
 /**
  * Opens a page of "Goethe A1", which has exactly `cards`, with the piece "fahren", and has "fahren" and "abfahren" found
- * and translated there. Gives the piece, and the words and links in the list it opens.
+ * and translated there. Gives the piece, and the words, links and buttons in the list it opens.
  */
 export async function findWordsOfFahren(page: Page, cards: { id: string; word: string; hungarian: string }[]) {
   await createPdfSource({ id: "goethe-a1", name: "Goethe A1", pdf: pdfSaying("fahren") });
@@ -160,6 +160,7 @@ export async function findWordsOfFahren(page: Page, cards: { id: string; word: s
     piece: pageContent(page).getByRole("button", { name: "fahren", exact: true }),
     words: list.getByRole("listitem"),
     links: list.getByRole("link"),
+    buttons: list.getByRole("button"),
   };
 }
 

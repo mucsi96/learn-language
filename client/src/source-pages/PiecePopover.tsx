@@ -32,7 +32,13 @@ export function PiecePopover({
   // The popover moves the focus only to and from HTML elements, not an SVG group.
   const focusButton = () => button.current?.focus({ preventScroll: true })
   return (
-    <Popover open={isOpen} onOpenChange={setIsOpen}>
+    <Popover
+      open={isOpen}
+      onOpenChange={(opens, { reason }) => {
+        if (reason === "escape-key") focusButton()
+        setIsOpen(opens)
+      }}
+    >
       <PopoverTrigger
         nativeButton={false}
         aria-description={statusDescriptions[status]}
@@ -40,10 +46,7 @@ export function PiecePopover({
       />
       <PopoverContent
         aria-label={label}
-        finalFocus={(closedWith) => {
-          if (closedWith === "keyboard") focusButton()
-          return false
-        }}
+        finalFocus={false}
         onKeyDown={(event) => {
           if (event.key !== "Tab") return
           if (hasNextControl(event)) return

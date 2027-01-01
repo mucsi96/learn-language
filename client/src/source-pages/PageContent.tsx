@@ -218,6 +218,7 @@ function PrintedPiece({
       <SeveralWords
         text={text}
         words={words}
+        onRemoveWord={onRemoveWord}
         transform={transform}
         className={clickable}
       >
