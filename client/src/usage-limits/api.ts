@@ -88,6 +88,9 @@ export type Today = {
   limit: number
 }
 
+/** Reads today's pictures and their limit. */
+export const fetchImagesToday = () => fetchApi<Today>("/api/image-limits/today")
+
 const todayKey = ["usage-limits", "image", "today"]
 
 /**
@@ -97,7 +100,7 @@ const todayKey = ["usage-limits", "image", "today"]
 export function useDailyImageLimit(): Today | undefined {
   const { data } = useQuery({
     queryKey: todayKey,
-    queryFn: () => fetchApi<Today>("/api/image-limits/today"),
+    queryFn: fetchImagesToday,
     // A page opened later must not start with what was true before.
     gcTime: 0,
     // Learners who may only read decks are refused, which is no matter for them.

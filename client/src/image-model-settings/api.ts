@@ -31,6 +31,10 @@ function withCount(
   )
 }
 
+/** Reads every offered model with its saved count, in the order to show them. */
+export const fetchImageModels = () =>
+  fetchApi<ImageModel[]>("/api/image-model-settings")
+
 /**
  * Every offered model in the order to show them, with the count the learner
  * last set: counts still being saved already show, and one that fails no
@@ -40,7 +44,7 @@ function withCount(
 export function useImageModels() {
   const { data, isPending } = useQuery({
     queryKey: imageModelsKey,
-    queryFn: () => fetchApi<ImageModel[]>("/api/image-model-settings"),
+    queryFn: fetchImageModels,
   })
   // In the order the changes were made, so the last one wins.
   const pendingChanges = useMutationState({
