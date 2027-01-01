@@ -106,6 +106,8 @@ export function SourcePageViewer({
           <CardTypeField
             offered={cardTypes}
             chosen={cardType}
+            // The words in these areas were found for cards of this type.
+            isLocked={confirmed.length > 0}
             onChoose={chooseCardType}
           />
         )}

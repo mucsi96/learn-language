@@ -4,23 +4,27 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 /**
  * The choice "Card type" between the `offered` card types of a source. Only
  * vocabulary can be made from a page, so the others are listed as unavailable.
- * It asks for one while none is `chosen`.
+ * It asks for one while none is `chosen`, and cannot be changed while it
+ * `isLocked`.
  *
  * A native select for the same reason as the choice "Document" beside it.
  */
 export function CardTypeField({
   offered,
   chosen,
+  isLocked,
   onChoose,
 }: {
   offered: CardType[]
   chosen: CardType | null
+  isLocked: boolean
   onChoose: (cardType: CardType) => void
 }) {
   return (
     <NativeSelect
       aria-label="Card type"
       value={chosen ?? ""}
+      disabled={isLocked}
       onChange={(event) => onChoose(event.target.value as CardType)}
       className="w-full sm:w-52"
     >

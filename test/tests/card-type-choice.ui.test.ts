@@ -1,9 +1,10 @@
 // Choosing the card type on the pages of a source that has several.
 import type { Page } from "@playwright/test";
-import { aiRequests } from "../ai.ts";
+import { aiRequests, answerDrafts, holdAnswers, refuseWork } from "../ai.ts";
 import { edges, expectNoSidewaysScrolling, expectWithinScreenWidth } from "../app.ts";
-import { createVocabularyCard } from "../cards.ts";
-import { createPdfSource, enableModels } from "../db.ts";
+import { closeProgress, createVocabularyCard } from "../cards.ts";
+import { completions, createCards } from "../creating-cards.ts";
+import { cardIds, createPdfSource, enableModels, getCard } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import {
   abfahrtExample,
@@ -18,12 +19,14 @@ import {
   expectAround,
   extractedRegions,
   findTranslated,
+  loadingRegions,
   noCard,
   openMultiA1,
   openPage,
   selectedArea,
 } from "../page-areas.ts";
 import { makePdf, textbook } from "../pdf-making.ts";
+import { openAiRefusal } from "../provider-billing.ts";
 import {
   cardTypeChoice,
   documentChoice,
@@ -39,6 +42,7 @@ const model = "gpt-5.6-sol";
 
 const offeredTypes = (page: Page) => cardTypeChoice(page).getByRole("option");
 const typeMissing = (page: Page) => page.getByText("Select a card type first", { exact: true });
+const notifications = (page: Page) => page.getByRole("region", { name: /^Notifications/ }).getByRole("listitem");
 
 const chooseVocabulary = (page: Page) => cardTypeChoice(page).selectOption("Vocabulary");
 
@@ -48,6 +52,28 @@ const expectVocabularyChosen = (page: Page) =>
 
 /** Checks that the choice is there and shows none of the card types. */
 const expectNothingChosen = (page: Page) => expect(cardTypeChoice(page)).toHaveValue("");
+
+/** Checks that the choice shows "Vocabulary" and cannot be changed. */
+async function expectLocked(page: Page): Promise<void> {
+  await expectVocabularyChosen(page);
+  await expect(cardTypeChoice(page)).toBeDisabled();
+}
+
+/** Checks that the choice still shows "Vocabulary" and can be changed. */
+async function expectUnlocked(page: Page): Promise<void> {
+  await expectVocabularyChosen(page);
+  await expect(cardTypeChoice(page)).toBeEnabled();
+}
+
+/** Opens page 9 of "Multi A1", chooses "Vocabulary" and has "aber" found and translated there. */
+async function findAber(page: Page): Promise<void> {
+  await findTranslated({ aber: "de" });
+  await createMultiA1();
+  await openMultiA1(page);
+  await chooseVocabulary(page);
+  await confirmAround(page, "aber");
+  await expect(createButton(page)).toHaveText("Create 1 Cards");
+}
 
 test.beforeEach(() =>
   enableModels([
@@ -123,7 +149,7 @@ test("confirming needs a card type", async ({ page }) => {
 
   await expect(pageText(page, "aber")).toHaveAccessibleDescription(noCard);
   await expect(createButton(page)).toHaveText("Create 1 Cards");
-  await expectVocabularyChosen(page);
+  await expectLocked(page);
 });
 
 test("areas can be cancelled without a card type", async ({ page }) => {
@@ -161,6 +187,80 @@ test("the choice and the buttons fit a phone", async ({ page }) => {
   await expect
     .poll(async () => (await edges(typeMissing(page))).top - (await edges(pageContent(page))).bottom)
     .toBeGreaterThan(0);
+});
+
+test("is locked on all pages while words are being found", async ({ page }) => {
+  await findTranslated({ aber: "de" });
+  await holdAnswers(model);
+  await createMultiA1();
+  await openMultiA1(page);
+  await chooseVocabulary(page);
+  await dragAround(page, "aber");
+  await expect(selectedArea(page, 1)).toBeVisible();
+  await expectUnlocked(page);
+
+  await confirmSelection(page).click();
+
+  await expect(loadingRegions(page)).toBeVisible();
+  await expectLocked(page);
+
+  await nextPage(page).click();
+
+  await expect(pageText(page, "Seite 10")).toBeVisible();
+  await expectLocked(page);
+});
+
+test("cancelling unlocks it", async ({ page }) => {
+  await findAber(page);
+  await expectLocked(page);
+  await dragAround(page, "der Absender");
+
+  await cancelSelection(page).click();
+
+  await expect(extractedRegions(page)).toHaveCount(0);
+  await expectUnlocked(page);
+});
+
+test("a failure unlocks it", async ({ page }) => {
+  await refuseWork(model, openAiRefusal(400, "invalid_request_error", null, "Invalid input"));
+  await createMultiA1();
+  await openMultiA1(page);
+  await chooseVocabulary(page);
+
+  await confirmAround(page, "aber");
+
+  await expect(notifications(page)).toHaveText(/^An error occurred\./);
+  await expectUnlocked(page);
+});
+
+test("stays locked after creating cards until the app is reloaded", async ({ page }) => {
+  // The tasks that are not enabled for every test.
+  await enableModels(
+    [
+      "CLASSIFICATION",
+      "DUPLICATE_DETECTION",
+      "IMAGE_DESCRIPTION",
+      "EXPLANATION",
+      "ANSWER_CHECK",
+      "LESSON_DESCRIPTION",
+      "CARD_GENERATION",
+    ].map((task) => ({ model, task, primary: true })),
+  );
+  await answerDrafts(completions);
+  await findAber(page);
+
+  await createCards(page, "1 / 1");
+  await closeProgress(page);
+
+  expect(await cardIds("multi-a1")).toEqual(["aber-de"]);
+  expect((await getCard("aber-de"))?.type).toBe("VOCABULARY");
+  await expectLocked(page);
+
+  await page.reload();
+
+  await expect(extractedRegions(page)).toHaveCount(1);
+  await expect(cardTypeChoice(page)).toBeEnabled();
+  await expectNothingChosen(page);
 });
 
 test("is kept while turning pages", async ({ page }) => {
