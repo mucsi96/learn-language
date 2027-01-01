@@ -3,6 +3,8 @@ import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { navigate } from "@/lib/location"
 import { reportFailure } from "@/lib/query-client"
+import { usePendingPhoto } from "@/photo-grammar/api"
+import { PendingPhotoBanner } from "@/photo-grammar/PendingPhotoBanner"
 import { isImageFile, type SourceDetails } from "@/sources/api"
 import {
   sourcePagePath,
@@ -22,7 +24,8 @@ import { useCardMaking } from "./useCardMaking"
  * A page of an image collection and the way to the pages around it. There is no
  * last page, so the learner can go on to an empty one after the last image and add
  * another there. The image of a page can be deleted, which leaves the page empty.
- * Areas of the images can be selected to create cards from them.
+ * Areas of the images can be selected to create cards from them. For grammar cards,
+ * every page also shows the photo of a lesson that waits at the source.
  *
  * `page` is `undefined` while it `isLoading` and when it could not be read.
  */
@@ -57,6 +60,10 @@ export function ImagePageViewer({
     sourceId,
     source,
     sourcePagePath(sourceId, requestedPage)
+  )
+  const { data: photo } = usePendingPhoto(
+    sourceId,
+    !!source?.cardTypes.includes("GRAMMAR")
   )
 
   // The keyboard must not start again at the top when the button used is gone.
@@ -132,6 +139,14 @@ export function ImagePageViewer({
         )
       }
     >
+      {photo && (
+        <PendingPhotoBanner
+          key={photo.id}
+          sourceId={sourceId}
+          photo={photo}
+          onFocusLost={focusPageArea}
+        />
+      )}
       {upload.isPending && (
         <Spinner aria-label="Uploading" className="size-6 self-center" />
       )}
