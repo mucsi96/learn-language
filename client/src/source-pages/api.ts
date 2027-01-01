@@ -149,6 +149,8 @@ export type FoundSentence = {
    * filled in, each between square brackets.
    */
   sentence: string
+  /** In German; only for one written from a photo whose gaps are ambiguous. */
+  hint?: string
   /** The identifier the sentence's card has, if there is one. */
   cardId: string
   /** The name of the model that found or wrote it. */
@@ -409,9 +411,10 @@ function addSentenceCards(
   found: (FoundSentence & { page: number })[],
   grammarTopic: string | null
 ) {
-  const sentences = found.map(({ page, sentence, extractionModel }) => ({
+  const sentences = found.map(({ page, sentence, hint, extractionModel }) => ({
     page,
     sentence,
+    hint,
     extractionModel,
   }))
   const [path, body] =
