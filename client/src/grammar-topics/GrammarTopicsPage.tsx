@@ -1,5 +1,5 @@
-import { Delete02Icon } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
+import { Delete02Icon, PencilEdit02Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
 import { useId, useState, type FormEvent } from "react"
 import { ConfirmationDialog } from "@/components/confirmation-dialog"
 import { Button } from "@/components/ui/button"
@@ -21,13 +21,17 @@ import {
   useAddGrammarTopic,
   useDeleteGrammarTopic,
   useGrammarTopics,
+  useRenameGrammarTopic,
   type GrammarTopic,
 } from "./api"
+import { EditGrammarTopicDialog } from "./EditGrammarTopicDialog"
 
-/** The settings page that lists, adds and deletes the learner's grammar topics. */
+/** The settings page that lists, adds, renames and deletes the learner's grammar topics. */
 export function GrammarTopicsPage() {
+  const [editing, setEditing] = useState<GrammarTopic | null>(null)
   const [deleting, setDeleting] = useState<GrammarTopic | null>(null)
-  // Held here, not in the dialog, which closes before the request finishes.
+  // Held here, not in the dialogs, which close before the requests finish.
+  const renameTopic = useRenameGrammarTopic()
   const deleteTopic = useDeleteGrammarTopic()
 
   return (
@@ -44,7 +48,16 @@ export function GrammarTopicsPage() {
         </p>
       </header>
       <AddTopicForm />
-      <TopicList onDelete={setDeleting} />
+      <TopicList
+        canEdit={!renameTopic.isPending}
+        onEdit={setEditing}
+        onDelete={setDeleting}
+      />
+      <EditGrammarTopicDialog
+        topic={editing}
+        onClose={() => setEditing(null)}
+        onSave={renameTopic.mutate}
+      />
       <ConfirmationDialog
         open={deleting !== null}
         onClose={() => setDeleting(null)}
@@ -96,7 +109,15 @@ function AddTopicForm() {
   )
 }
 
-function TopicList({ onDelete }: { onDelete: (topic: GrammarTopic) => void }) {
+function TopicList({
+  canEdit,
+  onEdit,
+  onDelete,
+}: {
+  canEdit: boolean
+  onEdit: (topic: GrammarTopic) => void
+  onDelete: (topic: GrammarTopic) => void
+}) {
   const { data: topics, isPending } = useGrammarTopics()
 
   if (isPending) {
@@ -133,19 +154,40 @@ function TopicList({ onDelete }: { onDelete: (topic: GrammarTopic) => void }) {
       {topics.map((topic) => (
         <li key={topic.id} className="flex items-center gap-2 py-1">
           <span className="min-w-0 flex-1 break-words">{topic.name}</span>
-          <DeleteButton topic={topic} onClick={() => onDelete(topic)} />
+          <TopicAction
+            icon={PencilEdit02Icon}
+            name={`Edit ${topic.name}`}
+            hint="Edit topic"
+            disabled={!canEdit}
+            onClick={() => onEdit(topic)}
+          />
+          <TopicAction
+            icon={Delete02Icon}
+            name={`Delete ${topic.name}`}
+            hint="Delete topic"
+            onClick={() => onDelete(topic)}
+          />
         </li>
       ))}
     </ul>
   )
 }
 
-/** Its hint closes on the way to the button of the entry above, which it covers. */
-function DeleteButton({
-  topic,
+/**
+ * An icon button of a list entry, explained by a hint. The hint closes on the
+ * way to the button of the entry above, which it covers.
+ */
+function TopicAction({
+  icon,
+  name,
+  hint,
+  disabled,
   onClick,
 }: {
-  topic: GrammarTopic
+  icon: IconSvgElement
+  name: string
+  hint: string
+  disabled?: boolean
   onClick: () => void
 }) {
   return (
@@ -155,14 +197,18 @@ function DeleteButton({
           <Button
             variant="ghost"
             size="icon"
-            aria-label={`Delete ${topic.name}`}
+            aria-label={name}
+            disabled={disabled}
+            // So that the focus can return to it when its dialog closes.
+            focusableWhenDisabled
+            className="aria-disabled:opacity-50"
             onClick={onClick}
           >
-            <HugeiconsIcon icon={Delete02Icon} strokeWidth={2} aria-hidden />
+            <HugeiconsIcon icon={icon} strokeWidth={2} aria-hidden />
           </Button>
         }
       />
-      <TooltipContent>Delete topic</TooltipContent>
+      <TooltipContent>{hint}</TooltipContent>
     </Tooltip>
   )
 }
