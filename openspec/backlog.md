@@ -319,7 +319,7 @@ More control over images and audio, and hearing cards while studying.
 - [x] **F92 `grammar-topics` (new)** - Grammar topics.
   - Scope: "Grammar Topics" settings page: empty state, add, edit, delete.
   - Notes: Depends on: F22.
-- [ ] **F93 `page-card-extraction` (extend)** - Grammar cards from a page.
+- [~] **F93 `page-card-extraction` (extend)** - Grammar cards from a page.
   - Scope: choose a grammar topic before creating; extracting sentences with gaps and creating grammar cards; a sentence with a card in this source or its group counts as existing.
   - Notes: Depends on: F90, F92.
 - [ ] **F94 `source-pages` (extend)** - Switch sources on the page viewer.
