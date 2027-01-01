@@ -11,10 +11,12 @@ import type { ImageRoom } from "./useImageRoom"
  * Nothing is shown when there is none of these. Without `room` for the pictures
  * of the new words, their cards cannot be created and a text says why. Neither
  * can they while the page `isChecking` new words for duplicates, which is shown
- * instead.
+ * instead. While the source `needsCardType`, the areas cannot be confirmed and a
+ * text says why.
  */
 export function SelectionBar({
   selectedCount,
+  needsCardType,
   newWordCount,
   room,
   isFinding,
@@ -24,6 +26,7 @@ export function SelectionBar({
   onCreate,
 }: {
   selectedCount: number
+  needsCardType: boolean
   newWordCount: number
   room: ImageRoom
   isFinding: boolean
@@ -33,12 +36,13 @@ export function SelectionBar({
   onCreate: () => void
 }) {
   const shortageId = useId()
+  const typeMissingId = useId()
   if (selectedCount === 0 && newWordCount === 0 && !isFinding && !isChecking)
     return null
   const offersCreating = selectedCount === 0 && (newWordCount > 0 || isChecking)
   const shortage = offersCreating && !isChecking ? room.shortage : undefined
   return (
-    // On a phone the buttons, or the text and the button, may need a line each.
+    // On a phone the text and each of the buttons may need a line of their own.
     <div className="h-32 sm:h-20">
       <div className="fixed right-[calc(env(safe-area-inset-right)+--spacing(4))] bottom-[calc(env(safe-area-inset-bottom)+--spacing(4))] z-10 flex max-w-[calc(100%-2rem)] flex-wrap items-center justify-end gap-3 rounded-lg bg-card p-3 shadow-overlay">
         {/* First, so that on a phone the indicator fits beside the button. */}
@@ -46,6 +50,11 @@ export function SelectionBar({
           <p id={shortageId} className="text-sm text-muted-foreground">
             Daily image limit reached ({shortage.calls}/{shortage.limit} used,{" "}
             {shortage.needed} needed)
+          </p>
+        )}
+        {selectedCount > 0 && needsCardType && (
+          <p id={typeMissingId} className="text-sm text-muted-foreground">
+            Select a card type first
           </p>
         )}
         {isFinding && (
@@ -59,7 +68,14 @@ export function SelectionBar({
             <Button variant="outline" onClick={onCancel}>
               Cancel selection
             </Button>
-            <Button onClick={onConfirm}>
+            <Button
+              disabled={needsCardType}
+              // So that keyboard and screen reader users can learn why.
+              focusableWhenDisabled
+              className="aria-disabled:opacity-50"
+              aria-describedby={needsCardType ? typeMissingId : undefined}
+              onClick={onConfirm}
+            >
               Confirm selection ({selectedCount})
             </Button>
           </>

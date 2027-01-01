@@ -7,6 +7,7 @@ import {
   useRef,
   type ReactNode,
 } from "react"
+import type { CardType } from "@/cards/card-import"
 import { overlap, type PlacedArea } from "./areas"
 import type { WordOnPage } from "./found-words"
 
@@ -17,16 +18,23 @@ export type ConfirmedRequest = {
   words: WordOnPage[] | null
 }
 
-/** The areas on the pages of a source, and the words removed from it. */
+/** The areas on the pages of a source, the words removed from it, and the kind of cards to make. */
 type SourceAreas = {
   /** Not confirmed yet, in the order they were selected. */
   selected: PlacedArea[]
   confirmed: ConfirmedRequest[]
   /** The card identifiers of the words the learner removed, in whatever areas they are found. */
   removedWords: string[]
+  /** Chosen by the learner; `null` until then, and for a source that needs no choice. */
+  cardType: CardType | null
 }
 
-const noAreas: SourceAreas = { selected: [], confirmed: [], removedWords: [] }
+const noAreas: SourceAreas = {
+  selected: [],
+  confirmed: [],
+  removedWords: [],
+  cardType: null,
+}
 
 /** The areas by the identifier of their source. */
 type State = ReadonlyMap<string, SourceAreas>
@@ -39,6 +47,7 @@ type SourceAction =
   | { type: "failed"; id: number }
   | { type: "cancelled" }
   | { type: "wordsRemoved"; cardIds: string[] }
+  | { type: "cardTypeChosen"; cardType: CardType }
 
 type Action =
   | (SourceAction & { sourceId: string })
@@ -93,9 +102,11 @@ function reduceSource(areas: SourceAreas, action: SourceAction): SourceAreas {
         confirmed: confirmed.filter(({ id }) => id !== action.id),
       }
     case "cancelled":
-      return { ...noAreas, removedWords }
+      return { ...areas, selected: [], confirmed: [] }
     case "wordsRemoved":
       return { ...areas, removedWords: [...removedWords, ...action.cardIds] }
+    case "cardTypeChosen":
+      return { ...areas, cardType: action.cardType }
   }
 }
 
@@ -119,8 +130,9 @@ const SourceWordsContext = createContext<{
 
 /**
  * Keeps the areas selected and confirmed on the pages of every source, and the
- * words found in them and removed, for as long as it is shown. Placed around the
- * whole app, that is until the app is loaded anew.
+ * words found in them and removed, and the card type chosen for it, for as long
+ * as it is shown. Placed around the whole app, that is until the app is loaded
+ * anew.
  */
 export function SourceWordsProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(reduce, new Map())

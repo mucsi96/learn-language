@@ -1,3 +1,4 @@
+import type { CardType } from "@/cards/card-import"
 import { useFindWords, useSourceCards, type SourceCard } from "./api"
 import type { PlacedArea } from "./areas"
 import {
@@ -24,12 +25,13 @@ export type ShownRequest = Omit<ConfirmedRequest, "words"> & {
  * now and whenever they are found again in the source. `confirm` has the words in the
  * selected areas found, all of them together; when that fails, these areas are
  * gone. `cancel` clears all areas, also those whose words are still being found,
- * but brings no removed word back.
+ * but brings no removed word back. `cardType` is the kind of cards the learner
+ * chose with `chooseCardType` to make from the source, or `null`.
  */
 export function useSourceWords(sourceId: string) {
   const { areas, dispatch, nextId } = useSourceAreas(sourceId)
   const { mutateAsync: findWords } = useFindWords(sourceId)
-  const { selected, confirmed, removedWords } = areas
+  const { selected, confirmed, removedWords, cardType } = areas
   const { data: cards } = useSourceCards(sourceId, confirmed.length > 0)
   const shown = confirmed.map((request): ShownRequest => ({
     ...request,
@@ -43,7 +45,10 @@ export function useSourceWords(sourceId: string) {
     selected,
     confirmed: shown,
     newWords: newWords(shown),
+    cardType,
     isFinding: confirmed.some(({ words }) => words === null),
+    chooseCardType: (cardType: CardType) =>
+      dispatch({ type: "cardTypeChosen", cardType }),
     select: (area: PlacedArea) => dispatch({ type: "selected", area }),
     remove: (area: PlacedArea) => dispatch({ type: "removed", area }),
     removeWords: (cardIds: string[]) =>

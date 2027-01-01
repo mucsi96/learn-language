@@ -5,6 +5,8 @@ export const pageContent = (page: Page) => page.getByRole("region", { name: "Pag
 export const pageText = (page: Page, text: string) => pageContent(page).getByText(text, { exact: true });
 export const loadingPage = (page: Page) => page.getByRole("status", { name: "Loading page", exact: true });
 
+/** The choice of the kind of cards made from the page, for sources that have several. */
+export const cardTypeChoice = (page: Page) => page.getByRole("combobox", { name: "Card type", exact: true });
 /** The choice of the source's PDF, whose value is a file name. */
 export const documentChoice = (page: Page) => page.getByRole("combobox", { name: "Document", exact: true });
 export const previousPage = (page: Page) => page.getByRole("link", { name: "Previous page", exact: true });
