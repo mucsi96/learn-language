@@ -550,8 +550,9 @@ except the outlines of remembered areas (see "Remembered areas on later visits")
 
 ### Requirement: Sources that offer selecting
 
-Selecting SHALL be offered only for sources whose card types include Vocabulary, Speech or Grammar, alone or among
-others. On the pages of other sources dragging SHALL select nothing, and no choice "Card type" SHALL be shown.
+Selecting SHALL be offered only for PDF sources whose card types include Vocabulary, Speech or Grammar, alone or among
+others. On the pages of other sources, image collections included (see `image-sources`), dragging SHALL select nothing,
+and no choice "Card type" SHALL be shown.
 
 #### Scenario: A source for sentences
 
@@ -594,6 +595,13 @@ others. On the pages of other sources dragging SHALL select nothing, and no choi
 - **THEN** the region "Selected area 1" is shown around both texts, and "Confirm selection" is unavailable
 - **WHEN** the learner chooses "Grammar" as "Card type"
 - **THEN** "Confirm selection" is available
+
+#### Scenario: An image collection
+
+- **GIVEN** a signed-in learner on page 1 of the image collection "Arbeitsblatt" (identifier arbeitsblatt, card types Vocabulary and Grammar) with the page image "eins.png"
+- **THEN** no choice "Card type" is shown
+- **WHEN** the learner drags from the middle of the picture 200 pixels to the right and 100 pixels down
+- **THEN** no region "Selected area 1" and no button "Confirm selection" is shown
 
 ### Requirement: Dragging on a touch screen
 

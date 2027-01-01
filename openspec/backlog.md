@@ -328,7 +328,7 @@ More control over images and audio, and hearing cards while studying.
 
 ## Milestone 9 - Images and phone photos
 
-- [~] **F95 `image-sources` (new)** - Image collection sources: the learner builds a source from uploaded page images.
+- [x] **F95 `image-sources` (new)** - Image collection sources: the learner builds a source from uploaded page images.
   - Scope: Image Collection source type for any card types; drop zone for PNG, JPG, GIF and WEBP pages; delete a page image; source type fixed when editing; the source switcher on the page viewer and the JSON page opens the pages of such a source. Selecting areas on page images comes in F109.
   - Notes: Depends on: F81, F94.
 - [ ] **F109 `page-card-extraction` (extend)** - Cards from page images: the learner selects areas on the pages of an image collection and creates cards from them, as on the pages of a PDF.

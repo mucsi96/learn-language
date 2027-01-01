@@ -86,11 +86,11 @@ the "Sources" table.
 
 ### Requirement: Add Source dialog
 
-The "Add Source" button SHALL open a dialog titled "Add New Source", with all fields empty or unset
-at first except study settings with a preset, in this order: under "General", "Name" (free text);
-under "Classification", "Card Types" (one or more), "Language Level" (see "Language levels") and
-"Source Type" (one; "PDF Document" or "JSON", in this order); then "Content" and "Study Settings", which begins with
-"New card introduction". The dialog SHALL end with a "Cancel" and a "Create" button.
+The "Add Source" button SHALL open a dialog titled "Add New Source", with all fields empty or unset except study
+settings with a preset, in this order: under "General", "Name" (free text); under "Classification", "Card Types" (one or
+more), "Language Level" (see "Language levels") and "Source Type" (one; "PDF Document", "Image Collection" or "JSON", in
+this order); then "Content" and "Study Settings", which begins with "New card introduction". It SHALL end with "Cancel"
+and "Create".
 
 #### Scenario: Creating a JSON source with simple cards
 
@@ -143,10 +143,10 @@ when its content is taller than the screen it SHALL scroll inside itself while "
 ### Requirement: Required fields when adding a source
 
 "Create" SHALL be disabled until a name, a source type, at least one card type and a language level are given, and
-enabled once all four are given; a PDF Document also needs what "Required fields of a PDF source" says. Any name that
-is not empty counts as given, even only spaces or punctuation. The product SHALL never create a source without at
-least one card type, even when asked to without the dialog: such a request is refused as invalid and nothing is
-created.
+enabled otherwise; see also "Required fields of a PDF source" and, in `image-sources`, "Required fields of an image
+collection". Any name that is not empty counts as given, even only spaces or punctuation. The product SHALL never create
+a source without at least one card type, even when asked to without the dialog: such a request is refused as invalid and
+nothing is created.
 
 #### Scenario: Create is enabled only when required fields are filled
 
@@ -271,9 +271,9 @@ as forbidden and nothing is created.
 
 ### Requirement: Source actions menu
 
-Every row of the "Sources" table SHALL end with a button named "Actions for <source name>" (for example "Actions for
-CKAD Prep") that opens a menu of actions for that source, in this order: "Cards", which opens its Cards page (see
-`card-management`); "Pages", which opens the page viewer of a PDF source (see `source-pages`) or the JSON page of a
+Every row of the "Sources" table SHALL end with a button named "Actions for <source name>" that opens a menu of actions
+for that source, in this order: "Cards", which opens its Cards page (see `card-management`); "Pages", which opens the
+page viewer of a PDF source (see `source-pages`) or of an image collection (see `image-sources`), or the JSON page of a
 JSON source (see `json-card-import`); "Edit" (see "Editing a source"); and "Delete" (see "Deleting a source").
 
 #### Scenario: Actions menu lists source actions
@@ -309,11 +309,10 @@ JSON source (see `json-card-import`); "Edit" (see "Editing a source"); and "Dele
 
 ### Requirement: Card types of a source
 
-"Card Types" SHALL offer, in this order, "Vocabulary" (German words with their translations),
-"Speech" (German sentences with their translations), "Grammar" (German sentences practising a
-grammar pattern) and "Simple" (question and answer cards); any combination may be chosen for a
-PDF or JSON source. The source SHALL remember its card types in the order they are offered, whatever order
-the learner picked them in.
+"Card Types" SHALL offer, in this order, "Vocabulary" (German words with their translations), "Speech" (German sentences
+with their translations), "Grammar" (German sentences practising a grammar pattern) and "Simple" (question and answer
+cards); any combination may be chosen for a PDF source, an image collection or a JSON source. The source SHALL remember
+its card types in the order they are offered, whatever order the learner picked them in.
 
 #### Scenario: All four card types are offered
 
@@ -409,10 +408,10 @@ shown but not changeable. The dialog SHALL end with a "Cancel" and an "Update" b
 ### Requirement: Saving source changes
 
 "Update" SHALL be disabled while the name is empty, no card type or language level is chosen, a session limit is below
-1, or "Editing a PDF source" says so, else enabled. It SHALL close the dialog and save the name, card types (in the
-order offered), language level, both limits, AI interaction language and typing practice. The Sources page
-then shows the new name and level without reloading. The source SHALL keep its identifier, page addresses, cards
-with progress and unshown settings.
+1, or "Editing a PDF source" or `image-sources` says so, else enabled. It SHALL close the dialog and save the name, card
+types (in the order offered), language level, limits, AI interaction language and typing practice. The Sources page then
+shows the new name and level at once. The source SHALL keep its identifier, page addresses, cards with progress and
+unshown settings.
 
 #### Scenario: Update requires a name and a card type
 
@@ -1267,7 +1266,7 @@ first. It SHALL NOT offer "Practice typing the answer"; typing practice is off f
 
 - **GIVEN** a signed-in learner who opened the "Add Source" dialog
 - **WHEN** the learner opens the "Source Type" choice
-- **THEN** it offers, in this order, "PDF Document" and "JSON"
+- **THEN** it offers, in this order, "PDF Document", "Image Collection" and "JSON"
 - **WHEN** the learner chooses "PDF Document"
 - **THEN** the text "PDF files only" and the field "Start Page" holding 1 are shown, and "Practice typing the answer" is not
 - **WHEN** the learner chooses "JSON" instead
@@ -1327,9 +1326,10 @@ be checked until its pages are opened.
 
 ### Requirement: Format type
 
-For a PDF source whose card types include "Vocabulary", the source dialogs SHALL offer, under "Classification" after
-"Source Type", the choice "Format Type": how the words are laid out in the PDF. It offers, in this order, "Word list
-with examples", "Word list with forms and examples" and "Flowing text", with nothing chosen at first.
+For a PDF source or an image collection whose card types include "Vocabulary", the source dialogs SHALL offer, under
+"Classification" after "Source Type", the choice "Format Type": how the words are laid out on its pages. It offers, in
+this order, "Word list with examples", "Word list with forms and examples" and "Flowing text", with nothing chosen at
+first.
 
 #### Scenario: Format types are offered for vocabulary only
 
@@ -1339,13 +1339,15 @@ with examples", "Word list with forms and examples" and "Flowing text", with not
 - **THEN** "Format Type" is shown after "Source Type", with nothing chosen
 - **WHEN** the learner opens the "Format Type" choice
 - **THEN** it offers, in this order, "Word list with examples", "Word list with forms and examples" and "Flowing text"
+- **WHEN** the learner chooses the source type "Image Collection" instead
+- **THEN** "Format Type" is still shown
 - **WHEN** the learner chooses the source type "JSON" instead
 - **THEN** no "Format Type" choice is shown
 
 ### Requirement: Format type of a source without vocabulary
 
-A PDF source without vocabulary cards but with speech or grammar cards SHALL be remembered as flowing text. A new PDF
-source with only simple cards has no format type.
+A PDF source or an image collection without vocabulary cards but with speech or grammar cards SHALL be remembered as
+flowing text. A new one with only simple cards has no format type. For image collections see `image-sources`.
 
 #### Scenario: A PDF source for grammar cards
 
