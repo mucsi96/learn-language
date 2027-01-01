@@ -168,6 +168,11 @@ export function isPdfFile(file: File): boolean {
   return file.name.toLowerCase().endsWith(".pdf")
 }
 
+/** Whether an image collection can get the file: images are told by the ending of their name. */
+export function isImageFile(file: File): boolean {
+  return /\.(png|jpe?g|gif|webp)$/i.test(file.name)
+}
+
 /**
  * Uploads a PDF for a source to be added with its file name. It replaces the
  * PDF uploaded before under the same name, if any, whose areas are then
