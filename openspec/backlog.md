@@ -313,7 +313,7 @@ More control over images and audio, and hearing cards while studying.
 - [x] **F90 `page-card-extraction` (extend)** - Choose the card type on a page.
   - Scope: sources with several card types require choosing one before selecting; it locks once extraction starts; the chosen type is kept while turning pages.
   - Notes: Depends on: F86.
-- [ ] **F91 `page-card-extraction` (extend)** - Sentence cards from a page.
+- [~] **F91 `page-card-extraction` (extend)** - Sentence cards from a page.
   - Scope: extracting sentences and creating sentence cards with their translations; a sentence with a card in this source or its group counts as existing.
   - Notes: Depends on: F90.
 - [ ] **F92 `grammar-topics` (new)** - Grammar topics.
@@ -323,7 +323,7 @@ More control over images and audio, and hearing cards while studying.
   - Scope: choose a grammar topic before creating; extracting sentences with gaps and creating grammar cards; a sentence with a card in this source or its group counts as existing.
   - Notes: Depends on: F90, F92.
 - [ ] **F94 `source-pages` (extend)** - Switch sources on the page viewer.
-  - Scope: source switcher in the header opening each source's own page (pages, JSON page, drafts …).
+  - Scope: source switcher in the header opening each source's own page (pages, JSON page, drafts …), also from a source of sentences to one of words.
   - Notes: Depends on: F81, F21.
 
 ## Milestone 9 - Images and phone photos
