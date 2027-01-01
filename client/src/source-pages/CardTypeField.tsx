@@ -1,10 +1,10 @@
 import { cardTypes, type CardType } from "@/cards/card-import"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
-import type { PageCardType } from "./page-card-types"
+import { isPageCardType, type PageCardType } from "./page-card-types"
 
 /**
- * The choice "Card type" between the `offered` card types of a source. Only
- * vocabulary can be chosen, so the others are listed as unavailable. It asks for
+ * The choice "Card type" between the `offered` card types of a source. Those
+ * whose cards cannot be made from a page are listed as unavailable. It asks for
  * one while none is `chosen`, and cannot be changed while it `isLocked`.
  *
  * A native select for the same reason as the choice "Document" beside it.
@@ -37,7 +37,7 @@ export function CardTypeField({
         <NativeSelectOption
           key={type}
           value={type}
-          disabled={type !== "VOCABULARY"}
+          disabled={!isPageCardType(type)}
         >
           {cardTypes[type].label}
         </NativeSelectOption>

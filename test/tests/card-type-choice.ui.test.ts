@@ -1,6 +1,14 @@
 // Choosing the card type on the pages of a source that has several.
 import type { Page } from "@playwright/test";
-import { aiRequests, answerDrafts, answerSentences, holdAnswers, refuseWork } from "../ai.ts";
+import {
+  aiRequests,
+  answerDrafts,
+  answerSentences,
+  holdAnswers,
+  refuseWork,
+  sentenceRequests,
+  wordRequests,
+} from "../ai.ts";
 import { chooseOption, edges, expectNoSidewaysScrolling, expectWithinScreenWidth } from "../app.ts";
 import { closeProgress, createVocabularyCard } from "../cards.ts";
 import { completions, createCards } from "../creating-cards.ts";
@@ -48,6 +56,7 @@ const typeMissing = (page: Page) => page.getByText("Select a card type first", {
 const notifications = (page: Page) => page.getByRole("region", { name: /^Notifications/ }).getByRole("listitem");
 
 const chooseVocabulary = (page: Page) => cardTypeChoice(page).selectOption("Vocabulary");
+const chooseSpeech = (page: Page) => cardTypeChoice(page).selectOption("Speech");
 
 /** Checks that the choice shows `cardType`. */
 const expectChosen = (page: Page, cardType: string) =>
@@ -97,7 +106,7 @@ test.beforeEach(() =>
   ]),
 );
 
-test("lists the source's card types, of which only Vocabulary is available", async ({ page }) => {
+test("lists the source's card types, of which only Vocabulary and Speech are available", async ({ page }) => {
   await createPdfSource({
     id: "alles-a1",
     name: "Alles A1",
@@ -112,8 +121,8 @@ test("lists the source's card types, of which only Vocabulary is available", asy
 
   await expectNothingChosen(page);
   await expect(offeredTypes(page)).toHaveText(["Vocabulary", "Speech", "Grammar", "Simple"]);
-  await expect(offeredTypes(page).nth(0)).toBeEnabled();
-  for (const index of [1, 2, 3]) await expect(offeredTypes(page).nth(index)).toBeDisabled();
+  for (const index of [0, 1]) await expect(offeredTypes(page).nth(index)).toBeEnabled();
+  for (const index of [2, 3]) await expect(offeredTypes(page).nth(index)).toBeDisabled();
 
   await openMultiA1(page);
 
@@ -165,6 +174,42 @@ test("confirming needs a card type", async ({ page }) => {
   await expect(pageText(page, "aber")).toHaveAccessibleDescription(noCard);
   await expect(createButton(page)).toHaveText("Create 1 Cards");
   await expectLocked(page);
+});
+
+test("Speech can be chosen without Vocabulary", async ({ page }) => {
+  await createPdfSource({
+    id: "dialoge",
+    name: "Dialoge",
+    pdf: pdfSaying(["Guten Tag!", "Wie geht es Ihnen?"]),
+    cardTypes: "SPEECH,GRAMMAR",
+    formatType: null,
+  });
+  await openPage(page, "/sources/dialoge/pages/1", "Dialoge");
+  await expectNothingChosen(page);
+
+  await dragAround(page, "Guten Tag!", "Wie geht es Ihnen?");
+
+  await expectAround(selectedArea(page, 1), [pageText(page, "Guten Tag!"), pageText(page, "Wie geht es Ihnen?")]);
+  await expect(confirmSelection(page)).toBeDisabled();
+
+  await chooseSpeech(page);
+
+  await expect(confirmSelection(page)).toBeEnabled();
+  expect(await aiRequests()).toEqual([]);
+});
+
+test("Speech has sentences found", async ({ page }) => {
+  await answerSentences([abfahrtExample]);
+  await createMultiA1({ cardTypes: "VOCABULARY,SPEECH", formatType: "WORD_LIST_WITH_EXAMPLES" });
+  await openMultiA1(page);
+  await chooseSpeech(page);
+
+  await confirmAround(page, "die Abfahrt", abfahrtExample);
+
+  await expect(createButton(page)).toHaveText("Create 1 Cards");
+  await expectLocked(page, "Speech");
+  expect(await sentenceRequests()).toMatchObject([{ model }]);
+  expect(await wordRequests()).toEqual([]);
 });
 
 test("areas can be cancelled without a card type", async ({ page }) => {

@@ -17,7 +17,7 @@ import { CardTypeField } from "./CardTypeField"
 import { DocumentField } from "./DocumentField"
 import { DuplicatesDialog } from "./DuplicatesDialog"
 import { PageContent } from "./PageContent"
-import { onlyPageCardType } from "./page-card-types"
+import { isPageCardType } from "./page-card-types"
 import { PageField } from "./PageField"
 import { useKeptScrollPosition } from "./scroll-position"
 import { SelectionBar } from "./SelectionBar"
@@ -65,9 +65,7 @@ export function SourcePageViewer({
     source?.cardTypes.includes(type)
   )
   const offersSelecting =
-    source?.sourceType === "PDF" &&
-    // Among several card types only vocabulary can be chosen.
-    (cardTypes.includes("VOCABULARY") || onlyPageCardType(cardTypes) !== null)
+    source?.sourceType === "PDF" && cardTypes.some(isPageCardType)
   const offersCardTypes = offersSelecting && cardTypes.length > 1
   const {
     selected,
