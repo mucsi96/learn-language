@@ -188,8 +188,10 @@ const areasRequest = (sourceId: string, areas: PlacedArea[]) => ({
   headers: { "Content-Type": "application/json" },
   body: JSON.stringify({
     sourceId,
-    areas: areas.map(({ fileName, page, edges }) => ({
+    // Of the file name and the image's identifier, JSON leaves out the one it lacks.
+    areas: areas.map(({ fileName, imageId, page, edges }) => ({
       fileName,
+      imageId,
       page,
       edges,
     })),

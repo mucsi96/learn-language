@@ -18,17 +18,21 @@ function chunk(type: string, data: Buffer): Buffer {
 
 type Rgb = [red: number, green: number, blue: number];
 
-/** A PNG, `width`×`height` pixels large, with the colour that `colorAt` gives each pixel. */
-function png(width: number, height: number, colorAt: (x: number, y: number) => Rgb): Buffer {
+const red: Rgb = [220, 0, 0];
+const green: Rgb = [0, 160, 0];
+const blue: Rgb = [0, 0, 220];
+
+/** A row of `width` pixels, each with the colour that `colorAt` gives it, as a PNG stores it: after the filter type 0. */
+const pixelRow = (width: number, colorAt: (x: number) => Rgb) =>
+  Buffer.from([0, ...Array.from({ length: width }, (_, x) => colorAt(x)).flat()]);
+
+/** A PNG of these rows, each `width` pixels wide. */
+function png(width: number, rows: Buffer[]): Buffer {
   const header = Buffer.alloc(13);
   header.writeUInt32BE(width, 0);
-  header.writeUInt32BE(height, 4);
+  header.writeUInt32BE(rows.length, 4);
   header[8] = 8; // bits per channel
   header[9] = 2; // RGB
-  // Each row: filter type 0, then its pixels.
-  const rows = Array.from({ length: height }, (_, y) =>
-    Buffer.from([0, ...Array.from({ length: width }, (_, x) => colorAt(x, y)).flat()]),
-  );
   return Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk("IHDR", header),
@@ -37,6 +41,9 @@ function png(width: number, height: number, colorAt: (x: number, y: number) => R
   ]);
 }
 
+/** `count` times the same row. */
+const repeated = (count: number, row: Buffer) => Array.from({ length: count }, () => row);
+
 /** The width and height in pixels that the header of a PNG, given as base64, states. */
 export function pngSize(base64: string): { width: number; height: number } {
   const png = Buffer.from(base64, "base64");
@@ -44,25 +51,29 @@ export function pngSize(base64: string): { width: number; height: number } {
 }
 
 /** A PNG of one RGB colour, `width`×`height` pixels large. */
-function solidPicture(red: number, green: number, blue: number, width = 16, height = 16): Picture {
-  return { png: png(width, height, () => [red, green, blue]), color: `rgb(${red}, ${green}, ${blue})` };
+function solidPicture(color: Rgb, width = 16, height = 16): Picture {
+  return { png: png(width, repeated(height, pixelRow(width, () => color))), color: `rgb(${color.join(", ")})` };
 }
 
-export const greenPicture = solidPicture(0, 160, 0);
-export const yellowPicture = solidPicture(240, 200, 0);
-export const redPicture = solidPicture(220, 0, 0);
-export const bluePicture = solidPicture(0, 0, 220);
+export const greenPicture = solidPicture(green);
+export const yellowPicture = solidPicture([240, 200, 0]);
+export const redPicture = solidPicture(red);
+export const bluePicture = solidPicture(blue);
 /** A picture as large as a photo, 800 pixels wide and 600 pixels high. */
-export const largePicture = solidPicture(160, 0, 200, 800, 600);
+export const largePicture = solidPicture([160, 0, 200], 800, 600);
+/** A PNG, `width`×`height` pixels large: its upper half is red, its lower half blue. */
+const redAndBlueHalves = (width: number, height: number) =>
+  png(
+    width,
+    [red, blue].flatMap((color) => repeated(height / 2, pixelRow(width, () => color))),
+  );
 /** A picture as large as a scanned page, 800 pixels wide and 1200 pixels high: its upper half is red, its lower half blue. */
-export const redAboveBlue = {
-  png: png(800, 1200, (_, y) => (y < 600 ? [220, 0, 0] : [0, 0, 220])),
-  upper: redPicture.color,
-  lower: bluePicture.color,
-};
+export const redAboveBlue = { png: redAndBlueHalves(800, 1200), upper: redPicture.color, lower: bluePicture.color };
+/** The same four times as wide and high, as large as a page scanned in every detail. */
+export const hugeRedAboveBlue = () => redAndBlueHalves(3200, 4800);
 
 /** A picture as large as a page scanned in detail, 2000 pixels wide and 3000 pixels high. */
-export const hugePicture = () => solidPicture(160, 0, 200, 2000, 3000);
+export const hugePicture = () => solidPicture([160, 0, 200], 2000, 3000);
 
 /** A GIF of a single pixel, whose colour is `color`. */
 function gif(color: Rgb): Buffer {
@@ -77,6 +88,7 @@ function gif(color: Rgb): Buffer {
 }
 
 export const yellowGif = gif([240, 200, 0]);
+export const greenGif = gif(green);
 
 /** The picture `png` in another format, encoded by the browser of `page`. */
 export async function encodedAs(page: Page, type: "image/jpeg" | "image/webp", png: Buffer): Promise<Buffer> {
@@ -101,12 +113,13 @@ export const paddedTo = (size: number, data: Buffer) => Buffer.concat([data, Buf
 
 /**
  * A JPEG as a phone stores a photo taken sideways: 1200 pixels wide and 800 pixels high, with the note to turn it by 90
- * degrees clockwise. Its left half is green and its right half blue, so upright it is green above blue. The browser of
- * `page` encodes it.
+ * degrees clockwise. Its left half is `upper` and its right half blue, so upright it is `upper` above blue. The browser
+ * of `page` encodes it.
  */
-export async function sidewaysPhoto(page: Page): Promise<Buffer> {
-  const greenBesideBlue = png(1200, 800, (x) => (x < 600 ? [0, 160, 0] : [0, 0, 220]));
-  const jpeg = await encodedAs(page, "image/jpeg", greenBesideBlue);
+export async function sidewaysPhoto(page: Page, upper: "red" | "green" = "green"): Promise<Buffer> {
+  const left = { red, green }[upper];
+  const upperBesideBlue = png(1200, repeated(800, pixelRow(1200, (x) => (x < 600 ? left : blue))));
+  const jpeg = await encodedAs(page, "image/jpeg", upperBesideBlue);
   // An Exif segment that holds nothing but the orientation (tag 0x0112) 6.
   const exif = Buffer.from(
     "ffe1" + "0022" + "457869660000" + "4d4d002a00000008" + "0001" + "0112000300000001" + "00060000" + "00000000",
@@ -144,4 +157,35 @@ export function pictureContent(page: Page, png: string): Promise<{ width: number
     }
     return { width, height, colors: [...colors] };
   }, png);
+}
+
+/**
+ * The size in pixels of a picture that a model got, and its colours at `points`, given in shares of its width and height,
+ * in the form computed styles report colours. The browser of `page` decodes it.
+ */
+export function requestPicture(
+  page: Page,
+  { mimeType, data }: { mimeType: string; data: string },
+  points: { x: number; y: number }[],
+): Promise<{ width: number; height: number; colors: string[] }> {
+  return page.evaluate(
+    async ({ url, points }) => {
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      const { naturalWidth: width, naturalHeight: height } = image;
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("No 2D canvas");
+      context.drawImage(image, 0, 0);
+      const colors = points.map(({ x, y }) => {
+        const [red, green, blue] = context.getImageData(x * (width - 1), y * (height - 1), 1, 1).data;
+        return `rgb(${red}, ${green}, ${blue})`;
+      });
+      return { width, height, colors };
+    },
+    { url: `data:${mimeType};base64,${data}`, points },
+  );
 }

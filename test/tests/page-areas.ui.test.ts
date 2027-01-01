@@ -11,6 +11,7 @@ import {
   createGoetheA1,
   drag,
   dragAround,
+  dragUpWithFinger,
   expectAround,
   openPage,
   openPage9,
@@ -290,15 +291,10 @@ test.describe("on a touch screen", () => {
     await createGoetheA1();
     await openPage9(page);
     expect(await scrolledDown(page)).toBe(0);
-    const devTools = await page.context().newCDPSession(page);
     // In the margin of the page.
     const x = (await edges(pageContent(page))).left + 10;
-    const touch = (type: "touchStart" | "touchMove" | "touchEnd", y?: number) =>
-      devTools.send("Input.dispatchTouchEvent", { type, touchPoints: y === undefined ? [] : [{ x, y }] });
 
-    await touch("touchStart", 450);
-    for (const y of [400, 350, 300, 250]) await touch("touchMove", y);
-    await touch("touchEnd");
+    await dragUpWithFinger(page, { x, y: 450 });
 
     // The browser takes the first pixels to tell a drag from a tap.
     await expect.poll(() => scrolledDown(page)).toBeGreaterThan(150);

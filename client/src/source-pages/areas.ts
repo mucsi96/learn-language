@@ -1,5 +1,11 @@
-/** How large a page is, in the unit that places and areas on it are given in: points for a page of a PDF. */
+/**
+ * How large a page is, in the unit that places and areas on it are given in: points
+ * for a page of a PDF, and `wholePicture` for a page image.
+ */
 export type PageSize = { width: number; height: number }
+
+/** Areas of a page image are given in shares of its width and height, whatever its size. */
+export const wholePicture: PageSize = { width: 1, height: 1 }
 
 /** A place on a page, from its top left corner. */
 export type Point = { x: number; y: number }
@@ -7,13 +13,21 @@ export type Point = { x: number; y: number }
 /** A rectangle on a page. Its edges are measured from the page's top left corner. */
 export type Area = { left: number; top: number; right: number; bottom: number }
 
-/** A page of one of a source's PDFs. */
-export type PagePlace = { fileName: string; page: number }
+/**
+ * A page of one of a source's PDFs, or a page image. The image is named besides its
+ * page, as another one may take that page later.
+ */
+export type PagePlace = { page: number } & (
+  { fileName: string; imageId?: never } | { imageId: number; fileName?: never }
+)
 
-/** An area with the page and the PDF of the source it is on. */
+/** An area with the page of the source it is on. */
 export type PlacedArea = PagePlace & {
   edges: Area
-  /** The pieces of text in it, kept as its page may not be shown later. */
+  /**
+   * The pieces of text in it, kept as its page may not be shown later. A page image
+   * has none.
+   */
   texts: string[]
 }
 
@@ -31,9 +45,11 @@ export function areaBetween(start: Point, end: Point, page: PageSize): Area {
 
 export function isOnPage(
   area: PlacedArea,
-  { fileName, page }: PagePlace
+  { page, fileName, imageId }: PagePlace
 ): boolean {
-  return area.fileName === fileName && area.page === page
+  return (
+    area.page === page && area.fileName === fileName && area.imageId === imageId
+  )
 }
 
 /** Whether two areas have a part of a page in common; touching each other is none. */

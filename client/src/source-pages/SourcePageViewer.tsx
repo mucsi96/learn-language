@@ -45,7 +45,7 @@ export function SourcePageViewer({
     return (
       <ImagePageViewer
         sourceId={sourceId}
-        sourceName={source?.name}
+        source={source}
         requestedPage={requestedPage}
         page={data?.sourceType === "IMAGES" && !isLoading ? data : undefined}
         isLoading={isLoading}

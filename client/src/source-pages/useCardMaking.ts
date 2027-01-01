@@ -3,7 +3,7 @@ import { cardTypeOrder } from "@/cards/card-import"
 import type { SourceDetails } from "@/sources/api"
 import type { PlacedArea } from "./areas"
 import type { NewFound } from "./found-words"
-import { isPageCardType } from "./page-card-types"
+import { isPageCardType, onlyPageCardType } from "./page-card-types"
 import { useCardCreation } from "./useCardCreation"
 import { useDuplicateReview } from "./useDuplicateReview"
 import { useImageRoom } from "./useImageRoom"
@@ -30,7 +30,9 @@ export function useCardMaking(
     source?.cardTypes.includes(type)
   )
   const offersSelecting =
-    source?.sourceType === "PDF" && cardTypes.some(isPageCardType)
+    source?.sourceType === "IMAGES"
+      ? onlyPageCardType(cardTypes) === "VOCABULARY"
+      : source?.sourceType === "PDF" && cardTypes.some(isPageCardType)
   const offersCardTypes = offersSelecting && cardTypes.length > 1
   const {
     selected,

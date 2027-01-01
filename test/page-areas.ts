@@ -124,6 +124,16 @@ export async function drag(page: Page, start: Place, end: Place): Promise<void> 
   await page.mouse.up();
 }
 
+/** Drags upwards by 200 pixels with a finger, starting at `start`. */
+export async function dragUpWithFinger(page: Page, start: Place): Promise<void> {
+  const devTools = await page.context().newCDPSession(page);
+  const touch = (type: "touchStart" | "touchMove" | "touchEnd", ...touchPoints: Place[]) =>
+    devTools.send("Input.dispatchTouchEvent", { type, touchPoints });
+  await touch("touchStart", start);
+  for (const up of [50, 100, 150, 200]) await touch("touchMove", { x: start.x, y: start.y - up });
+  await touch("touchEnd");
+}
+
 /** A piece of text on the page: its text, or where it is when the page has that text more than once. */
 type PieceOrText = string | Locator;
 

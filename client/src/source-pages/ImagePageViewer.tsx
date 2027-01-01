@@ -3,32 +3,36 @@ import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { navigate } from "@/lib/location"
 import { reportFailure } from "@/lib/query-client"
-import { isImageFile } from "@/sources/api"
+import { isImageFile, type SourceDetails } from "@/sources/api"
 import {
   sourcePagePath,
   useAddPageImage,
   useDeletePageImage,
   type ImagePage,
 } from "./api"
+import { CardMakingSteps } from "./CardMakingSteps"
 import { ImageDropzone } from "./ImageDropzone"
 import { PageImage } from "./PageImage"
 import { PageViewerFrame } from "./PageViewerFrame"
+import { useCardMaking } from "./useCardMaking"
 
 /**
  * A page of an image collection and the way to the pages around it. There is no
  * last page, so the learner can go on to an empty one after the last image and add
  * another there. The image of a page can be deleted, which leaves the page empty.
+ * Areas of the images can be selected to create cards from them.
+ *
  * `page` is `undefined` while it `isLoading` and when it could not be read.
  */
 export function ImagePageViewer({
   sourceId,
-  sourceName,
+  source,
   requestedPage,
   page,
   isLoading,
 }: {
   sourceId: string
-  sourceName: string | undefined
+  source: SourceDetails | null | undefined
   requestedPage: number
   page: ImagePage | undefined
   isLoading: boolean
@@ -46,6 +50,11 @@ export function ImagePageViewer({
   const upload = useAddPageImage(sourceId)
   const [rejected, setRejected] = useState(false)
   const deletion = useDeletePageImage(sourceId)
+  const cardMaking = useCardMaking(
+    sourceId,
+    source,
+    sourcePagePath(sourceId, requestedPage)
+  )
 
   // The keyboard must not start again at the top when the button used is gone.
   const focusPageArea = () => pageArea.current?.focus({ preventScroll: true })
@@ -85,7 +94,7 @@ export function ImagePageViewer({
   return (
     <PageViewerFrame
       sourceId={sourceId}
-      sourceName={sourceName}
+      sourceName={source?.name}
       page={page?.page ?? requestedPage}
       pathOfPage={(number) => sourcePagePath(sourceId, number)}
       isLoading={isLoading || (!!image && outcome === undefined)}
@@ -118,7 +127,13 @@ export function ImagePageViewer({
           <PageImage
             // So the picture before never stands in for the one being loaded.
             key={image.id}
+            page={page.page}
             image={image}
+            selected={cardMaking.selected}
+            confirmed={cardMaking.confirmed}
+            offersSelecting={cardMaking.offersSelecting}
+            onSelect={cardMaking.select}
+            onRemove={cardMaking.remove}
             isLoaded={outcome === "loaded"}
             onLoad={() => setPicture({ page, outcome: "loaded" })}
             onError={() => {
@@ -141,6 +156,7 @@ export function ImagePageViewer({
           />
         )}
       </div>
+      <CardMakingSteps steps={cardMaking.steps} />
     </PageViewerFrame>
   )
 }
