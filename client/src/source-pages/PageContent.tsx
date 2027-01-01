@@ -98,13 +98,16 @@ const descent = 0.3
 /** The space between the text and the frame's sides, in font sizes. */
 const padding = 0.2
 
-/** What a piece stands for: no found word, one without a card, one with a card, or several. */
+/**
+ * What a piece stands for: no found word, one without a card, only words with a
+ * card, or several of which any has none.
+ */
 type PieceKind = "plain" | "word" | "card" | "several"
 
 const kindOf = (words: WordWithCard[]): PieceKind => {
   if (words.length === 0) return "plain"
-  if (words.length > 1) return "several"
-  return words[0].card ? "card" : "word"
+  if (words.every(({ card }) => card)) return "card"
+  return words.length > 1 ? "several" : "word"
 }
 
 /** The colours of a piece. The frame of one that can be clicked is filled. */
@@ -132,7 +135,6 @@ function PrintedPiece({
 }) {
   const { text, x, y, width, size, angle } = piece
   const kind = kindOf(words)
-  const card = kind === "card" ? words[0].card : null
   const colours = coloursOf[kind]
   const isClickable = kind === "several" || kind === "card"
   const transform = `translate(${x} ${y}) rotate(${angle})`
@@ -168,11 +170,11 @@ function PrintedPiece({
       </text>
     </>
   )
-  if (kind === "several") {
+  if (words.length > 1) {
     return (
       <SeveralWords
         text={text}
-        words={words.map(({ word }) => word)}
+        words={words}
         transform={transform}
         className={clickable}
       >
@@ -180,6 +182,7 @@ function PrintedPiece({
       </SeveralWords>
     )
   }
+  const card = words[0]?.card
   return (
     <g transform={transform} className="cursor-auto">
       {card ? (

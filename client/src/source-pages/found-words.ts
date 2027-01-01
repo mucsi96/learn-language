@@ -16,9 +16,10 @@ export const existingCard = "Card exists"
 export const ascent = 0.95
 
 /**
- * The found words that a piece of text stands for, each once: those found in the
- * areas it belongs to that contain its text. Hints printed after the word, such
- * as the ending of its plural, don't count.
+ * The found words that a piece of text stands for: those found in the areas it
+ * belongs to that contain its text. Words that give the same card are listed
+ * once. Hints printed after the word, such as the ending of its plural, don't
+ * count.
  */
 export function wordsFor(
   piece: Piece,
@@ -35,10 +36,15 @@ export function wordsFor(
     .flatMap(({ words }) => words ?? [])
     .filter(({ word }) => word.toLowerCase().includes(printed))
   return words.filter(
-    ({ word }, index) =>
-      words.findIndex((other) => other.word === word) === index
+    (word, index) =>
+      words.findIndex((other) => giveSameCard(other, word)) === index
   )
 }
+
+/** Without a translation only the words themselves can be compared. */
+const giveSameCard = (one: FoundWord, other: FoundWord) =>
+  one.cardId === other.cardId &&
+  (one.cardId !== null || one.word === other.word)
 
 /** The corner above the start of the text, as seen by who reads it, so it turns with the text. */
 function upperLeftCorner({ x, y, size, angle }: Piece): Point {

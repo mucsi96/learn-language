@@ -49,6 +49,24 @@ describe("wordsFor", () => {
     expect(textsFor(piece("fahren"), confirmed)).toEqual(["fahren", "abfahren"])
   })
 
+  it.each([
+    ["the same identifier", ["die Fahrt", "a"], ["Fahrt", "a"], ["die Fahrt"]],
+    ["another meaning", ["Fahrt", "a"], ["Fahrt", "b"], ["Fahrt", "Fahrt"]],
+    ["one translation", ["Fahrt", "a"], ["Fahrt", null], ["Fahrt", "Fahrt"]],
+    ["no translation", ["Fahrt", null], ["Fahrt", null], ["Fahrt"]],
+    ["other words", ["Fahrt", null], ["Abfahrt", null], ["Fahrt", "Abfahrt"]],
+  ] as const)("lists two words with %s", (_, first, second, expected) => {
+    const words = [first, second].map(([word, cardId]) => ({
+      word,
+      cardId,
+      card: null,
+    }))
+
+    expect(textsFor(piece("Fahrt"), [{ areas: [around], words }])).toEqual(
+      expected
+    )
+  })
+
   it("leaves out words of other areas and those still being found", () => {
     const elsewhere = { left: 300, top: 80, right: 400, bottom: 120 }
     const confirmed = [

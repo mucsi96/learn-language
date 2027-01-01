@@ -28,7 +28,7 @@ import {
 } from "../page-areas.ts";
 import { pdfSaying } from "../pdf-making.ts";
 import { openAiRefusal } from "../provider-billing.ts";
-import { pageContent, pageField, pageText } from "../source-pages.ts";
+import { addPdfButton, pageContent, pageField, pageText } from "../source-pages.ts";
 
 const model = "gpt-5.6-sol";
 const abfahrtExample = "Vor der Abfahrt rufe ich an.";
@@ -39,6 +39,7 @@ const notifications = (page: Page) => page.getByRole("region", { name: /^Notific
 /** The cards of the words on page 9, by the identifiers that the words and their translations give. */
 const aberCard = { id: "aber-de", word: "aber", hungarian: "de" };
 const abfahrenCard = { id: "abfahren-elindulni", word: "abfahren", hungarian: "elindulni" };
+const fahrenCard = { id: "fahren-menni", word: "fahren", hungarian: "menni" };
 const abfahrtCard = { id: "abfahrt-indulas", word: "Abfahrt", hungarian: "indulás" };
 
 /** Adds the source "Goethe A2", in the source group `groupId` or in none, with the card of "abfahren" from page 8. */
@@ -58,6 +59,24 @@ async function findWordsOfPage9(page: Page): Promise<void> {
   await findTranslated({ aber: "de", abfahren: "elindulni", "die Abfahrt": "indulás" });
   await openPage9(page);
   await confirmAround(page, "aber", abfahrtExample);
+}
+
+/**
+ * Opens a page of "Goethe A1", which has exactly `cards`, with the piece "fahren", and has "fahren" and "abfahren" found
+ * and translated there. Gives the piece, and the words and links in the list it opens.
+ */
+async function findWordsOfFahren(page: Page, cards: (typeof abfahrenCard)[]) {
+  await createPdfSource({ id: "goethe-a1", name: "Goethe A1", pdf: pdfSaying("fahren") });
+  for (const card of cards) await createVocabularyCard(card);
+  await findTranslated({ fahren: "menni", abfahren: "elindulni" });
+  await openPage(page, "/sources/goethe-a1/pages/1", "Goethe A1");
+  await confirmAround(page, "fahren");
+  const list = page.getByRole("dialog", { name: "Words for fahren", exact: true });
+  return {
+    piece: pageContent(page).getByRole("button", { name: "fahren", exact: true }),
+    words: list.getByRole("listitem"),
+    links: list.getByRole("link"),
+  };
 }
 
 /** Checks that exactly the pieces `linked` are links to a card, and exactly `others` are marked as words without one. */
@@ -235,6 +254,52 @@ test("opens a card of another source in the group", async ({ page }) => {
   await wordLink(page, "abfahren").click();
 
   await expectCardOfAbfahren(page);
+});
+
+test("a piece for several words links those with a card", async ({ page }) => {
+  const { piece, words, links } = await findWordsOfFahren(page, [abfahrenCard]);
+  await expect(piece).toHaveAccessibleDescription(noCard);
+  await expect(pageText(page, "fahren")).toHaveCSS("fill", await themeColor(page, "--warn-soft"));
+
+  await piece.click();
+
+  await expect(words).toHaveText(["fahren", "abfahren"]);
+  await expect(words.first()).toHaveAccessibleDescription(noCard);
+  await expect(links).toHaveText(["abfahren"]);
+  await expect(links).toHaveAccessibleDescription(existingCard);
+
+  // With the keyboard, leaving the list goes on from the piece.
+  await expect(links).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(words).toHaveCount(0);
+  await expect(addPdfButton(page)).toBeFocused();
+
+  await piece.click();
+  await links.click();
+
+  await expectCardOfAbfahren(page);
+});
+
+test("a piece whose words all have a card says so", async ({ page }) => {
+  const { piece, words, links } = await findWordsOfFahren(page, [abfahrenCard, fahrenCard]);
+  await expect(piece).toHaveAccessibleDescription(existingCard);
+  await expect(pageText(page, "fahren")).toHaveCSS("fill", await themeColor(page, "--success-soft"));
+
+  await piece.press("Enter");
+
+  await expect(words).toHaveText(["fahren", "abfahren"]);
+  await expect(links).toHaveText(["fahren", "abfahren"]);
+  for (const link of await links.all()) await expect(link).toHaveAccessibleDescription(existingCard);
+
+  // Tab and Shift+Tab move between the links, and Tab leaves the list after the last one.
+  await expect(links.first()).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(links.last()).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(links.first()).toBeFocused();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(words).toHaveCount(0);
 });
 
 test("a linked word looks as it is printed", async ({ page }) => {
