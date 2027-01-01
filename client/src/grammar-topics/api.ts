@@ -1,0 +1,33 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { fetchApi } from "@/lib/api"
+
+/** A point of grammar that grammar cards practise, such as "Akkusativ". */
+export type GrammarTopic = {
+  id: number
+  name: string
+}
+
+const grammarTopicsKey = ["grammar-topics"]
+
+/** Every grammar topic, in alphabetical order of the names. */
+export function useGrammarTopics() {
+  return useQuery({
+    queryKey: grammarTopicsKey,
+    queryFn: () => fetchApi<GrammarTopic[]>("/api/grammar-topics"),
+  })
+}
+
+/** Adds a grammar topic named `name`; pending until the topics are refreshed. */
+export function useAddGrammarTopic() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (name: string) =>
+      fetchApi<GrammarTopic>("/api/grammar-topics", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name }),
+      }),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: grammarTopicsKey }),
+  })
+}
