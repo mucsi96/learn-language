@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest"
 import type { Piece } from "./api"
-import { newWords, wordsFor, type WordWithCard } from "./found-words"
+import {
+  newWords,
+  pageOf,
+  textsIn,
+  wordsFor,
+  type WordWithCard,
+} from "./found-words"
 
 const piece = (text: string, place: Partial<Piece> = {}): Piece => ({
   text,
@@ -136,5 +142,52 @@ describe("newWords", () => {
       { word: "die Fahrt", examples: ["Gute Fahrt!"], page: 9 },
       { translation: { cardId: "b" } },
     ])
+  })
+})
+
+describe("textsIn", () => {
+  it("gives the texts that belong to the area, whatever they say", () => {
+    const pieces = [
+      piece("hören"),
+      piece("-e"),
+      piece("das Lied", { x: 300 }),
+      // Only its baseline is in the area.
+      piece("Titel", { y: 82 }),
+    ]
+
+    expect(textsIn(around, pieces)).toEqual(["hören", "-e"])
+  })
+})
+
+describe("pageOf", () => {
+  const on = (page: number, ...texts: string[]) => ({ page, texts })
+
+  it.each([
+    [
+      "the area with the word",
+      "das Lied",
+      [on(1, "hören"), on(2, "Lied, -er")],
+      2,
+    ],
+    [
+      "the first of several with it",
+      "hören",
+      [on(4), on(3, "hören"), on(2, "hören")],
+      3,
+    ],
+    [
+      "the first area when none has it",
+      "heißen",
+      [on(2, "das Lied"), on(1, "Er hieß Jan.")],
+      2,
+    ],
+    [
+      "the first area when others have only hints",
+      "die Farbe",
+      [on(1), on(2, "-e")],
+      1,
+    ],
+  ])("is that of %s", (_, word, areas, expected) => {
+    expect(pageOf(word, areas)).toBe(expected)
   })
 })

@@ -1,6 +1,11 @@
 import { useFindWords, useSourceCards, type SourceCard } from "./api"
 import type { PlacedArea } from "./areas"
-import { newWords, type WordOnPage, type WordWithCard } from "./found-words"
+import {
+  newWords,
+  pageOf,
+  type WordOnPage,
+  type WordWithCard,
+} from "./found-words"
 import { useSourceAreas, type ConfirmedRequest } from "./source-words"
 
 /** Areas confirmed together as the page shows them, each word with its card if it has one. */
@@ -46,7 +51,10 @@ export function useSourceWords(sourceId: string) {
           dispatch({
             type: "found",
             id,
-            words: words.map((word) => ({ ...word, page: selected[0].page })),
+            words: words.map((word) => ({
+              ...word,
+              page: pageOf(word.word, selected),
+            })),
           }),
         () => dispatch({ type: "failed", id })
       )

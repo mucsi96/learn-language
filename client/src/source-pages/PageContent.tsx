@@ -7,6 +7,7 @@ import {
   ascent,
   existingCard,
   noCard,
+  textsIn,
   wordsFor,
   type WordWithCard,
 } from "./found-words"
@@ -37,7 +38,12 @@ export function PageContent({
   onRemove: (area: PlacedArea) => void
 }) {
   const { dragged, handlers } = useAreaDrag(page, (edges) =>
-    onSelect({ fileName: page.fileName, page: page.page, edges })
+    onSelect({
+      fileName: page.fileName,
+      page: page.page,
+      edges,
+      texts: textsIn(edges, page.pieces),
+    })
   )
   const confirmedHere = confirmed.map((request) => ({
     ...request,

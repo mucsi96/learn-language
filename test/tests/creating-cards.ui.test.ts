@@ -43,13 +43,23 @@ import {
   findWordsOfPage9,
   loadingRegions,
   noCard,
+  openPage,
   openPage9,
+  selectedArea,
   wordLink,
 } from "../page-areas.ts";
-import { textbook } from "../pdf-making.ts";
+import { pdfSaying, textbook } from "../pdf-making.ts";
 import { redPicture, yellowPicture } from "../pictures.ts";
 import { openAiRefusal } from "../provider-billing.ts";
-import { expectPageOf, goToPagesOf, goToSources, nextPage, openPages, pageText } from "../source-pages.ts";
+import {
+  expectPageOf,
+  goToPage,
+  goToPagesOf,
+  goToSources,
+  nextPage,
+  openPages,
+  pageText,
+} from "../source-pages.ts";
 
 const sol = "gpt-5.6-sol";
 const gemini = "gemini-3.1-pro-preview";
@@ -334,6 +344,66 @@ test.describe("with one model for every task", () => {
     expect((card?.data as { examples: object[] }).examples).toMatchObject([
       { de: zwoelfUhr, translation: { hu: "Tizenkét órakor indulunk." } },
     ]);
+  });
+
+  test("each card has the page its word is printed on", async ({ page }) => {
+    const examples = {
+      hören: "Wir hören Musik.",
+      "das Lied": "Das Lied ist schön.",
+      heißen: "Er hieß Jan.",
+    };
+    await createPdfSource({
+      id: "lesebuch",
+      name: "Lesebuch",
+      formatType: "FLOWING_TEXT",
+      pdf: pdfSaying("hören", ["das Lied", "Er hieß Jan."], "Seite 3"),
+    });
+    await findNoSpeakers();
+    await answerWords(Object.entries(examples).map(([word, example]) => ({ word, examples: [example] })));
+    await answerDrafts({
+      wordType: { hören: "VERB", "das Lied": "NOUN", heißen: "VERB" },
+      gender: { "das Lied": "NEUTER" },
+      hungarian: {
+        hören: "hallani",
+        "das Lied": "dal",
+        heißen: "hívni",
+        [examples.hören]: "Zenét hallgatunk.",
+        [examples["das Lied"]]: "A dal szép.",
+        [examples.heißen]: "Jannak hívták.",
+      },
+      english: {
+        hören: "to hear",
+        "das Lied": "song",
+        heißen: "to be called",
+        [examples.hören]: "We are listening to music.",
+        [examples["das Lied"]]: "The song is beautiful.",
+        [examples.heißen]: "His name was Jan.",
+      },
+      swissGerman: {
+        hören: "ghöre",
+        "das Lied": "ds Lied",
+        heißen: "heisse",
+        [examples.hören]: "Mir lose Musig.",
+        [examples["das Lied"]]: "Ds Lied isch schön.",
+        [examples.heißen]: "Er het Jan gheisse.",
+      },
+    });
+    await openPage(page, "/sources/lesebuch/pages/1", "Lesebuch");
+    await dragAround(page, "hören");
+    await expect(selectedArea(page, 1)).toBeVisible();
+    await nextPage(page).click();
+    await confirmAround(page, "das Lied", "Er hieß Jan.");
+    await expect(createButton(page)).toHaveText("Create 3 Cards");
+
+    await goToPage(page, "3");
+    await expect(pageText(page, "Seite 3")).toBeVisible();
+    await createCards(page, "3 / 3");
+
+    expect(await cardIds("lesebuch")).toEqual(["heien-hivni", "horen-hallani", "lied-dal"]);
+    expect((await getCard("horen-hallani"))?.sourcePageNumber).toBe(1);
+    expect((await getCard("lied-dal"))?.sourcePageNumber).toBe(2);
+    // No text stands for "heißen", so it has the page of the first area.
+    expect((await getCard("heien-hivni"))?.sourcePageNumber).toBe(1);
   });
 
   test("shows the progress of every word", async ({ page }) => {

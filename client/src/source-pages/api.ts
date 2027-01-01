@@ -142,7 +142,14 @@ export function useFindWords(sourceId: string) {
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ sourceId, areas }),
+          body: JSON.stringify({
+            sourceId,
+            areas: areas.map(({ fileName, page, edges }) => ({
+              fileName,
+              page,
+              edges,
+            })),
+          }),
         }
       )
       return words
