@@ -334,7 +334,7 @@ More control over images and audio, and hearing cards while studying.
 - [x] **F109 `page-card-extraction` (extend)** - Cards from page images: the learner selects areas on the pages of an image collection and creates cards from them, as on the pages of a PDF.
   - Scope: selecting, "Card type", confirming and "Create N Cards" on page images for vocabulary, speech and grammar; areas selected on several page images of a source are extracted together, each from the picture as it is shown (also a photo taken sideways); page images have no text to highlight, so what was found shows in the number of cards to create; areas that became cards are remembered per page image and forgotten when it is deleted.
   - Notes: Depends on: F95, F84, F91, F93.
-- [ ] **F108 `media-retention` (extend)** - Remove unused documents.
+- [~] **F108 `media-retention` (extend)** - Remove unused documents.
   - Scope: on start the product deletes uploaded PDFs and page images that belong to no source; those of existing sources stay; when no source has any document, nothing is deleted.
   - Notes: Depends on: F80, F81, F95.
 - [ ] **F96 `page-card-extraction` (extend)** - Flowing text and known words on a page.
