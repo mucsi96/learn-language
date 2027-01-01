@@ -1,6 +1,7 @@
 // The chips of the new words found in flowing text, and what the learner can do with them.
 import type { Page } from "@playwright/test";
 import { answerDrafts, answerDuplicates, findWords } from "../ai.ts";
+import { edges, expectNoSidewaysScrolling, expectReadableTogether } from "../app.ts";
 import { closeProgress, createVocabularyCard } from "../cards.ts";
 import { createCards } from "../creating-cards.ts";
 import {
@@ -191,6 +192,45 @@ test("another source has its own chips", async ({ page }) => {
   await expect(extractedItems(page)).toHaveCount(0);
 });
 
+test("many chips scroll in their own part on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  // 60 words from "Wortab" to "Wortga", numbered with the letters a to j: a card's identifier has no digits, so
+  // "Wort01" and "Wort02" would be the same word.
+  const endings = Array.from({ length: 60 }, (_, index) =>
+    String(index + 1)
+      .padStart(2, "0")
+      .replace(/\d/g, (digit) => "abcdefghij"[Number(digit)]),
+  );
+  await findTranslated(Object.fromEntries(endings.map((ending) => [`Wort${ending}`, `szó${ending}`])));
+  await openLesebuch(page, "Wortab");
+
+  await confirmAround(page, "Wortab");
+
+  await expect(chips(page)).toHaveText(endings.map((ending) => `Wort${ending}`));
+  await expect(extractedItems(page)).toBeInViewport({ ratio: 1 });
+  const { top, bottom } = await edges(extractedItems(page));
+  expect(bottom - top).toBeLessThanOrEqual(422);
+  await expectNoSidewaysScrolling(page);
+  await expect(createButton(page)).toHaveText("Create 60 Cards");
+  await expect(createButton(page)).toBeInViewport({ ratio: 1 });
+  await expectReadableTogether([createButton(page)]);
+  await expect(chips(page).last()).not.toBeInViewport();
+
+  await extractedItems(page).hover();
+  await page.mouse.wheel(0, 5000);
+
+  await expect(chips(page).last()).toHaveText("Wortga");
+  await expect(chips(page).last()).toBeInViewport({ ratio: 1 });
+  await expectReadableTogether([chips(page).last()]);
+
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+
+  await expect
+    .poll(async () => (await edges(extractedItems(page))).top - (await edges(pageContent(page))).bottom)
+    .toBeGreaterThan(0);
+  await expect(extractedItems(page)).toBeInViewport({ ratio: 1 });
+});
+
 test("ignores a word with the keyboard", async ({ page }) => {
   await findOnLesebuch(page);
 
@@ -205,6 +245,8 @@ test("ignores a word with the keyboard", async ({ page }) => {
   await expect(chips(page)).toHaveText(["das Lied"]);
 
   // The keyboard goes on from there and not from the top of the app.
+  await page.keyboard.press("Tab");
+  await expect(createButton(page)).toBeFocused();
   await page.keyboard.press("Tab");
 
   await expect(chips(page)).toBeFocused();
