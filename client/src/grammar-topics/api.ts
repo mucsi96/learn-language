@@ -33,6 +33,24 @@ export function useAddGrammarTopic() {
 }
 
 /**
+ * Gives a grammar topic another name; pending until the topics are refreshed,
+ * whether or not renaming succeeds.
+ */
+export function useRenameGrammarTopic() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, name }: GrammarTopic) =>
+      fetchApi<GrammarTopic>(`/api/grammar-topics/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name }),
+      }),
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: grammarTopicsKey }),
+  })
+}
+
+/**
  * Deletes a grammar topic for good. The topics are refreshed whether or not
  * deleting succeeds.
  */

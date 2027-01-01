@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
-import { createGrammarTopic, grammarTopics } from "../db.ts";
+import { createGrammarCard } from "../cards.ts";
+import { createGrammarTopic, createSource, getCard, grammarTopics } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 
 const address = "/settings/grammar-topics";
@@ -48,7 +49,7 @@ test("shows the empty state without grammar topics", async ({ page }) => {
   await expect(topicList(page)).toHaveCount(0);
 });
 
-test("lists topics by name regardless of case and umlauts", async ({ page }) => {
+test("lists topics by name regardless of case and umlauts, each with its two buttons", async ({ page }) => {
   for (const name of ["Pronomen", "Präsens", "dativ", "Akkusativ"]) {
     await createGrammarTopic(name);
   }
@@ -57,9 +58,10 @@ test("lists topics by name regardless of case and umlauts", async ({ page }) => 
 
   await expect(topicEntries(page)).toHaveText(["Akkusativ", "dativ", "Präsens", "Pronomen"]);
   for (const name of ["Akkusativ", "dativ", "Präsens", "Pronomen"]) {
-    await expect(topicEntries(page).filter({ hasText: name }).getByRole("button")).toHaveAccessibleName(
-      `Delete ${name}`,
-    );
+    const buttons = topicEntries(page).filter({ hasText: name }).getByRole("button");
+    await expect(buttons).toHaveCount(2);
+    await expect(buttons.first()).toHaveAccessibleName(`Edit ${name}`);
+    await expect(buttons.last()).toHaveAccessibleName(`Delete ${name}`);
   }
   await expect(emptyState(page)).toHaveCount(0);
 });
@@ -67,6 +69,10 @@ test("lists topics by name regardless of case and umlauts", async ({ page }) => 
 test("pointing at the buttons explains them", async ({ page }) => {
   await createGrammarTopic("Akkusativ");
   await page.goto(address);
+
+  await editButton(page, "Akkusativ").hover();
+
+  await expect(page.getByText("Edit topic", { exact: true })).toBeVisible();
 
   await deleteButton(page, "Akkusativ").hover();
 
@@ -198,6 +204,188 @@ test("a failed addition keeps the name for another try", async ({ page }) => {
   await expect(nameField(page)).toHaveValue("");
 });
 
+test("renames a grammar topic", async ({ page }) => {
+  await createGrammarTopic("Akkusativ");
+  await page.goto(address);
+  await expect(topicEntries(page)).toHaveText(["Akkusativ"]);
+
+  await editButton(page, "Akkusativ").click();
+
+  await expect(editDialog(page)).toBeVisible();
+  await expect(newName(page)).toHaveValue("Akkusativ");
+
+  await newName(page).fill("Dativ");
+  await saveButton(page).click();
+
+  await expect(editDialog(page)).toHaveCount(0);
+  await expect(topicEntries(page)).toHaveText(["Dativ"]);
+  await expect(page.getByText("Akkusativ", { exact: true })).toHaveCount(0);
+  expect(await grammarTopics()).toEqual(["Dativ"]);
+});
+
+test("Enter saves the trimmed name and moves the topic to its place", async ({ page }) => {
+  await createGrammarTopic("Akkusativ");
+  await createGrammarTopic("Dativ");
+  await page.goto(address);
+
+  await editButton(page, "Akkusativ").click();
+  await newName(page).fill("  Genitiv  ");
+  await newName(page).press("Enter");
+
+  await expect(editDialog(page)).toHaveCount(0);
+  await expect(topicEntries(page)).toHaveText(["Dativ", "Genitiv"]);
+  expect(await grammarTopics()).toEqual(["Genitiv", "Dativ"]);
+});
+
+test("Cancel or Escape keeps the name", async ({ page }) => {
+  await createGrammarTopic("Akkusativ");
+  await page.goto(address);
+
+  await editButton(page, "Akkusativ").click();
+  await newName(page).fill("Dativ");
+  await editDialog(page).getByRole("button", { name: "Cancel", exact: true }).click();
+
+  await expect(editDialog(page)).toHaveCount(0);
+  await expect(topicEntries(page)).toHaveText(["Akkusativ"]);
+
+  await editButton(page, "Akkusativ").click();
+  await expect(newName(page)).toHaveValue("Akkusativ");
+  await newName(page).fill("Dativ");
+  await newName(page).press("Escape");
+
+  await expect(editDialog(page)).toHaveCount(0);
+  await expect(topicEntries(page)).toHaveText(["Akkusativ"]);
+  expect(await grammarTopics()).toEqual(["Akkusativ"]);
+});
+
+test("Save is enabled only with a new name", async ({ page }) => {
+  await createGrammarTopic("Akkusativ");
+  await page.goto(address);
+
+  await editButton(page, "Akkusativ").click();
+  await expect(saveButton(page)).toBeDisabled();
+
+  for (const name of ["   ", " Akkusativ "]) {
+    await newName(page).fill(name);
+    await expect(saveButton(page)).toBeDisabled();
+    await newName(page).press("Enter");
+    await expect(newName(page)).toHaveValue(name);
+  }
+  await expect(editDialog(page)).toBeVisible();
+
+  await newName(page).fill("Dativ");
+  await expect(saveButton(page)).toBeEnabled();
+});
+
+test("no topic can be edited while a new name is being saved", async ({ page }) => {
+  await createGrammarTopic("Akkusativ");
+  await createGrammarTopic("Dativ");
+  let save = () => {};
+  const saving = new Promise<void>((resolve) => (save = resolve));
+  await page.route("**/api/grammar-topics/*", async (route) => {
+    await saving;
+    await route.fallback();
+  });
+  await page.goto(address);
+
+  await renameTopic(page, "Akkusativ", "Genitiv");
+
+  await expect(editDialog(page)).toHaveCount(0);
+  await expect(editButton(page, "Akkusativ")).toBeDisabled();
+  // Disabled, it still takes the keyboard focus back from the dialog.
+  await expect(editButton(page, "Akkusativ")).toBeFocused();
+  await expect(editButton(page, "Dativ")).toBeDisabled();
+  await editButton(page, "Dativ").click({ force: true });
+  await editButton(page, "Dativ").press("Enter");
+  await expect(editDialog(page)).toHaveCount(0);
+
+  save();
+
+  await expect(topicEntries(page)).toHaveText(["Dativ", "Genitiv"]);
+  await expect(editButton(page, "Dativ")).toBeEnabled();
+  await expect(editButton(page, "Genitiv")).toBeEnabled();
+});
+
+test("a failed rename keeps the name", async ({ page }) => {
+  await createGrammarTopic("Akkusativ");
+  await page.route("**/api/grammar-topics/*", (route) =>
+    route.fulfill({ status: 503, json: { error: "Service unavailable" } }),
+  );
+  await page.goto(address);
+
+  await renameTopic(page, "Akkusativ", "Dativ");
+
+  await expect(errors(page)).toHaveText(/^An error occurred\.\s*Service unavailable$/);
+  await expect(topicEntries(page)).toHaveText(["Akkusativ"]);
+  await expect(editButton(page, "Akkusativ")).toBeEnabled();
+});
+
+test("a topic cannot take the name of another", async ({ page }) => {
+  await createGrammarTopic("Akkusativ");
+  await createGrammarTopic("Dativ");
+  await page.goto(address);
+
+  await renameTopic(page, "Akkusativ", "Dativ");
+
+  await expect(errors(page)).toHaveText(/^An error occurred\.\s*Grammar topic already exists: Dativ$/);
+  await expect(topicEntries(page)).toHaveText(["Akkusativ", "Dativ"]);
+  expect(await grammarTopics()).toEqual(["Akkusativ", "Dativ"]);
+});
+
+test("a topic that another tab deleted cannot be renamed", async ({ page: firstTab, context }) => {
+  await createGrammarTopic("Akkusativ");
+  await createGrammarTopic("Dativ");
+  const secondTab = await context.newPage();
+  for (const tab of [firstTab, secondTab]) {
+    await tab.goto(address);
+    await expect(topicEntries(tab)).toHaveText(["Akkusativ", "Dativ"]);
+  }
+  await deleteButton(firstTab, "Akkusativ").click();
+  await answer(firstTab, "Yes");
+  await expect(topicEntries(firstTab)).toHaveText(["Dativ"]);
+  await expect(topicEntries(secondTab)).toHaveText(["Akkusativ", "Dativ"]);
+
+  await renameTopic(secondTab, "Akkusativ", "Genitiv");
+
+  await expect(errors(secondTab)).toHaveText(/^An error occurred\.\s*Grammar topic not found/);
+  await expect(topicEntries(secondTab)).toHaveText(["Dativ"]);
+  expect(await grammarTopics()).toEqual(["Dativ"]);
+});
+
+test("renaming and deleting a topic leave its cards unchanged", async ({ page }) => {
+  await createGrammarTopic("Präsens");
+  await createSource({ id: "grammar-a1", name: "Grammar A1", languageLevel: "A1", cardTypes: "GRAMMAR" });
+  await createGrammarCard({
+    id: "grammar-topic-card",
+    grammarTopic: "Präsens",
+    german: "Ich [gehe] nach Hause.",
+    hungarian: "Hazamegyek.",
+  });
+  const card = await getCard("grammar-topic-card");
+  await page.goto(address);
+
+  await renameTopic(page, "Präsens", "Gegenwart");
+
+  await expect(topicEntries(page)).toHaveText(["Gegenwart"]);
+  expect(card?.data).toMatchObject({ grammarTopic: "Präsens" });
+  expect(await getCard("grammar-topic-card")).toEqual(card);
+
+  await deleteButton(page, "Gegenwart").click();
+  await answer(page, "Yes");
+
+  await expect(emptyState(page)).toBeVisible();
+
+  await page.goto("/sources/grammar-a1/study");
+  await page.getByRole("button", { name: "Start study session", exact: true }).click();
+
+  await expect(
+    page
+      .getByRole("region", { name: "Flashcard", exact: true })
+      .getByRole("group", { name: "Grammar topic", exact: true })
+      .getByRole("definition"),
+  ).toHaveText("Präsens");
+});
+
 test("deletes a grammar topic after confirmation", async ({ page }) => {
   await createGrammarTopic("Akkusativ");
   await page.goto(address);
@@ -273,6 +461,13 @@ async function addTopic(page: Page, name: string) {
   await addButton(page).click();
 }
 
+/** Gives the topic `name` another name in the dialog. */
+async function renameTopic(page: Page, name: string, to: string) {
+  await editButton(page, name).click();
+  await newName(page).fill(to);
+  await saveButton(page).click();
+}
+
 function heading(page: Page) {
   return page.getByRole("heading", { level: 1, name: "Grammar Topics", exact: true });
 }
@@ -299,6 +494,23 @@ function nameField(page: Page) {
 
 function addButton(page: Page) {
   return page.getByRole("button", { name: "Add topic", exact: true });
+}
+
+function editButton(page: Page, name: string) {
+  return topicList(page).getByRole("button", { name: `Edit ${name}`, exact: true });
+}
+
+function editDialog(page: Page) {
+  return page.getByRole("dialog", { name: "Edit Grammar Topic", exact: true });
+}
+
+/** The name field of the open edit dialog. */
+function newName(page: Page) {
+  return editDialog(page).getByRole("textbox", { name: "Topic name", exact: true });
+}
+
+function saveButton(page: Page) {
+  return editDialog(page).getByRole("button", { name: "Save", exact: true });
 }
 
 function deleteButton(page: Page, name: string) {

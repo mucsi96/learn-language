@@ -3,6 +3,7 @@ import { offerVoices } from "../ai.ts";
 import { edges, expectNoSidewaysScrolling, expectWithinScreenWidth } from "../app.ts";
 import {
   createApiToken,
+  createGrammarTopic,
   createKnownWords,
   createSourceGroup,
   createVoices,
@@ -255,6 +256,35 @@ test("the Source Groups page fits a phone screen", async ({ page }) => {
     page.getByRole("textbox", { name: "Group name", exact: true }),
     page.getByRole("button", { name: "Add group", exact: true }),
     page.getByRole("button", { name: "Delete Goethe", exact: true }),
+  ]);
+  await expectNoSidewaysScrolling(page);
+});
+
+test("the Grammar Topics page and its dialog fit a phone screen", async ({ page }) => {
+  await createGrammarTopic("Akkusativ");
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  await page.goto("/settings/grammar-topics");
+
+  const editTopic = page.getByRole("button", { name: "Edit Akkusativ", exact: true });
+  await expectWithinScreenWidth(page, [
+    settingsNavigation(page),
+    page.getByRole("heading", { level: 1, name: "Grammar Topics", exact: true }),
+    page.getByRole("textbox", { name: "Topic name", exact: true }),
+    page.getByRole("button", { name: "Add topic", exact: true }),
+    editTopic,
+    page.getByRole("button", { name: "Delete Akkusativ", exact: true }),
+  ]);
+  await expectNoSidewaysScrolling(page);
+
+  await editTopic.click();
+
+  const dialog = page.getByRole("dialog", { name: "Edit Grammar Topic", exact: true });
+  await expectWithinScreenWidth(page, [
+    dialog,
+    dialog.getByRole("textbox", { name: "Topic name", exact: true }),
+    dialog.getByRole("button", { name: "Cancel", exact: true }),
+    dialog.getByRole("button", { name: "Save", exact: true }),
   ]);
   await expectNoSidewaysScrolling(page);
 });
