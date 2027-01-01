@@ -183,6 +183,22 @@ export async function enableModels(
   );
 }
 
+/** Makes the product remember `model` as the only enabled and primary one of every AI task. */
+export const enableForEveryTask = (model: string) =>
+  enableModels(
+    [
+      "TRANSLATION",
+      "EXTRACTION",
+      "CLASSIFICATION",
+      "DUPLICATE_DETECTION",
+      "IMAGE_DESCRIPTION",
+      "EXPLANATION",
+      "ANSWER_CHECK",
+      "LESSON_DESCRIPTION",
+      "CARD_GENERATION",
+    ].map((task) => ({ model, task, primary: true })),
+  );
+
 /** Forgets the models enabled for every task. */
 export async function disableModels(): Promise<void> {
   await pool.query("DELETE FROM learn_language.chat_model_settings");

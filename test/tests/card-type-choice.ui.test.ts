@@ -1,7 +1,7 @@
 // Choosing the card type on the pages of a source that has several.
 import type { Page } from "@playwright/test";
-import { aiRequests, answerDrafts, holdAnswers, refuseWork } from "../ai.ts";
-import { edges, expectNoSidewaysScrolling, expectWithinScreenWidth } from "../app.ts";
+import { aiRequests, answerDrafts, answerSentences, holdAnswers, refuseWork } from "../ai.ts";
+import { chooseOption, edges, expectNoSidewaysScrolling, expectWithinScreenWidth } from "../app.ts";
 import { closeProgress, createVocabularyCard } from "../cards.ts";
 import { completions, createCards } from "../creating-cards.ts";
 import { cardIds, createPdfSource, enableModels, getCard, getSource } from "../db.ts";
@@ -26,8 +26,9 @@ import {
   openPage9,
   selectedArea,
 } from "../page-areas.ts";
-import { makePdf, textbook } from "../pdf-making.ts";
-import { cardType, goToEdit, update } from "../pdf-sources.ts";
+import { createDialoge, findSentencesAround } from "../page-sentences.ts";
+import { makePdf, pdfSaying, textbook } from "../pdf-making.ts";
+import { cardType, formatType, goToEdit, update } from "../pdf-sources.ts";
 import { openAiRefusal } from "../provider-billing.ts";
 import {
   cardTypeChoice,
@@ -48,16 +49,18 @@ const notifications = (page: Page) => page.getByRole("region", { name: /^Notific
 
 const chooseVocabulary = (page: Page) => cardTypeChoice(page).selectOption("Vocabulary");
 
-/** Checks that the choice shows "Vocabulary". */
-const expectVocabularyChosen = (page: Page) =>
-  expect(cardTypeChoice(page).getByRole("option", { selected: true })).toHaveText("Vocabulary");
+/** Checks that the choice shows `cardType`. */
+const expectChosen = (page: Page, cardType: string) =>
+  expect(cardTypeChoice(page).getByRole("option", { selected: true })).toHaveText(cardType);
+
+const expectVocabularyChosen = (page: Page) => expectChosen(page, "Vocabulary");
 
 /** Checks that the choice is there and shows none of the card types. */
 const expectNothingChosen = (page: Page) => expect(cardTypeChoice(page)).toHaveValue("");
 
-/** Checks that the choice shows "Vocabulary" and cannot be changed. */
-async function expectLocked(page: Page): Promise<void> {
-  await expectVocabularyChosen(page);
+/** Checks that the choice shows `cardType` and cannot be changed. */
+async function expectLocked(page: Page, cardType = "Vocabulary"): Promise<void> {
+  await expectChosen(page, cardType);
   await expect(cardTypeChoice(page)).toBeDisabled();
 }
 
@@ -396,4 +399,23 @@ test("Vocabulary counts as chosen for areas selected before", async ({ page }) =
   await expectUnlocked(page);
   await expect(selectedArea(page, 1)).toBeVisible();
   await expect(confirmSelection(page)).toBeEnabled();
+});
+
+test("Speech counts as chosen for sentences found before", async ({ page }) => {
+  await answerSentences(["Guten Tag!"]);
+  await createDialoge(pdfSaying("Guten Tag!"));
+  await findSentencesAround(page, "Dialoge", "Guten Tag!");
+  await expect(createButton(page)).toHaveText("Create 1 Cards");
+
+  await goToEdit(page, "Dialoge");
+  await cardType(page, "Vocabulary").check();
+  await chooseOption(page, formatType(page), "Flowing text");
+  await update(page);
+  // The dialog closes before the change is stored.
+  await expect.poll(() => getSource("dialoge")).toMatchObject({ cardTypes: "VOCABULARY,SPEECH" });
+  await goToPagesOf(page, "Dialoge");
+
+  await expectLocked(page, "Speech");
+  await expect(pageText(page, "Guten Tag!")).toHaveAccessibleDescription(noCard);
+  await expect(createButton(page)).toHaveText("Create 1 Cards");
 });

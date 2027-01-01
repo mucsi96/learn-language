@@ -5,7 +5,7 @@ import {
 } from "@tanstack/react-query"
 import { fetchImageModels } from "@/image-model-settings/api"
 import { fetchImagesToday, type Today } from "@/usage-limits/api"
-import type { NewWord } from "./found-words"
+import { isWord, type NewFound } from "./found-words"
 
 /** Whether the daily image limit leaves room for the pictures of new words. */
 export type ImageRoom = {
@@ -19,13 +19,15 @@ const imageRoomKey = ["image-room"]
 
 /**
  * Checks whether today's pictures and those that the cards of `newWords` get
- * stay within the daily limit. It is checked while there are new words, and
- * again for every `visit`, the address of the page opened, and by
- * `refreshImageRoom`; the result before stands in meanwhile. When that fails
- * there is no `shortage`, as the server refuses pictures beyond the limit
- * anyway.
+ * stay within the daily limit. Sentences among them don't count: their cards can
+ * always be created, with the pictures the limit allows. It is checked while
+ * there are new words that count, and again for every `visit`, the address of the
+ * page opened, and by `refreshImageRoom`; the result before stands in meanwhile.
+ * When that fails there is no `shortage`, as the server refuses pictures beyond
+ * the limit anyway.
  */
-export function useImageRoom(newWords: NewWord[], visit: string): ImageRoom {
+export function useImageRoom(newWords: NewFound[], visit: string): ImageRoom {
+  const words = newWords.filter(isWord)
   const { data, isPending, isError } = useQuery({
     queryKey: [...imageRoomKey, visit],
     // One query, so a check that fails is reported once.
@@ -36,17 +38,18 @@ export function useImageRoom(newWords: NewWord[], visit: string): ImageRoom {
       ])
       return { today, picturesPerExample: sum(models, (m) => m.imageCount) }
     },
-    enabled: newWords.length > 0,
+    enabled: words.length > 0,
     placeholderData: keepPreviousData,
     // Coming back to the page viewer must not start with what was true before.
     gcTime: 0,
     // After work in another tab the cards can still be created, with the pictures the limit allows.
     refetchOnWindowFocus: false,
   })
+  if (words.length === 0) return { isUnknown: false, shortage: undefined }
   if (!data || isError) return { isUnknown: isPending, shortage: undefined }
 
   const { today, picturesPerExample } = data
-  const needed = sum(newWords, (w) => w.examples.length) * picturesPerExample
+  const needed = sum(words, (w) => w.examples.length) * picturesPerExample
   const isShort =
     today.limit > 0 && needed > 0 && today.calls + needed > today.limit
   return {

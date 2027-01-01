@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState } from "react"
 import { useFindDuplicates, type Duplicate } from "./api"
 import type { PlacedArea } from "./areas"
-import { newWords as newWordsIn, type NewWord } from "./found-words"
+import {
+  cardIdOf,
+  isWord,
+  newWords as newWordsIn,
+  type NewFound,
+} from "./found-words"
 import type { ShownRequest } from "./useSourceWords"
 
 /** The new words that cards are to be created for, and the requests they were found by. */
@@ -20,6 +25,8 @@ type Batch = { cardIds: string[]; requestIds: number[] }
  * still new and the areas that are still `confirmed` by then, and no later ones.
  * It is not called when no word is left. When the check fails, no word counts
  * as a duplicate.
+ *
+ * Sentences are never duplicates. Without new words they are passed on at once.
  */
 export function useDuplicateReview({
   sourceId,
@@ -29,10 +36,10 @@ export function useDuplicateReview({
   onReviewed,
 }: {
   sourceId: string
-  newWords: NewWord[]
+  newWords: NewFound[]
   confirmed: ShownRequest[]
   onSkip: (cardIds: string[]) => void
-  onReviewed: (words: NewWord[], areas: PlacedArea[]) => void
+  onReviewed: (words: NewFound[], areas: PlacedArea[]) => void
 }) {
   const { mutate: findDuplicates, isPending } = useFindDuplicates(sourceId)
   const [review, setReview] = useState<{
@@ -51,8 +58,8 @@ export function useDuplicateReview({
       requestIds.includes(id)
     )
     return {
-      words: newWordsIn(requests).filter(({ translation }) =>
-        cardIds.includes(translation.cardId)
+      words: newWordsIn(requests).filter((found) =>
+        cardIds.includes(cardIdOf(found))
       ),
       areas: requests.flatMap(({ areas }) => areas),
     }
@@ -60,30 +67,33 @@ export function useDuplicateReview({
 
   function check() {
     const batch = {
-      cardIds: newWords.map(({ translation }) => translation.cardId),
+      cardIds: newWords.map((found) => cardIdOf(found)),
       requestIds: confirmed
         .filter(({ words }) => words !== null)
         .map(({ id }) => id),
     }
-    findDuplicates(newWords, {
+    const toCompare = newWords.filter(isWord)
+    if (toCompare.length === 0) return goOn(batch, [])
+    findDuplicates(toCompare, {
       // Skipped once the page viewer has been left.
-      onSettled: (found = []) => {
-        const { words, areas } = remaining(batch)
-        const duplicates = found.filter(({ cardId }) =>
-          words.some(({ translation }) => translation.cardId === cardId)
-        )
-        if (duplicates.length > 0) setReview({ batch, duplicates })
-        else if (words.length > 0) onReviewed(words, areas)
-      },
+      onSettled: (found = []) => goOn(batch, found),
     })
+  }
+
+  /** Has those `found` that still matter reviewed, or else the cards created. */
+  function goOn(batch: Batch, found: Duplicate[]) {
+    const { words, areas } = remaining(batch)
+    const duplicates = found.filter(({ cardId }) =>
+      words.some((word) => cardIdOf(word) === cardId)
+    )
+    if (duplicates.length > 0) setReview({ batch, duplicates })
+    else if (words.length > 0) onReviewed(words, areas)
   }
 
   function resume(skipped: string[]) {
     if (review === null) return
     const { words, areas } = remaining(review.batch)
-    const kept = words.filter(
-      ({ translation }) => !skipped.includes(translation.cardId)
-    )
+    const kept = words.filter((found) => !skipped.includes(cardIdOf(found)))
     setReview(null)
     onSkip(skipped)
     if (kept.length > 0) onReviewed(kept, areas)

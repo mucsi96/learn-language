@@ -6,18 +6,22 @@ import { cardPagePath, returnAfterDelete } from "@/cards/api"
 import { AppLink } from "@/components/nav-link"
 import { PopoverClose } from "@/components/ui/popover"
 import {
+  cardIdOf,
+  germanOf,
+  isWord,
   statusDescriptions,
   statusOf,
+  type FoundWithCard,
   type WordStatus,
-  type WordWithCard,
 } from "./found-words"
 import { PiecePopover } from "./PiecePopover"
 
 /**
- * The SVG group of a piece of text that stands for several found words, as a
- * button that lists them, those with a card as links to it and the possible
- * duplicates as buttons that remove them. `onRemoveWord` gets the identifier of
- * the card that a removed word would have. `group` is what the group has besides that.
+ * The SVG group of a piece of text that stands for several found words or
+ * sentences, as a button that lists them, those with a card as links to it and
+ * the possible duplicates as buttons that remove them. `onRemoveWord` gets the
+ * identifier of the card that a removed word would have. `group` is what the
+ * group has besides that.
  */
 export function SeveralWords({
   text,
@@ -26,20 +30,22 @@ export function SeveralWords({
   ...group
 }: {
   text: string
-  words: WordWithCard[]
+  words: FoundWithCard[]
   onRemoveWord: (cardId: string) => void
 } & ComponentPropsWithoutRef<"g">) {
   return (
     <PiecePopover
       status={statusOf(words)}
-      label={`Words for ${text}`}
+      label={`${words.every(isWord) ? "Words" : "Sentences"} for ${text}`}
       content={
         <ul className="flex flex-col gap-2">
           {words.map((found) => {
-            const { word, translation, card } = found
+            const { card } = found
+            const german = germanOf(found)
+            const cardId = cardIdOf(found)
             const status = statusOf([found])
-            const key = `${word} ${translation?.cardId}`
-            if (status === "duplicate" && translation) {
+            const key = `${german} ${cardId}`
+            if (status === "duplicate" && cardId) {
               return (
                 <li
                   key={key}
@@ -52,10 +58,10 @@ export function SeveralWords({
                   <PopoverClose
                     lang="de"
                     aria-description={statusDescriptions[status]}
-                    onClick={() => onRemoveWord(translation.cardId)}
+                    onClick={() => onRemoveWord(cardId)}
                     className="min-w-0 cursor-pointer text-left break-words outline-none after:absolute after:inset-0 after:rounded-sm focus-visible:after:ring-3 focus-visible:after:ring-ring/50"
                   >
-                    {word}
+                    {german}
                   </PopoverClose>
                   <HugeiconsIcon
                     icon={Cancel01Icon}
@@ -78,7 +84,7 @@ export function SeveralWords({
                     looks[status]
                   )}
                 >
-                  {word}
+                  {german}
                 </AppLink>
               </li>
             ) : (
@@ -88,7 +94,7 @@ export function SeveralWords({
                 aria-description={statusDescriptions[status]}
                 className={cn("break-words", looks[status])}
               >
-                {word}
+                {german}
               </li>
             )
           })}

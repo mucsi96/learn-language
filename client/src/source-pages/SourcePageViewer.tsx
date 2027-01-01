@@ -17,6 +17,7 @@ import { CardTypeField } from "./CardTypeField"
 import { DocumentField } from "./DocumentField"
 import { DuplicatesDialog } from "./DuplicatesDialog"
 import { PageContent } from "./PageContent"
+import { onlyPageCardType } from "./page-card-types"
 import { PageField } from "./PageField"
 import { useKeptScrollPosition } from "./scroll-position"
 import { SelectionBar } from "./SelectionBar"
@@ -64,7 +65,9 @@ export function SourcePageViewer({
     source?.cardTypes.includes(type)
   )
   const offersSelecting =
-    source?.sourceType === "PDF" && cardTypes.includes("VOCABULARY")
+    source?.sourceType === "PDF" &&
+    // Among several card types only vocabulary can be chosen.
+    (cardTypes.includes("VOCABULARY") || onlyPageCardType(cardTypes) !== null)
   const offersCardTypes = offersSelecting && cardTypes.length > 1
   const {
     selected,
@@ -178,6 +181,7 @@ export function SourcePageViewer({
       {/* For the areas of all pages, so also while none is shown. */}
       <SelectionBar
         selectedCount={selected.length}
+        canConfirm={cardType !== null}
         needsCardType={offersCardTypes && cardType === null}
         newWordCount={creation.isCreating ? 0 : newWords.length}
         room={room}

@@ -11,11 +11,12 @@ import type { ImageRoom } from "./useImageRoom"
  * Nothing is shown when there is none of these. Without `room` for the pictures
  * of the new words, their cards cannot be created and a text says why. Neither
  * can they while the page `isChecking` new words for duplicates, which is shown
- * instead. While the source `needsCardType`, the areas cannot be confirmed and a
- * text says why.
+ * instead. Unless the learner `canConfirm` the areas, that button is unavailable,
+ * and while the source `needsCardType` a text says why.
  */
 export function SelectionBar({
   selectedCount,
+  canConfirm,
   needsCardType,
   newWordCount,
   room,
@@ -26,6 +27,7 @@ export function SelectionBar({
   onCreate,
 }: {
   selectedCount: number
+  canConfirm: boolean
   needsCardType: boolean
   newWordCount: number
   room: ImageRoom
@@ -69,7 +71,7 @@ export function SelectionBar({
               Cancel selection
             </Button>
             <Button
-              disabled={needsCardType}
+              disabled={!canConfirm}
               // So that keyboard and screen reader users can learn why.
               focusableWhenDisabled
               className="aria-disabled:opacity-50"

@@ -18,6 +18,7 @@ import {
   selectedArea,
   startDrag,
 } from "../page-areas.ts";
+import { createDialoge } from "../page-sentences.ts";
 import { pdfSaying } from "../pdf-making.ts";
 import { cardTypeChoice, nextPage, pageContent, pageText, scrollDown, scrolledDown } from "../source-pages.ts";
 
@@ -225,15 +226,25 @@ test("cancelling removes the areas", async ({ page }) => {
   expect(await aiRequests()).toEqual([]);
 });
 
-test("a source for sentences offers no selecting", async ({ page }) => {
+test("a source for sentences offers selecting", async ({ page }) => {
+  await createDialoge(pdfSaying(["Guten Tag!", "Wie geht es Ihnen?"]));
+  await openPage(page, "/sources/dialoge/pages/1", "Dialoge");
+
+  await dragAround(page, "Guten Tag!", "Wie geht es Ihnen?");
+
+  await expectAround(selectedArea(page, 1), [pageText(page, "Guten Tag!"), pageText(page, "Wie geht es Ihnen?")]);
+  await expect(confirmSelection(page)).toBeEnabled();
+});
+
+test("a source for grammar offers no selecting", async ({ page }) => {
   await createPdfSource({
-    id: "dialoge",
-    name: "Dialoge",
+    id: "grammatik",
+    name: "Grammatik",
     pdf: pdfSaying(["Guten Tag!", "Wie geht es Ihnen?"]),
-    cardTypes: "SPEECH",
+    cardTypes: "GRAMMAR",
     formatType: null,
   });
-  await openPage(page, "/sources/dialoge/pages/1", "Dialoge");
+  await openPage(page, "/sources/grammatik/pages/1", "Grammatik");
 
   await dragAround(page, "Guten Tag!", "Wie geht es Ihnen?");
 
