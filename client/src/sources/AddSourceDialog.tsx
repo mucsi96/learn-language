@@ -57,16 +57,22 @@ function AddSourceForm({ onCreated }: { onCreated: () => void }) {
           </p>
         ) : null
       }
-      onSubmit={(settings, pdf) => {
-        if (pdf === null) {
-          // Clears the failed upload of a PDF the learner has given up on.
-          uploadPdf.reset()
-          create({ ...settings, sourceType: "JSON" })
-        } else {
-          uploadPdf.mutate(pdf, {
-            onSuccess: () =>
-              create({ ...settings, sourceType: "PDF", fileName: pdf.name }),
-          })
+      onSubmit={(settings, content) => {
+        switch (content?.sourceType) {
+          case "PDF": {
+            const { sourceType, pdf } = content
+            uploadPdf.mutate(pdf, {
+              onSuccess: () =>
+                create({ ...settings, sourceType, fileName: pdf.name }),
+            })
+            break
+          }
+          case "IMAGES":
+          case "JSON":
+            // Clears the failed upload of a PDF the learner has given up on.
+            uploadPdf.reset()
+            create({ ...settings, sourceType: content.sourceType })
+            break
         }
       }}
     />

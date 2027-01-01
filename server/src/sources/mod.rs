@@ -471,6 +471,10 @@ enum SourceContent {
         start_page: i32,
         format_type: Option<FormatType>,
     },
+    /// Its page images are added later, one by one.
+    Images {
+        format_type: Option<FormatType>,
+    },
 }
 
 impl SourceContent {
@@ -479,6 +483,7 @@ impl SourceContent {
             Self::Json => SourceType::Json,
             Self::EbookDictionary => SourceType::EbookDictionary,
             Self::Pdf { .. } => SourceType::Pdf,
+            Self::Images { .. } => SourceType::Images,
         }
     }
 }
@@ -684,7 +689,8 @@ struct NewSourceInput {
     file_name: Option<String>,
     /// None, or missing, for the first page. Only for a PDF source.
     start_page: Option<i32>,
-    /// None, or missing, for none chosen. Only for a PDF source.
+    /// None, or missing, for none chosen. Only for a PDF source or an image
+    /// collection.
     format_type: Option<FormatType>,
     card_types: Vec<CardType>,
     language_level: LanguageLevel,
@@ -713,21 +719,26 @@ impl TryFrom<NewSourceInput> for NewSource {
                 format_type: format_type_for(&card_types, input.format_type)?,
             },
             SourceType::EbookDictionary => return Err("only a lookup adds a book's source"),
-            SourceType::Images => return Err("an image collection cannot be added"),
+            SourceType::Images if input.file_name.is_some() || input.start_page.is_some() => {
+                return Err("an image collection has no PDF and no start page to choose");
+            }
+            SourceType::Images => SourceContent::Images {
+                format_type: format_type_for(&card_types, input.format_type)?,
+            },
             SourceType::Json
                 if input.file_name.is_some()
                     || input.start_page.is_some()
                     || input.format_type.is_some() =>
             {
-                return Err("only a PDF source has a PDF, a start page and a format type");
+                return Err("a JSON source has no PDF, no start page and no format type");
             }
             SourceType::Json => SourceContent::Json,
         };
         Ok(Self {
             id: readable_id(&name),
             name,
-            // The answers of a PDF source's cards are never typed.
-            typing_practice: input.typing_practice && !matches!(content, SourceContent::Pdf { .. }),
+            // The answers of the cards of a source with pages are never typed.
+            typing_practice: input.typing_practice && matches!(content, SourceContent::Json),
             content,
             card_types,
             language_level: input.language_level,

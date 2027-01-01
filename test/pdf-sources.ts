@@ -1,6 +1,6 @@
 // The Sources page's dialogs for adding and editing a source, with what they show for a source with pages.
 import { expect, type Locator, type Page } from "@playwright/test";
-import { chooseOption } from "./app.ts";
+import { chooseOption, tableColumns } from "./app.ts";
 import { textbook } from "./pdf-making.ts";
 import { goToSources, openActions, openActionsMenu } from "./source-pages.ts";
 
@@ -19,12 +19,18 @@ export const sourceTypes = (page: Page) =>
 export const formatType = (page: Page) => sourceDialog(page).getByRole("combobox", { name: "Format Type", exact: true });
 const content = (page: Page) => sourceDialog(page).getByRole("group", { name: "Content", exact: true });
 export const pdfArea = (page: Page) => content(page).getByRole("group", { name: "PDF", exact: true });
+/** Which files the place to choose the PDF takes. */
+export const pdfHint = (page: Page) => sourceDialog(page).getByText("PDF files only", { exact: true });
 export const chosenFile = (page: Page, fileName: string) => pdfArea(page).getByText(fileName, { exact: true });
 export const startPage = (page: Page) => content(page).getByRole("spinbutton", { name: "Start Page", exact: true });
 export const typingPractice = (page: Page) =>
   sourceDialog(page).getByRole("checkbox", { name: "Practice typing the answer", exact: true });
 export const createButton = (page: Page) => addDialog(page).getByRole("button", { name: "Create", exact: true });
 export const updateButton = (page: Page) => editDialog(page).getByRole("button", { name: "Update", exact: true });
+
+/** What the Sources page lists, without the card counts. */
+export const listedSources = (page: Page) =>
+  tableColumns(page.getByRole("table", { name: "Sources" }), ["Name", "Level"]);
 
 /** Loads the Sources page and opens the Add Source dialog. */
 export async function openAdd(page: Page): Promise<void> {

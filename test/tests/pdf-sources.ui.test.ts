@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { chooseOption, tableColumns } from "../app.ts";
+import { chooseOption } from "../app.ts";
 import { createVocabularyCard } from "../cards.ts";
 import { addPdf, cardIds, createPdfSource, createSource, getSource, pdfSettings, sourceIds } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
@@ -16,10 +16,12 @@ import {
   fillInPdfSource,
   formatType,
   languageLevel,
+  listedSources,
   nameField,
   openAdd,
   openEdit,
   pdfArea,
+  pdfHint,
   pickFile,
   sourceDialog,
   sourceType,
@@ -31,12 +33,10 @@ import {
 } from "../pdf-sources.ts";
 import { choosePages, documentChoice, openActions, openActionsMenu, openPages, pageText } from "../source-pages.ts";
 
-const pdfHint = (page: Page) => sourceDialog(page).getByText("PDF files only", { exact: true });
 const dropText = (page: Page) =>
   sourceDialog(page).getByText("Drag and drop a PDF file here or browse", { exact: true });
 const notAPdf = (page: Page) => pdfArea(page).getByRole("alert");
 const removeFile = (page: Page) => pdfArea(page).getByRole("button", { name: "Remove file", exact: true });
-const listedSources = (page: Page) => tableColumns(page.getByRole("table", { name: "Sources" }), ["Name", "Level"]);
 
 const uploadingPdf = (page: Page) => addDialog(page).getByRole("status", { name: "Uploading PDF", exact: true });
 const uploadFailed = (page: Page) => addDialog(page).getByRole("alert").filter({ hasText: /^Upload failed$/ });
@@ -91,9 +91,10 @@ test("creates a PDF source", async ({ page }) => {
 test("the options follow the source type", async ({ page }) => {
   await openAdd(page);
 
-  await expect(sourceTypes(page)).toHaveCount(2);
+  await expect(sourceTypes(page)).toHaveCount(3);
   await expect(sourceTypes(page).nth(0)).toHaveAccessibleName("PDF Document");
-  await expect(sourceTypes(page).nth(1)).toHaveAccessibleName("JSON");
+  await expect(sourceTypes(page).nth(1)).toHaveAccessibleName("Image Collection");
+  await expect(sourceTypes(page).nth(2)).toHaveAccessibleName("JSON");
 
   await sourceType(page, "PDF Document").check();
 
@@ -209,6 +210,11 @@ test("format types are offered for vocabulary only", async ({ page }) => {
 
   await page.keyboard.press("Escape");
   await expect(page.getByRole("option")).toHaveCount(0);
+  await sourceType(page, "Image Collection").check();
+
+  await expect(startPage(page)).toHaveCount(0);
+  await expect(formatType(page)).toBeVisible();
+
   await sourceType(page, "JSON").check();
 
   await expect(typingPractice(page)).toBeVisible();

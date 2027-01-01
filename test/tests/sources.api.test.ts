@@ -173,6 +173,30 @@ describe("adding a source", () => {
     expect(await sourceIds()).toEqual([]);
   });
 
+  test("refuses a PDF, a start page or a missing format type for an image collection", async () => {
+    const token = await getAccessToken();
+    const imageCollection = {
+      ...newSource("Arbeitsblatt"),
+      sourceType: "IMAGES",
+      cardTypes: ["VOCABULARY"],
+      formatType: "FLOWING_TEXT",
+    };
+
+    for (const unfit of [{ fileName: "Wortliste.pdf" }, { startPage: 2 }, { formatType: null }]) {
+      const response = await createSourceFromApp({ ...imageCollection, ...unfit }, token);
+
+      expect(response.status, JSON.stringify(unfit)).toBe(400);
+    }
+    expect(await sourceIds()).toEqual([]);
+
+    // Typing practice is always off for an image collection.
+    const complete = await createSourceFromApp({ ...imageCollection, typingPractice: true }, token);
+
+    expect(complete.status).toBe(201);
+    expect(await getSource("arbeitsblatt")).toMatchObject({ sourceType: "IMAGES", typingPractice: false });
+    expect(await pdfSettings("arbeitsblatt")).toMatchObject({ startPage: 1, formatType: "FLOWING_TEXT" });
+  });
+
   test("refuses a source in an unknown group", async () => {
     const lostSource = { ...newSource("Lost Source"), groupId: "no-such-group" };
 
