@@ -11,6 +11,8 @@ import { expectPageOf, pageContent, pageText } from "./source-pages.ts";
 export const noCard = "Card does not exist";
 /** The description of a highlighted word with a card. */
 export const existingCard = "Card exists";
+/** The description of a highlighted word that was not translated. */
+export const failedTranslation = "Hungarian translation failed";
 /** The last piece of the first group of words on page 9 of "Goethe A1", which begins with "aber". */
 export const abfahrtExample = "Vor der Abfahrt rufe ich an.";
 
@@ -28,8 +30,12 @@ export const createButton = (page: Page) => page.getByRole("button", { name: /^C
 /** The link to the card of the word that the piece `text` stands for. */
 export const wordLink = (page: Page, text: string) =>
   pageContent(page).getByRole("link", { name: text, exact: true });
-/** The highlighted pieces of text that are no links, line by line. Playwright knows their role `mark`, but its types leave it out. */
-export const highlighted = (page: Page) => pageContent(page).getByRole("mark" as Parameters<Page["getByRole"]>[0]);
+/**
+ * The highlighted pieces of text that are no links, line by line, or only those with this description. Playwright knows
+ * their role `mark`, but its types leave it out.
+ */
+export const highlighted = (page: Page, description?: string) =>
+  pageContent(page).getByRole("mark" as Parameters<Page["getByRole"]>[0], { description, exact: true });
 
 /** A place on the screen, in pixels. */
 export type Place = { x: number; y: number };
@@ -122,17 +128,24 @@ export async function findWordsOfPage9(page: Page, abfahren = "elindulni"): Prom
   await confirmAround(page, "aber", abfahrtExample);
 }
 
-/** Checks that exactly the pieces `linked` are links to a card, and exactly `others` are marked as words without one. */
-export async function expectMarked(page: Page, { linked, others }: { linked: string[]; others: string[] }): Promise<void> {
-  await expect(highlighted(page)).toHaveText(others);
+/**
+ * Checks that exactly the pieces `linked` are links to a card, exactly `others` are marked as words without one, and
+ * exactly `failed` as words that were not translated.
+ */
+export async function expectMarked(
+  page: Page,
+  { linked, others, failed = [] }: { linked: string[]; others: string[]; failed?: string[] },
+): Promise<void> {
+  await expect(highlighted(page, noCard)).toHaveText(others);
+  await expect(highlighted(page, failedTranslation)).toHaveText(failed);
+  await expect(highlighted(page)).toHaveCount(others.length + failed.length);
   await expect(pageContent(page).getByRole("link")).toHaveText(linked);
   for (const text of linked) await expect(wordLink(page, text)).toHaveAccessibleDescription(existingCard);
-  for (const text of others) await expect(pageText(page, text)).toHaveAccessibleDescription(noCard);
 }
 
-/** Opens page 9 of "Goethe A1", has "aber" found there and selects another area around "der Absender". */
+/** Opens page 9 of "Goethe A1", has "aber" found and translated there, and selects another area around "der Absender". */
 export async function findAberAndSelectAbsender(page: Page): Promise<void> {
-  await findWords("aber");
+  await findTranslated({ aber: "de" });
   await createGoetheA1();
   await openPage9(page);
   await confirmAround(page, "aber");

@@ -4,6 +4,7 @@ import {
   type ComponentPropsWithoutRef,
   type KeyboardEvent,
 } from "react"
+import { cn } from "cn"
 import { cardPagePath, returnAfterDelete } from "@/cards/api"
 import { AppLink } from "@/components/nav-link"
 import {
@@ -11,7 +12,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover"
-import { existingCard, noCard, type WordWithCard } from "./found-words"
+import { statusDescriptions, statusOf, type WordWithCard } from "./found-words"
 
 /**
  * The SVG group of a piece of text that stands for several found words, as a
@@ -31,9 +32,7 @@ export function SeveralWords({
     <Popover open={isOpen} onOpenChange={setIsOpen}>
       <PopoverTrigger
         nativeButton={false}
-        aria-description={
-          words.every(({ card }) => card) ? existingCard : noCard
-        }
+        aria-description={statusDescriptions[statusOf(words)]}
         render={<g ref={button} {...group} />}
       />
       <PopoverContent
@@ -53,8 +52,10 @@ export function SeveralWords({
         className="max-h-(--available-height) w-fit max-w-(--available-width) overflow-y-auto"
       >
         <ul className="flex flex-col gap-2">
-          {words.map(({ word, translation, card }) =>
-            card ? (
+          {words.map((found) => {
+            const { word, translation, card } = found
+            const status = statusOf([found])
+            return card ? (
               <li
                 key={`${word} ${translation?.cardId}`}
                 lang="de"
@@ -63,7 +64,7 @@ export function SeveralWords({
                 <AppLink
                   href={cardPagePath(card.sourceId, card.id)}
                   state={returnAfterDelete}
-                  aria-description={existingCard}
+                  aria-description={statusDescriptions[status]}
                   className="rounded-lg text-success-soft underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
                 >
                   {word}
@@ -73,13 +74,18 @@ export function SeveralWords({
               <li
                 key={`${word} ${translation?.cardId}`}
                 lang="de"
-                aria-description={noCard}
-                className="break-words text-warn-soft"
+                aria-description={statusDescriptions[status]}
+                className={cn(
+                  "break-words",
+                  status === "failed"
+                    ? "text-destructive-soft"
+                    : "text-warn-soft"
+                )}
               >
                 {word}
               </li>
             )
-          )}
+          })}
         </ul>
       </PopoverContent>
     </Popover>

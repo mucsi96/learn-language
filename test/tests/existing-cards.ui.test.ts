@@ -44,8 +44,6 @@ import { addPdfButton, pageContent, pageField, pageText } from "../source-pages.
 const model = "gpt-5.6-sol";
 const invalidInput = openAiRefusal(400, "invalid_request_error", null, "Invalid input");
 
-const notifications = (page: Page) => page.getByRole("region", { name: /^Notifications/ }).getByRole("listitem");
-
 /** The cards of the words on page 9, by the identifiers that the words and their translations give. */
 const aberCard = { id: "aber-de", word: "aber", hungarian: "de" };
 const abfahrenCard = { id: "abfahren-elindulni", word: "abfahren", hungarian: "elindulni" };
@@ -379,18 +377,6 @@ test.describe("with two models for Translation", () => {
 
     await expectMarked(page, { linked: ["abfahren"], others: [] });
   });
-});
-
-test("a word that is not translated has no card", async ({ page }) => {
-  await createGoetheA1();
-  await createVocabularyCard(abfahrenCard);
-  await refuseWork("aber", invalidInput);
-
-  await findWordsOfPage9(page);
-
-  await expectMarked(page, { linked: ["abfahren"], others: ["aber", "die Abfahrt"] });
-  await expect(extractedRegions(page)).toHaveCount(1);
-  await expect(notifications(page)).toHaveCount(0);
 });
 
 test("words appear together once all are translated", async ({ page }) => {

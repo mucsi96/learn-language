@@ -16,6 +16,7 @@ import {
   expectAround,
   extractedRegions,
   findAberAndSelectAbsender,
+  findTranslated,
   highlighted,
   loadingRegions,
   noCard,
@@ -105,10 +106,15 @@ const askedWithColors = async (page: Page) =>
     })),
   );
 
-test.beforeEach(() => enableModels([{ model, task: "EXTRACTION", primary: true }]));
+test.beforeEach(() =>
+  enableModels([
+    { model, task: "EXTRACTION", primary: true },
+    { model, task: "TRANSLATION", primary: true },
+  ]),
+);
 
 test("words found stay on their page while more are found on the next", async ({ page }) => {
-  await findWords("aber", "abfahren", "die Abfahrt");
+  await findTranslated({ aber: "de", abfahren: "elindulni", "die Abfahrt": "indulás" });
   await createGoetheA1();
   await openPage9(page);
 
@@ -122,7 +128,7 @@ test("words found stay on their page while more are found on the next", async ({
   await expect(pageText(page, "ankommen")).toBeVisible();
   await expect(extractedRegions(page)).toHaveCount(0);
 
-  await findWords("ankommen", "die Ankunft");
+  await findTranslated({ ankommen: "megérkezni", "die Ankunft": "érkezés" });
   await dragAround(page, "ankommen", "die Ankunft");
 
   await expectAround(selectedArea(page, 1), [pageText(page, "ankommen"), pageText(page, "die Ankunft")]);
@@ -147,7 +153,7 @@ test("words found stay on their page while more are found on the next", async ({
 });
 
 test("areas fit pages of different sizes", async ({ page }) => {
-  await findWords("aber", "die Adresse");
+  await findTranslated({ aber: "de", "die Adresse": "cím" });
   await createPdfSource({
     id: "selection-test",
     name: "Selection Test",
@@ -174,7 +180,7 @@ test("areas fit pages of different sizes", async ({ page }) => {
   await confirmAround(page, "aber", "Adresse");
   await expect(highlighted(page)).toHaveText(["aber", "Adresse"]);
 
-  await findWords("ankommen", "die Ankunft");
+  await findTranslated({ ankommen: "megérkezni", "die Ankunft": "érkezés" });
   await nextPage(page).click();
   await confirmAround(page, "ankommen", "Ankunft");
 
@@ -191,7 +197,7 @@ test("areas fit pages of different sizes", async ({ page }) => {
 });
 
 test("words found while another page is shown are there on return", async ({ page }) => {
-  await findWords("aber");
+  await findTranslated({ aber: "de" });
   await holdAnswers(model);
   await createGoetheA1();
   await openPage9(page);
@@ -239,11 +245,11 @@ test("cancelling clears all pages", async ({ page }) => {
 test("a newer edition starts without the words found before", async ({ page }) => {
   await createKursbuch();
   await openPage(page, "/sources/kursbuch/pages/1?pdf=Teil+1.pdf", "Kursbuch");
-  await findWords("der Apfel");
+  await findTranslated({ "der Apfel": "alma" });
   await confirmAround(page, "der Apfel");
   await expect(highlighted(page)).toHaveText(["der Apfel"]);
   await documentChoice(page).selectOption("Teil 2.pdf");
-  await findWords("die Birne");
+  await findTranslated({ "die Birne": "körte" });
   await confirmAround(page, "die Birne");
   await expect(highlighted(page)).toHaveText(["die Birne"]);
 
@@ -336,7 +342,7 @@ test("another source has its own areas", async ({ page }) => {
 });
 
 test("a word found once is highlighted in the areas of both pages", async ({ page }) => {
-  await findWords("das Lied");
+  await findTranslated({ "das Lied": "dal" });
   await createLesebuch("das Lied", "das Lied", "das Lied");
   await openPage(page, "/sources/lesebuch/pages/1", "Lesebuch");
   await dragAround(page, "das Lied");
@@ -447,7 +453,7 @@ test("removing an area renumbers those on other pages", async ({ page }) => {
 });
 
 test("areas of two pages are one request", async ({ page }) => {
-  await findWords("hören", "das Lied");
+  await findTranslated({ hören: "hallani", "das Lied": "dal" });
   await createLesebuch("hören", "das Lied");
   await openPage(page, "/sources/lesebuch/pages/1", "Lesebuch");
   await dragAround(page, "hören");
