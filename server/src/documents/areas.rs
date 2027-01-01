@@ -1,9 +1,11 @@
 //! The areas of the PDFs' pages that cards were created from.
 
-use diesel::{ExpressionMethods, QueryDsl, Queryable, Selectable, SelectableHelper};
+use diesel::{
+    ExpressionMethods, NullableExpressionMethods, QueryDsl, Queryable, Selectable, SelectableHelper,
+};
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 
-use crate::schema::learn_language::extraction_regions;
+use crate::schema::learn_language::{documents, extraction_regions};
 
 /// Where an area is on its page: its left top corner and its size, in points from
 /// the page's top left corner.
@@ -31,4 +33,21 @@ pub async fn areas_on(
         .select(RememberedArea::as_select())
         .load(conn)
         .await
+}
+
+/// Forgets the areas on every page of the file `file_name`, in all sources that
+/// have it.
+pub async fn forget_areas(
+    conn: &mut AsyncPgConnection,
+    file_name: &str,
+) -> diesel::QueryResult<()> {
+    let its_documents = documents::table
+        .filter(documents::file_name.eq(file_name))
+        .select(documents::id.nullable());
+    diesel::delete(
+        extraction_regions::table.filter(extraction_regions::document_id.eq_any(its_documents)),
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
 }

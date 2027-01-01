@@ -3,28 +3,41 @@ use diesel::upsert::excluded;
 use diesel::{
     ExpressionMethods, OptionalExtension, QueryDsl, Queryable, Selectable, SelectableHelper,
 };
-use diesel_async::{AsyncPgConnection, RunQueryDsl};
+use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 
+use super::areas::forget_areas;
 use crate::schema::learn_language::{document_files, documents};
 
 /// Stores a file under its name. A file that has the name already gets the new
-/// content, for every source it belongs to.
+/// content, for every source it belongs to. The areas remembered on its pages are
+/// then forgotten, as they were places of the earlier content.
 pub async fn save_file(
     conn: &mut AsyncPgConnection,
     file_name: &str,
     data: &[u8],
 ) -> diesel::QueryResult<()> {
-    diesel::insert_into(document_files::table)
-        .values((
-            document_files::file_name.eq(file_name),
-            document_files::data.eq(data),
-        ))
-        .on_conflict(document_files::file_name)
-        .do_update()
-        .set(document_files::data.eq(excluded(document_files::data)))
-        .execute(conn)
-        .await?;
-    Ok(())
+    // Imported here only, as the queries below filter with `QueryDsl`.
+    use diesel::query_dsl::methods::FilterDsl;
+
+    conn.transaction(async |conn| {
+        // Storing the content a file already has changes no row.
+        let changed = diesel::insert_into(document_files::table)
+            .values((
+                document_files::file_name.eq(file_name),
+                document_files::data.eq(data),
+            ))
+            .on_conflict(document_files::file_name)
+            .do_update()
+            .set(document_files::data.eq(excluded(document_files::data)))
+            .filter(document_files::data.ne(excluded(document_files::data)))
+            .execute(conn)
+            .await?;
+        if changed > 0 {
+            forget_areas(conn, file_name).await?;
+        }
+        Ok(())
+    })
+    .await
 }
 
 /// Whether a file has been stored under the name `file_name`.

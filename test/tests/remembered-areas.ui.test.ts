@@ -22,6 +22,7 @@ import {
   confirmSelection,
   createButton,
   createGoetheA1,
+  createKursbuch,
   dragAround,
   expectAround,
   expectMarked,
@@ -38,7 +39,7 @@ import {
 import { pdfSaying, textbook } from "../pdf-making.ts";
 import { addPdfSource, cardType, openEdit, update } from "../pdf-sources.ts";
 import { openAiRefusal } from "../provider-billing.ts";
-import { documentChoice, openActions, pageContent, pageText } from "../source-pages.ts";
+import { documentChoice, openActions, pageContent, pageText, pickPdf } from "../source-pages.ts";
 
 const model = "gpt-5.6-sol";
 
@@ -50,15 +51,38 @@ async function createGoetheA1WithArea(): Promise<void> {
   await rememberArea({ sourceId: "goethe-a1", fileName: "goethe-a1.pdf", page: 9, edges: abfahrtArea });
 }
 
+/** The area around the first text of a page made by `pdfSaying` or of page 1 of either PDF of "Kursbuch". */
+const firstTextArea = { left: 50.5, top: 80.25, right: 130, bottom: 110 };
+
+/** Adds "Kursbuch" with a remembered area around the text on page 1 of each of the PDFs `fileNames`. */
+async function createKursbuchWithAreas(...fileNames: string[]): Promise<void> {
+  await createKursbuch();
+  for (const fileName of fileNames) {
+    await rememberArea({ sourceId: "kursbuch", fileName, page: 1, edges: firstTextArea });
+  }
+}
+
+/** Opens page 1 of "Teil 1.pdf" of "Kursbuch", where the remembered area is around "der Apfel". */
+async function openApfel(page: Page): Promise<void> {
+  await openPage(page, "/sources/kursbuch/pages/1?pdf=Teil+1.pdf", "Kursbuch");
+  await expectOnlyAreaAround(page, "der Apfel");
+}
+
 /** Adds the card for "aber", which came from page 9 of "Goethe A1". */
 const createAberCard = () =>
   createVocabularyCard({ id: "aber-de", word: "aber", hungarian: "de", sourcePageNumber: 9 });
 
-/** Checks that exactly one region is outlined, around "aber" and "Vor der Abfahrt rufe ich an.". */
-async function expectOnlyAbfahrtArea(page: Page): Promise<void> {
+/** Checks that exactly one region is outlined, around `texts`. */
+async function expectOnlyAreaAround(page: Page, ...texts: string[]): Promise<void> {
   await expect(extractedRegions(page)).toHaveCount(1);
-  await expectAround(extractedRegions(page), [pageText(page, "aber"), pageText(page, abfahrtExample)]);
+  await expectAround(
+    extractedRegions(page),
+    texts.map((text) => pageText(page, text)),
+  );
 }
+
+/** Checks that exactly one region is outlined, around "aber" and "Vor der Abfahrt rufe ich an.". */
+const expectOnlyAbfahrtArea = (page: Page) => expectOnlyAreaAround(page, "aber", abfahrtExample);
 
 /** Answers the question whether to delete something with "Yes". */
 async function confirmDeleting(page: Page): Promise<void> {
@@ -236,4 +260,65 @@ test("a source added again starts without areas", async ({ page }) => {
 
   await expect(pageText(page, "aber")).toBeVisible();
   await expect(extractedRegions(page)).toHaveCount(0);
+});
+
+test("a newer edition forgets the areas on it", async ({ page }) => {
+  await createKursbuchWithAreas("Teil 1.pdf", "Teil 2.pdf");
+  await openApfel(page);
+
+  await pickPdf(page, "Teil 1.pdf", pdfSaying("Ausgabe 2026"));
+
+  await expect(pageText(page, "Ausgabe 2026")).toBeVisible();
+  await expect(extractedRegions(page)).toHaveCount(0);
+
+  await page.reload();
+
+  await expect(pageText(page, "Ausgabe 2026")).toBeVisible();
+  await expect(extractedRegions(page)).toHaveCount(0);
+
+  await documentChoice(page).selectOption("Teil 2.pdf");
+
+  await expectOnlyAreaAround(page, "die Birne");
+});
+
+test("replacing a PDF while adding a source forgets its areas", async ({ page }) => {
+  const file = { fileName: "Wortliste.pdf", pdf: pdfSaying("Ausgabe 2012") };
+  const vocabulary = { cardType: "Vocabulary", formatType: "Word list with examples" };
+  const openGoetheA1 = () => openPage(page, "/sources/goethe-a1/pages/1", "Goethe A1");
+  await createPdfSource({ id: "goethe-a1", name: "Goethe A1", ...file });
+  await rememberArea({ sourceId: "goethe-a1", fileName: file.fileName, page: 1, edges: firstTextArea });
+
+  // The same file replaces nothing.
+  await addPdfSource(page, { name: "Goethe A1 Kopie", ...vocabulary, ...file });
+  await openGoetheA1();
+
+  await expect(pageText(page, "Ausgabe 2012")).toBeVisible();
+  await expect(extractedRegions(page)).toHaveCount(1);
+
+  await addPdfSource(page, {
+    name: "Goethe A1 neu",
+    ...vocabulary,
+    fileName: file.fileName,
+    pdf: pdfSaying("Ausgabe 2026"),
+  });
+  await openGoetheA1();
+
+  await expect(pageText(page, "Ausgabe 2026")).toBeVisible();
+  await expect(extractedRegions(page)).toHaveCount(0);
+});
+
+test("a failed upload keeps the areas", async ({ page }) => {
+  await createKursbuchWithAreas("Teil 1.pdf");
+  await openApfel(page);
+  await page.route("**/api/source-document?*", (route) =>
+    route.fulfill({ status: 503, json: { error: "Service unavailable" } }),
+  );
+
+  await pickPdf(page, "Teil 1.pdf", pdfSaying("Ausgabe 2026"));
+
+  await expect(notifications(page)).toHaveText(/^An error occurred\.\s*Service unavailable$/);
+
+  await page.reload();
+
+  await expectOnlyAreaAround(page, "der Apfel");
 });
