@@ -328,15 +328,18 @@ More control over images and audio, and hearing cards while studying.
 
 ## Milestone 9 - Images and phone photos
 
-- [ ] **F95 `image-sources` (new)** - Image collection sources: the learner builds a source from uploaded page images.
-  - Scope: Image Collection source type for any card types; drop zone for PNG, JPG, GIF and WEBP pages; delete a page image; source type fixed when editing; the source switcher on the page viewer and the JSON page opens the pages of such a source.
+- [~] **F95 `image-sources` (new)** - Image collection sources: the learner builds a source from uploaded page images.
+  - Scope: Image Collection source type for any card types; drop zone for PNG, JPG, GIF and WEBP pages; delete a page image; source type fixed when editing; the source switcher on the page viewer and the JSON page opens the pages of such a source. Selecting areas on page images comes in F109.
   - Notes: Depends on: F81, F94.
+- [ ] **F109 `page-card-extraction` (extend)** - Cards from page images: the learner selects areas on the pages of an image collection and creates cards from them, as on the pages of a PDF.
+  - Scope: selecting, "Card type", confirming and "Create N Cards" on page images for vocabulary, speech and grammar; areas selected on several page images of a source are extracted together, each from the picture as it is shown (also a photo taken sideways); page images have no text to highlight, so what was found shows in the number of cards to create; areas that became cards are remembered per page image and forgotten when it is deleted.
+  - Notes: Depends on: F95, F84, F91, F93.
 - [ ] **F108 `media-retention` (extend)** - Remove unused documents.
   - Scope: on start the product deletes uploaded PDFs and page images that belong to no source; those of existing sources stay; when no source has any document, nothing is deleted.
   - Notes: Depends on: F80, F81, F95.
 - [ ] **F96 `page-card-extraction` (extend)** - Flowing text and known words on a page.
-  - Scope: for flowing text, extracted items appear as chips with "Add to known words" and "Ignore once"; they list the words found on all pages of the source, each once and in the order found, whichever page is shown; areas selected on several page images of an image collection source are extracted together.
-  - Notes: Depends on: F95, F84.
+  - Scope: for flowing text, extracted items appear as chips with "Add to known words" and "Ignore once"; they list the words found on all pages of the source, each once and in the order found, whichever page is shown, also for page images.
+  - Notes: Depends on: F109, F84.
 - [ ] **F97 `photo-grammar` (new)** - Grammar cards from a phone photo.
   - Scope: "Capture photo" on grammar image sources; a pending photo kept for the learner for 24 hours; banner "Photo ready for grammar cards" with "How many cards?" (5–30, default 10), "Create grammar cards" and "Discard photo"; a sentence with a card in this source or its group counts as existing.
   - Notes: Depends on: F95, F93.
