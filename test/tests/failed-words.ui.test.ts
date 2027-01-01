@@ -1,6 +1,6 @@
 // Words found on a page whose Hungarian translation failed.
 import type { Page } from "@playwright/test";
-import { findWords, refuseWork } from "../ai.ts";
+import { acceptWork, findWords, refuseWork } from "../ai.ts";
 import { themeColor } from "../app.ts";
 import { createVocabularyCard } from "../cards.ts";
 import { createPdfSource, enableModels, rememberedCalls, setImageCounts } from "../db.ts";
@@ -16,12 +16,13 @@ import {
   failedTranslation,
   findTranslated,
   findWordsOfPage9,
+  loadingRegions,
   openPage,
   openPage9,
 } from "../page-areas.ts";
 import { pdfSaying } from "../pdf-making.ts";
 import { openAiRefusal } from "../provider-billing.ts";
-import { pageContent, pageText } from "../source-pages.ts";
+import { pageContent, pageText, viewAllCards } from "../source-pages.ts";
 
 const sol = "gpt-5.6-sol";
 const gemini = "gemini-3.1-pro-preview";
@@ -33,6 +34,15 @@ const notifications = (page: Page) => page.getByRole("region", { name: /^Notific
 /** Makes `model` the only enabled and primary one of these tasks. */
 const enableFor = (model: string, ...tasks: string[]) =>
   enableModels(tasks.map((task) => ({ model, task, primary: true })));
+
+/** Checks that "aber", found in two confirmed areas, is a single word that a card can be made for. */
+async function expectAberIsNew(page: Page): Promise<void> {
+  await expect(extractedRegions(page)).toHaveCount(2);
+  await expect(loadingRegions(page)).toHaveCount(0);
+  await expectMarked(page, { linked: [], others: ["aber"] });
+  await expect(pageContent(page).getByRole("button", { name: "aber", exact: true })).toHaveCount(0);
+  await expect(createButton(page)).toHaveText("Create 1 Cards");
+}
 
 test("marks every word when none is translated", async ({ page }) => {
   await enableFor(gemini, "EXTRACTION", "CLASSIFICATION");
@@ -105,4 +115,52 @@ test("a piece says when one of its words is not translated", async ({ page }) =>
   await expect(words.first()).toHaveCSS("color", failedColor);
   await expect(links).toHaveText(["abfahren"]);
   await expect(links).toHaveAccessibleDescription(existingCard);
+});
+
+test("a second try translates the word", async ({ page }) => {
+  await enableFor(sol, "EXTRACTION", "TRANSLATION");
+  await createGoetheA1();
+  await findTranslated({ aber: "de" });
+  await refuseWork("aber", invalidInput);
+  await openPage9(page);
+  await confirmAround(page, "aber");
+  await expectMarked(page, { linked: [], others: [], failed: ["aber"] });
+  await expect(createButton(page)).toHaveCount(0);
+
+  await acceptWork("aber");
+  await confirmAround(page, "aber");
+
+  await expectAberIsNew(page);
+});
+
+test("a later failure does not take the translation away", async ({ page }) => {
+  await enableFor(sol, "EXTRACTION", "TRANSLATION");
+  await createGoetheA1();
+  await findTranslated({ aber: "de" });
+  await openPage9(page);
+  await confirmAround(page, "aber");
+  await expectMarked(page, { linked: [], others: ["aber"] });
+
+  await refuseWork("aber", invalidInput);
+  await confirmAround(page, "aber");
+
+  await expectAberIsNew(page);
+});
+
+test("coming back does not try again", async ({ page }) => {
+  await enableFor(sol, "EXTRACTION", "TRANSLATION");
+  await createGoetheA1();
+  await findTranslated({ aber: "de" });
+  await refuseWork("aber", invalidInput);
+  await openPage9(page);
+  await confirmAround(page, "aber");
+  await expectMarked(page, { linked: [], others: [], failed: ["aber"] });
+
+  await viewAllCards(page).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Cards", exact: true })).toBeVisible();
+  await acceptWork("aber");
+  await page.goBack();
+
+  await expectMarked(page, { linked: [], others: [], failed: ["aber"] });
+  expect(await rememberedCalls()).toEqual([{ model: sol, type: "CHAT", task: "EXTRACTION" }]);
 });

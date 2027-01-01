@@ -72,7 +72,7 @@ describe("wordsFor", () => {
   it.each([
     ["the same identifier", ["die Fahrt", "a"], ["Fahrt", "a"], ["die Fahrt"]],
     ["another meaning", ["Fahrt", "a"], ["Fahrt", "b"], ["Fahrt", "Fahrt"]],
-    ["one translation", ["Fahrt", "a"], ["Fahrt", null], ["Fahrt", "Fahrt"]],
+    ["one translation", ["Fahrt", "a"], ["Fahrt", null], ["Fahrt"]],
     ["no translation", ["Fahrt", null], ["Fahrt", null], ["Fahrt"]],
     ["other words", ["Fahrt", null], ["Abfahrt", null], ["Fahrt", "Abfahrt"]],
   ] as const)("lists two words with %s", (_, first, second, expected) => {
@@ -83,6 +83,35 @@ describe("wordsFor", () => {
     expect(textsFor(piece("Fahrt"), [{ areas: [around], words }])).toEqual(
       expected
     )
+  })
+
+  it.each([
+    ["before", ["a", null], ["a"]],
+    ["after", [null, "a"], ["a"]],
+    ["between", ["a", null, "b"], ["a", "b"]],
+  ])(
+    "leaves out a failed word that was translated %s",
+    (_, cardIds, expected) => {
+      const confirmed = cardIds.map((cardId) => ({
+        areas: [around],
+        words: [foundWord("Fahrt", cardId)],
+      }))
+
+      const words = wordsFor(piece("Fahrt"), confirmed)
+
+      expect(words.map(({ translation }) => translation?.cardId)).toEqual(
+        expected
+      )
+    }
+  )
+
+  it("keeps a failed word beside the translation of another word", () => {
+    const words = [foundWord("Fahrt", null), foundWord("Abfahrt", "a")]
+
+    expect(textsFor(piece("Fahrt"), [{ areas: [around], words }])).toEqual([
+      "Fahrt",
+      "Abfahrt",
+    ])
   })
 
   it("leaves out words of other areas and those still being found", () => {

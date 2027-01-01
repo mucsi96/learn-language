@@ -34,7 +34,7 @@ export const ascent = 0.95
 /**
  * The found words that a piece of text stands for: those found in the areas it
  * belongs to that contain its text. Words that give the same card are listed
- * once.
+ * once, and a word that failed is left out when it was also translated.
  */
 export function wordsFor(
   piece: Piece,
@@ -44,7 +44,7 @@ export function wordsFor(
     .filter(({ areas }) => areas.some((area) => belongsTo(piece, area)))
     .flatMap(({ words }) => words ?? [])
     .filter(({ word }) => standsFor(piece.text, word))
-  return oncePerCard(words)
+  return oncePerCard(withoutOvercomeFailures(words))
 }
 
 /**
@@ -105,6 +105,14 @@ function standsFor(text: string, word: string): boolean {
 
 const belongsTo = (piece: Piece, area: Area) =>
   contains(area, upperLeftCorner(piece))
+
+/** The words without those that failed in one request and were translated in another. */
+const withoutOvercomeFailures = (words: WordWithCard[]): WordWithCard[] =>
+  words.filter(
+    ({ word, translation }) =>
+      translation ||
+      !words.some((other) => other.word === word && other.translation)
+  )
 
 /** The first of the words that give the same card. */
 const oncePerCard = <Word extends FoundWord>(words: Word[]): Word[] =>
