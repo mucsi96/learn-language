@@ -139,7 +139,7 @@ test("a word with a card stays linked", async ({ page }) => {
 });
 
 test("a piece says when one of its words is a possible duplicate", async ({ page }) => {
-  const { piece, words, links } = await findWordsOfFahren(page, [tavozniCard]);
+  const { piece, words, links, buttons } = await findWordsOfFahren(page, [tavozniCard]);
   const duplicateColor = await themeColor(page, "--warn-foreground");
   await expect(piece).toHaveAccessibleDescription(possibleDuplicate);
   await expect(pageText(page, "fahren")).toHaveCSS("fill", duplicateColor);
@@ -148,8 +148,9 @@ test("a piece says when one of its words is a possible duplicate", async ({ page
 
   await expect(words).toHaveText(["fahren", "abfahren"]);
   await expect(words.first()).toHaveAccessibleDescription(noCard);
-  await expect(words.last()).toHaveAccessibleDescription(possibleDuplicate);
-  await expect(words.last()).toHaveCSS("color", duplicateColor);
+  await expect(buttons).toHaveText(["abfahren"]);
+  await expect(buttons).toHaveAccessibleDescription(possibleDuplicate);
+  await expect(buttons).toHaveCSS("color", duplicateColor);
   await expect(links).toHaveCount(0);
 });
 
@@ -223,6 +224,43 @@ test("Escape keeps the word", async ({ page }) => {
   await expect(duplicateButton(page, "abfahren")).toBeFocused();
   await expectMarked(page, { linked: [], others: ["aber", "die Abfahrt"], duplicates: ["abfahren"] });
   await expect(createButton(page)).toHaveText("Create 3 Cards");
+});
+
+test("removes one of several words", async ({ page }) => {
+  await enableModels([
+    { model, task: "CLASSIFICATION", primary: true },
+    { model, task: "DUPLICATE_DETECTION", primary: true },
+  ]);
+  const { piece, words, links, buttons } = await findWordsOfFahren(page, [tavozniCard]);
+  await piece.click();
+  await expect(words.last().getByRole("img", { name: "Remove", exact: true })).toBeVisible();
+  await expect(buttons).toHaveAccessibleName("abfahren");
+
+  await buttons.click();
+
+  await expectMarked(page, { linked: [], others: ["fahren"] });
+  await expect(piece).toHaveCount(0);
+  await expect(createButton(page)).toHaveText("Create 1 Cards");
+
+  // With the keyboard, beside a link and a word that stay in the list.
+  await createVocabularyCard({ id: "mitfahren-utazni", word: "mitfahren", hungarian: "utazni" });
+  await page.reload();
+  await expectPageOf(page, "Goethe A1");
+  await findTranslated({ mitfahren: "utazni", abfahren: "elindulni", fahren: "menni" });
+  await confirmAround(page, "fahren");
+  await piece.press("Enter");
+  await expect(words).toHaveText(["mitfahren", "abfahren", "fahren"]);
+  await expect(links).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(buttons).toBeFocused();
+  await page.keyboard.press("Enter");
+
+  await expect(words).toHaveCount(0);
+  await expect(pageContent(page)).toBeFocused();
+  await expect(piece).toHaveAccessibleDescription(noCard);
+  await piece.click();
+  await expect(words).toHaveText(["mitfahren", "fahren"]);
+  await expect(buttons).toHaveCount(0);
 });
 
 test("nothing is left to create without the only new word", async ({ page }) => {
