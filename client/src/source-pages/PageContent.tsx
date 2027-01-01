@@ -7,12 +7,13 @@ import type { Piece, SourcePage } from "./api"
 import { coverSamePart, isOnPage, type PlacedArea } from "./areas"
 import {
   ascent,
+  cardIdOf,
   statusDescriptions,
   statusOf,
   textsIn,
   wordsFor,
+  type FoundWithCard,
   type WordStatus,
-  type WordWithCard,
 } from "./found-words"
 import { PageArea } from "./PageArea"
 import { PiecePopover } from "./PiecePopover"
@@ -170,7 +171,7 @@ function PrintedPiece({
   onRemoveWord,
 }: {
   piece: Piece
-  words: WordWithCard[]
+  words: FoundWithCard[]
   onRemoveWord: (cardId: string) => void
 }) {
   const { text, x, y, width, size, angle } = piece
@@ -226,17 +227,15 @@ function PrintedPiece({
       </SeveralWords>
     )
   }
-  const { card, translation } = words[0] ?? {}
-  if (status === "duplicate" && translation) {
+  const [found] = words
+  const cardId = found && cardIdOf(found)
+  if (status === "duplicate" && cardId) {
     return (
       <PiecePopover
         status={status}
         label={`Possible duplicate ${text}`}
         content={
-          <Button
-            variant="outline"
-            onClick={() => onRemoveWord(translation.cardId)}
-          >
+          <Button variant="outline" onClick={() => onRemoveWord(cardId)}>
             Remove
           </Button>
         }
@@ -249,9 +248,9 @@ function PrintedPiece({
   }
   return (
     <g transform={transform} className="cursor-auto">
-      {card ? (
+      {found?.card ? (
         <AppLink
-          href={cardPagePath(card.sourceId, card.id)}
+          href={cardPagePath(found.card.sourceId, found.card.id)}
           state={returnAfterDelete}
           aria-description={statusDescriptions.card}
           className={clickable}

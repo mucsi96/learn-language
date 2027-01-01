@@ -2,7 +2,7 @@
 import { beforeEach, expect, test } from "vitest";
 import { aiRequests, answerSentences, sentenceRequests } from "../ai.ts";
 import { getAccessToken, getReaderAccessToken } from "../auth.ts";
-import { cardIds, createPdfSource, enableModels, getCard, rememberedCalls } from "../db.ts";
+import { cardIds, createPdfSource, enableForEveryTask, getCard, rememberedCalls } from "../db.ts";
 import { pdfSaying, textbook } from "../pdf-making.ts";
 import { pod } from "../pod.ts";
 
@@ -45,19 +45,7 @@ async function expectNoModelAsked(): Promise<void> {
 }
 
 beforeEach(async () => {
-  await enableModels(
-    [
-      "TRANSLATION",
-      "EXTRACTION",
-      "CLASSIFICATION",
-      "DUPLICATE_DETECTION",
-      "IMAGE_DESCRIPTION",
-      "EXPLANATION",
-      "ANSWER_CHECK",
-      "LESSON_DESCRIPTION",
-      "CARD_GENERATION",
-    ].map((task) => ({ model, task, primary: true })),
-  );
+  await enableForEveryTask(model);
   // Sentences need no format type.
   await createPdfSource({
     id: "dialoge",

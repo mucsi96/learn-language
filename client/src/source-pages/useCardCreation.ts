@@ -1,18 +1,18 @@
 import { useQueryClient } from "@tanstack/react-query"
 import { useRef, useState } from "react"
 import { useDraftCompletion } from "@/cards/draft-completion"
-import { refreshSourceCards, useAddWordCards, useRememberAreas } from "./api"
+import { refreshSourceCards, useAddCards, useRememberAreas } from "./api"
 import type { PlacedArea } from "./areas"
-import type { NewWord } from "./found-words"
+import { cardIdOf, germanOf, type NewFound } from "./found-words"
 import { refreshImageRoom } from "./useImageRoom"
 
 /**
- * Creates cards of the source: `create` adds one for each of the new `words` as a
- * draft, all at once, and then completes them. A word whose card is there by then
- * fails. `progress` tells how far each card is until `close`, and `isCreating`
- * is true until the source's cards are read and the room for pictures is checked
- * again, so that the source's new words and whether their cards can be created
- * are up to date.
+ * Creates cards of the source: `create` adds one for each of the new `words`,
+ * which may also be sentences, as a draft, all at once, and then completes them.
+ * A word whose card is there by then fails. `progress` tells how far each card is
+ * until `close`, and `isCreating` is true until the source's cards are read and
+ * the room for pictures is checked again, so that the source's new words and
+ * whether their cards can be created are up to date.
  *
  * Once all cards are finished and at least one is completed, the `areas` given to
  * `create`, in which the words were found, are remembered.
@@ -21,7 +21,7 @@ import { refreshImageRoom } from "./useImageRoom"
  */
 export function useCardCreation(sourceId: string) {
   const queryClient = useQueryClient()
-  const { mutateAsync: addCards } = useAddWordCards(sourceId)
+  const { mutateAsync: addCards } = useAddCards(sourceId)
   const { mutateAsync: rememberAreas } = useRememberAreas(sourceId)
   const [isCreating, setIsCreating] = useState(false)
   const [isRemembering, setIsRemembering] = useState(false)
@@ -49,7 +49,7 @@ export function useCardCreation(sourceId: string) {
     }
   )
 
-  async function addDrafts(words: NewWord[]) {
+  async function addDrafts(words: NewFound[]) {
     const existing = await addCards(words)
     return new Map(
       existing.map((card) => [
@@ -59,15 +59,12 @@ export function useCardCreation(sourceId: string) {
     )
   }
 
-  function create(words: NewWord[], areas: PlacedArea[]) {
+  function create(words: NewFound[], areas: PlacedArea[]) {
     setIsCreating(true)
     setIsRemembering(true)
     createdFrom.current = areas
     void start(
-      words.map(({ word, translation }) => ({
-        id: translation.cardId,
-        name: word,
-      })),
+      words.map((found) => ({ id: cardIdOf(found), name: germanOf(found) })),
       () => addDrafts(words)
     )
   }

@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest"
 import type { Piece } from "./api"
 import {
+  cardIdOf,
+  germanOf,
   newWords,
   pageOf,
   statusOf,
   textsIn,
   wordsFor,
-  type WordWithCard,
+  type FoundWithCard,
 } from "./found-words"
 
 const piece = (text: string, place: Partial<Piece> = {}): Piece => ({
@@ -22,7 +24,8 @@ const piece = (text: string, place: Partial<Piece> = {}): Piece => ({
 const around = { left: 80, top: 80, right: 200, bottom: 120 }
 
 /** The word, whose card would have the identifier `cardId`; it is not translated when that is `null`. */
-const foundWord = (word: string, cardId: string | null): WordWithCard => ({
+const foundWord = (word: string, cardId: string | null): FoundWithCard => ({
+  type: "VOCABULARY",
   word,
   forms: [],
   examples: [],
@@ -43,10 +46,22 @@ const foundWord = (word: string, cardId: string | null): WordWithCard => ({
   isRemoved: false,
 })
 
+/** The sentence, whose card would have the identifier `cardId`. */
+const foundSentence = (sentence: string, cardId: string): FoundWithCard => ({
+  type: "SPEECH",
+  sentence,
+  cardId,
+  extractionModel: "gpt-5.6-sol",
+  page: 1,
+  card: null,
+  resemblesCard: false,
+  isRemoved: false,
+})
+
 const found = (...words: string[]) => words.map((word) => foundWord(word, null))
 
 const textsFor = (...args: Parameters<typeof wordsFor>) =>
-  wordsFor(...args).map(({ word }) => word)
+  wordsFor(...args).map(germanOf)
 
 describe("wordsFor", () => {
   it.each([
@@ -65,6 +80,36 @@ describe("wordsFor", () => {
 
     expect(textsFor(piece(text), [{ areas: [around], words }])).toEqual(
       expected
+    )
+  })
+
+  it.each([
+    ["Guten Tag!", ["Guten Tag!"]],
+    ["Guten Tag, Frau Berg.", ["Guten Tag!", "Guten Tag, Frau Berg."]],
+    ["Wir fahren am Montag", ["Wir fahren am Montag nach Bern."]],
+    ["nach Bern.", ["Wir fahren am Montag nach Bern."]],
+    ["Guten Tag! Wie geht es Ihnen?", []],
+  ])("%s stands for the sentences %j", (text, expected) => {
+    const words = [
+      foundSentence("Guten Tag!", "a"),
+      foundSentence("Guten Tag, Frau Berg.", "b"),
+      foundSentence("Wir fahren am Montag nach Bern.", "c"),
+    ]
+
+    expect(textsFor(piece(text), [{ areas: [around], words }])).toEqual(
+      expected
+    )
+  })
+
+  it("lists a sentence once that was found in other case", () => {
+    const words = [
+      foundSentence("Hören Sie.", "a"),
+      foundSentence("HÖREN SIE.", "a"),
+      foundSentence("Hören Sie. Gut.", "b"),
+    ]
+
+    expect(textsFor(piece("Hören Sie."), [{ areas: [around], words }])).toEqual(
+      ["Hören Sie.", "Hören Sie. Gut."]
     )
   })
 
@@ -107,9 +152,7 @@ describe("wordsFor", () => {
 
       const words = wordsFor(piece("Fahrt"), confirmed)
 
-      expect(words.map(({ translation }) => translation?.cardId)).toEqual(
-        expected
-      )
+      expect(words.map(cardIdOf)).toEqual(expected)
     }
   )
 
@@ -119,10 +162,7 @@ describe("wordsFor", () => {
 
     const listed = wordsFor(piece("Fahrt"), [{ areas: [around], words }])
 
-    expect(listed.map(({ translation }) => translation?.cardId)).toEqual([
-      "b",
-      "c",
-    ])
+    expect(listed.map(cardIdOf)).toEqual(["b", "c"])
   })
 
   it("does not bring back a failed word whose translation was removed", () => {
@@ -175,12 +215,20 @@ describe("statusOf", () => {
   const withoutCard = foundWord("fahren", "b")
   const resembling = { ...foundWord("ankommen", "c"), resemblesCard: true }
   const untranslated = foundWord("losfahren", null)
+  const sentence = foundSentence("Guten Tag!", "d")
+  const sentenceWithCard = {
+    ...foundSentence("Hören Sie.", "e"),
+    card: { id: "e", sourceId: "speech-a1" },
+  }
 
   it.each([
     ["a word with a card", [withCard], "card"],
     ["a word without a card", [withoutCard], "new"],
     ["a word that resembles a card", [resembling], "duplicate"],
     ["a word that was not translated", [untranslated], "failed"],
+    ["a sentence with a card", [sentenceWithCard], "card"],
+    ["a sentence without a card", [sentence], "new"],
+    ["two sentences, one with a card", [sentenceWithCard, sentence], "new"],
     ["words that all have a card", [withCard, withCard], "card"],
     ["words of which one has no card", [withCard, withoutCard], "new"],
     ["a card and a failed word", [withCard, untranslated], "failed"],
@@ -209,7 +257,7 @@ describe("newWords", () => {
       { words: [foundWord("ankommen", "c")] },
     ]
 
-    expect(newWords(confirmed).map(({ word }) => word)).toEqual([
+    expect(newWords(confirmed).map(germanOf)).toEqual([
       "aber",
       "abfahren",
       "ankommen",
@@ -228,7 +276,28 @@ describe("newWords", () => {
       foundWord("abfahren", "b"),
     ]
 
-    expect(newWords([{ words }]).map(({ word }) => word)).toEqual(["abfahren"])
+    expect(newWords([{ words }]).map(germanOf)).toEqual(["abfahren"])
+  })
+
+  it("counts sentences without a card, each once", () => {
+    const withCard = {
+      ...foundSentence("Guten Tag!", "a"),
+      card: { id: "a", sourceId: "dialoge" },
+    }
+    const confirmed = [
+      { words: [withCard, foundSentence("Hören Sie.", "b")] },
+      {
+        words: [
+          { ...foundSentence("HÖREN SIE.", "b"), page: 2 },
+          foundSentence("Hören Sie", "c"),
+        ],
+      },
+    ]
+
+    expect(newWords(confirmed)).toMatchObject([
+      { sentence: "Hören Sie.", page: 1 },
+      { sentence: "Hören Sie", page: 1 },
+    ])
   })
 
   it("takes the word found first of those that give the same card", () => {

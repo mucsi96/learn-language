@@ -9,7 +9,13 @@ import { fetchApi } from "@/lib/api"
 import { refreshBillingIssues } from "@/provider-billing/api"
 import { sourceKey } from "@/sources/api"
 import { coverSamePart, isOnPage, type Area, type PlacedArea } from "./areas"
-import type { NewWord } from "./found-words"
+import {
+  isWord,
+  type NewFound,
+  type NewSentence,
+  type NewWord,
+} from "./found-words"
+import type { PageCardType } from "./page-card-types"
 import { useForgetPdfAreas } from "./source-words"
 import { refreshImageRoom } from "./useImageRoom"
 
@@ -83,6 +89,7 @@ export function useSourcePage(
 
 /** A word that AI found on a page. */
 export type FoundWord = {
+  type: "VOCABULARY"
   /** In its dictionary form; a noun has its article. */
   word: string
   forms: string[]
@@ -103,7 +110,21 @@ export type FoundWord = {
   } | null
 }
 
-/** A card that a word found on a page can have. */
+/** A sentence that AI found on a page. It is not translated before it gets a card. */
+export type FoundSentence = {
+  type: "SPEECH"
+  /** As it is printed. */
+  sentence: string
+  /** The identifier the sentence's card has, if there is one. */
+  cardId: string
+  /** The name of the model that found it. */
+  extractionModel: string
+}
+
+/** What AI found on a page to make a card of. Its type is that of the card. */
+export type Found = FoundWord | FoundSentence
+
+/** A card that a word or sentence found on a page can have. */
 export type SourceCard = {
   id: string
   /** The source it belongs to. */
@@ -154,20 +175,39 @@ const areasRequest = (sourceId: string, areas: PlacedArea[]) => ({
   }),
 })
 
+async function findWords(request: RequestInit): Promise<Found[]> {
+  const { words } = await fetchApi<{ words: Omit<FoundWord, "type">[] }>(
+    "/api/source-page/words",
+    request
+  )
+  return words.map((word) => ({ type: "VOCABULARY", ...word }))
+}
+
+async function findSentences(request: RequestInit): Promise<Found[]> {
+  const { sentences } = await fetchApi<{
+    sentences: Omit<FoundSentence, "type">[]
+  }>("/api/source-page/sentences", request)
+  return sentences.map((sentence) => ({ type: "SPEECH", ...sentence }))
+}
+
 /**
- * Has AI find the words in areas of the source's pages, all of them together. It
- * has succeeded once the source's cards are read and the room for pictures is
- * checked again, so what changed meanwhile counts for the words.
+ * Has AI find what cards of the `cardType` can be made of, words or sentences, in
+ * areas of the source's pages, all of them together. It has succeeded once the
+ * source's cards are read and the room for pictures is checked again, so what
+ * changed meanwhile counts for what was found.
  */
 export function useFindWords(sourceId: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (areas: PlacedArea[]) => {
-      const { words } = await fetchApi<{ words: FoundWord[] }>(
-        "/api/source-page/words",
-        areasRequest(sourceId, areas)
-      )
-      return words
+    mutationFn: ({
+      cardType,
+      areas,
+    }: {
+      cardType: PageCardType
+      areas: PlacedArea[]
+    }) => {
+      const find = cardType === "VOCABULARY" ? findWords : findSentences
+      return find(areasRequest(sourceId, areas))
     },
     onSuccess: async () => {
       // Words are also found when a provider refused to translate them or another model took over.
@@ -259,43 +299,61 @@ export function useFindDuplicates(sourceId: string) {
 }
 
 /**
- * Adds a draft to the source for each of the words, and asks no AI model.
- * Resolves to the cards that were there already, which stay as they are.
+ * Adds a draft to the source for each of the new words and sentences, and asks no
+ * AI model. Resolves to the cards that were there already, which stay as they are.
  */
-export function useAddWordCards(sourceId: string) {
+export function useAddCards(sourceId: string) {
   return useMutation({
-    mutationFn: (words: NewWord[]) =>
-      fetchApi<SourceCard[]>("/api/source-page/word-cards", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          sourceId,
-          // The server works out the identifiers itself.
-          words: words.map(
-            ({
-              page,
-              word,
-              forms,
-              examples,
-              extractionModel,
-              translation,
-            }) => ({
-              page,
-              word,
-              forms,
-              examples,
-              extractionModel,
-              translation: {
-                word: translation.word,
-                examples: translation.examples,
-                model: translation.model,
-              },
-            })
-          ),
-        }),
-      }),
+    mutationFn: async (found: NewFound[]) => {
+      const words = found.filter(isWord)
+      const sentences = found.filter((item) => !isWord(item))
+      const existing = await Promise.all([
+        words.length > 0 ? addWordCards(sourceId, words) : [],
+        sentences.length > 0 ? addSentenceCards(sourceId, sentences) : [],
+      ])
+      return existing.flat()
+    },
   })
 }
+
+// The server works out the identifiers of the cards itself.
+
+const addWordCards = (sourceId: string, words: NewWord[]) =>
+  fetchApi<SourceCard[]>("/api/source-page/word-cards", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      sourceId,
+      words: words.map(
+        ({ page, word, forms, examples, extractionModel, translation }) => ({
+          page,
+          word,
+          forms,
+          examples,
+          extractionModel,
+          translation: {
+            word: translation.word,
+            examples: translation.examples,
+            model: translation.model,
+          },
+        })
+      ),
+    }),
+  })
+
+const addSentenceCards = (sourceId: string, sentences: NewSentence[]) =>
+  fetchApi<SourceCard[]>("/api/source-page/sentence-cards", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      sourceId,
+      sentences: sentences.map(({ page, sentence, extractionModel }) => ({
+        page,
+        sentence,
+        extractionModel,
+      })),
+    }),
+  })
 
 /**
  * Adds a PDF to the source after those it has, or in place of the one with the

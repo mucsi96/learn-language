@@ -8,15 +8,19 @@ import {
   useRef,
   type ReactNode,
 } from "react"
-import type { CardType } from "@/cards/card-import"
 import { overlap, type PlacedArea } from "./areas"
-import type { WordOnPage } from "./found-words"
+import type { FoundOnPage } from "./found-words"
+import { onlyPageCardType, type PageCardType } from "./page-card-types"
 
-/** Areas of a source confirmed together, and the words found in them; `null` until they are. */
+/**
+ * Areas of a source confirmed together to make cards of the `cardType`, and the
+ * words or sentences found in them; `null` until they are.
+ */
 export type ConfirmedRequest = {
   id: number
+  cardType: PageCardType
   areas: PlacedArea[]
-  words: WordOnPage[] | null
+  words: FoundOnPage[] | null
 }
 
 /** The areas on the pages of a source, the words removed from it, and the kind of cards to make. */
@@ -27,9 +31,9 @@ type SourceAreas = {
   /** The card identifiers of the words the learner removed, in whatever areas they are found. */
   removedWords: string[]
   /** Chosen by the learner; `null` until then, and for a source that needs no choice. */
-  cardType: CardType | null
-  /** Whether vocabulary was the only card type the last time the source was read with it. */
-  isForVocabularyOnly: boolean
+  cardType: PageCardType | null
+  /** The source's only card type when it was read last; `null` if it had several or none for pages. */
+  onlyCardType: PageCardType | null
 }
 
 const noAreas: SourceAreas = {
@@ -37,7 +41,7 @@ const noAreas: SourceAreas = {
   confirmed: [],
   removedWords: [],
   cardType: null,
-  isForVocabularyOnly: false,
+  onlyCardType: null,
 }
 
 /** The areas by the identifier of their source. */
@@ -46,12 +50,17 @@ type State = ReadonlyMap<string, SourceAreas>
 type SourceAction =
   | { type: "selected"; area: PlacedArea }
   | { type: "removed"; area: PlacedArea }
-  | { type: "confirmed"; id: number; areas: PlacedArea[] }
-  | { type: "found"; id: number; words: WordOnPage[] }
+  | {
+      type: "confirmed"
+      id: number
+      cardType: PageCardType
+      areas: PlacedArea[]
+    }
+  | { type: "found"; id: number; words: FoundOnPage[] }
   | { type: "failed"; id: number }
   | { type: "cancelled" }
   | { type: "wordsRemoved"; cardIds: string[] }
-  | { type: "cardTypeChosen"; cardType: CardType }
+  | { type: "cardTypeChosen"; cardType: PageCardType }
   | { type: "cardTypesRead"; cardTypes: string[] }
 
 type Action =
@@ -92,7 +101,12 @@ function reduceSource(areas: SourceAreas, action: SourceAction): SourceAreas {
         selected: [],
         confirmed: [
           ...confirmed,
-          { id: action.id, areas: action.areas, words: null },
+          {
+            id: action.id,
+            cardType: action.cardType,
+            areas: action.areas,
+            words: null,
+          },
         ],
       }
     case "found":
@@ -121,23 +135,21 @@ function reduceSource(areas: SourceAreas, action: SourceAction): SourceAreas {
 }
 
 /**
- * The areas once the source is known to have `cardTypes`. Areas from when
- * vocabulary was the only one were meant for it, so it counts as chosen when
- * further ones join it.
+ * The areas once the source is known to have `cardTypes`. Areas from when it had
+ * a single one were meant for that, so it counts as chosen when further ones
+ * join it.
  */
 function withCardTypes(areas: SourceAreas, cardTypes: string[]): SourceAreas {
-  // Without vocabulary there is no choice to prepare.
-  if (!cardTypes.includes("VOCABULARY")) return areas
-  const isForVocabularyOnly = cardTypes.length === 1
-  if (isForVocabularyOnly === areas.isForVocabularyOnly) return areas
+  const before = areas.onlyCardType
+  const onlyCardType = onlyPageCardType(cardTypes)
+  if (onlyCardType === before) return areas
   const hasAreas = areas.selected.length > 0 || areas.confirmed.length > 0
+  const isJoined =
+    before !== null && cardTypes.length > 1 && cardTypes.includes(before)
   return {
     ...areas,
-    isForVocabularyOnly,
-    cardType:
-      !isForVocabularyOnly && hasAreas
-        ? (areas.cardType ?? "VOCABULARY")
-        : areas.cardType,
+    onlyCardType,
+    cardType: isJoined && hasAreas ? before : areas.cardType,
   }
 }
 
