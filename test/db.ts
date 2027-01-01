@@ -1005,13 +1005,16 @@ export async function pageImageId(sourceId: string, page: number): Promise<numbe
   return rows[0].id;
 }
 
-/** The edges of an area of a page, in points from the page's top left corner. */
+/** The edges of an area from its page's top left corner: in points, or for a page image in shares of its width and height. */
 export type AreaEdges = { left: number; top: number; right: number; bottom: number };
 
-/** An area of a page of the PDF `fileName`. */
+/** An area of a page of the PDF `fileName`, or of the page image that was added from this file. */
 export type PlacedArea = { fileName: string; page: number; edges: AreaEdges };
 
-/** Makes the product remember an area of a page of the source's PDF `fileName`, as if cards had been created from it. */
+/**
+ * Makes the product remember an area of a page of the source's PDF `fileName`, or of the page image of that name on this
+ * page, as if cards had been created from it.
+ */
 export async function rememberArea({
   sourceId,
   fileName,
@@ -1020,7 +1023,9 @@ export async function rememberArea({
 }: PlacedArea & { sourceId: string }): Promise<void> {
   await pool.query(
     `INSERT INTO learn_language.extraction_regions (source_id, document_id, page_number, x, y, width, height)
-     SELECT source_id, id, $3, $4, $5, $6, $7 FROM learn_language.documents WHERE source_id = $1 AND file_name = $2`,
+     SELECT source_id, id, $3, $4, $5, $6, $7 FROM learn_language.documents
+     -- Only a page image has a page number of its own, and two of them may have the same name.
+     WHERE source_id = $1 AND file_name = $2 AND (page_number IS NULL OR page_number = $3)`,
     [sourceId, fileName, page, left, top, right - left, bottom - top],
   );
 }

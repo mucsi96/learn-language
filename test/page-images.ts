@@ -34,6 +34,14 @@ export async function pickImage(page: Page, file: PageImageFile): Promise<void> 
 /** Drops files together on the drop zone. */
 export const dropImages = (page: Page, ...files: PageImageFile[]) => dropZone(page).drop({ files: files.map(asUpload) });
 
+/** Lets the next upload or deletion of an image fail. */
+export const failNextChange = (page: Page) =>
+  page.route(
+    "**/api/source-image?*",
+    (route) => route.fulfill({ status: 503, json: { error: "Service unavailable" } }),
+    { times: 1 },
+  );
+
 /** Adds the image collection "Arbeitsblatt" with `images` as its pages from page 1 on. */
 export const createArbeitsblatt = (...images: PageImageFile[]) =>
   createImageCollection({ id: "arbeitsblatt", name: "Arbeitsblatt", images });

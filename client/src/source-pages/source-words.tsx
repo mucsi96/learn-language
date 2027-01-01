@@ -66,16 +66,13 @@ type SourceAction =
 type Action =
   | (SourceAction & { sourceId: string })
   | { type: "pdfReplaced"; fileName: string }
+  | { type: "imageDeleted"; imageId: number }
 
 function reduce(state: State, action: Action): State {
-  if (action.type === "pdfReplaced") {
-    return new Map(
-      [...state].map(([sourceId, areas]) => [
-        sourceId,
-        withoutPdf(areas, action.fileName),
-      ])
-    )
-  }
+  if (action.type === "pdfReplaced")
+    return keepAreas(state, ({ fileName }) => fileName !== action.fileName)
+  if (action.type === "imageDeleted")
+    return keepAreas(state, ({ imageId }) => imageId !== action.imageId)
   const areas = state.get(action.sourceId) ?? noAreas
   const changed = reduceSource(areas, action)
   return changed === areas
@@ -156,15 +153,27 @@ function withCardTypes(areas: SourceAreas, cardTypes: string[]): SourceAreas {
   }
 }
 
-function withoutPdf(areas: SourceAreas, fileName: string): SourceAreas {
-  const isKept = (area: PlacedArea) => area.fileName !== fileName
-  return {
-    ...areas,
-    selected: areas.selected.filter(isKept),
-    confirmed: areas.confirmed
-      .map((request) => ({ ...request, areas: request.areas.filter(isKept) }))
-      .filter(({ areas }) => areas.length > 0),
-  }
+/**
+ * Only the areas of each source that `isKept` tells, and what was found in them.
+ * Areas confirmed together were read together, so what was found in them stays as
+ * long as one of them does.
+ */
+function keepAreas(state: State, isKept: (area: PlacedArea) => boolean): State {
+  return new Map(
+    [...state].map(([sourceId, areas]) => [
+      sourceId,
+      {
+        ...areas,
+        selected: areas.selected.filter(isKept),
+        confirmed: areas.confirmed
+          .map((request) => ({
+            ...request,
+            areas: request.areas.filter(isKept),
+          }))
+          .filter(({ areas }) => areas.length > 0),
+      },
+    ])
+  )
 }
 
 const SourceWordsContext = createContext<{
@@ -223,4 +232,10 @@ export function useSourceAreas(
 export function useForgetPdfAreas(): (fileName: string) => void {
   const { dispatch } = useSourceWordsStore()
   return (fileName) => dispatch({ type: "pdfReplaced", fileName })
+}
+
+/** Gives the function that removes the areas on the page image `imageId`, which is gone. */
+export function useForgetImageAreas(): (imageId: number) => void {
+  const { dispatch } = useSourceWordsStore()
+  return (imageId) => dispatch({ type: "imageDeleted", imageId })
 }
