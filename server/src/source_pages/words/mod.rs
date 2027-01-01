@@ -6,7 +6,8 @@ use futures_util::future;
 use serde::{Deserialize, Serialize};
 use tokio::task::spawn_blocking;
 
-use super::pdf_page::{self, Area, PlacedArea, Undrawable, Unreadable};
+use super::areas::{self, SelectedArea, Selection};
+use super::pdf_page;
 use crate::ai::AiClient;
 use crate::auth::CreateDeck;
 use crate::chat_answers;
@@ -14,7 +15,7 @@ use crate::chat_model_settings::{self, ChatTask, TaskModels};
 use crate::db::{DbConn, DbPool};
 use crate::error::AppError;
 use crate::extract;
-use crate::{cards, documents, known_words, sources};
+use crate::{cards, known_words, sources};
 
 mod question;
 
@@ -26,16 +27,6 @@ pub struct WordsRequest {
     source_id: String,
     /// In the order the models get their pictures.
     areas: Vec<SelectedArea>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct SelectedArea {
-    /// The PDF it was selected on, one of the source's.
-    file_name: String,
-    /// The number of its page, from 1.
-    page: usize,
-    edges: Area,
 }
 
 /// The words found, as the learner's page gets them.
@@ -81,16 +72,8 @@ pub async fn find(
     extract::Json(request): extract::Json<WordsRequest>,
 ) -> Result<Json<WordsAnswer>, AppError> {
     let WordsRequest { source_id, areas } = request;
-    if areas.is_empty() {
-        return Err(AppError::Invalid("No area is selected".into()));
-    }
+    let Selection { pdfs, areas, .. } = areas::locate(&mut conn, &source_id, areas).await?;
     let task = ChatTask::Extraction;
-    let (file_names, areas) = by_pdf(areas);
-    for file_name in &file_names {
-        sources::document_to_show(&mut conn, &source_id, Some(file_name))
-            .await?
-            .ok_or(AppError::NotFound)?;
-    }
     let models = chat_model_settings::task_models(&mut conn, task)
         .await?
         .ok_or(AppError::Conflict(
@@ -101,11 +84,6 @@ pub async fn find(
         .ok_or(AppError::Invalid(
             "The source has no format type or no language level".into(),
         ))?;
-    let mut pdfs = Vec::with_capacity(file_names.len());
-    for file_name in &file_names {
-        let pdf = documents::content(&mut conn, file_name).await?;
-        pdfs.push(pdf.ok_or(AppError::NotFound)?);
-    }
     // Returned to the pool: a connection is not kept while the models think.
     drop(conn);
     let pictures = spawn_blocking(move || pdf_page::pictures(pdfs, &areas)).await??;
@@ -155,36 +133,4 @@ async fn translation(
         examples: translations.collect(),
         model: answer.model.name,
     })
-}
-
-/// The file names of the PDFs that the areas are on, each once, and the areas in
-/// their order, which name their PDF by its position there.
-fn by_pdf(areas: Vec<SelectedArea>) -> (Vec<String>, Vec<PlacedArea>) {
-    let mut file_names: Vec<String> = Vec::new();
-    let areas = areas
-        .into_iter()
-        .map(|area| {
-            let known = file_names.iter().position(|name| *name == area.file_name);
-            let pdf = known.unwrap_or_else(|| {
-                file_names.push(area.file_name);
-                file_names.len() - 1
-            });
-            PlacedArea {
-                pdf,
-                page: area.page,
-                edges: area.edges,
-            }
-        })
-        .collect();
-    (file_names, areas)
-}
-
-impl From<Undrawable> for AppError {
-    fn from(reason: Undrawable) -> Self {
-        match reason {
-            Undrawable::Unreadable => Unreadable.into(),
-            Undrawable::NoSuchPage => Self::Invalid("The PDF has no such page".into()),
-            Undrawable::OutsidePage => Self::Invalid("An area reaches beyond its page".into()),
-        }
-    }
 }
