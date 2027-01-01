@@ -298,7 +298,7 @@ More control over images and audio, and hearing cards while studying.
 - [x] **F85 `page-card-extraction` (extend)** - Words that already have cards are marked and link to the card.
   - Scope: a found word with a card in this source or its group links to that card; "Create" is hidden when every word has a card.
   - Notes: Depends on: F83, F44.
-- [~] **F86 `page-card-extraction` (extend)** - Create vocabulary cards from a page.
+- [x] **F86 `page-card-extraction` (extend)** - Create vocabulary cards from a page.
   - Scope: "Create N Cards", counting the new words found on all pages of the source, completes each new word with the enabled models (classification, translation), shows progress and a "Review cards" link, creates cards in review with their page and new scheduling; usage is logged.
   - Notes: Depends on: F85, F56, F57.
 - [ ] **F87 `page-card-extraction` (extend)** - Images and failures during card creation.
