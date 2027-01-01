@@ -225,7 +225,7 @@ async fn keep_word(
         &explanation.example,
     );
     let mut conn = pool.get().await?;
-    cards::store::add(&mut conn, &card, Utc::now().naive_utc()).await?;
+    cards::store::add(&mut conn, &[card], Utc::now().naive_utc()).await?;
     Ok(())
 }
 

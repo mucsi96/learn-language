@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use chrono::NaiveDateTime;
 use diesel::collation::C;
 use diesel::dsl::count;
@@ -11,7 +13,7 @@ use diesel::{
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 use serde::Serialize;
 
-use super::{CardContent, NewCard, Readiness, Translation};
+use super::{CardContent, ExampleSentence, NewCard, Readiness, Translation};
 use crate::error::AppError;
 use crate::images::{self, NewPicture};
 use crate::schema::learn_language::{cards, review_logs, sources};
@@ -336,21 +338,35 @@ pub async fn save(
     Ok(written == 1)
 }
 
-/// Adds `card` as a draft that has never been studied, due at `now` (UTC). A
-/// card that already has the id, in any source, stays as it is. Fails with a
-/// foreign-key violation when its source does not exist.
+/// Adds `new_cards` as drafts that have never been studied, due at `now` (UTC), all
+/// or none. A card that already has the id of one, in any source, stays as it is;
+/// returns the identifier and source of each of these. Of new cards with the same id
+/// the first is added. Fails with a foreign-key violation when a source does not
+/// exist.
 pub async fn add(
     conn: &mut AsyncPgConnection,
-    card: &NewCard,
+    new_cards: &[NewCard],
     now: NaiveDateTime,
-) -> diesel::QueryResult<()> {
-    diesel::insert_into(cards::table)
-        .values(new_draft(card, now))
+) -> diesel::QueryResult<Vec<(String, String)>> {
+    let rows: Vec<_> = new_cards.iter().map(|card| new_draft(card, now)).collect();
+    let added: HashSet<String> = diesel::insert_into(cards::table)
+        .values(rows)
         .on_conflict(cards::id)
         .do_nothing()
-        .execute(conn)
-        .await?;
-    Ok(())
+        .returning(cards::id)
+        .get_results(conn)
+        .await?
+        .into_iter()
+        .collect();
+    let not_added = new_cards
+        .iter()
+        .map(|card| card.id.as_str())
+        .filter(|&id| !added.contains(id));
+    cards::table
+        .filter(cards::id.eq_any(not_added))
+        .select((cards::id, cards::source_id))
+        .load(conn)
+        .await
 }
 
 /// Whether the source's card `id` is flagged, with its stored readiness, type
@@ -690,8 +706,7 @@ struct SimpleCardData<'a> {
 }
 
 /// A vocabulary card as stored in `data`: the German word, its translations,
-/// its other forms when given and its example sentences, none when no example
-/// was given.
+/// its other forms when given and its example sentences, if it has any.
 #[derive(Serialize)]
 struct VocabularyCardData<'a> {
     word: &'a str,
@@ -768,16 +783,19 @@ fn card_data(content: &CardContent) -> serde_json::Value {
             word,
             translation,
             forms,
-            example,
+            examples,
         } => serde_json::to_value(VocabularyCardData {
             word,
             translation: translation.into(),
             forms,
-            examples: example
+            examples: examples
                 .iter()
-                .map(|de| Example {
-                    de,
-                    translation: TranslationData::default(),
+                .map(|ExampleSentence { german, hungarian }| Example {
+                    de: german,
+                    translation: TranslationData {
+                        hu: hungarian.as_deref(),
+                        ..TranslationData::default()
+                    },
                 })
                 .collect(),
         }),
@@ -810,13 +828,12 @@ fn card_data(content: &CardContent) -> serde_json::Value {
     data.expect("card texts serialize to JSON")
 }
 
-/// The row of a new draft card: never studied, due at `now`, and with no page,
-/// since neither an import nor a lookup tells one.
+/// The row of a new draft card: never studied and due at `now`.
 fn new_draft(card: &NewCard, now: NaiveDateTime) -> CardRow<'_> {
     CardRow {
         id: &card.id,
         source_id: &card.source_id,
-        source_page_number: 0,
+        source_page_number: card.source_page,
         data: card_data(&card.content),
         readiness: DRAFT,
         schedule: UnstudiedSchedule::due_at(now),
