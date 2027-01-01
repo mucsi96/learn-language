@@ -195,6 +195,21 @@ pub mod learn_language {
     }
 
     diesel::table! {
+        learn_language.pending_photos (id) {
+            id -> Uuid,
+            #[max_length = 255]
+            user_id -> Varchar,
+            #[max_length = 255]
+            source_id -> Varchar,
+            image_data -> Bytea,
+            #[max_length = 100]
+            content_type -> Varchar,
+            created_at -> Timestamp,
+            expires_at -> Timestamp,
+        }
+    }
+
+    diesel::table! {
         learn_language.pomodoro_timers (user_id) {
             #[max_length = 255]
             user_id -> Varchar,
@@ -330,6 +345,7 @@ pub mod learn_language {
     diesel::joinable!(cards -> sources (source_id));
     diesel::joinable!(documents -> sources (source_id));
     diesel::joinable!(extraction_regions -> sources (source_id));
+    diesel::joinable!(pending_photos -> sources (source_id));
     diesel::joinable!(review_logs -> cards (card_id));
     diesel::joinable!(review_logs -> learning_partners (learning_partner_id));
     diesel::joinable!(sources -> learning_partners (learning_partner_id));
@@ -355,6 +371,7 @@ pub mod learn_language {
         known_words,
         learning_partners,
         model_usage_logs,
+        pending_photos,
         pomodoro_timers,
         provider_billing_issues,
         rate_limit_settings,
