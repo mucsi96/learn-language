@@ -11,7 +11,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { navigate, useSearch } from "@/lib/location"
+import { navigate, useSearch, useVisit } from "@/lib/location"
 import { nextSorting, sortRows, type Sorting } from "@/lib/sorting"
 import { pageTitle } from "@/lib/title"
 import {
@@ -37,6 +37,7 @@ import { SelectionActions } from "./SelectionActions"
 /** A source's cards in a table, starting with those of the view and narrowed down by filters. */
 export function CardsPage({ sourceId }: { sourceId: string }) {
   const view = cardViewFrom(useSearch())
+  const visit = useVisit()
   const headingId = useId()
 
   return (
@@ -48,9 +49,10 @@ export function CardsPage({ sourceId }: { sourceId: string }) {
       >
         Cards
       </h1>
-      {/* Keyed by the view, so switching views starts its filters and selection afresh. */}
+      {/* Keyed by visit and view, so following a link here, even to the view
+          shown, or going back to another view starts filters and selection afresh. */}
       <CardList
-        key={view}
+        key={`${visit}/${view}`}
         sourceId={sourceId}
         view={view}
         labelledBy={headingId}
