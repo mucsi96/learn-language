@@ -2,7 +2,7 @@ import { useState } from "react"
 import { cardTypeOrder } from "@/cards/card-import"
 import type { SourceDetails } from "@/sources/api"
 import type { PlacedArea } from "./areas"
-import type { NewFound } from "./found-words"
+import { isWord, type NewFound } from "./found-words"
 import { isPageCardType } from "./page-card-types"
 import { useCardCreation } from "./useCardCreation"
 import { useDuplicateReview } from "./useDuplicateReview"
@@ -64,6 +64,8 @@ export function useCardMaking(
     },
   })
   const room = useImageRoom(newWords, visit)
+  // While their cards are being created, the words are no longer offered.
+  const offeredWords = creation.isCreating ? [] : newWords
 
   return {
     offersSelecting,
@@ -86,13 +88,21 @@ export function useCardMaking(
         selectedCount: selected.length,
         canConfirm: cardType !== null,
         needsCardType: offersCardTypes && cardType === null,
-        newWordCount: creation.isCreating ? 0 : newWords.length,
+        newWordCount: offeredWords.length,
         room,
         isFinding,
         isChecking: review.isChecking,
         onCancel: cancel,
         onConfirm: confirm,
         onCreate: review.check,
+      },
+      extractedItems: {
+        // The words of a word list are highlighted where they are printed.
+        items:
+          source?.formatType === "FLOWING_TEXT"
+            ? offeredWords.filter(isWord)
+            : [],
+        onRemove: (cardId: string) => removeWords([cardId]),
       },
       duplicateReview: review.duplicates && {
         duplicates: review.duplicates,
