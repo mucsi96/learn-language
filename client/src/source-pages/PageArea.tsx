@@ -2,8 +2,7 @@ import { Cancel01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
-import type { PdfPage } from "./api"
-import type { Area } from "./areas"
+import type { Area, PageSize } from "./areas"
 
 /** An area still being dragged, one selected as the `number`th, or one whose words are or were found. */
 type AreaState =
@@ -16,7 +15,7 @@ export function PageArea({
   page,
   area,
   ...props
-}: { page: PdfPage; area: Area } & AreaState) {
+}: { page: PageSize; area: Area } & AreaState) {
   const percent = (length: number, whole: number) =>
     `${(100 * length) / whole}%`
   return (
