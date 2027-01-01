@@ -66,7 +66,7 @@ beforeEach(async () => {
 });
 
 test("refuses to find words without permission to create decks", async () => {
-  await enableModels([{ model: "gpt-5.6-sol", task: "TRANSLATION", primary: true }]);
+  await enableModels([{ model: "grok-4.6", task: "TRANSLATION", primary: true }]);
   await answerDrafts({
     hungarian: { "die Abfahrt": "az indulás", "Vor der Abfahrt rufe ich an.": "Indulás előtt felhívlak." },
   });
@@ -81,14 +81,21 @@ test("refuses to find words without permission to create decks", async () => {
   const allowed = await findWords(wordsOfPage9, await getAccessToken());
 
   expect(allowed.status).toBe(200);
-  const translation = { cardId: "abfahrt-indulas", word: "az indulás", examples: ["Indulás előtt felhívlak."] };
-  expect(await allowed.json()).toEqual({ words: [{ ...foundAbfahrt, translation }] });
+  const translation = {
+    cardId: "abfahrt-indulas",
+    word: "az indulás",
+    examples: ["Indulás előtt felhívlak."],
+    model: "grok-4.6",
+  };
+  expect(await allowed.json()).toEqual({
+    words: [{ ...foundAbfahrt, extractionModel: "gpt-5.6-sol", translation }],
+  });
   const requests = await wordRequests();
   expect(requests).toMatchObject([{ model: "gpt-5.6-sol", pictures: [{ mimeType: "image/png" }] }]);
   expect(requests[0].pictures.map(({ data }) => pngSize(data))).toEqual([{ width: 400, height: 100 }]);
   expect(await rememberedCalls()).toEqual([
     { model: "gpt-5.6-sol", type: "CHAT", task: "EXTRACTION" },
-    { model: "gpt-5.6-sol", type: "CHAT", task: "TRANSLATION" },
+    { model: "grok-4.6", type: "CHAT", task: "TRANSLATION" },
   ]);
 });
 

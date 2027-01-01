@@ -13,7 +13,7 @@ use diesel::{
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 use serde::Serialize;
 
-use super::{CardContent, ExampleSentence, NewCard, Readiness, Translation};
+use super::{CardContent, ExampleSentence, FoundBy, NewCard, Readiness, Translation};
 use crate::error::AppError;
 use crate::images::{self, NewPicture};
 use crate::schema::learn_language::{cards, review_logs, sources};
@@ -706,14 +706,20 @@ struct SimpleCardData<'a> {
 }
 
 /// A vocabulary card as stored in `data`: the German word, its translations,
-/// its other forms when given and its example sentences, if it has any.
+/// its other forms when given and its example sentences, if it has any, and the
+/// names of the models that gave them when it was found on a page.
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct VocabularyCardData<'a> {
     word: &'a str,
     translation: TranslationData<'a>,
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     forms: &'a [String],
     examples: Vec<Example<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    extraction_model: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    translation_model: Option<&'a str>,
 }
 
 /// A speech card as stored in `data`: its one example, the German sentence
@@ -784,6 +790,7 @@ fn card_data(content: &CardContent) -> serde_json::Value {
             translation,
             forms,
             examples,
+            models,
         } => serde_json::to_value(VocabularyCardData {
             word,
             translation: translation.into(),
@@ -798,6 +805,12 @@ fn card_data(content: &CardContent) -> serde_json::Value {
                     },
                 })
                 .collect(),
+            extraction_model: models
+                .as_ref()
+                .map(|FoundBy { extraction, .. }| extraction.as_str()),
+            translation_model: models
+                .as_ref()
+                .map(|FoundBy { translation, .. }| translation.as_str()),
         }),
         CardContent::Speech {
             sentence,

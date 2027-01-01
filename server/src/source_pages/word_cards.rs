@@ -6,7 +6,8 @@ use serde::Deserialize;
 
 use super::SourceCard;
 use crate::auth::CreateDeck;
-use crate::cards::{self, ExampleSentence, NewCard};
+use crate::cards::{self, ExampleSentence, FoundBy, NewCard};
+use crate::chat_model_settings::ModelName;
 use crate::db::DbConn;
 use crate::error::AppError;
 use crate::extract;
@@ -30,13 +31,15 @@ struct WordCardsInput {
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct WordInput {
     /// The number of the page it was found on, from 1.
     page: i32,
     word: String,
     forms: Vec<String>,
     examples: Vec<String>,
+    /// The model that found it.
+    extraction_model: ModelName,
     translation: TranslationInput,
 }
 
@@ -47,6 +50,8 @@ struct TranslationInput {
     word: String,
     /// One for each of the word's examples, in their order.
     examples: Vec<String>,
+    /// The model that gave all of these.
+    model: ModelName,
 }
 
 impl TryFrom<WordCardsInput> for WordCardsRequest {
@@ -69,6 +74,7 @@ impl WordInput {
             word,
             forms,
             examples,
+            extraction_model,
             translation,
         } = self;
         if page < 1 {
@@ -85,7 +91,19 @@ impl WordInput {
                 hungarian: Some(hungarian),
             })
             .collect();
-        NewCard::found_on_page(source_id, page, word, translation.word, forms, examples)
+        let models = FoundBy {
+            extraction: extraction_model,
+            translation: translation.model,
+        };
+        NewCard::found_on_page(
+            source_id,
+            page,
+            word,
+            translation.word,
+            forms,
+            examples,
+            models,
+        )
     }
 }
 

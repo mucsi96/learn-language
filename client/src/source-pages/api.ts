@@ -81,6 +81,8 @@ export type FoundWord = {
   word: string
   forms: string[]
   examples: string[]
+  /** The name of the model that found it. */
+  extractionModel: string
   /** In Hungarian; `null` when the word could not be translated. */
   translation: {
     /** The identifier the word's card has, if there is one. */
@@ -88,6 +90,8 @@ export type FoundWord = {
     word: string
     /** One for each of the word's examples, in their order. */
     examples: string[]
+    /** The name of the model that gave these. */
+    model: string
   } | null
 }
 
@@ -175,16 +179,27 @@ export function useAddWordCards(sourceId: string) {
         body: JSON.stringify({
           sourceId,
           // The server works out the identifiers itself.
-          words: words.map(({ page, word, forms, examples, translation }) => ({
-            page,
-            word,
-            forms,
-            examples,
-            translation: {
-              word: translation.word,
-              examples: translation.examples,
-            },
-          })),
+          words: words.map(
+            ({
+              page,
+              word,
+              forms,
+              examples,
+              extractionModel,
+              translation,
+            }) => ({
+              page,
+              word,
+              forms,
+              examples,
+              extractionModel,
+              translation: {
+                word: translation.word,
+                examples: translation.examples,
+                model: translation.model,
+              },
+            })
+          ),
         }),
       }),
   })

@@ -98,8 +98,9 @@ impl<'a> WordDraft<'a> {
     /// `classification`, whose model the card remembers, and examples without a
     /// German sentence are gone, with the first of the others as the chosen one.
     /// `translations` fill what is `missing`, in the same order, and the card
-    /// remembers the model that gave the first of them. Everything else is as it
-    /// was.
+    /// remembers the model that gave the first of them, unless it still has the one
+    /// that gave its Hungarian when its word was found on a page. Everything else is
+    /// as it was.
     pub fn completed(
         &self,
         classification: &Classification,
@@ -128,10 +129,22 @@ impl<'a> WordDraft<'a> {
                 fill(example, *language, &mut translations);
             }
         }
-        if let Some(answer) = translations.first() {
+        if let Some(answer) = translations.first()
+            && !self.keeps_translation_model()
+        {
             data["translationModel"] = json!(answer.model.name);
         }
         data
+    }
+
+    /// Whether the word was found on a page, which only such a card's extraction model
+    /// tells, and still has all its Hungarian translations.
+    fn keeps_translation_model(&self) -> bool {
+        given(&self.data["extractionModel"]).is_some()
+            && self
+                .missing
+                .iter()
+                .all(|missing| missing.language != Language::Hungarian)
     }
 }
 
@@ -465,6 +478,60 @@ mod tests {
                 "classificationModel": "gpt-5.6-sol",
             }))
         );
+    }
+
+    #[test]
+    fn keeps_the_model_of_hungarian_made_on_a_page() {
+        let found = json!({ "hu": "menni" });
+        let cases = [
+            (
+                "found on a page",
+                json!({ "extractionModel": "gpt-5.6-sol", "translation": found }),
+                "gpt-5.6-sol",
+            ),
+            (
+                "found on a page, without its Hungarian by now",
+                json!({ "extractionModel": "gpt-5.6-sol" }),
+                "grok-4.6",
+            ),
+            (
+                "found on a page, with an example that has no Hungarian",
+                json!({
+                    "extractionModel": "gpt-5.6-sol",
+                    "translation": found,
+                    "examples": [{ "de": "Geh!" }],
+                }),
+                "grok-4.6",
+            ),
+            (
+                "not found on a page",
+                json!({ "translation": found }),
+                "grok-4.6",
+            ),
+        ];
+        for (name, mut data, expected) in cases {
+            data["word"] = json!("gehen");
+            data["translationModel"] = json!("gpt-5.6-sol");
+            let draft = WordDraft::read(&data).expect(name);
+            let word_type = BestAnswer {
+                model: &SOL,
+                content: WordType::Verb,
+            };
+            let classification = Classification {
+                word_type,
+                gender: None,
+            };
+            let translations: Vec<_> = draft
+                .missing()
+                .iter()
+                .map(|missing| BestAnswer {
+                    model: &GROK,
+                    content: vec!["a".to_owned(); missing.texts.len()],
+                })
+                .collect();
+            let completed = draft.completed(&classification, &translations);
+            assert_eq!(completed["translationModel"], expected, "{name}");
+        }
     }
 
     #[test]

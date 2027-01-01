@@ -18,8 +18,8 @@ use crate::extract;
 mod models;
 mod store;
 
-pub use models::{ChatModel, Provider, TokenPrice};
-use models::{MODELS, ModelName};
+use models::MODELS;
+pub use models::{ChatModel, ModelName, Provider, TokenPrice};
 
 pub fn routes() -> Router<AppState> {
     Router::new()

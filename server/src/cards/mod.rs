@@ -14,6 +14,7 @@ use serde_json::Value;
 
 use crate::AppState;
 use crate::auth::{CreateDeck, ReadDecks};
+use crate::chat_model_settings::ModelName;
 use crate::db::DbConn;
 use crate::error::AppError;
 use crate::extract;
@@ -636,12 +637,14 @@ enum CardContent {
         topic: Option<String>,
         category: Option<String>,
     },
-    /// A German word, its translations, its other forms and its example sentences.
+    /// A German word, its translations, its other forms and its example sentences,
+    /// and for a word found on a page the models that gave them.
     Vocabulary {
         word: String,
         translation: Translation,
         forms: Vec<String>,
         examples: Vec<ExampleSentence>,
+        models: Option<FoundBy>,
     },
     /// A German sentence with its translations.
     Speech {
@@ -663,6 +666,14 @@ pub(crate) struct ExampleSentence {
     pub german: String,
     /// Its Hungarian translation, if there is one yet.
     pub hungarian: Option<String>,
+}
+
+/// The models that gave what a card holds of a word found on a page.
+pub(crate) struct FoundBy {
+    /// Gave the word, its forms and its examples.
+    pub extraction: ModelName,
+    /// Gave the Hungarian translations.
+    pub translation: ModelName,
 }
 
 impl NewCard {
@@ -689,6 +700,7 @@ impl NewCard {
                     german: example.to_owned(),
                     hungarian: None,
                 }],
+                models: None,
             },
         }
     }
@@ -703,6 +715,7 @@ impl NewCard {
         hungarian: String,
         forms: Vec<String>,
         examples: Vec<ExampleSentence>,
+        models: FoundBy,
     ) -> Result<Self, &'static str> {
         let word = required(word, "a vocabulary card needs a word")?;
         let hungarian = required(hungarian, "a found word needs a translation")?;
@@ -733,6 +746,7 @@ impl NewCard {
                 },
                 forms,
                 examples,
+                models: Some(models),
             },
         })
     }
@@ -877,6 +891,7 @@ impl TryFrom<NewCardInput> for NewCard {
                             hungarian: None,
                         })
                         .collect(),
+                    models: None,
                 },
             ),
             NewCardInput::Speech {

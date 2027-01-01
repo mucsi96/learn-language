@@ -49,6 +49,8 @@ pub struct WordsAnswer {
 struct TranslatedWord {
     #[serde(flatten)]
     found: FoundWord,
+    /// The name of the model that found it.
+    extraction_model: &'static str,
     /// `null` when the word could not be translated.
     translation: Option<Translation>,
 }
@@ -62,6 +64,8 @@ struct Translation {
     word: String,
     /// In the order of the word's examples.
     examples: Vec<String>,
+    /// The name of the model that gave all of these.
+    model: &'static str,
 }
 
 /// The words in areas of a source's pages, all areas together, by the answer of the
@@ -120,7 +124,11 @@ pub async fn find(
             Some(models) => translation(&ai, &pool, models, &found).await,
             None => None,
         };
-        TranslatedWord { found, translation }
+        TranslatedWord {
+            found,
+            extraction_model: answer.model.name,
+            translation,
+        }
     }))
     .await;
     Ok(Json(WordsAnswer { words }))
@@ -145,6 +153,7 @@ async fn translation(
         card_id: cards::word_id(word, &translated_word),
         word: translated_word,
         examples: translations.collect(),
+        model: answer.model.name,
     })
 }
 
