@@ -456,16 +456,40 @@ export function useAddPageImage(sourceId: string) {
         body: file,
       })
     },
-    onSuccess: ({ page, image }) => {
-      queryClient.setQueriesData<SourcePage>(
-        { queryKey: sourcePagesKey(sourceId) },
-        (open) =>
-          open?.sourceType === "IMAGES" && open.page === page
-            ? { ...open, image }
-            : open
-      )
-    },
+    onSuccess: ({ page, image }) =>
+      showImage(queryClient, sourceId, page, image),
   })
+}
+
+/**
+ * Deletes the image of a page of the image collection for good. When that page is
+ * open, it is empty then without being read again.
+ */
+export function useDeletePageImage(sourceId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (page: number) => {
+      const query = new URLSearchParams({ id: sourceId, page: String(page) })
+      return fetchApi<void>(`/api/source-image?${query}`, { method: "DELETE" })
+    },
+    onSuccess: (_, page) => showImage(queryClient, sourceId, page, null),
+  })
+}
+
+/** Has the page `page` of the image collection show the image, or none, if it is open. */
+function showImage(
+  queryClient: QueryClient,
+  sourceId: string,
+  page: number,
+  image: PageImageFile | null
+) {
+  queryClient.setQueriesData<SourcePage>(
+    { queryKey: sourcePagesKey(sourceId) },
+    (open) =>
+      open?.sourceType === "IMAGES" && open.page === page
+        ? { ...open, image }
+        : open
+  )
 }
 
 /**

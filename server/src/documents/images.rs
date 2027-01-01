@@ -76,6 +76,23 @@ pub async fn add_image(
     Ok(AddedImage { page, image })
 }
 
+/// Deletes the image on the page `page` of the source `source_id`. Answers whether it
+/// had one.
+pub async fn delete_image(
+    conn: &mut AsyncPgConnection,
+    source_id: &str,
+    page: i32,
+) -> diesel::QueryResult<bool> {
+    let deleted = diesel::delete(
+        documents::table
+            .filter(documents::source_id.eq(source_id))
+            .filter(documents::page_number.eq(page)),
+    )
+    .execute(conn)
+    .await?;
+    Ok(deleted > 0)
+}
+
 /// Refuses a file that is not named like an image or whose name is too long to be
 /// stored.
 pub fn check_image_name(file_name: &str) -> Result<(), AppError> {
