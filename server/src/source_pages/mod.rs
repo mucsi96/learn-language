@@ -1,15 +1,17 @@
 //! Reading the pages of a PDF source: the text of one page, each piece where it
-//! is printed, the words that chat models find in areas of it, the cards such words
-//! have or get, the cards they may be duplicates of, and the areas that cards were
-//! created from.
+//! is printed, the words or sentences that chat models find in areas of it, the cards
+//! these have or get, the cards that words may be duplicates of, and the areas that
+//! cards were created from.
 
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use diesel_async::AsyncPgConnection;
 use serde::{Deserialize, Serialize};
 use tokio::task::spawn_blocking;
 
 use crate::AppState;
 use crate::auth::CreateDeck;
+use crate::chat_model_settings::{self, ChatTask, TaskModels};
 use crate::db::DbConn;
 use crate::error::AppError;
 use crate::extract;
@@ -19,6 +21,7 @@ mod areas;
 mod duplicates;
 mod pdf_page;
 mod pieces;
+mod sentences;
 mod word_cards;
 mod words;
 
@@ -33,6 +36,7 @@ pub fn routes() -> Router<AppState> {
         .route("/source-page/areas", post(areas::remember))
         .route("/source-page/cards", get(list_cards))
         .route("/source-page/duplicates", post(duplicates::find))
+        .route("/source-page/sentences", post(sentences::find))
         .route("/source-page/word-cards", post(word_cards::create))
         .route("/source-page/words", post(words::find))
 }
@@ -142,6 +146,15 @@ async fn list_cards(
         .map(SourceCard::from)
         .collect();
     Ok(Json(cards))
+}
+
+/// The models that find words and sentences on pages. There have to be some.
+async fn extraction_models(conn: &mut AsyncPgConnection) -> Result<TaskModels, AppError> {
+    chat_model_settings::task_models(conn, ChatTask::Extraction)
+        .await?
+        .ok_or(AppError::Conflict(
+            "No primary chat model configured for Extraction".into(),
+        ))
 }
 
 impl From<Unreadable> for AppError {

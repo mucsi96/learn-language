@@ -840,7 +840,8 @@ export async function getReviewLogs(cardId: string): Promise<StoredReviewLog[]> 
  * with examples.
  */
 export type PdfSourceRow = Pick<SourceRow, "id" | "name" | "cardTypes"> & {
-  languageLevel?: string;
+  /** `null` stores none. */
+  languageLevel?: string | null;
   /** As stored, such as `FLOWING_TEXT`; `null` stores none. */
   formatType?: string | null;
   /** The content of its file. */

@@ -36,6 +36,11 @@ export function answerWords(words: FoundWord[], model?: string): Promise<void> {
 /** Makes every model find exactly `words`. */
 export const findWords = (...words: string[]) => answerWords(words.map((word) => ({ word })));
 
+/** Makes every chat model find these sentences in pictures of a page, or only `model`, by the provider's name for it. */
+export function answerSentences(sentences: string[], model?: string): Promise<void> {
+  return answerText(JSON.stringify({ sentences }), model);
+}
+
 /** Makes every chat model answer with exactly `verdict` as JSON when asked to judge the typed answer `typed`. */
 export function judgeAnswer(typed: string, verdict: { correct: boolean; explanation?: string }): Promise<void> {
   return post("control", { checks: { [typed]: JSON.stringify(verdict) } });
@@ -276,12 +281,17 @@ export async function drawnScenes(): Promise<string[]> {
     .map(({ body }) => String(body.prompt).split("Scene: ")[1]);
 }
 
-/** A question for the words in pictures of a page: who was asked, the whole prompt, and the pictures, each as base64. */
-export type WordRequest = { model: string; prompt: string; pictures: { mimeType: string; data: string }[] };
+/** A question for the words or the sentences in pictures of a page: who was asked, the whole prompt, and the pictures, each as base64. */
+export type PageRequest = { model: string; prompt: string; pictures: { mimeType: string; data: string }[] };
 
 /** Every question for words in pictures the chat models were asked, one per model, in the order the requests came. */
-export async function wordRequests(): Promise<WordRequest[]> {
-  return recorded<WordRequest>("word-requests");
+export async function wordRequests(): Promise<PageRequest[]> {
+  return recorded<PageRequest>("word-requests");
+}
+
+/** Every question for sentences in pictures the chat models were asked, one per model, in the order the requests came. */
+export async function sentenceRequests(): Promise<PageRequest[]> {
+  return recorded<PageRequest>("sentence-requests");
 }
 
 /** A question for duplicates: who was asked, the new words and the cards to compare, and the whole prompt. */
