@@ -13,10 +13,20 @@ import {
   type PageImageFile,
 } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
+import { createTwoPageArbeitsblatt, picture } from "../page-images.ts";
 import { pdfSaying } from "../pdf-making.ts";
 import { bluePicture, redAboveBlue, redPicture, sidewaysPhoto, yellowPicture } from "../pictures.ts";
 import { restart } from "../pod.ts";
-import { documentChoice, loadingPage, nextPage, pageContent, pageField, pageText } from "../source-pages.ts";
+import {
+  documentChoice,
+  goToPagesOf,
+  loadingPage,
+  nextPage,
+  openPages,
+  pageContent,
+  pageField,
+  pageText,
+} from "../source-pages.ts";
 
 const page1 = "/sources/arbeitsblatt/pages/1";
 
@@ -24,8 +34,6 @@ const page1 = "/sources/arbeitsblatt/pages/1";
 const createArbeitsblatt = (...images: PageImageFile[]) =>
   createImageCollection({ id: "arbeitsblatt", name: "Arbeitsblatt", images });
 
-const picture = (page: Page, fileName: string) =>
-  pageContent(page).getByRole("img", { name: fileName, exact: true });
 const dropZone = (page: Page) => page.getByRole("region", { name: "Image upload dropzone", exact: true });
 
 /** The colours in the middle of the upper and of the lower half of a picture. */
@@ -58,10 +66,7 @@ test("shows a photo taken sideways upright", async ({ page }) => {
 });
 
 test("a picture being loaded replaces the one before", async ({ page }) => {
-  await createArbeitsblatt(
-    { fileName: "eins.png", data: redPicture.png },
-    { fileName: "zwei.png", data: bluePicture.png },
-  );
+  await createTwoPageArbeitsblatt(1);
   await page.goto(page1);
   await expect(picture(page, "eins.png")).toBeVisible();
   const answerPage = await holdBack(page, "**/api/source-page?*");
@@ -89,6 +94,19 @@ test("a picture being loaded replaces the one before", async ({ page }) => {
   await expect(loadingPage(page)).toHaveCount(0);
   await expect(pageField(page)).toHaveValue("2");
   expect(await lastVisited("arbeitsblatt")).toEqual({ page: 2, fileName: null });
+});
+
+test("remembers the last visited page", async ({ page }) => {
+  await createTwoPageArbeitsblatt(1);
+  await openPages(page, "Arbeitsblatt");
+  await expect(picture(page, "eins.png")).toBeVisible();
+  await nextPage(page).click();
+  await expect(picture(page, "zwei.png")).toBeVisible();
+
+  await goToPagesOf(page, "Arbeitsblatt");
+
+  await expect(picture(page, "zwei.png")).toBeVisible();
+  await expect(pageField(page)).toHaveValue("2");
 });
 
 test("page images survive a start of the service", async ({ page }) => {

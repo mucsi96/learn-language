@@ -40,6 +40,9 @@ export type CardCounts = {
  */
 export type SourceType = "JSON" | "EBOOK_DICTIONARY" | "PDF" | "IMAGES"
 
+/** The types of sources whose pages the page viewer shows. */
+type PagedSourceType = "PDF" | "IMAGES"
+
 /** A learning source as the Sources page lists it. */
 export type Source = {
   id: string
@@ -49,9 +52,9 @@ export type Source = {
   group: SourceGroup | null
   cards: CardCounts
 } & (
-  | { sourceType: Exclude<SourceType, "PDF">; openingPage: null }
-  /** A PDF, which opens at the last visited page or else at its start page. */
-  | { sourceType: "PDF"; openingPage: number }
+  | { sourceType: Exclude<SourceType, PagedSourceType>; openingPage: null }
+  /** It opens at the last visited page or else at its start page. */
+  | { sourceType: PagedSourceType; openingPage: number }
 )
 
 /** How the words are laid out in a PDF. */
@@ -138,7 +141,7 @@ export function useSwitcherSources() {
 }
 
 /**
- * Has the source switcher lead to `page` of the PDF source `sourceId`, which the
+ * Has the source switcher lead to `page` of the source `sourceId`, which the
  * server has just made the last visited one. Once this resolves the switcher
  * does, and its list is being read again, which also brings in the pages visited
  * in other windows.
@@ -152,7 +155,7 @@ export async function rememberOpeningPage(
   await queryClient.cancelQueries({ queryKey: switcherSourcesKey })
   queryClient.setQueryData<Source[]>(switcherSourcesKey, (sources) =>
     sources?.map((source) =>
-      source.id === sourceId && source.sourceType === "PDF"
+      source.id === sourceId && source.openingPage !== null
         ? { ...source, openingPage: page }
         : source
     )
@@ -255,7 +258,7 @@ export type SourceDetails = {
   learningPartnerId: number | null
   /** `null` when the source belongs to no group. */
   groupId: string | null
-  /** The page a PDF opens at; `null` for other source types. */
+  /** The page a PDF or an image collection opens at; `null` for other source types. */
   openingPage: number | null
   /** `null` when the source has none. */
   formatType: FormatType | null

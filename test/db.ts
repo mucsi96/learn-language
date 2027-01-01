@@ -953,11 +953,17 @@ export async function createImageCollection({
   name,
   cardTypes = "VOCABULARY",
   images,
-}: Pick<SourceRow, "id" | "name" | "cardTypes"> & { images: PageImageFile[] }): Promise<void> {
+  lastVisitedPage = null,
+}: Pick<SourceRow, "id" | "name" | "cardTypes"> & {
+  images: PageImageFile[];
+  /** None (`null`) by default. */
+  lastVisitedPage?: number | null;
+}): Promise<void> {
   await createSource({ id, name, languageLevel: "A1", sourceType: "IMAGES", cardTypes });
   await pool.query(
-    `UPDATE learn_language.sources SET start_page = 1, format_type = 'FLOWING_TEXT' WHERE id = $1`,
-    [id],
+    `UPDATE learn_language.sources
+     SET start_page = 1, format_type = 'FLOWING_TEXT', bookmarked_page = $2 WHERE id = $1`,
+    [id, lastVisitedPage],
   );
   for (const [index, image] of images.entries()) {
     await addPageImage({ sourceId: id, page: index + 1, ...image });
