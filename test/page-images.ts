@@ -1,12 +1,39 @@
-// The image collection that tests of several pages use, and the picture on its page.
+// The image collections that tests of several pages use, the picture on a page, and the drop zone of an empty one.
 import type { Page } from "@playwright/test";
-import { createImageCollection } from "./db.ts";
+import { createImageCollection, type PageImageFile } from "./db.ts";
 import { bluePicture, redPicture } from "./pictures.ts";
 import { pageContent } from "./source-pages.ts";
 
 /** The picture on the page shown that was added from the file `fileName`. */
 export const picture = (page: Page, fileName: string) =>
   pageContent(page).getByRole("img", { name: fileName, exact: true });
+
+export const dropZone = (page: Page) => page.getByRole("region", { name: "Image upload dropzone", exact: true });
+/** The text that offers to add an image. */
+export const dropText = (page: Page) =>
+  dropZone(page).getByText("Drag and drop an image here or browse", { exact: true });
+export const browseButton = (page: Page) => dropZone(page).getByRole("button", { name: "browse", exact: true });
+
+const asUpload = ({ fileName, data }: PageImageFile) => ({
+  name: fileName,
+  // The browser tells the type by the ending of the name; the product does not use it.
+  mimeType: "application/octet-stream",
+  buffer: data,
+});
+
+/** Picks a file with "browse". */
+export async function pickImage(page: Page, file: PageImageFile): Promise<void> {
+  const choosing = page.waitForEvent("filechooser");
+  await browseButton(page).click();
+  await (await choosing).setFiles(asUpload(file));
+}
+
+/** Drops files together on the drop zone. */
+export const dropImages = (page: Page, ...files: PageImageFile[]) => dropZone(page).drop({ files: files.map(asUpload) });
+
+/** Adds the image collection "Arbeitsblatt" with `images` as its pages from page 1 on. */
+export const createArbeitsblatt = (...images: PageImageFile[]) =>
+  createImageCollection({ id: "arbeitsblatt", name: "Arbeitsblatt", images });
 
 /** Adds the image collection "Arbeitsblatt" with "eins.png" as page 1 and "zwei.png" as page 2. */
 export const createTwoPageArbeitsblatt = (lastVisitedPage: number) =>

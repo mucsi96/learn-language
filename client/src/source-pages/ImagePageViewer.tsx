@@ -1,12 +1,16 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
+import { Spinner } from "@/components/ui/spinner"
+import { navigate } from "@/lib/location"
 import { reportFailure } from "@/lib/query-client"
-import { sourcePagePath, type ImagePage } from "./api"
+import { sourcePagePath, useAddPageImage, type ImagePage } from "./api"
+import { ImageDropzone } from "./ImageDropzone"
 import { PageImage } from "./PageImage"
 import { PageViewerFrame } from "./PageViewerFrame"
 
 /**
  * A page of an image collection and the way to the pages around it. There is no
- * last page, so the learner can go on to an empty one after the last image.
+ * last page, so the learner can go on to an empty one after the last image and add
+ * another there.
  * `page` is `undefined` while it `isLoading` and when it could not be read.
  */
 export function ImagePageViewer({
@@ -30,6 +34,21 @@ export function ImagePageViewer({
   } | null>(null)
   const outcome = picture?.page === page ? picture?.outcome : undefined
   const image = page?.image
+  const pageArea = useRef<HTMLDivElement>(null)
+  // Kept here, as the learner may turn to a page with an image during an upload.
+  const { mutate: addImage, isPending: isUploading } = useAddPageImage(sourceId)
+
+  const add = (file: File) =>
+    // Given to `mutate`, so it is skipped once the viewer has been left.
+    addImage(file, {
+      onSuccess: (added) => {
+        const path = sourcePagePath(sourceId, added.page)
+        // The page open by now, which need not be the one the image was added on.
+        if (window.location.pathname !== path) navigate(path)
+        // "browse" is gone, and the keyboard must not start again at the top.
+        pageArea.current?.focus({ preventScroll: true })
+      },
+    })
 
   return (
     <PageViewerFrame
@@ -40,19 +59,31 @@ export function ImagePageViewer({
       isLoading={isLoading || (!!image && outcome === undefined)}
       isPageShown={outcome === "loaded"}
     >
-      {page && image && outcome !== "failed" && (
-        <PageImage
-          // So the picture before never stands in for the one being loaded.
-          key={image.id}
-          image={image}
-          isLoaded={outcome === "loaded"}
-          onLoad={() => setPicture({ page, outcome: "loaded" })}
-          onError={() => {
-            setPicture({ page, outcome: "failed" })
-            reportFailure(new Error("The picture could not be shown."))
-          }}
-        />
+      {isUploading && (
+        <Spinner aria-label="Uploading" className="size-6 self-center" />
       )}
+      <div
+        ref={pageArea}
+        tabIndex={-1}
+        className="rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      >
+        {page && image && outcome !== "failed" && (
+          <PageImage
+            // So the picture before never stands in for the one being loaded.
+            key={image.id}
+            image={image}
+            isLoaded={outcome === "loaded"}
+            onLoad={() => setPicture({ page, outcome: "loaded" })}
+            onError={() => {
+              setPicture({ page, outcome: "failed" })
+              reportFailure(new Error("The picture could not be shown."))
+            }}
+          />
+        )}
+        {page && !image && (
+          <ImageDropzone isUploading={isUploading} onChoose={add} />
+        )}
+      </div>
     </PageViewerFrame>
   )
 }

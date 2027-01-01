@@ -439,6 +439,35 @@ export function useAddPdf(sourceId: string) {
   })
 }
 
+/** An image that has been added, with the page it became. */
+type AddedPageImage = { page: number; image: PageImageFile }
+
+/**
+ * Adds an image to the image collection as the page after its last one, which the
+ * answer names. When that page is open, it shows the image without being read again.
+ */
+export function useAddPageImage(sourceId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (file: File) => {
+      const query = new URLSearchParams({ id: sourceId, fileName: file.name })
+      return fetchApi<AddedPageImage>(`/api/source-image?${query}`, {
+        method: "POST",
+        body: file,
+      })
+    },
+    onSuccess: ({ page, image }) => {
+      queryClient.setQueriesData<SourcePage>(
+        { queryKey: sourcePagesKey(sourceId) },
+        (open) =>
+          open?.sourceType === "IMAGES" && open.page === page
+            ? { ...open, image }
+            : open
+      )
+    },
+  })
+}
+
 /**
  * The address of a page of the source's PDF `fileName`, or of whichever PDF is
  * shown last when it is opened if that is `null`, as for an image collection.

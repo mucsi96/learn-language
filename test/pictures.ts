@@ -1,5 +1,5 @@
-// PNG pictures of one or two colours, encoded here so tests can tell them apart
-// by the colours the browser shows, a photo, and what is on pictures of a page.
+// Pictures of one or two colours, encoded here so tests can tell them apart by
+// the colours the browser shows, a photo, and what is on pictures of a page.
 import { crc32, deflateSync } from "node:zlib";
 import type { Page } from "@playwright/test";
 
@@ -55,15 +55,24 @@ export const redAboveBlue = {
   lower: bluePicture.color,
 };
 
-/**
- * A JPEG as a phone stores a photo taken sideways: 1200 pixels wide and 800 pixels high, with the note to turn it by 90
- * degrees clockwise. Its left half is green and its right half blue, so upright it is green above blue. The browser of
- * `page` encodes it.
- */
-export async function sidewaysPhoto(page: Page): Promise<Buffer> {
-  const greenBesideBlue = png(1200, 800, (x) => (x < 600 ? [0, 160, 0] : [0, 0, 220]));
-  const jpeg = Buffer.from(
-    await page.evaluate(async (data) => {
+/** A GIF of a single pixel, whose colour is `color`. */
+function gif(color: Rgb): Buffer {
+  return Buffer.concat([
+    Buffer.from("GIF89a", "ascii"),
+    // 1×1 pixels large, with a table of two colours, of which the second is unused.
+    Buffer.from("01000100" + "800000", "hex"),
+    Buffer.from([...color, 0, 0, 0]),
+    // The picture at 0, 0 and its compressed data: the first colour once.
+    Buffer.from("2c" + "00000000" + "01000100" + "00" + "02" + "024401" + "00" + "3b", "hex"),
+  ]);
+}
+
+export const yellowGif = gif([240, 200, 0]);
+
+/** The picture `png` in another format, encoded by the browser of `page`. */
+export async function encodedAs(page: Page, type: "image/jpeg" | "image/webp", png: Buffer): Promise<Buffer> {
+  const encoded = await page.evaluate(
+    async ({ type, data }) => {
       const image = new Image();
       image.src = `data:image/png;base64,${data}`;
       await image.decode();
@@ -71,10 +80,24 @@ export async function sidewaysPhoto(page: Page): Promise<Buffer> {
       canvas.width = image.naturalWidth;
       canvas.height = image.naturalHeight;
       canvas.getContext("2d")!.drawImage(image, 0, 0);
-      return canvas.toDataURL("image/jpeg").split(",")[1];
-    }, greenBesideBlue.toString("base64")),
-    "base64",
+      return canvas.toDataURL(type).split(",")[1];
+    },
+    { type, data: png.toString("base64") },
   );
+  return Buffer.from(encoded, "base64");
+}
+
+/** The picture `data` as a file of `size` bytes. Browsers ignore what follows a picture. */
+export const paddedTo = (size: number, data: Buffer) => Buffer.concat([data, Buffer.alloc(size - data.length)]);
+
+/**
+ * A JPEG as a phone stores a photo taken sideways: 1200 pixels wide and 800 pixels high, with the note to turn it by 90
+ * degrees clockwise. Its left half is green and its right half blue, so upright it is green above blue. The browser of
+ * `page` encodes it.
+ */
+export async function sidewaysPhoto(page: Page): Promise<Buffer> {
+  const greenBesideBlue = png(1200, 800, (x) => (x < 600 ? [0, 160, 0] : [0, 0, 220]));
+  const jpeg = await encodedAs(page, "image/jpeg", greenBesideBlue);
   // An Exif segment that holds nothing but the orientation (tag 0x0112) 6.
   const exif = Buffer.from(
     "ffe1" + "0022" + "457869660000" + "4d4d002a00000008" + "0001" + "0112000300000001" + "00060000" + "00000000",

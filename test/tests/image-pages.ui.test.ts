@@ -10,15 +10,15 @@ import {
   createSource,
   exampleImageIds,
   lastVisited,
-  type PageImageFile,
 } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
-import { createTwoPageArbeitsblatt, picture } from "../page-images.ts";
+import { createArbeitsblatt, createTwoPageArbeitsblatt, dropText, dropZone, picture } from "../page-images.ts";
 import { pdfSaying } from "../pdf-making.ts";
 import { bluePicture, redAboveBlue, redPicture, sidewaysPhoto, yellowPicture } from "../pictures.ts";
 import { restart } from "../pod.ts";
 import {
   documentChoice,
+  goToPage,
   goToPagesOf,
   loadingPage,
   nextPage,
@@ -26,15 +26,10 @@ import {
   pageContent,
   pageField,
   pageText,
+  previousPage,
 } from "../source-pages.ts";
 
 const page1 = "/sources/arbeitsblatt/pages/1";
-
-/** Adds the image collection "Arbeitsblatt" with `images` as its pages from page 1 on. */
-const createArbeitsblatt = (...images: PageImageFile[]) =>
-  createImageCollection({ id: "arbeitsblatt", name: "Arbeitsblatt", images });
-
-const dropZone = (page: Page) => page.getByRole("region", { name: "Image upload dropzone", exact: true });
 
 /** The colours in the middle of the upper and of the lower half of a picture. */
 const colorsOfHalves = (page: Page, fileName: string) =>
@@ -107,6 +102,59 @@ test("remembers the last visited page", async ({ page }) => {
 
   await expect(picture(page, "zwei.png")).toBeVisible();
   await expect(pageField(page)).toHaveValue("2");
+});
+
+test("an empty page shows the drop zone", async ({ page }) => {
+  await createImageCollection({ id: "empty-image-source", name: "Empty Image Source", images: [] });
+
+  await page.goto("/sources/empty-image-source/pages/1");
+
+  await expect(dropText(page)).toBeVisible();
+  await expect(dropZone(page).getByText("PNG, JPG, JPEG, GIF, WEBP", { exact: true })).toBeVisible();
+  await expect(pageContent(page)).toHaveCount(0);
+  await expect(loadingPage(page)).toHaveCount(0);
+});
+
+test("goes on to an empty page after the last image", async ({ page }) => {
+  await createArbeitsblatt({ fileName: "eins.png", data: redPicture.png });
+  await page.goto(page1);
+  await expect(picture(page, "eins.png")).toBeVisible();
+  await expect(dropZone(page)).toHaveCount(0);
+  await expect(previousPage(page)).toBeDisabled();
+  await expect(nextPage(page)).toBeEnabled();
+
+  await nextPage(page).click();
+
+  await expect(dropZone(page)).toBeVisible();
+  await expect(pageField(page)).toHaveValue("2");
+  await expect(previousPage(page)).toBeEnabled();
+  await expect(nextPage(page)).toBeEnabled();
+
+  await previousPage(page).click();
+
+  await expect(picture(page, "eins.png")).toBeVisible();
+  await expect(pageField(page)).toHaveValue("1");
+});
+
+test("goes to any page by its number", async ({ page }) => {
+  await createTwoPageArbeitsblatt(1);
+  await page.goto(page1);
+  await expect(picture(page, "eins.png")).toBeVisible();
+
+  await goToPage(page, "7");
+
+  await expect(dropZone(page)).toBeVisible();
+  await expect(page).toHaveURL("/sources/arbeitsblatt/pages/7");
+  expect(await lastVisited("arbeitsblatt")).toEqual({ page: 7, fileName: null });
+
+  await goToPage(page, "2");
+
+  await expect(picture(page, "zwei.png")).toBeVisible();
+
+  await goToPage(page, "0");
+
+  await expect(picture(page, "eins.png")).toBeVisible();
+  await expect(pageField(page)).toHaveValue("1");
 });
 
 test("page images survive a start of the service", async ({ page }) => {
