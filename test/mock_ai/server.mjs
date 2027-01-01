@@ -2,8 +2,10 @@
 // answers. Each provider is served under its own name, such as /openai. The
 // tests say what is answered (POST /control) and read what was asked
 // (GET /requests, GET /translations for the drafts' texts, GET /speakers for who
-// says their sentences, GET /scenes for what pictures show, and GET /word-requests
-// for the words in pictures of a page); until they say it, a call is refused with 503, and the account at ElevenLabs has no voices.
+// says their sentences, GET /scenes for what pictures show, GET /word-requests
+// for the words in pictures of a page, and GET /duplicate-requests for words that
+// may have a card already); until they say it, a call is refused with 503, and the
+// account at ElevenLabs has no voices.
 // They can also have a call refused in the provider's own words, or not answered.
 // POST /hold and POST /release decide when a model or a voice answers, or when a
 // scene is drawn.
@@ -19,6 +21,7 @@ const port = 8154;
  *   checks: Record<string, string>,
  *   drafts: { model?: string, answers: Record<string, Record<string, string>> }[],
  *   otherSpeakers?: string,
+ *   duplicates: { model?: string, text: string }[],
  *   chatTokens: { input: number, answer: number, thinking: number },
  *   pictures: Record<string, string>,
  *   scenePictures: Record<string, string>,
@@ -41,11 +44,14 @@ let speakerRequests;
 let sceneRequests;
 /** @type {{ model: string, prompt: string, pictures: { mimeType: string, data: string }[] }[]} */
 let wordRequests;
+/** @type {{ model: string, newWords: object[], cards: object[], prompt: string }[]} */
+let duplicateRequests;
 /**
  * What is held back until it is released: the answers of a model or a voice, by
  * the provider's name for it, what any voice reads, by the text, what any image
  * model draws, by the scene, or the answers about a draft, by what is asked for,
- * such as `hungarian` or `gender`, or by a text asked about, such as a typed answer.
+ * such as `hungarian` or `gender`, or by a text asked about, such as a typed answer,
+ * or those about duplicates, under `duplicates`.
  * @type {Map<string, PromiseWithResolvers<void>>}
  */
 const held = new Map();
@@ -66,6 +72,7 @@ function reset() {
     scenes: {},
     checks: {},
     drafts: [],
+    duplicates: [],
     chatTokens: { input: 150, answer: 30, thinking: 20 },
     pictures: {},
     scenePictures: {},
@@ -79,6 +86,7 @@ function reset() {
   speakerRequests = [];
   sceneRequests = [];
   wordRequests = [];
+  duplicateRequests = [];
   [...held.keys()].forEach(release);
 }
 reset();
@@ -86,8 +94,8 @@ reset();
 /**
  * How the provider refuses the call, if that was arranged for one of `names`: a
  * model, a voice, a text to read, a scene to draw, what is asked for about a
- * draft, such as `hungarian`, or a text asked about, or `voices` for ElevenLabs'
- * list of voices.
+ * draft, such as `hungarian`, or a text asked about, `duplicates` for the question
+ * for them, or `voices` for ElevenLabs' list of voices.
  */
 function arrangedRefusal(...names) {
   const refused = names.map((name) => answers.refusals[name]).find((candidate) => candidate);
@@ -384,6 +392,10 @@ function arrangedAnswer(model, { property, texts, isTranslation }) {
   return values.length > 0 ? JSON.stringify({ [property]: isTranslation ? values : values[0] }) : undefined;
 }
 
+/** The model's answer to a question for duplicates: the one arranged last for it or for every model. */
+const arrangedDuplicates = (model) =>
+  answers.duplicates.findLast((arranged) => (arranged.model ?? model) === model)?.text;
+
 /**
  * Answers the question that `read` finds in a request with `chat`, once the
  * tests have said what the chat models answer.
@@ -397,16 +409,25 @@ const arranged = (read, chat) => async (body, address) => {
   const asksForScenes = "scenes" in schema.properties;
   if (asksForScenes) sceneRequests.push({ material, prompt });
   if ("words" in schema.properties) wordRequests.push({ model, prompt, pictures });
-  const asked = material && typed === undefined && !asksForScenes ? draftAsked(material, schema) : undefined;
+  const asksForDuplicates = "duplicates" in schema.properties;
+  if (asksForDuplicates) duplicateRequests.push({ model, ...material, prompt });
+  const isAboutDraft = material && typed === undefined && !asksForScenes && !asksForDuplicates;
+  const asked = isAboutDraft ? draftAsked(material, schema) : undefined;
   if (asked?.isTranslation) translations.push({ language: asked.property, texts: asked.texts, prompt });
   if (asked?.property === "speaker") speakerRequests.push({ sentence: asked.texts[0], prompt });
-  const names = [model, ...(typed === undefined ? [] : [typed]), ...(asked ? [asked.property, ...asked.texts] : [])];
+  const names = [
+    model,
+    ...(typed === undefined ? [] : [typed]),
+    ...(asked ? [asked.property, ...asked.texts] : []),
+    ...(asksForDuplicates ? ["duplicates"] : []),
+  ];
   await released(...names);
   const refused = arrangedRefusal(...names);
   if (refused) return refused;
   const text =
     answers.modelTexts[model] ??
     answers.checks[typed] ??
+    (asksForDuplicates ? arrangedDuplicates(model) : undefined) ??
     (asked ? arrangedAnswer(model, asked) : answers.scenes[material?.sentence ?? material?.context]) ??
     answers.text;
   return text === undefined ? refusal(503, "No chat answer was arranged") : chat(model, text);
@@ -481,6 +502,8 @@ function answer(method, url, headers, body) {
       return ok(sceneRequests);
     case "GET /word-requests":
       return ok(wordRequests);
+    case "GET /duplicate-requests":
+      return ok(duplicateRequests);
     case "POST /reset":
       reset();
       return ok({});
@@ -495,6 +518,7 @@ function answer(method, url, headers, body) {
         scenePictures: { ...answers.scenePictures, ...body.scenePictures },
         refusals: { ...answers.refusals, ...body.refusals },
         drafts: [...answers.drafts, ...(body.drafts ?? [])],
+        duplicates: [...answers.duplicates, ...(body.duplicates ?? [])],
       };
       return ok({});
     case "POST /hold":

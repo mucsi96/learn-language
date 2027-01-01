@@ -62,7 +62,18 @@ export function findNoSpeakers(): Promise<void> {
   return post("control", { otherSpeakers: "UNCLEAR" });
 }
 
-/** Holds back chat answers from now on until they are released: of a model, to what is asked for, such as `hungarian` or `gender`, or about a text. */
+/** A new word and a card that a model takes for the same concept, each by its card identifier, and why. */
+export type DuplicatePair = { newWord: string; card: string; reason: string };
+
+/** Makes every chat model answer that exactly these are duplicates, or only `model`, by the provider's name for it. */
+export function answerDuplicates(duplicates: DuplicatePair[], model?: string): Promise<void> {
+  return post("control", { duplicates: [{ model, text: JSON.stringify({ duplicates }) }] });
+}
+
+/**
+ * Holds back chat answers from now on until they are released: of a model, to what is asked for, such as `hungarian`,
+ * `gender` or `duplicates`, or about a text.
+ */
 export function holdAnswers(name: string): Promise<void> {
   return post("hold", { name });
 }
@@ -121,7 +132,8 @@ export type Refusal = { status: number; body: object } | "no answer";
 /**
  * Has calls refused from now on with exactly `refusal`: those to a model or a voice, by the provider's name for it,
  * those to read a text or to draw a scene, those about a draft, by what is asked for, such as `hungarian` or `gender`, or by a text asked
- * about, or with the name `voices` those for the list of voices of the ElevenLabs account.
+ * about, with the name `duplicates` those for duplicates, or with the name `voices` those for the list of voices of the
+ * ElevenLabs account.
  */
 export function refuseWork(name: string, refusal: Refusal): Promise<void> {
   return post("control", { refusals: { [name]: refusal } });
@@ -270,6 +282,17 @@ export type WordRequest = { model: string; prompt: string; pictures: { mimeType:
 /** Every question for words in pictures the chat models were asked, one per model, in the order the requests came. */
 export async function wordRequests(): Promise<WordRequest[]> {
   return recorded<WordRequest>("word-requests");
+}
+
+/** A question for duplicates: who was asked, the new words and the cards to compare, and the whole prompt. */
+export type DuplicateRequest = { model: string; newWords: ComparedWord[]; cards: ComparedWord[]; prompt: string };
+
+/** What a question for duplicates tells of a new word or a card: a card can lack all but its identifier. */
+export type ComparedWord = { id: string; word?: string; hungarian?: string };
+
+/** Every question for duplicates the chat models were asked, one per model, in the order the requests came. */
+export async function duplicateRequests(): Promise<DuplicateRequest[]> {
+  return recorded<DuplicateRequest>("duplicate-requests");
 }
 
 /** What the mock recorded under `/<endpoint>`. */
