@@ -81,7 +81,41 @@ export type FoundWord = {
   cardId: string | null
 }
 
-/** Has AI find the words in areas of the source's pages, all of them together. */
+/** A card that a word found on a page can have. */
+export type SourceCard = {
+  id: string
+  /** The source it belongs to. */
+  sourceId: string
+}
+
+const sourceCardsKey = (sourceId: string) => ["source-page-cards", sourceId]
+
+/**
+ * The cards that count for the words found on the source's pages, by their
+ * identifier. They are read while `enabled`, and forgotten when the page viewer
+ * is left, so coming back never shows a card that is gone meanwhile.
+ */
+export function useSourceCards(sourceId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: sourceCardsKey(sourceId),
+    queryFn: async ({ signal }) => {
+      const query = new URLSearchParams({ sourceId })
+      const cards = await fetchApi<SourceCard[]>(
+        `/api/source-page/cards?${query}`,
+        { signal }
+      )
+      return new Map(cards.map((card) => [card.id, card]))
+    },
+    enabled,
+    gcTime: 0,
+  })
+}
+
+/**
+ * Has AI find the words in areas of the source's pages, all of them together. It
+ * has succeeded once the source's cards are read again, so one added meanwhile
+ * counts for the words.
+ */
 export function useFindWords(sourceId: string) {
   const queryClient = useQueryClient()
   return useMutation({
@@ -96,8 +130,13 @@ export function useFindWords(sourceId: string) {
       )
       return words
     },
-    // Words are also found when a provider refused to translate them or another model took over.
-    onSuccess: () => void refreshBillingIssues(queryClient),
+    onSuccess: () => {
+      // Words are also found when a provider refused to translate them or another model took over.
+      void refreshBillingIssues(queryClient)
+      return queryClient.invalidateQueries({
+        queryKey: sourceCardsKey(sourceId),
+      })
+    },
   })
 }
 

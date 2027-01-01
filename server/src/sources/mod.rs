@@ -299,6 +299,14 @@ fn reference_error(error: DieselError) -> AppError {
     }
 }
 
+/// Whether there is a source `source_id`.
+pub(crate) async fn exists(
+    conn: &mut AsyncPgConnection,
+    source_id: &str,
+) -> diesel::QueryResult<bool> {
+    Ok(store::find(conn, source_id).await?.is_some())
+}
+
 /// Whether the source `source_id` holds cards of `card_type`, or none when
 /// there is no such source.
 pub(crate) async fn holds_card_type(

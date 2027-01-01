@@ -2,6 +2,7 @@
 import { beforeEach, expect, test } from "vitest";
 import { aiRequests, answerWords, wordRequests } from "../ai.ts";
 import { getAccessToken, getReaderAccessToken } from "../auth.ts";
+import { createVocabularyCard } from "../cards.ts";
 import { createPdfSource, enableModels, rememberedCalls } from "../db.ts";
 import { textbook } from "../pdf-making.ts";
 import { pod } from "../pod.ts";
@@ -22,19 +23,28 @@ const foundAbfahrt = {
   examples: ["Vor der Abfahrt rufe ich an."],
 };
 
-/** Asks for words as the app does, from its own site, signed in with `token`. */
+/** The headers of a request from the app's own site, signed in with `token`. */
+const appHeaders = (token: string) => ({
+  authorization: `Bearer ${token}`,
+  "sec-fetch-site": "same-origin",
+  "sec-fetch-mode": "cors",
+  "sec-fetch-dest": "empty",
+  origin: pod.baseUrl,
+});
+
+/** Asks for words as the app does, signed in with `token`. */
 function findWords(request: object, token: string): Promise<Response> {
   return fetch(`${pod.baseUrl}/api/source-page/words`, {
     method: "POST",
-    headers: {
-      authorization: `Bearer ${token}`,
-      "content-type": "application/json",
-      "sec-fetch-site": "same-origin",
-      "sec-fetch-mode": "cors",
-      "sec-fetch-dest": "empty",
-      origin: pod.baseUrl,
-    },
+    headers: { ...appHeaders(token), "content-type": "application/json" },
     body: JSON.stringify(request),
+  });
+}
+
+/** Asks for the cards of a source as the app does, signed in with `token`. */
+function listCards(sourceId: string, token: string): Promise<Response> {
+  return fetch(`${pod.baseUrl}/api/source-page/cards?${new URLSearchParams({ sourceId })}`, {
+    headers: appHeaders(token),
   });
 }
 
@@ -121,4 +131,25 @@ test("refuses a request with one area that makes no sense", async () => {
   expect(await refused.json()).toEqual({ error: "Not found" });
   expect(await aiRequests()).toEqual([]);
   expect(await rememberedCalls()).toEqual([]);
+});
+
+test("refuses to list cards without permission to create decks", async () => {
+  await createVocabularyCard({ id: "abfahrt-indulas", word: "Abfahrt", hungarian: "indulás" });
+
+  const refused = await listCards("goethe-a1", await getReaderAccessToken());
+
+  expect(refused.status).toBe(403);
+  expect(await refused.json()).toEqual({ error: "Forbidden" });
+
+  const allowed = await listCards("goethe-a1", await getAccessToken());
+
+  expect(allowed.status).toBe(200);
+  expect(await allowed.json()).toEqual([{ id: "abfahrt-indulas", sourceId: "goethe-a1" }]);
+});
+
+test("refuses to list cards of an unknown source", async () => {
+  const refused = await listCards("no-such-source", await getAccessToken());
+
+  expect(refused.status).toBe(404);
+  expect(await refused.json()).toEqual({ error: "Not found" });
 });

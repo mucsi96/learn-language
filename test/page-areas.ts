@@ -7,8 +7,10 @@ import { makePdf, textbook } from "./pdf-making.ts";
 import { pictureContent } from "./pictures.ts";
 import { pageContent, pageText } from "./source-pages.ts";
 
-/** The description of a highlighted word. */
+/** The description of a highlighted word without a card. */
 export const noCard = "Card does not exist";
+/** The description of a highlighted word with a card. */
+export const existingCard = "Card exists";
 
 export const selectedArea = (page: Page, number: number) =>
   pageContent(page).getByRole("region", { name: `Selected area ${number}`, exact: true });
@@ -19,7 +21,10 @@ export const extractedRegions = (page: Page) =>
 export const confirmSelection = (page: Page) => page.getByRole("button", { name: /^Confirm selection/ });
 export const cancelSelection = (page: Page) => page.getByRole("button", { name: "Cancel selection", exact: true });
 export const loadingRegions = (page: Page) => page.getByRole("status", { name: "Loading regions", exact: true });
-/** The highlighted pieces of text, line by line. Playwright knows their role `mark`, but its types leave it out. */
+/** The link to the card of the word that the piece `text` stands for. */
+export const wordLink = (page: Page, text: string) =>
+  pageContent(page).getByRole("link", { name: text, exact: true });
+/** The highlighted pieces of text that are no links, line by line. Playwright knows their role `mark`, but its types leave it out. */
 export const highlighted = (page: Page) => pageContent(page).getByRole("mark" as Parameters<Page["getByRole"]>[0]);
 
 /** A place on the screen, in pixels. */

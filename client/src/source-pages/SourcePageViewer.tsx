@@ -55,7 +55,7 @@ export function SourcePageViewer({
     navigate(sourcePagePath(sourceId, 1, fileName))
   const isForVocabularyOnly =
     source?.cardTypes.length === 1 && source.cardTypes[0] === "VOCABULARY"
-  const { selected, confirmed, select, remove, cancel, confirm } =
+  const { selected, confirmed, isFinding, select, remove, cancel, confirm } =
     useSourceWords(sourceId)
   const [isFileRejected, setIsFileRejected] = useState(false)
   useKeptScrollPosition(shownPage !== undefined)
@@ -134,7 +134,7 @@ export function SourcePageViewer({
       {/* For the areas of all pages, so also while none is shown. */}
       <SelectionBar
         selectedCount={selected.length}
-        isFinding={confirmed.some(({ words }) => words === null)}
+        isFinding={isFinding}
         onCancel={cancel}
         onConfirm={confirm}
       />

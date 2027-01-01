@@ -1,11 +1,16 @@
-import type { FoundWord, Piece } from "./api"
+import type { FoundWord, Piece, SourceCard } from "./api"
 import { contains, type Area, type Point } from "./areas"
 
-/** Areas confirmed together, and the words found in them; `null` until they are. */
-export type ConfirmedAreas = { areas: Area[]; words: FoundWord[] | null }
+/** A found word with its card, if it has one. */
+export type WordWithCard = FoundWord & { card: SourceCard | null }
 
-/** What assistive technology says about a found word. */
+/** Areas confirmed together, and the words found in them; `null` until these can be shown. */
+export type ConfirmedAreas = { areas: Area[]; words: WordWithCard[] | null }
+
+/** What assistive technology says about a found word without a card. */
 export const noCard = "Card does not exist"
+/** What assistive technology says about a found word with a card. */
+export const existingCard = "Card exists"
 
 /** How far a text reaches above its baseline, in font sizes. */
 export const ascent = 0.95
@@ -15,7 +20,10 @@ export const ascent = 0.95
  * areas it belongs to that contain its text. Hints printed after the word, such
  * as the ending of its plural, don't count.
  */
-export function wordsFor(piece: Piece, confirmed: ConfirmedAreas[]): string[] {
+export function wordsFor(
+  piece: Piece,
+  confirmed: ConfirmedAreas[]
+): WordWithCard[] {
   const printed = piece.text
     .split(/[,/(-]/, 1)[0]
     .trim()
@@ -25,9 +33,11 @@ export function wordsFor(piece: Piece, confirmed: ConfirmedAreas[]): string[] {
   const words = confirmed
     .filter(({ areas }) => areas.some((area) => contains(area, corner)))
     .flatMap(({ words }) => words ?? [])
-    .map(({ word }) => word)
-    .filter((word) => word.toLowerCase().includes(printed))
-  return [...new Set(words)]
+    .filter(({ word }) => word.toLowerCase().includes(printed))
+  return words.filter(
+    ({ word }, index) =>
+      words.findIndex((other) => other.word === word) === index
+  )
 }
 
 /** The corner above the start of the text, as seen by who reads it, so it turns with the text. */
