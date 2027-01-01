@@ -1,7 +1,8 @@
 //! Reading the pages of a PDF source: the text of one page, each piece where it
-//! is printed, and the words that chat models find in areas of it.
+//! is printed, the words that chat models find in areas of it, and the cards such
+//! words can have.
 
-use axum::routing::post;
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use tokio::task::spawn_blocking;
@@ -11,7 +12,7 @@ use crate::auth::CreateDeck;
 use crate::db::DbConn;
 use crate::error::AppError;
 use crate::extract;
-use crate::{documents, sources};
+use crate::{cards, documents, sources};
 
 mod pdf_page;
 mod pieces;
@@ -25,6 +26,7 @@ pub fn routes() -> Router<AppState> {
     // lets a link on another site open a GET route, but never a POST route.
     Router::new()
         .route("/source-page", post(read))
+        .route("/source-page/cards", get(list_cards))
         .route("/source-page/words", post(words::find))
 }
 
@@ -73,6 +75,40 @@ async fn read(
     let source_page = spawn_blocking(move || extract_page(document.file_name, pdf, page)).await??;
     sources::remember_page(&mut conn, &id, document.id, source_page.page).await?;
     Ok(Json(source_page))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CardsQuery {
+    /// The source's identifier, which may be empty.
+    source_id: String,
+}
+
+/// A card that a word found on the source's pages can have.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SourceCard {
+    id: String,
+    /// The source it belongs to.
+    source_id: String,
+}
+
+/// Every card that counts for the words found on the source's pages, in no
+/// particular order. An unknown source is not found.
+async fn list_cards(
+    _: CreateDeck,
+    DbConn(mut conn): DbConn,
+    extract::Query(CardsQuery { source_id }): extract::Query<CardsQuery>,
+) -> Result<Json<Vec<SourceCard>>, AppError> {
+    if !sources::exists(&mut conn, &source_id).await? {
+        return Err(AppError::NotFound);
+    }
+    let cards = cards::store::in_source(&mut conn, &source_id)
+        .await?
+        .into_iter()
+        .map(|(id, source_id)| SourceCard { id, source_id })
+        .collect();
+    Ok(Json(cards))
 }
 
 impl From<Unreadable> for AppError {

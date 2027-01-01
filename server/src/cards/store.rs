@@ -290,6 +290,19 @@ pub async fn list(
         .await
 }
 
+/// The identifier and source of every card of the source, whatever its type and
+/// readiness, in no particular order.
+pub async fn in_source(
+    conn: &mut AsyncPgConnection,
+    source_id: &str,
+) -> diesel::QueryResult<Vec<(String, String)>> {
+    cards::table
+        .filter(cards::source_id.eq(source_id))
+        .select((cards::id, cards::source_id))
+        .load(conn)
+        .await
+}
+
 /// Saves `card`: a new id becomes a draft that has never been studied, due at
 /// `now` (UTC); an id the same source already has for a card of the same type
 /// gets the new content and keeps everything else. Returns false, writing

@@ -1,11 +1,19 @@
 import { cn } from "cn"
+import { cardPagePath } from "@/cards/api"
+import { AppLink } from "@/components/nav-link"
 import type { Piece, SourcePage } from "./api"
 import { isOnPage, type PlacedArea } from "./areas"
-import { ascent, noCard, wordsFor } from "./found-words"
+import {
+  ascent,
+  existingCard,
+  noCard,
+  wordsFor,
+  type WordWithCard,
+} from "./found-words"
 import { PageArea } from "./PageArea"
 import { SeveralWords } from "./SeveralWords"
-import type { ConfirmedRequest } from "./source-words"
 import { useAreaDrag } from "./useAreaDrag"
+import type { ShownRequest } from "./useSourceWords"
 
 /**
  * The text of a page, each piece framed and where it is printed. An SVG scales
@@ -23,7 +31,7 @@ export function PageContent({
 }: {
   page: SourcePage
   selected: PlacedArea[]
-  confirmed: ConfirmedRequest[]
+  confirmed: ShownRequest[]
   offersSelecting: boolean
   onSelect: (area: PlacedArea) => void
   onRemove: (area: PlacedArea) => void
@@ -90,18 +98,45 @@ const descent = 0.3
 /** The space between the text and the frame's sides, in font sizes. */
 const padding = 0.2
 
+/** What a piece stands for: no found word, one without a card, one with a card, or several. */
+type PieceKind = "plain" | "word" | "card" | "several"
+
+const kindOf = (words: WordWithCard[]): PieceKind => {
+  if (words.length === 0) return "plain"
+  if (words.length > 1) return "several"
+  return words[0].card ? "card" : "word"
+}
+
+/** The colours of a piece. The frame of one that can be clicked is filled. */
+const coloursOf: Record<PieceKind, { frame: string; text: string }> = {
+  plain: { frame: "fill-none stroke-border", text: "fill-foreground" },
+  word: { frame: "fill-none stroke-warn", text: "fill-warn-soft" },
+  card: {
+    frame: "fill-success/20 stroke-success-soft",
+    text: "fill-success-soft",
+  },
+  several: { frame: "fill-warn/20 stroke-warn", text: "fill-warn-soft" },
+}
+
 /**
  * A piece of text, highlighted when it stands for any of the found `words`. One
- * that stands for several is a button that lists them.
+ * that stands for several is a button that lists them, and one that stands for a
+ * single word with a card is a link to it.
  */
-function PrintedPiece({ piece, words }: { piece: Piece; words: string[] }) {
+function PrintedPiece({
+  piece,
+  words,
+}: {
+  piece: Piece
+  words: WordWithCard[]
+}) {
   const { text, x, y, width, size, angle } = piece
-  const isFound = words.length > 0
-  const isButton = words.length > 1
-  const group = {
-    transform: `translate(${x} ${y}) rotate(${angle})`,
-    className: isButton ? "group cursor-pointer outline-none" : "cursor-auto",
-  }
+  const kind = kindOf(words)
+  const card = kind === "card" ? words[0].card : null
+  const colours = coloursOf[kind]
+  const isClickable = kind === "several" || kind === "card"
+  const transform = `translate(${x} ${y}) rotate(${angle})`
+  const clickable = "group cursor-pointer outline-none"
   const printed = (
     <>
       <rect
@@ -113,10 +148,9 @@ function PrintedPiece({ piece, words }: { piece: Piece; words: string[] }) {
         // Also where it is not painted, so a drag from inside the frame starts on the text.
         pointerEvents="all"
         className={cn(
-          isButton
-            ? "fill-warn/20 group-focus-visible:stroke-ring group-focus-visible:stroke-2"
-            : "fill-none",
-          isFound ? "stroke-warn" : "stroke-border"
+          colours.frame,
+          isClickable &&
+            "group-focus-visible:stroke-ring group-focus-visible:stroke-2"
         )}
       />
       {/* Squeezed or stretched to its printed width, so columns never overlap in the app's typeface. */}
@@ -124,19 +158,41 @@ function PrintedPiece({ piece, words }: { piece: Piece; words: string[] }) {
         fontSize={size}
         textLength={width}
         lengthAdjust="spacingAndGlyphs"
-        {...(isFound &&
-          !isButton && { role: "mark", "aria-description": noCard })}
-        className={isFound ? "fill-warn-soft" : "fill-foreground"}
+        {...(kind === "word" && {
+          role: "mark",
+          "aria-description": noCard,
+        })}
+        className={colours.text}
       >
         {text}
       </text>
     </>
   )
-  return isButton ? (
-    <SeveralWords text={text} words={words} {...group}>
-      {printed}
-    </SeveralWords>
-  ) : (
-    <g {...group}>{printed}</g>
+  if (kind === "several") {
+    return (
+      <SeveralWords
+        text={text}
+        words={words.map(({ word }) => word)}
+        transform={transform}
+        className={clickable}
+      >
+        {printed}
+      </SeveralWords>
+    )
+  }
+  return (
+    <g transform={transform} className="cursor-auto">
+      {card ? (
+        <AppLink
+          href={cardPagePath(card.sourceId, card.id)}
+          aria-description={existingCard}
+          className={clickable}
+        >
+          {printed}
+        </AppLink>
+      ) : (
+        printed
+      )}
+    </g>
   )
 }

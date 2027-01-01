@@ -15,7 +15,10 @@ const piece = (text: string, place: Partial<Piece> = {}): Piece => ({
 const around = { left: 80, top: 80, right: 200, bottom: 120 }
 
 const found = (...words: string[]) =>
-  words.map((word) => ({ word, cardId: null }))
+  words.map((word) => ({ word, cardId: null, card: null }))
+
+const textsFor = (...args: Parameters<typeof wordsFor>) =>
+  wordsFor(...args).map(({ word }) => word)
 
 describe("wordsFor", () => {
   it.each([
@@ -32,7 +35,7 @@ describe("wordsFor", () => {
   ])("%s stands for %j", (text, expected) => {
     const words = found("aber", "das Angebot", "fahren", "abfahren")
 
-    expect(wordsFor(piece(text), [{ areas: [around], words }])).toEqual(
+    expect(textsFor(piece(text), [{ areas: [around], words }])).toEqual(
       expected
     )
   })
@@ -43,7 +46,7 @@ describe("wordsFor", () => {
       { areas: [around], words: found("fahren", "abfahren") },
     ]
 
-    expect(wordsFor(piece("fahren"), confirmed)).toEqual(["fahren", "abfahren"])
+    expect(textsFor(piece("fahren"), confirmed)).toEqual(["fahren", "abfahren"])
   })
 
   it("leaves out words of other areas and those still being found", () => {
@@ -53,7 +56,7 @@ describe("wordsFor", () => {
       { areas: [around], words: null },
     ]
 
-    expect(wordsFor(piece("aber"), confirmed)).toEqual([])
+    expect(textsFor(piece("aber"), confirmed)).toEqual([])
   })
 
   // The corner is 9.5 points from the start of the baseline.
@@ -65,6 +68,6 @@ describe("wordsFor", () => {
   ])("finds the corner of a text turned by %i degrees", (angle, corner) => {
     const confirmed = [{ areas: [corner], words: found("aber") }]
 
-    expect(wordsFor(piece("aber", { angle }), confirmed)).toEqual(["aber"])
+    expect(textsFor(piece("aber", { angle }), confirmed)).toEqual(["aber"])
   })
 })
