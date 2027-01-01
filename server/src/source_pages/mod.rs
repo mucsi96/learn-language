@@ -1,7 +1,7 @@
 //! Reading the pages of a source. A page of an image collection is an image. A page of
-//! a PDF is its text, each piece where it is printed, with the words or sentences that
-//! chat models find in areas of it, the cards these have or get, the cards that words
-//! may be duplicates of, and the areas that cards were created from.
+//! a PDF is its text, each piece where it is printed, with the areas that cards were
+//! created from. Chat models find words or sentences in areas of either, which have or
+//! get cards, and words may be duplicates of other cards.
 
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -21,8 +21,10 @@ use crate::extract;
 use crate::sources::CardType;
 use crate::{cards, documents, sources};
 
+mod area;
 mod areas;
 mod duplicates;
+mod page_image;
 mod pdf_page;
 mod pieces;
 mod sentence_cards;
@@ -30,7 +32,9 @@ mod sentences;
 mod word_cards;
 mod words;
 
-use pdf_page::{Area, PdfPage, Undrawable, Unreadable};
+use area::Area;
+use page_image::Uncuttable;
+use pdf_page::{PdfPage, Undrawable, Unreadable};
 use pieces::Piece;
 
 pub fn routes() -> Router<AppState> {
@@ -267,6 +271,17 @@ impl From<Undrawable> for AppError {
             Undrawable::NoSuchPage => Self::Invalid("The PDF has no such page".into()),
             Undrawable::OutsidePage => Self::Invalid("An area reaches beyond its page".into()),
         }
+    }
+}
+
+impl From<Uncuttable> for AppError {
+    fn from(reason: Uncuttable) -> Self {
+        let message = match reason {
+            Uncuttable::Unreadable => "The file is not a readable picture",
+            Uncuttable::TooLarge => "The picture is too large to be read",
+            Uncuttable::OutsidePicture => "An area reaches beyond its page",
+        };
+        Self::Invalid(message.into())
     }
 }
 

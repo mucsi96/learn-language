@@ -42,6 +42,25 @@ pub async fn image_on(
         .optional()
 }
 
+/// The picture of the page image `id`, if that is the image on the page `page` of the
+/// source `source_id`.
+pub async fn image_content(
+    conn: &mut AsyncPgConnection,
+    source_id: &str,
+    page: i32,
+    id: i32,
+) -> diesel::QueryResult<Option<Vec<u8>>> {
+    documents::table
+        .find(id)
+        .filter(documents::source_id.eq(source_id))
+        .filter(documents::page_number.eq(page))
+        .filter(documents::image_data.is_not_null())
+        .select(documents::image_data.assume_not_null())
+        .first(conn)
+        .await
+        .optional()
+}
+
 /// An image that has just been added, with the page it became.
 #[derive(Serialize)]
 pub struct AddedImage {

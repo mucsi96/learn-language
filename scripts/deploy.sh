@@ -50,7 +50,9 @@ helm show chart mucsi96/static-client-app --version "$staticClientAppChartVersio
 echo "Deploying server: $SERVER_IMAGE using rust-app chart $serverChartVersion"
 
 # 16Mi leaves room for the database pool, the OIDC key cache and request
-# buffers; 10m matches the chart default. The limits bound the process, and
+# buffers; 10m matches the chart default. The limits bound the process. 512Mi
+# leaves room to decode a page image of up to 150 MB and to turn it, which takes
+# as much again (MAX_DECODED_LEN in server/src/source_pages/page_image.rs).
 # 500m keeps a busy request from taking the node while leaving startup
 # unthrottled in practice. Measure the idle pod with `kubectl top` after the
 # first deploy and resize from there. Set the CPU limit to a real value, never
@@ -72,7 +74,7 @@ helm upgrade "$SERVER_RELEASE_NAME" mucsi96/rust-app \
     --set health.readinessPath=/readyz \
     --set resources.requests.memory=16Mi \
     --set resources.requests.cpu=10m \
-    --set resources.limits.memory=128Mi \
+    --set resources.limits.memory=512Mi \
     --set resources.limits.cpu=500m \
     --wait
 

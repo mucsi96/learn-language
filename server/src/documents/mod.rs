@@ -18,7 +18,9 @@ mod images;
 mod store;
 
 pub use areas::{AreaOnPage, RememberedArea, areas_on, remember_areas};
-pub use images::{AddedImage, PageImage, add_image, check_image_name, delete_image, image_on};
+pub use images::{
+    AddedImage, PageImage, add_image, check_image_name, delete_image, image_content, image_on,
+};
 pub use store::{Document, attach, content, file_exists, of_source, save_file};
 
 /// The largest PDF or picture that is taken, in bytes.

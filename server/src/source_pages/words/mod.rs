@@ -4,10 +4,8 @@ use axum::Json;
 use axum::extract::State;
 use futures_util::future;
 use serde::{Deserialize, Serialize};
-use tokio::task::spawn_blocking;
 
-use super::areas::{self, SelectedArea, Selection};
-use super::pdf_page;
+use super::areas::{self, SelectedArea};
 use crate::ai::AiClient;
 use crate::auth::CreateDeck;
 use crate::chat_answers;
@@ -74,7 +72,7 @@ pub async fn find(
     extract::Json(request): extract::Json<WordsRequest>,
 ) -> Result<Json<WordsAnswer>, AppError> {
     let WordsRequest { source_id, areas } = request;
-    let Selection { pdfs, areas, .. } = areas::locate(&mut conn, &source_id, areas).await?;
+    let selection = areas::locate(&mut conn, &source_id, areas).await?;
     let models = super::extraction_models(&mut conn).await?;
     let layout = sources::word_layout(&mut conn, &source_id)
         .await?
@@ -83,7 +81,7 @@ pub async fn find(
         ))?;
     // Returned to the pool: a connection is not kept while the models think.
     drop(conn);
-    let pictures = spawn_blocking(move || pdf_page::pictures(pdfs, &areas)).await??;
+    let pictures = selection.pictures().await?;
     let question = question::question(pictures, layout);
     let answer = chat_answers::best_answer(
         &ai,

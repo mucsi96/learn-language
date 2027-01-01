@@ -996,6 +996,15 @@ export async function pageImages(sourceId: string): Promise<{ page: number; file
   return rows;
 }
 
+/** The identifier of the image on the page `page` of the source `sourceId`. */
+export async function pageImageId(sourceId: string, page: number): Promise<number> {
+  const { rows } = await pool.query<{ id: number }>(
+    `SELECT id FROM learn_language.documents WHERE source_id = $1 AND page_number = $2`,
+    [sourceId, page],
+  );
+  return rows[0].id;
+}
+
 /** The edges of an area of a page, in points from the page's top left corner. */
 export type AreaEdges = { left: number; top: number; right: number; bottom: number };
 
