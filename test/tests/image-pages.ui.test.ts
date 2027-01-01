@@ -1,6 +1,14 @@
 // The pages of image collections in the page viewer.
 import type { Page } from "@playwright/test";
-import { edges, heightToWidth, holdBack, hueOf, pictureColor } from "../app.ts";
+import {
+  edges,
+  expectNoSidewaysScrolling,
+  expectWithinScreenWidth,
+  heightToWidth,
+  holdBack,
+  hueOf,
+  pictureColor,
+} from "../app.ts";
 import { createVocabularyCard } from "../cards.ts";
 import {
   addPageImage,
@@ -12,9 +20,16 @@ import {
   lastVisited,
 } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
-import { createArbeitsblatt, createTwoPageArbeitsblatt, dropText, dropZone, picture } from "../page-images.ts";
+import {
+  createArbeitsblatt,
+  createTwoPageArbeitsblatt,
+  deleteImage,
+  dropText,
+  dropZone,
+  picture,
+} from "../page-images.ts";
 import { pdfSaying } from "../pdf-making.ts";
-import { bluePicture, redAboveBlue, redPicture, sidewaysPhoto, yellowPicture } from "../pictures.ts";
+import { bluePicture, hugePicture, redAboveBlue, redPicture, sidewaysPhoto, yellowPicture } from "../pictures.ts";
 import { restart } from "../pod.ts";
 import {
   documentChoice,
@@ -27,6 +42,7 @@ import {
   pageField,
   pageText,
   previousPage,
+  viewAllCards,
 } from "../source-pages.ts";
 
 const page1 = "/sources/arbeitsblatt/pages/1";
@@ -34,6 +50,64 @@ const page1 = "/sources/arbeitsblatt/pages/1";
 /** The colours in the middle of the upper and of the lower half of a picture. */
 const colorsOfHalves = (page: Page, fileName: string) =>
   Promise.all([0.25, 0.75].map((y) => pictureColor(picture(page, fileName), { x: 0.5, y })));
+
+test("Pages opens a page image with its controls", async ({ page }) => {
+  await createArbeitsblatt({ fileName: "eins.png", data: redPicture.png });
+
+  await openPages(page, "Arbeitsblatt");
+
+  await expect(page.getByRole("heading", { level: 1, name: "Arbeitsblatt", exact: true })).toBeVisible();
+  await expect(picture(page, "eins.png")).toBeVisible();
+  await expect(pageField(page)).toHaveValue("1");
+  await expect(page).toHaveTitle("1 / arbeitsblatt | Learn language");
+  const main = page.getByRole("main");
+  const controls = main
+    .getByRole("link")
+    .or(main.getByRole("spinbutton"))
+    .or(main.getByRole("button"))
+    .or(main.getByRole("combobox"));
+  // So neither "Document" nor "Add PDF document" is among them.
+  await expect(controls).toHaveCount(5);
+  const names = ["Previous page", "Page", "Next page", "View all cards", "Delete image"];
+  for (const [index, name] of names.entries()) {
+    await expect(controls.nth(index)).toBeVisible();
+    await expect(controls.nth(index)).toHaveAccessibleName(name);
+  }
+  await expect(viewAllCards(page)).toHaveText("Cards");
+});
+
+test("a page without an image cannot be deleted", async ({ page }) => {
+  await createArbeitsblatt();
+
+  await openPages(page, "Arbeitsblatt");
+
+  await expect(dropZone(page)).toBeVisible();
+  await expect(pageField(page)).toHaveValue("1");
+  await expect(viewAllCards(page)).toBeVisible();
+  await expect(deleteImage(page)).toHaveCount(0);
+});
+
+test("pages with and without an image fit a phone screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await createArbeitsblatt({ fileName: "eins.png", data: hugePicture().png });
+
+  await page.goto(page1);
+
+  await expectWithinScreenWidth(page, [
+    picture(page, "eins.png"),
+    previousPage(page),
+    pageField(page),
+    nextPage(page),
+    viewAllCards(page),
+    deleteImage(page),
+  ]);
+  await expectNoSidewaysScrolling(page);
+
+  await nextPage(page).click();
+
+  await expectWithinScreenWidth(page, [dropZone(page)]);
+  await expectNoSidewaysScrolling(page);
+});
 
 test("shows the whole picture in its proportions", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });

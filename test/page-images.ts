@@ -14,6 +14,9 @@ export const dropText = (page: Page) =>
   dropZone(page).getByText("Drag and drop an image here or browse", { exact: true });
 export const browseButton = (page: Page) => dropZone(page).getByRole("button", { name: "browse", exact: true });
 
+/** Shown only on a page with an image. */
+export const deleteImage = (page: Page) => page.getByRole("button", { name: "Delete image", exact: true });
+
 const asUpload = ({ fileName, data }: PageImageFile) => ({
   name: fileName,
   // The browser tells the type by the ending of the name; the product does not use it.

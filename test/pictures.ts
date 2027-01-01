@@ -55,6 +55,9 @@ export const redAboveBlue = {
   lower: bluePicture.color,
 };
 
+/** A picture as large as a page scanned in detail, 2000 pixels wide and 3000 pixels high. */
+export const hugePicture = () => solidPicture(160, 0, 200, 2000, 3000);
+
 /** A GIF of a single pixel, whose colour is `color`. */
 function gif(color: Rgb): Buffer {
   return Buffer.concat([

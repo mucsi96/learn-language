@@ -46,3 +46,24 @@ pub async fn add(
         .await?;
     Ok((StatusCode::CREATED, Json(added)))
 }
+
+#[derive(Deserialize)]
+pub struct RemoveImageQuery {
+    /// The source that loses the image.
+    id: String,
+    page: i32,
+}
+
+/// Deletes the image of a page for good. The page is empty then, and the other pages
+/// keep their numbers.
+pub async fn remove(
+    _: CreateDeck,
+    DbConn(mut conn): DbConn,
+    extract::Query(RemoveImageQuery { id, page }): extract::Query<RemoveImageQuery>,
+) -> Result<StatusCode, AppError> {
+    if documents::delete_image(&mut conn, &id, page).await? {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(AppError::NotFound)
+    }
+}

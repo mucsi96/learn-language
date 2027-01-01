@@ -36,7 +36,9 @@ pub fn routes() -> Router<AppState> {
         )
         .route(
             "/source-image",
-            post(page_images::add).layer(DefaultBodyLimit::max(documents::MAX_FILE_LEN)),
+            post(page_images::add)
+                .delete(page_images::remove)
+                .layer(DefaultBodyLimit::max(documents::MAX_FILE_LEN)),
         )
 }
 

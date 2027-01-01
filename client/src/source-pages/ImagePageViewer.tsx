@@ -1,9 +1,15 @@
 import { useRef, useState } from "react"
+import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { navigate } from "@/lib/location"
 import { reportFailure } from "@/lib/query-client"
 import { isImageFile } from "@/sources/api"
-import { sourcePagePath, useAddPageImage, type ImagePage } from "./api"
+import {
+  sourcePagePath,
+  useAddPageImage,
+  useDeletePageImage,
+  type ImagePage,
+} from "./api"
 import { ImageDropzone } from "./ImageDropzone"
 import { PageImage } from "./PageImage"
 import { PageViewerFrame } from "./PageViewerFrame"
@@ -11,7 +17,7 @@ import { PageViewerFrame } from "./PageViewerFrame"
 /**
  * A page of an image collection and the way to the pages around it. There is no
  * last page, so the learner can go on to an empty one after the last image and add
- * another there.
+ * another there. The image of a page can be deleted, which leaves the page empty.
  * `page` is `undefined` while it `isLoading` and when it could not be read.
  */
 export function ImagePageViewer({
@@ -39,6 +45,10 @@ export function ImagePageViewer({
   // Kept here, as the learner may turn to a page with an image during an upload.
   const upload = useAddPageImage(sourceId)
   const [rejected, setRejected] = useState(false)
+  const deletion = useDeletePageImage(sourceId)
+
+  // The keyboard must not start again at the top when the button used is gone.
+  const focusPageArea = () => pageArea.current?.focus({ preventScroll: true })
 
   function add(file: File) {
     // A dropped file has not passed the file input's `accept`, and a file
@@ -57,9 +67,18 @@ export function ImagePageViewer({
         // The page open by now, which need not be the one the image was added on.
         if (window.location.pathname !== path) navigate(path)
       },
-      // "browse" went away with the upload, and the keyboard must not start again
-      // at the top.
-      onSettled: () => pageArea.current?.focus({ preventScroll: true }),
+      // "browse" went away with the upload.
+      onSettled: focusPageArea,
+    })
+  }
+
+  function deleteImage(shown: ImagePage, button: HTMLElement) {
+    deletion.mutate(shown.page, {
+      onSuccess: () => {
+        // The learner may have gone on to another control meanwhile.
+        const focused = document.activeElement
+        if (focused === button || focused === document.body) focusPageArea()
+      },
     })
   }
 
@@ -71,6 +90,21 @@ export function ImagePageViewer({
       pathOfPage={(number) => sourcePagePath(sourceId, number)}
       isLoading={isLoading || (!!image && outcome === undefined)}
       isPageShown={outcome === "loaded"}
+      controlsAfter={
+        page &&
+        image && (
+          <Button
+            variant="outline"
+            disabled={deletion.isPending}
+            // So that the focus stays.
+            focusableWhenDisabled
+            className="aria-disabled:opacity-50"
+            onClick={(event) => deleteImage(page, event.currentTarget)}
+          >
+            Delete image
+          </Button>
+        )
+      }
     >
       {upload.isPending && (
         <Spinner aria-label="Uploading" className="size-6 self-center" />

@@ -1,12 +1,14 @@
-// Adding page images to an image collection in the page viewer.
-import type { Page } from "@playwright/test";
+// Adding page images to an image collection and deleting them in the page viewer.
+import type { Locator, Page } from "@playwright/test";
 import { holdBack, hueOf, pictureColor } from "../app.ts";
-import { createImageCollection, pageImages } from "../db.ts";
+import { createVocabularyCard } from "../cards.ts";
+import { cardIds, createImageCollection, pageImages } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import {
   browseButton,
   createArbeitsblatt,
   createTwoPageArbeitsblatt,
+  deleteImage,
   dropImages,
   dropText,
   dropZone,
@@ -23,7 +25,7 @@ import {
   yellowGif,
   yellowPicture,
 } from "../pictures.ts";
-import { goToPage, nextPage, pageContent, pageField } from "../source-pages.ts";
+import { goToPage, loadingPage, nextPage, pageContent, pageField, previousPage } from "../source-pages.ts";
 
 const page1 = "/sources/arbeitsblatt/pages/1";
 const eins = { fileName: "eins.png", data: redPicture.png };
@@ -36,12 +38,18 @@ const uploading = (page: Page) => page.getByRole("status", { name: "Uploading", 
 const problem = (page: Page) => dropZone(page).getByRole("alert");
 const notifications = (page: Page) => page.getByRole("region", { name: /^Notifications/ }).getByRole("listitem");
 
-/** Lets the next upload of an image fail. */
-const failNextUpload = (page: Page) =>
+/** Lets the next upload or deletion of an image fail. */
+const failNextChange = (page: Page) =>
   page.route(
     "**/api/source-image?*",
     (route) => route.fulfill({ status: 503, json: { error: "Service unavailable" } }),
     { times: 1 },
+  );
+
+/** Whether the keyboard goes on from `part` of the page or from right around it, and not from the top of the app. */
+const isFocusAround = (part: Locator) =>
+  part.evaluate(
+    (element) => document.activeElement !== document.body && Boolean(document.activeElement?.contains(element)),
   );
 
 test("adds an image with browse", async ({ page }) => {
@@ -59,11 +67,7 @@ test("adds an image with browse", async ({ page }) => {
   expect(await pictureColor(picture(page, "test-image.png"))).toBe(greenPicture.color);
   await expect(dropZone(page)).toHaveCount(0);
   // The keyboard goes on from the page, as "browse" is gone.
-  expect(
-    await pageContent(page).evaluate(
-      (content) => document.activeElement !== document.body && document.activeElement?.contains(content),
-    ),
-  ).toBe(true);
+  expect(await isFocusAround(pageContent(page))).toBe(true);
   expect(loads).toBe(0);
   expect(await pageImages("upload-image-source")).toEqual([{ page: 1, fileName: "test-image.png" }]);
 });
@@ -153,7 +157,7 @@ test("only the outcome of the last choice is shown", async ({ page }) => {
   await pickImage(page, notes);
   await expect(problem(page)).toHaveText(onlyImages);
 
-  await failNextUpload(page);
+  await failNextChange(page);
   await dropImages(page, eins);
 
   await expect(problem(page)).toHaveText("Upload failed");
@@ -195,7 +199,7 @@ test("adds a photo of 9 MB", async ({ page }) => {
 test("a failed upload can be tried again", async ({ page }) => {
   await createArbeitsblatt();
   await page.goto(page1);
-  await failNextUpload(page);
+  await failNextChange(page);
 
   await pickImage(page, eins);
 
@@ -238,4 +242,153 @@ test("another source can have an image of the same name", async ({ page }) => {
 
   await expect(picture(page, "image.png")).toBeVisible();
   expect(await pictureColor(picture(page, "image.png"))).toBe(redPicture.color);
+});
+
+test("two images of the same name stay apart", async ({ page }) => {
+  await createArbeitsblatt({ fileName: "image.png", data: redPicture.png });
+  await page.goto("/sources/arbeitsblatt/pages/2");
+
+  await pickImage(page, { fileName: "image.png", data: bluePicture.png });
+
+  await expect(picture(page, "image.png")).toBeVisible();
+  await expect(pageField(page)).toHaveValue("2");
+  expect(await pictureColor(picture(page, "image.png"))).toBe(bluePicture.color);
+
+  await previousPage(page).click();
+
+  await expect(pageField(page)).toHaveValue("1");
+  await expect(picture(page, "image.png")).toBeVisible();
+  expect(await pictureColor(picture(page, "image.png"))).toBe(redPicture.color);
+
+  await nextPage(page).click();
+  await expect(pageField(page)).toHaveValue("2");
+  await deleteImage(page).click();
+  await expect(dropZone(page)).toBeVisible();
+  await previousPage(page).click();
+
+  await expect(picture(page, "image.png")).toBeVisible();
+  expect(await pictureColor(picture(page, "image.png"))).toBe(redPicture.color);
+});
+
+test("deletes an image without asking", async ({ page }) => {
+  await createImageCollection({
+    id: "delete-image-source",
+    name: "Delete Image Source",
+    images: [{ fileName: "test-image.png", data: greenPicture.png }],
+  });
+  await page.goto("/sources/delete-image-source/pages/1");
+  await expect(pageContent(page)).toBeVisible();
+  let loads = 0;
+  page.on("load", () => loads++);
+
+  await deleteImage(page).press("Enter");
+
+  await expect(dropZone(page)).toBeVisible();
+  await expect(page.getByRole("dialog").or(page.getByRole("alertdialog"))).toHaveCount(0);
+  await expect(deleteImage(page)).toHaveCount(0);
+  await expect(pageContent(page)).toHaveCount(0);
+  // The keyboard goes on from the page, as "Delete image" is gone.
+  await expect.poll(() => isFocusAround(dropZone(page))).toBe(true);
+  expect(loads).toBe(0);
+  expect(await pageImages("delete-image-source")).toEqual([]);
+});
+
+test("deleting leaves the other pages and the cards", async ({ page }) => {
+  await createArbeitsblatt(eins, zwei, { fileName: "drei.png", data: yellowPicture.png });
+  await createVocabularyCard({
+    id: "lernen-tanulni",
+    sourceId: "arbeitsblatt",
+    sourcePageNumber: 2,
+    word: "lernen",
+    hungarian: "tanulni",
+  });
+  await page.goto("/sources/arbeitsblatt/pages/2");
+  await expect(picture(page, "zwei.png")).toBeVisible();
+
+  await deleteImage(page).click();
+
+  await expect(dropZone(page)).toBeVisible();
+  await expect(pageField(page)).toHaveValue("2");
+  expect(await cardIds("arbeitsblatt")).toEqual(["lernen-tanulni"]);
+
+  await goToPage(page, "1");
+
+  await expect(picture(page, "eins.png")).toBeVisible();
+
+  await goToPage(page, "3");
+
+  await expect(picture(page, "drei.png")).toBeVisible();
+
+  await goToPage(page, "2");
+  await pickImage(page, { fileName: "vier.png", data: greenPicture.png });
+
+  await expect(picture(page, "vier.png")).toBeVisible();
+  await expect(pageField(page)).toHaveValue("4");
+});
+
+test("a deleted last image is replaced by another", async ({ page }) => {
+  await createTwoPageArbeitsblatt(2);
+  await page.goto("/sources/arbeitsblatt/pages/2");
+
+  await deleteImage(page).click();
+  await pickImage(page, { fileName: "besser.png", data: greenPicture.png });
+
+  await expect(picture(page, "besser.png")).toBeVisible();
+  expect(await pictureColor(picture(page, "besser.png"))).toBe(greenPicture.color);
+  await expect(picture(page, "zwei.png")).toHaveCount(0);
+  await expect(pageField(page)).toHaveValue("2");
+
+  await page.reload();
+
+  await expect(picture(page, "besser.png")).toBeVisible();
+  expect(await pictureColor(picture(page, "besser.png"))).toBe(greenPicture.color);
+});
+
+test("a failed deletion keeps the picture", async ({ page }) => {
+  await createArbeitsblatt(eins);
+  await page.goto(page1);
+  await expect(picture(page, "eins.png")).toBeVisible();
+  await failNextChange(page);
+
+  await deleteImage(page).click();
+
+  await expect(notifications(page)).toHaveText(/^An error occurred\.\s*Service unavailable$/);
+  await expect(picture(page, "eins.png")).toBeVisible();
+  await expect(deleteImage(page)).toBeEnabled();
+  await expect(deleteImage(page)).toBeFocused();
+  expect(await pageImages("arbeitsblatt")).toEqual([{ page: 1, fileName: "eins.png" }]);
+});
+
+test("turning the page during a deletion keeps the focus on the control used", async ({ page }) => {
+  await createTwoPageArbeitsblatt(1);
+  await page.goto(page1);
+  const finishDeletion = await holdBack(page, "**/api/source-image?*");
+  await deleteImage(page).click();
+  await expect(deleteImage(page)).toBeDisabled();
+
+  await nextPage(page).click();
+  await expect(picture(page, "zwei.png")).toBeVisible();
+  finishDeletion();
+
+  await expect(deleteImage(page)).toBeEnabled();
+  await expect(picture(page, "zwei.png")).toBeVisible();
+  await expect(nextPage(page)).toBeFocused();
+  expect(await pageImages("arbeitsblatt")).toEqual([{ page: 2, fileName: "zwei.png" }]);
+});
+
+test("a file that is not readable is reported and can be deleted", async ({ page }) => {
+  await createArbeitsblatt();
+  await page.goto(page1);
+
+  await pickImage(page, { fileName: "kaputt.png", data: Buffer.from("no picture") });
+
+  await expect(notifications(page)).toHaveText(/^An error occurred\./);
+  await expect(page.getByRole("main").getByRole("img")).toHaveCount(0);
+  await expect(loadingPage(page)).toHaveCount(0);
+  await expect(nextPage(page)).toBeEnabled();
+
+  await deleteImage(page).click();
+
+  await expect(dropZone(page)).toBeVisible();
+  expect(await pageImages("arbeitsblatt")).toEqual([]);
 });
