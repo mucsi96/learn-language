@@ -310,7 +310,7 @@ More control over images and audio, and hearing cards while studying.
 - [x] **F89 `page-card-extraction` (extend)** - Catch duplicate cards.
   - Scope: words resembling an existing card of this source or its group are marked with a warning and can be removed; before creating, AI duplicate detection lists possible duplicates to skip; cancel aborts.
   - Notes: Depends on: F86.
-- [~] **F90 `page-card-extraction` (extend)** - Choose the card type on a page.
+- [x] **F90 `page-card-extraction` (extend)** - Choose the card type on a page.
   - Scope: sources with several card types require choosing one before selecting; it locks once extraction starts; the chosen type is kept while turning pages.
   - Notes: Depends on: F86.
 - [ ] **F91 `page-card-extraction` (extend)** - Sentence cards from a page.
