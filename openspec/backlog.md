@@ -295,7 +295,7 @@ More control over images and audio, and hearing cards while studying.
 - [x] **F84 `page-card-extraction` (extend)** - Select across pages.
   - Scope: regions and found words persist across page navigation and are extracted together.
   - Notes: Depends on: F83.
-- [ ] **F85 `page-card-extraction` (extend)** - Words that already have cards are marked and link to the card.
+- [~] **F85 `page-card-extraction` (extend)** - Words that already have cards are marked and link to the card.
   - Scope: a found word with a card in this source or its group links to that card; "Create" is hidden when every word has a card.
   - Notes: Depends on: F83, F44.
 - [ ] **F86 `page-card-extraction` (extend)** - Create vocabulary cards from a page.
