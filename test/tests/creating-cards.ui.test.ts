@@ -51,7 +51,13 @@ import {
 } from "../page-areas.ts";
 import { pdfSaying, textbook } from "../pdf-making.ts";
 import { redPicture, yellowPicture } from "../pictures.ts";
-import { openAiRefusal } from "../provider-billing.ts";
+import {
+  billingAlert,
+  billingAlertHeadings,
+  billingReason,
+  billingRefusals,
+  openAiRefusal,
+} from "../provider-billing.ts";
 import {
   expectPageOf,
   goToPage,
@@ -66,6 +72,8 @@ const sol = "gpt-5.6-sol";
 const gemini = "gemini-3.1-pro-preview";
 const grok = "grok-4.6";
 const sonnet = "claude-sonnet-5";
+const sunburst = "gpt-image-2.6-sunburst";
+const flare = "gpt-image-2.6-flare";
 
 const zwoelfUhr = "Wir fahren um zwölf Uhr ab.";
 const wannZug = "Wann fährt der Zug ab?";
@@ -76,6 +84,25 @@ const completions = {
   gender: { "die Abfahrt": "FEMININE" },
   english: { aber: "but", abfahren: "to depart, to leave", "die Abfahrt": "departure" },
   swissGerman: { aber: "aber", abfahren: "abfahra, verlah", "die Abfahrt": "Abfahrt" },
+} satisfies DraftAnswers;
+
+/** What models translate the examples of the words of page 9 as. */
+const exampleTranslations = {
+  hungarian: {
+    [zwoelfUhr]: "Tizenkét órakor indulunk.",
+    [wannZug]: "Mikor indul a vonat?",
+    [abfahrtExample]: "Indulás előtt felhívlak.",
+  },
+  english: {
+    [zwoelfUhr]: "We are departing at twelve o'clock.",
+    [wannZug]: "When does the train leave?",
+    [abfahrtExample]: "I will call before departure.",
+  },
+  swissGerman: {
+    [zwoelfUhr]: "Mir fahred am zwöufi ab.",
+    [wannZug]: "Wänn fahrt de Zug ab?",
+    [abfahrtExample]: "Vor de Abfahrt lüt ich aa.",
+  },
 } satisfies DraftAnswers;
 
 const cardsTable = (page: Page) => page.getByRole("table", { name: "Cards", exact: true });
@@ -106,6 +133,22 @@ async function findAber(page: Page): Promise<void> {
   await findTranslated({ aber: "de" });
   await openPage9(page);
   await confirmAround(page, "aber");
+  await expect(createButton(page)).toHaveText("Create 1 Cards");
+}
+
+/**
+ * Opens page 9 of "Goethe A1" and has only "abfahren" found with `examples` in the area from `first` to `last`. The
+ * models know all that completing its card asks for, except scenes and pictures, which a test arranges itself.
+ */
+async function findAbfahren(page: Page, examples: string[], first = "abfahren", last = first): Promise<void> {
+  await findNoSpeakers();
+  await answerDrafts(completions);
+  await answerDrafts(exampleTranslations);
+  await answerDrafts({ hungarian: { abfahren: "elindulni" } });
+  await answerWords([{ word: "abfahren", examples }]);
+  await createGoetheA1();
+  await openPage9(page);
+  await confirmAround(page, first, last);
   await expect(createButton(page)).toHaveText("Create 1 Cards");
 }
 
@@ -322,11 +365,8 @@ test.describe("with one model for every task", () => {
   test("the word found first gives the content", async ({ page }) => {
     await findNoSpeakers();
     await answerDrafts(completions);
-    await answerDrafts({
-      hungarian: { abfahren: "elindulni", [zwoelfUhr]: "Tizenkét órakor indulunk." },
-      english: { [zwoelfUhr]: "We are departing at twelve o'clock." },
-      swissGerman: { [zwoelfUhr]: "Mir fahred am zwöufi ab." },
-    });
+    await answerDrafts(exampleTranslations);
+    await answerDrafts({ hungarian: { abfahren: "elindulni" } });
     await answerWords([{ word: "abfahren", examples: [zwoelfUhr] }]);
     await openPage9(page);
     await confirmAround(page, "abfahren");
@@ -597,7 +637,6 @@ test.describe("with one model for every task", () => {
 });
 
 test("a card holds what was found, with pictures", async ({ page }) => {
-  const [sunburst, flare] = ["gpt-image-2.6-sunburst", "gpt-image-2.6-flare"];
   const scenesOf = {
     [zwoelfUhr]: ["A full car at noon", "A coach leaves the square", "Two motorbikes start", "A ferry casts off"],
     [wannZug]: ["A conductor is asked", "Empty tracks", "A boy beside a train", "A counter in a small station"],
@@ -620,25 +659,8 @@ test("a card holds what was found, with pictures", async ({ page }) => {
     { word: "die Abfahrt", forms: ["die Abfahrten"], examples: [abfahrtExample] },
   ]);
   await answerDrafts(completions);
-  await answerDrafts({
-    hungarian: {
-      abfahren: "elindulni, elhagyni",
-      [zwoelfUhr]: "Tizenkét órakor indulunk.",
-      [wannZug]: "Mikor indul a vonat?",
-      "die Abfahrt": "indulás",
-      [abfahrtExample]: "Indulás előtt felhívlak.",
-    },
-    english: {
-      [zwoelfUhr]: "We are departing at twelve o'clock.",
-      [wannZug]: "When does the train leave?",
-      [abfahrtExample]: "I will call before departure.",
-    },
-    swissGerman: {
-      [zwoelfUhr]: "Mir fahred am zwöufi ab.",
-      [wannZug]: "Wänn fahrt de Zug ab?",
-      [abfahrtExample]: "Vor de Abfahrt lüt ich aa.",
-    },
-  });
+  await answerDrafts(exampleTranslations);
+  await answerDrafts({ hungarian: { abfahren: "elindulni, elhagyni", "die Abfahrt": "indulás" } });
   await createGoetheA1();
   await openPage9(page);
   await confirmAround(page, "aber", abfahrtExample);
@@ -700,6 +722,107 @@ test("a card holds what was found, with pictures", async ({ page }) => {
     ]);
     for (const figure of await figures.all()) expect(await pictureColor(figure.getByRole("img"))).toBe(color);
   }
+});
+
+test("a model with the count zero makes no pictures", async ({ page }) => {
+  await enableFor(sol, "EXTRACTION", "TRANSLATION", "CLASSIFICATION", "IMAGE_DESCRIPTION");
+  await setImageCounts([
+    { model: `${sunburst}-medium`, count: 2 },
+    { model: `${flare}-medium`, count: 0 },
+  ]);
+  await answerScenes(["A full car at noon", "A coach leaves the square"], zwoelfUhr);
+  await answerScenes(["A conductor is asked", "Empty tracks"], wannZug);
+  for (const model of [sunburst, flare]) await drawPicture(model, yellowPicture);
+  await findAbfahren(page, [zwoelfUhr, wannZug], "aber", abfahrtExample);
+
+  await createCards(page, "1 / 1");
+
+  expect((await getCard("abfahren-elindulni"))?.data).toMatchObject({ word: "abfahren" });
+
+  await closeProgress(page);
+  await wordLink(page, "abfahren").click();
+
+  for (const number of [1, 2]) {
+    await expect(
+      page.getByRole("group", { name: `Example ${number}`, exact: true }).getByRole("figure"),
+    ).toHaveText(["GPT Image 2.6 Sunburst", "GPT Image 2.6 Sunburst"]);
+  }
+});
+
+test("the pictures are in the usage log", async ({ page }) => {
+  await enableFor(sol, "EXTRACTION", "TRANSLATION", "CLASSIFICATION", "IMAGE_DESCRIPTION");
+  await setImageCounts([
+    { model: `${sunburst}-medium`, count: 1 },
+    { model: `${flare}-medium`, count: 3 },
+  ]);
+  await answerScenes(
+    ["A full car at noon", "A coach leaves the square", "Two motorbikes start", "A ferry casts off"],
+    zwoelfUhr,
+  );
+  for (const model of [sunburst, flare]) await drawPicture(model, yellowPicture);
+  await findAbfahren(page, [zwoelfUhr]);
+  await createCards(page, "1 / 1");
+  await closeProgress(page);
+
+  await page.goto("/model-usage");
+
+  const usageLogs = page.getByRole("table", { name: "Usage Logs", exact: true });
+  const calls = () => tableColumns(usageLogs, ["Type", "Model", "Operation", "Usage"]);
+  const picture = { Type: "IMAGE", Operation: "Image Generation", Usage: "1 image(s)" };
+  await expect
+    .poll(async () =>
+      (await calls()).filter(({ Type }) => Type === "IMAGE").toSorted((a, b) => a.Model.localeCompare(b.Model)),
+    )
+    .toEqual([
+      ...Array.from({ length: 3 }, () => ({ ...picture, Model: `${flare}-medium` })),
+      { ...picture, Model: `${sunburst}-medium` },
+    ]);
+  expect((await calls()).filter(({ Operation }) => Operation === "Image Description")).toHaveLength(1);
+});
+
+test("names billing as the reason when translating is refused", async ({ page }) => {
+  await enableFor(gemini, "EXTRACTION", "CLASSIFICATION");
+  await enableFor(sol, "TRANSLATION");
+  await findAbfahren(page, []);
+  await expect(billingAlertHeadings(page)).toHaveCount(0);
+  await refuseWork(sol, billingRefusals.OpenAI.insufficient_quota);
+
+  await createCards(page, "0 / 1");
+
+  await expect(
+    progressDialog(page).getByRole("heading", { name: "Some cards could not be created", exact: true }),
+  ).toBeVisible();
+  await expect(failures(page)).toHaveText([`abfahren: Error - ${billingReason("OpenAI")}`]);
+
+  await closeProgress(page);
+
+  await expect(billingAlert(page, "OpenAI")).toBeVisible();
+  const card = await getCard("abfahren-elindulni");
+  expect(card?.readiness).toBe("DRAFT");
+  expect((card?.data as { translation: object }).translation).toEqual({ hu: "elindulni" });
+});
+
+test("a picture refused for billing reasons does not fail its card", async ({ page }) => {
+  await enableFor(gemini, "EXTRACTION", "TRANSLATION", "CLASSIFICATION", "IMAGE_DESCRIPTION");
+  await setImageCounts([{ model: `${flare}-medium`, count: 1 }]);
+  await answerScenes(["A full car at noon"], zwoelfUhr);
+  await refuseWork(flare, billingRefusals.OpenAI.insufficient_quota);
+  await findAbfahren(page, [zwoelfUhr]);
+  await expect(billingAlertHeadings(page)).toHaveCount(0);
+
+  await createCards(page, "1 / 1");
+
+  await expect(progressDialog(page).getByText("Some cards could not be created")).toHaveCount(0);
+  expect(await drawnScenes()).toEqual(["A full car at noon"]);
+  const card = await getCard("abfahren-elindulni");
+  expect(card?.readiness).toBe("IN_REVIEW");
+  const { examples } = card?.data as { examples: object[] };
+  expect(examples).toMatchObject([{ de: zwoelfUhr }]);
+  expect(examples[0]).not.toHaveProperty("images");
+
+  await closeProgress(page);
+
+  await expect(billingAlert(page, "OpenAI")).toBeVisible();
 });
 
 test("asks the models enabled for each task", async ({ page }) => {
