@@ -316,7 +316,7 @@ More control over images and audio, and hearing cards while studying.
 - [x] **F91 `page-card-extraction` (extend)** - Sentence cards from a page.
   - Scope: extracting sentences and creating sentence cards with their translations; a sentence with a card in this source or its group counts as existing.
   - Notes: Depends on: F90.
-- [ ] **F92 `grammar-topics` (new)** - Grammar topics.
+- [~] **F92 `grammar-topics` (new)** - Grammar topics.
   - Scope: "Grammar Topics" settings page: empty state, add, edit, delete.
   - Notes: Depends on: F22.
 - [ ] **F93 `page-card-extraction` (extend)** - Grammar cards from a page.
