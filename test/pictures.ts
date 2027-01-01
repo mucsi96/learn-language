@@ -37,6 +37,12 @@ function png(width: number, height: number, colorAt: (x: number, y: number) => R
   ]);
 }
 
+/** The width and height in pixels that the header of a PNG, given as base64, states. */
+export function pngSize(base64: string): { width: number; height: number } {
+  const png = Buffer.from(base64, "base64");
+  return { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
+}
+
 /** A PNG of one RGB colour, `width`×`height` pixels large. */
 function solidPicture(red: number, green: number, blue: number, width = 16, height = 16): Picture {
   return { png: png(width, height, () => [red, green, blue]), color: `rgb(${red}, ${green}, ${blue})` };

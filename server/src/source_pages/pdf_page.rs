@@ -13,11 +13,10 @@ use hayro::hayro_interpret::{
 use hayro::vello_cpu::color::palette::css::WHITE;
 use hayro::vello_cpu::{Pixmap, RasterizerSettings, RenderContext, Resources, TargetInit};
 use hayro::{RenderCache, RenderSettings, render_into};
-use serde::{Deserialize, Serialize};
 
+use super::area::{Area, PlacedArea};
 use super::pieces::Glyph;
 use crate::ai::Picture;
-use crate::documents::RememberedArea;
 
 /// How large areas are drawn: print stays sharp, and a chat model can read it.
 const PIXELS_PER_POINT: f32 = 4.0;
@@ -71,132 +70,63 @@ pub fn read(pdf: Vec<u8>, requested: i64) -> Result<PdfPage, Unreadable> {
     })
 }
 
-/// A part of a page that is not empty. Its edges are in points, from the page's
-/// top left corner, in the precision of the page's own size.
-#[derive(Clone, Copy, Deserialize, Serialize)]
-#[serde(try_from = "Edges")]
-pub struct Area(Edges);
-
-#[derive(Clone, Copy, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-struct Edges {
-    left: f32,
-    top: f32,
-    right: f32,
-    bottom: f32,
-}
-
-impl TryFrom<Edges> for Area {
-    type Error = &'static str;
-
-    fn try_from(edges: Edges) -> Result<Self, Self::Error> {
-        if edges.left < edges.right && edges.top < edges.bottom {
-            Ok(Self(edges))
-        } else {
-            Err("the area is empty")
-        }
-    }
-}
-
-impl From<RememberedArea> for Area {
-    /// Areas are not empty when they are remembered, so neither is this one.
-    fn from(area: RememberedArea) -> Self {
-        Self(Edges {
-            left: area.x as f32,
-            top: area.y as f32,
-            right: (area.x + area.width) as f32,
-            bottom: (area.y + area.height) as f32,
-        })
-    }
-}
-
-impl From<Area> for RememberedArea {
-    fn from(Area(edges): Area) -> Self {
-        let [left, top, right, bottom] =
-            [edges.left, edges.top, edges.right, edges.bottom].map(f64::from);
-        Self {
-            x: left,
-            y: top,
-            width: right - left,
-            height: bottom - top,
-        }
-    }
-}
-
-/// An area and the page it is on.
-pub struct PlacedArea {
-    /// The position of its PDF among those given with the areas.
-    pub pdf: usize,
-    /// The number of its page, from 1.
-    pub page: i32,
-    pub edges: Area,
-}
-
 /// Why areas of pages cannot be drawn.
 pub enum Undrawable {
-    /// A file cannot be parsed or needs a password.
+    /// The file cannot be parsed or needs a password.
     Unreadable,
     NoSuchPage,
     /// An area reaches beyond its page.
     OutsidePage,
 }
 
-/// Draws each of the `areas` of pages of the `pdfs` as it is printed, and nothing
-/// of what is around it, in the order of the areas. None is drawn unless all can
-/// be.
-pub fn pictures(pdfs: Vec<Vec<u8>>, areas: &[PlacedArea]) -> Result<Vec<Picture>, Undrawable> {
-    let pdfs = parse(pdfs)?;
-    let pages = pages_around(&pdfs, areas)?;
-    // What is kept of one PDF, such as its fonts, means nothing in another.
-    let caches: Vec<_> = pdfs.iter().map(|_| RenderCache::new()).collect();
+/// Draws each of the `areas` of pages of `pdf` as it is printed, and nothing of what
+/// is around it, in the order of the areas. None is drawn unless all can be.
+pub fn pictures(pdf: Vec<u8>, areas: &[PlacedArea]) -> Result<Vec<Picture>, Undrawable> {
+    let pdf = parse(pdf)?;
+    let pages = pages_around(&pdf, areas)?;
+    let cache = RenderCache::new();
     Ok(areas
         .iter()
         .zip(pages)
-        .map(|(area, page)| draw(page, &caches[area.pdf], &area.edges))
+        .map(|(placed, page)| draw(page, &cache, placed.area))
         .collect())
 }
 
-/// Checks that each of the `areas` of pages of the `pdfs` could be drawn, without
-/// drawing any.
-pub fn check(pdfs: Vec<Vec<u8>>, areas: &[PlacedArea]) -> Result<(), Undrawable> {
-    pages_around(&parse(pdfs)?, areas).map(|_| ())
+/// Checks that each of the `areas` of pages of `pdf` could be drawn, without drawing
+/// any.
+pub fn check(pdf: Vec<u8>, areas: &[PlacedArea]) -> Result<(), Undrawable> {
+    pages_around(&parse(pdf)?, areas).map(|_| ())
 }
 
-fn parse(pdfs: Vec<Vec<u8>>) -> Result<Vec<Pdf>, Undrawable> {
-    pdfs.into_iter()
-        .map(|pdf| Pdf::new(pdf).map_err(|_| Undrawable::Unreadable))
-        .collect()
+fn parse(pdf: Vec<u8>) -> Result<Pdf, Undrawable> {
+    Pdf::new(pdf).map_err(|_| Undrawable::Unreadable)
 }
 
-/// The page that each of the `areas` is on, when all are on a page of their PDF.
-fn pages_around<'a>(
-    pdfs: &'a [Pdf],
-    areas: &[PlacedArea],
-) -> Result<Vec<&'a Page<'a>>, Undrawable> {
+/// The page that each of the `areas` is on, when all are on a page of `pdf`.
+fn pages_around<'a>(pdf: &'a Pdf, areas: &[PlacedArea]) -> Result<Vec<&'a Page<'a>>, Undrawable> {
     areas
         .iter()
-        .map(|area| page_around(&pdfs[area.pdf], area))
+        .map(|placed| page_around(pdf, placed))
         .collect()
 }
 
 /// The page of `pdf` that the area is on, when it has that page and the area does
 /// not reach beyond it.
-fn page_around<'a>(pdf: &'a Pdf, area: &PlacedArea) -> Result<&'a Page<'a>, Undrawable> {
-    let page = area
+fn page_around<'a>(pdf: &'a Pdf, placed: &PlacedArea) -> Result<&'a Page<'a>, Undrawable> {
+    let page = placed
         .page
         .checked_sub(1)
         .and_then(|index| usize::try_from(index).ok())
         .and_then(|index| pdf.pages().get(index))
         .ok_or(Undrawable::NoSuchPage)?;
     let (width, height) = page.render_dimensions();
-    let Area(edges) = area.edges;
-    let is_on_page =
-        edges.left >= 0.0 && edges.top >= 0.0 && edges.right <= width && edges.bottom <= height;
+    let is_on_page = placed.area.is_within(width, height);
     is_on_page.then_some(page).ok_or(Undrawable::OutsidePage)
 }
 
 /// Draws the `area` on a white canvas of its size, with its corner at the origin.
-fn draw<'a>(page: &'a Page<'a>, cache: &RenderCache<'a>, Area(edges): &Area) -> Picture {
+fn draw<'a>(page: &'a Page<'a>, cache: &RenderCache<'a>, area: Area) -> Picture {
+    let edges = area.edges();
     let (width, height) = (edges.right - edges.left, edges.bottom - edges.top);
     let scale = PIXELS_PER_POINT.min(MAX_PICTURE_SIDE / width.max(height));
     let pixels = |length: f32| (length * scale).round().max(1.0) as u16;

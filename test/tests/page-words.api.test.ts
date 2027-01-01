@@ -5,6 +5,7 @@ import { getAccessToken, getReaderAccessToken } from "../auth.ts";
 import { createVocabularyCard } from "../cards.ts";
 import { createPdfSource, enableModels, rememberedCalls } from "../db.ts";
 import { textbook } from "../pdf-making.ts";
+import { pngSize } from "../pictures.ts";
 import { pod } from "../pod.ts";
 
 /** Around "die Abfahrt" on page 9 of the textbook, in points: 100 wide and 25 high. */
@@ -46,12 +47,6 @@ function listCards(sourceId: string, token: string): Promise<Response> {
   return fetch(`${pod.baseUrl}/api/source-page/cards?${new URLSearchParams({ sourceId })}`, {
     headers: appHeaders(token),
   });
-}
-
-/** The width and height in pixels that the header of a PNG states. */
-function pngSize(base64: string): { width: number; height: number } {
-  const png = Buffer.from(base64, "base64");
-  return { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
 }
 
 beforeEach(async () => {
