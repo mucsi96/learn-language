@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query"
 import type { CardType } from "@/cards/card-import"
 import { fetchApi, fetchFound } from "@/lib/api"
 import type { SourceGroup } from "@/source-groups/api"
@@ -115,6 +120,44 @@ export function useSources() {
     queryFn: () => fetchApi<Source[]>("/api/sources"),
     gcTime: 0,
   })
+}
+
+const switcherSourcesKey = ["source-switcher"]
+
+/**
+ * Every source, in ascending order of their identifiers, for the source
+ * switcher. Kept apart from `useSources`, so that neither the Sources page first
+ * shows the counts of this list, nor each change of a card reads it again.
+ */
+export function useSwitcherSources() {
+  return useQuery({
+    queryKey: switcherSourcesKey,
+    queryFn: ({ signal }) => fetchApi<Source[]>("/api/sources", { signal }),
+    gcTime: 0,
+  })
+}
+
+/**
+ * Has the source switcher lead to `page` of the PDF source `sourceId`, which the
+ * server has just made the last visited one. Once this resolves the switcher
+ * does, and its list is being read again, which also brings in the pages visited
+ * in other windows.
+ */
+export async function rememberOpeningPage(
+  queryClient: QueryClient,
+  sourceId: string,
+  page: number
+): Promise<void> {
+  // A list on its way may still have the page from before.
+  await queryClient.cancelQueries({ queryKey: switcherSourcesKey })
+  queryClient.setQueryData<Source[]>(switcherSourcesKey, (sources) =>
+    sources?.map((source) =>
+      source.id === sourceId && source.sourceType === "PDF"
+        ? { ...source, openingPage: page }
+        : source
+    )
+  )
+  void queryClient.invalidateQueries({ queryKey: switcherSourcesKey })
 }
 
 /** Whether a source can get the file: PDFs are told by the ending of their name. */

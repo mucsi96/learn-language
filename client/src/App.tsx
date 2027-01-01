@@ -11,7 +11,7 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty"
 import { HomePage } from "@/home/HomePage"
-import { usePathname } from "@/lib/location"
+import { usePathname, useSearch } from "@/lib/location"
 import { pageTitle } from "@/lib/title"
 import { cn } from "@/lib/utils"
 import { ModelUsagePage } from "@/model-usage/ModelUsagePage"
@@ -22,6 +22,8 @@ import { isSettingsPath, SettingsPage } from "@/settings/SettingsPage"
 import { SourceWordsProvider } from "@/source-pages/source-words"
 import { SourcePageViewer } from "@/source-pages/SourcePageViewer"
 import { JsonSourcePage } from "@/sources/JsonSourcePage"
+import { ownPagePath } from "@/sources/own-page"
+import { SourceListSwitcher } from "@/sources/SourceListSwitcher"
 import { SourcesPage } from "@/sources/SourcesPage"
 import { usePomodoro } from "@/study/pomodoro"
 import { PomodoroAlert } from "@/study/PomodoroAlert"
@@ -39,7 +41,9 @@ import { useUsageTelemetry } from "@/usage/telemetry"
  */
 export function App() {
   const pathname = usePathname()
+  const address = pathname + useSearch()
   const studyPageOf = sourceIdIn(pathname, "study")
+  const pageViewerOf = sourcePageIn(pathname)?.sourceId ?? null
   const pomodoro = usePomodoro()
   // Kept here, so the choices last until the app is loaded anew.
   const [usageFilters, setUsageFilters] = useState(startingFilters)
@@ -67,6 +71,16 @@ export function App() {
               </AppLink>
               {studyPageOf !== null && (
                 <SourceSwitcher sourceId={studyPageOf} />
+              )}
+              {pageViewerOf !== null && (
+                <SourceListSwitcher
+                  sourceId={pageViewerOf}
+                  pathOf={(source) =>
+                    // Chosen again, the source shown stays at its page, also at
+                    // one that is still loading.
+                    source.id === pageViewerOf ? address : ownPagePath(source)
+                  }
+                />
               )}
             </nav>
             <ProfileMenu>

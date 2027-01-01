@@ -30,11 +30,9 @@ import {
 import { cardsPagePath, type CardView } from "@/cards/api"
 import { pageTitle } from "@/lib/title"
 import { sourceSections } from "@/source-groups/sections"
-import { sourcePagePath } from "@/source-pages/api"
 import { StateCountBadges } from "@/study/StateCountBadges"
 import { AddSourceDialog } from "./AddSourceDialog"
 import {
-  jsonPagePath,
   useDeleteSource,
   useSources,
   useUpdateSource,
@@ -44,6 +42,7 @@ import {
 } from "./api"
 import { DeleteSourceDialog } from "./DeleteSourceDialog"
 import { EditSourceDialog } from "./EditSourceDialog"
+import { pagesPath } from "./own-page"
 
 export function SourcesPage() {
   const { data: sources, isPending, isError } = useSources()
@@ -322,21 +321,6 @@ function Attention({ source: { id, name, cards } }: { source: Source }) {
       ))}
     </ul>
   )
-}
-
-/**
- * Where "Pages" leads: to the PDF where the learner left it, or to the page to
- * import cards on. The cards of a book come from lookups, so it has neither.
- */
-function pagesPath(source: Source): string | null {
-  switch (source.sourceType) {
-    case "PDF":
-      return sourcePagePath(source.id, source.openingPage)
-    case "EBOOK_DICTIONARY":
-      return null
-    default:
-      return jsonPagePath(source.id)
-  }
 }
 
 /** The actions on one source. */

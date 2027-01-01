@@ -7,7 +7,7 @@ import {
 } from "@tanstack/react-query"
 import { fetchApi } from "@/lib/api"
 import { refreshBillingIssues } from "@/provider-billing/api"
-import { sourceKey } from "@/sources/api"
+import { rememberOpeningPage, sourceKey } from "@/sources/api"
 import { coverSamePart, isOnPage, type Area, type PlacedArea } from "./areas"
 import {
   isWord,
@@ -71,15 +71,18 @@ export function useSourcePage(
   page: number,
   fileName: string | null
 ) {
+  const queryClient = useQueryClient()
   return useQuery({
     queryKey: sourcePageKey(sourceId, page, fileName),
-    queryFn: ({ signal }) => {
+    queryFn: async ({ signal }) => {
       const query = new URLSearchParams({ id: sourceId, page: String(page) })
       if (fileName !== null) query.set("fileName", fileName)
-      return fetchApi<SourcePage>(`/api/source-page?${query}`, {
-        method: "POST",
-        signal,
-      })
+      const sourcePage = await fetchApi<SourcePage>(
+        `/api/source-page?${query}`,
+        { method: "POST", signal }
+      )
+      await rememberOpeningPage(queryClient, sourceId, sourcePage.page)
+      return sourcePage
     },
     placeholderData: keepPreviousData,
     staleTime: Infinity,
