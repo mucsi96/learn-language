@@ -41,6 +41,10 @@ pub fn routes() -> Router<AppState> {
         .route("/source-page/cards", get(list_cards))
         .route("/source-page/duplicates", post(duplicates::find))
         .route(
+            "/source-page/grammar-cards",
+            post(sentence_cards::create_for_grammar),
+        )
+        .route(
             "/source-page/grammar-sentences",
             post(sentences::find_for_grammar),
         )
