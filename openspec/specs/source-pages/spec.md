@@ -36,8 +36,8 @@ and the page number, that can be opened directly and survives a reload.
 
 The page viewer SHALL show the source's name as its main heading and, above the page, in this order: "Previous page",
 a number field "Page" holding the number of the page shown, "Next page", a link named "View all cards" with the
-visible text "Cards", and a button named "Add PDF document" with the visible text "Add PDF". When the source has
-several PDFs, the choice "Document" (see "Choosing between the PDFs of a source") comes first.
+visible text "Cards", and a button named "Add PDF document" with the visible text "Add PDF". Before them come
+the choices "Card type" (see `page-card-extraction`) and "Document", in this order, when the source has them.
 
 #### Scenario: Displays the current page
 
@@ -58,6 +58,19 @@ several PDFs, the choice "Document" (see "Choosing between the PDFs of a source"
 - **GIVEN** a signed-in learner with the PDF source "Goethe A1" (identifier goethe-a1)
 - **WHEN** the learner chooses "Pages" in the actions menu of "Goethe A1"
 - **THEN** the button "Add PDF document" is shown with the visible text "Add PDF"
+
+#### Scenario: Card type and document come first
+
+- **GIVEN** a signed-in learner with the PDF source "Kursbuch" (identifier kursbuch, card types Vocabulary and Grammar) with the PDFs "Teil 1.pdf" and "Teil 2.pdf"
+- **WHEN** the learner opens page 1 of kursbuch
+- **THEN** "Card type", "Document", "Previous page", "Page", "Next page", "View all cards" and "Add PDF document" are shown in this order
+
+#### Scenario: Card type and document on a phone
+
+- **GIVEN** a signed-in learner on a screen of 390 by 844 pixels, with the PDF source "Kursbuch" (identifier kursbuch, card types Vocabulary and Grammar) with the PDFs "Teil 1.pdf" and "Teil 2.pdf"
+- **WHEN** the learner opens page 1 of kursbuch
+- **THEN** the screen does not scroll sideways
+- **AND** "Card type", "Document", "Previous page", the field "Page", "Next page", "View all cards" and "Add PDF document" are entirely within the screen width
 
 ### Requirement: From the page viewer to the cards
 
