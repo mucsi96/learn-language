@@ -18,6 +18,7 @@ import { PageField } from "./PageField"
 import { useKeptScrollPosition } from "./scroll-position"
 import { SelectionBar } from "./SelectionBar"
 import { useCardCreation } from "./useCardCreation"
+import { useImageRoom } from "./useImageRoom"
 import { useSourceWords } from "./useSourceWords"
 
 /**
@@ -68,6 +69,10 @@ export function SourcePageViewer({
     confirm,
   } = useSourceWords(sourceId)
   const creation = useCardCreation(sourceId, newWords)
+  const room = useImageRoom(
+    newWords,
+    sourcePagePath(sourceId, requestedPage, requestedPdf)
+  )
   const [isFileRejected, setIsFileRejected] = useState(false)
   useKeptScrollPosition(shownPage !== undefined)
 
@@ -146,6 +151,7 @@ export function SourcePageViewer({
       <SelectionBar
         selectedCount={selected.length}
         newWordCount={creation.isCreating ? 0 : newWords.length}
+        room={room}
         isFinding={isFinding}
         onCancel={cancel}
         onConfirm={confirm}
