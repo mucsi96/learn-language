@@ -19,7 +19,7 @@ export const createSpeechA1 = (pdf: Buffer, groupId: string | null = null) =>
     groupId,
   });
 
-/** Adds the PDF source "Grammatik", by default only for grammar, at level A1 and in no source group. */
+/** Adds the PDF source "Grammatik", of flowing text, by default only for grammar, at level A1 and in no source group. */
 export const createGrammatik = (
   pdf: Buffer,
   {
@@ -27,7 +27,16 @@ export const createGrammatik = (
     cardTypes = "GRAMMAR",
     groupId = null,
   }: Partial<Pick<PdfSourceRow, "languageLevel" | "cardTypes" | "groupId">> = {},
-) => createPdfSource({ id: "grammatik", name: "Grammatik", pdf, languageLevel, cardTypes, formatType: null, groupId });
+) =>
+  createPdfSource({
+    id: "grammatik",
+    name: "Grammatik",
+    pdf,
+    languageLevel,
+    cardTypes,
+    formatType: "FLOWING_TEXT",
+    groupId,
+  });
 
 /** Adds the PDF source "Grammar A1" for grammar, last visited at page 1. */
 export const createGrammarA1 = (pdf: Buffer) =>
