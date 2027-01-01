@@ -185,7 +185,8 @@ model's answer then has to be readable as a list of sentences; blank ones in it 
 
 Found sentences SHALL NOT be left out because of known words, translated when they are found, or marked as possible
 duplicates. "Create N Cards" SHALL create their cards at once, without asking a model for duplicates and without the
-dialog "Potential Duplicates".
+dialog "Potential Duplicates". Nor SHALL their pictures be counted before creating (see "New sentences and the daily
+image limit").
 
 #### Scenario: A known word is a sentence too
 
@@ -327,17 +328,22 @@ without translations. The other cards SHALL still be completed.
 - **WHEN** the learner clicks "Close"
 - **THEN** "Hören Sie." is a link with the description "Card exists", and no button whose name begins with "Create" is shown
 
-### Requirement: Pictures needed for new sentences
+### Requirement: New sentences and the daily image limit
 
-For the daily image limit (see "Creating cards when the daily image limit leaves too little room"), each new sentence
-SHALL count like one example.
+New sentences SHALL NOT count towards the pictures needed in "Creating cards when the daily image limit leaves too little
+room". The daily image limit therefore never makes "Create N Cards" unavailable because of them, even when it is already
+reached. Their cards SHALL be completed with the pictures the limit still allows (see "Pictures that cannot be made while
+completing" in `draft-completion`).
 
-#### Scenario: One picture too many for two sentences
+#### Scenario: The limit leaves too little room for all pictures of two sentences
 
-- **GIVEN** a signed-in learner with only the image count 2 for GPT Image 2.6 Flare, seven remembered image calls of today, "gpt-5.6-sol" as the only enabled and primary model of every AI task, on page 1 of the PDF source "Speech A1" (identifier speech-a1, card type Speech) without cards, and each of these daily image limits in turn: 10 and 11
+- **GIVEN** a signed-in learner with only the image count 2 for GPT Image 2.6 Flare, seven remembered image calls of today, "gpt-5.6-sol" as the only enabled and primary model of every AI task, on page 1 of the PDF source "Speech A1" (identifier speech-a1, card type Speech) without cards, and each of these daily image limits in turn: 10 and 7
 - **WHEN** the learner selects an area, clicks "Confirm selection" and "gpt-5.6-sol" finds "Hören Sie." and "Wie heißt das Lied?"
-- **THEN** with the limit 10 "Create 2 Cards" is unavailable, and "Daily image limit reached (7/10 used, 4 needed)" is shown with it
-- **AND** with the limit 11 "Create 2 Cards" is available, and no text beginning with "Daily image limit reached" is shown
+- **THEN** "Create 2 Cards" is available, and no text beginning with "Daily image limit reached" is shown
+- **WHEN** the learner clicks "Create 2 Cards" and "gpt-5.6-sol" gives every answer it is asked for
+- **THEN** the dialog "Creating Cards" shows "2 / 2" and no "Some cards could not be created", and both cards wait in review
+- **AND** with the limit 10 the two cards have three pictures in total, and the product remembers exactly ten image calls of today
+- **AND** with the limit 7 neither card has a picture, and the product remembers exactly seven image calls of today
 
 ### Requirement: A source that loses the chosen card type
 

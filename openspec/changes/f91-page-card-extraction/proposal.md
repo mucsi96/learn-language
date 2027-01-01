@@ -25,7 +25,8 @@ Deliberate decisions:
 - Sentences are neither marked as possible duplicates nor looked through by AI for duplicates. Two sentences that
   resemble each other are both worth practising.
 - Known words do not leave out sentences, as a sentence is more than its words.
-- Every new sentence counts with its pictures towards the daily image limit before creating, like the examples of words.
+- The daily image limit never keeps the learner from creating sentence cards. Unlike the examples of words, new sentences
+  are not counted before creating; their cards get the pictures the limit still allows.
 - The identifier of a sentence's card is laid down exactly, because the Cards page shows it and it decides which
   sentences already have a card.
 - When the chosen card type is taken away from a source, what was found with it is cleared, so that no card of a type the
