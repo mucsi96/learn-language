@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react"
+import { cardsPagePath } from "@/cards/api"
 import { CardsInReviewPage } from "@/cards/CardsInReviewPage"
 import { CardsPage } from "@/cards/CardsPage"
 import { EditCardPage } from "@/cards/EditCardPage"
@@ -46,6 +47,9 @@ export function App() {
   // The source whose own page is shown: its JSON page or the page viewer.
   const ownPageOf =
     sourceIdIn(pathname, "json") ?? sourcePageIn(pathname)?.sourceId ?? null
+  const cardsPageOf = sourceIdIn(pathname, "cards")
+  // The switcher is rendered in one place, so it stays from one page to another.
+  const switcherOf = ownPageOf ?? cardsPageOf
   const pomodoro = usePomodoro()
   // Kept here, so the choices last until the app is loaded anew.
   const [usageFilters, setUsageFilters] = useState(startingFilters)
@@ -74,14 +78,17 @@ export function App() {
               {studyPageOf !== null && (
                 <SourceSwitcher sourceId={studyPageOf} />
               )}
-              {ownPageOf !== null && (
+              {switcherOf !== null && (
                 <SourceListSwitcher
-                  sourceId={ownPageOf}
-                  pathOf={(source) =>
+                  sourceId={switcherOf}
+                  pathOf={(source) => {
+                    if (cardsPageOf !== null) return cardsPagePath(source.id)
                     // Chosen again, the source shown stays at its page, also at
                     // one that is still loading.
-                    source.id === ownPageOf ? address : ownPagePath(source)
-                  }
+                    return source.id === ownPageOf
+                      ? address
+                      : ownPagePath(source)
+                  }}
                 />
               )}
             </nav>

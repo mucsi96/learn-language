@@ -13,6 +13,16 @@ export function useSearch(): string {
 }
 
 /**
+ * How often `navigate` has added a history entry. It tells following a link to
+ * the page already shown, which its URL does not.
+ */
+export function useVisit(): number {
+  return useSyncExternalStore(subscribe, () => visits)
+}
+
+let visits = 0
+
+/**
  * Goes to `url` without a reload. `replace` changes the current history entry
  * instead of adding one; `state` is kept with an added entry.
  */
@@ -24,6 +34,7 @@ export function navigate(
     window.history.replaceState(window.history.state, "", url)
   } else {
     window.history.pushState(state, "", url)
+    visits += 1
   }
   listeners.forEach((listener) => listener())
 }
