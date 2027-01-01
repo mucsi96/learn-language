@@ -3,12 +3,13 @@ use std::collections::HashSet;
 use chrono::NaiveDateTime;
 use diesel::collation::C;
 use diesel::dsl::count;
+use diesel::sql_types::{Integer, Text};
 use diesel::upsert::excluded;
 use diesel::{
     AggregateExpressionMethods, AnyJsonExpressionMethods, AsChangeset, BoolExpressionMethods,
-    ExpressionMethods, Insertable, OptionalExtension, PgSortExpressionMethods,
-    PgTextExpressionMethods, QueryDsl, Queryable, Selectable, SelectableHelper,
-    TextExpressionMethods,
+    ExpressionMethods, Insertable, NullableExpressionMethods, OptionalExtension,
+    PgAnyJsonExpressionMethods, PgSortExpressionMethods, PgTextExpressionMethods, QueryDsl,
+    Queryable, Selectable, SelectableHelper, TextExpressionMethods,
 };
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 use serde::Serialize;
@@ -292,6 +293,15 @@ pub async fn list(
         .await
 }
 
+/// Cards of the source `source_id` and, with a `group_id`, of every source in that
+/// group.
+#[diesel::dsl::auto_type]
+fn of_source_or_group<'a>(source_id: &'a str, group_id: Option<&'a str>) -> _ {
+    // Without a group this compares with NULL, which equals nothing, so other
+    // sources without a group do not match.
+    sources::id.eq(source_id).or(sources::group_id.eq(group_id))
+}
+
 /// The identifier and source of every card of the source `source_id` and, with a
 /// `group_id`, of every source in that group, whatever its type and readiness,
 /// in no particular order.
@@ -302,10 +312,57 @@ pub async fn in_source_or_group(
 ) -> diesel::QueryResult<Vec<(String, String)>> {
     cards::table
         .inner_join(sources::table)
-        // Without a group this compares with NULL, which equals nothing, so other
-        // sources without a group do not match.
-        .filter(sources::id.eq(source_id).or(sources::group_id.eq(group_id)))
+        .filter(of_source_or_group(source_id, group_id))
         .select((cards::id, cards::source_id))
+        .load(conn)
+        .await
+}
+
+#[diesel::declare_sql_function]
+extern "SQL" {
+    /// The first `count` characters of `text`.
+    fn left(text: Text, count: Integer) -> Text;
+}
+
+/// What a new word is compared with of a card. One without a German word or a
+/// Hungarian translation of it has only the rest.
+#[derive(Queryable, Serialize)]
+pub struct ComparedCard {
+    pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub word: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hungarian: Option<String>,
+}
+
+/// The first two characters of a card's identifier, by which `beginning_with`
+/// finds it.
+pub fn beginning(id: &str) -> String {
+    id.chars().take(2).collect()
+}
+
+/// The cards of the source `source_id` and, with a `group_id`, of every source in
+/// that group whose identifier has one of these `beginnings`, whatever their type
+/// and readiness, by their identifier.
+pub async fn beginning_with(
+    conn: &mut AsyncPgConnection,
+    source_id: &str,
+    group_id: Option<&str>,
+    beginnings: &[String],
+) -> diesel::QueryResult<Vec<ComparedCard>> {
+    cards::table
+        .inner_join(sources::table)
+        .filter(of_source_or_group(source_id, group_id))
+        .filter(left(cards::id, 2).eq_any(beginnings))
+        .order(cards::id)
+        .select((
+            cards::id,
+            cards::data.retrieve_as_text("word").nullable(),
+            cards::data
+                .retrieve_as_object("translation")
+                .retrieve_as_text("hu")
+                .nullable(),
+        ))
         .load(conn)
         .await
 }

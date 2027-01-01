@@ -1,6 +1,7 @@
 //! Reading the pages of a PDF source: the text of one page, each piece where it
 //! is printed, the words that chat models find in areas of it, the cards such words
-//! have or get, and the areas that cards were created from.
+//! have or get, the cards they may be duplicates of, and the areas that cards were
+//! created from.
 
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -15,6 +16,7 @@ use crate::extract;
 use crate::{cards, documents, sources};
 
 mod areas;
+mod duplicates;
 mod pdf_page;
 mod pieces;
 mod word_cards;
@@ -30,6 +32,7 @@ pub fn routes() -> Router<AppState> {
         .route("/source-page", post(read))
         .route("/source-page/areas", post(areas::remember))
         .route("/source-page/cards", get(list_cards))
+        .route("/source-page/duplicates", post(duplicates::find))
         .route("/source-page/word-cards", post(word_cards::create))
         .route("/source-page/words", post(words::find))
 }
