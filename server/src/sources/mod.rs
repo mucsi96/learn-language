@@ -3,7 +3,7 @@
 
 use axum::extract::DefaultBodyLimit;
 use axum::http::StatusCode;
-use axum::routing::{get, put};
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use diesel::result::{DatabaseErrorKind, Error as DieselError};
 use diesel_async::AsyncPgConnection;
@@ -19,6 +19,7 @@ use crate::extract;
 use crate::identifier::readable_id;
 use crate::source_groups::SourceGroup;
 
+mod page_images;
 mod store;
 
 pub use store::remember_page;
@@ -31,7 +32,11 @@ pub fn routes() -> Router<AppState> {
         .route("/source", get(show).put(update).delete(remove))
         .route(
             "/source-document",
-            put(add_document).layer(DefaultBodyLimit::max(documents::MAX_PDF_LEN)),
+            put(add_document).layer(DefaultBodyLimit::max(documents::MAX_FILE_LEN)),
+        )
+        .route(
+            "/source-image",
+            post(page_images::add).layer(DefaultBodyLimit::max(documents::MAX_FILE_LEN)),
         )
 }
 
@@ -201,7 +206,7 @@ async fn add_document(
     extract::Query(AddDocumentQuery { id, file_name }): extract::Query<AddDocumentQuery>,
     extract::Bytes(pdf): extract::Bytes,
 ) -> Result<StatusCode, AppError> {
-    documents::check_file_name(&file_name)?;
+    documents::check_pdf_name(&file_name)?;
     match store::add_document(&mut conn, &id, &file_name, &pdf).await? {
         store::Addition::Added => Ok(StatusCode::NO_CONTENT),
         store::Addition::NotFound => Err(AppError::NotFound),

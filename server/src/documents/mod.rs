@@ -18,11 +18,11 @@ mod images;
 mod store;
 
 pub use areas::{AreaOnPage, RememberedArea, areas_on, remember_areas};
-pub use images::{PageImage, image_on};
+pub use images::{AddedImage, PageImage, add_image, check_image_name, image_on};
 pub use store::{Document, attach, content, file_exists, of_source, save_file};
 
-/// The largest PDF that is taken, in bytes.
-pub const MAX_PDF_LEN: usize = 10 * 1024 * 1024;
+/// The largest PDF or picture that is taken, in bytes.
+pub const MAX_FILE_LEN: usize = 10 * 1024 * 1024;
 
 /// The longest file name that can be stored, in characters.
 const MAX_FILE_NAME_LEN: usize = 255;
@@ -31,7 +31,7 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route(
             "/documents",
-            put(upload).layer(DefaultBodyLimit::max(MAX_PDF_LEN)),
+            put(upload).layer(DefaultBodyLimit::max(MAX_FILE_LEN)),
         )
         .route("/page-images/{id}", get(images::picture))
 }
@@ -50,14 +50,14 @@ async fn upload(
     extract::Query(UploadQuery { file_name }): extract::Query<UploadQuery>,
     extract::Bytes(pdf): extract::Bytes,
 ) -> Result<StatusCode, AppError> {
-    check_file_name(&file_name)?;
+    check_pdf_name(&file_name)?;
     save_file(&mut conn, &file_name, &pdf).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// Refuses a file that is not named like a PDF or whose name is too long to be
 /// stored.
-pub fn check_file_name(file_name: &str) -> Result<(), AppError> {
+pub fn check_pdf_name(file_name: &str) -> Result<(), AppError> {
     if file_name.to_ascii_lowercase().ends_with(".pdf")
         && file_name.chars().count() <= MAX_FILE_NAME_LEN
     {

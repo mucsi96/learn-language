@@ -2,6 +2,7 @@
 
 use axum::http::header;
 use axum::response::IntoResponse;
+use diesel::dsl::max;
 use diesel::{
     ExpressionMethods, NullableExpressionMethods, OptionalExtension, QueryDsl, Queryable,
     Selectable, SelectableHelper,
@@ -9,6 +10,7 @@ use diesel::{
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 use serde::Serialize;
 
+use super::MAX_FILE_NAME_LEN;
 use crate::auth::CreateDeck;
 use crate::db::DbConn;
 use crate::error::AppError;
@@ -38,6 +40,52 @@ pub async fn image_on(
         .first(conn)
         .await
         .optional()
+}
+
+/// An image that has just been added, with the page it became.
+#[derive(Serialize)]
+pub struct AddedImage {
+    page: i32,
+    image: PageImage,
+}
+
+/// Adds the picture `data` to the source `source_id` as the page after the last one
+/// that has an image. The caller holds a lock on the source.
+pub async fn add_image(
+    conn: &mut AsyncPgConnection,
+    source_id: &str,
+    file_name: &str,
+    data: &[u8],
+) -> diesel::QueryResult<AddedImage> {
+    let last_page: Option<i32> = documents::table
+        .filter(documents::source_id.eq(source_id))
+        .select(max(documents::page_number))
+        .first(conn)
+        .await?;
+    let page = last_page.unwrap_or(0) + 1;
+    let image = diesel::insert_into(documents::table)
+        .values((
+            documents::source_id.eq(source_id),
+            documents::file_name.eq(file_name),
+            documents::page_number.eq(page),
+            documents::image_data.eq(data),
+        ))
+        .returning(PageImage::as_returning())
+        .get_result(conn)
+        .await?;
+    Ok(AddedImage { page, image })
+}
+
+/// Refuses a file that is not named like an image or whose name is too long to be
+/// stored.
+pub fn check_image_name(file_name: &str) -> Result<(), AppError> {
+    if image_content_type(file_name).is_some() && file_name.chars().count() <= MAX_FILE_NAME_LEN {
+        Ok(())
+    } else {
+        Err(AppError::Invalid(
+            "Only image files (PNG, JPG, JPEG, GIF, WEBP) are allowed".into(),
+        ))
+    }
 }
 
 /// The picture of the page image `id`. It is part of reading a page, so it takes the
