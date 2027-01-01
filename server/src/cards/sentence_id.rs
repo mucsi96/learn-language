@@ -27,6 +27,10 @@ mod tests {
             ("Wie heißt das Lied", "b4dedb005ae356c0"),
             ("Guten Tag!", "f3350d31c4a1a53e"),
             ("Wie geht es dir?", "f3a182b881e8a29a"),
+            ("Das [ist] Paco.", "2e0cf999eb6089b8"),
+            ("DAS [IST] PACO.", "2e0cf999eb6089b8"),
+            ("Das ist [Paco].", "21106847239deb74"),
+            ("Das ist Paco.", "6cac42d4966da0ad"),
         ];
         for (sentence, expected) in cases {
             assert_eq!(sentence_id(sentence), expected, "{sentence}");

@@ -40,6 +40,10 @@ pub fn routes() -> Router<AppState> {
         .route("/source-page/areas", post(areas::remember))
         .route("/source-page/cards", get(list_cards))
         .route("/source-page/duplicates", post(duplicates::find))
+        .route(
+            "/source-page/grammar-sentences",
+            post(sentences::find_for_grammar),
+        )
         .route("/source-page/sentence-cards", post(sentence_cards::create))
         .route("/source-page/sentences", post(sentences::find))
         .route("/source-page/word-cards", post(word_cards::create))
