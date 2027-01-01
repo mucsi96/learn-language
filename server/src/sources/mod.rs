@@ -61,7 +61,7 @@ struct ListedSource {
     #[serde(flatten)]
     source: SourceSummary,
     source_type: String,
-    /// The page a PDF source opens at; none for other types.
+    /// The page a PDF source or an image collection opens at; none for other types.
     opening_page: Option<i32>,
     /// The source group it belongs to, if any.
     group: Option<SourceGroup>,
@@ -90,7 +90,7 @@ struct SourceDetails {
     learning_partner_id: Option<i32>,
     /// The source group it belongs to, if any.
     group_id: Option<String>,
-    /// The page a PDF source opens at; none for other types.
+    /// The page a PDF source or an image collection opens at; none for other types.
     opening_page: Option<i32>,
     /// How the words are laid out in the PDF; none for other types, and for a
     /// PDF source that never needed one.
@@ -228,10 +228,11 @@ async fn list(_: ReadDecks, DbConn(mut conn): DbConn) -> Result<Json<Vec<ListedS
     Ok(Json(listed))
 }
 
-/// The page a PDF source opens at: the last visited one or, until a page is
-/// visited, its start page. None for other types.
+/// The page a PDF source or an image collection opens at: the last visited one or,
+/// until a page is visited, its start page. None for other types.
 fn opening_page(source: &store::Source) -> Option<i32> {
-    is_pdf(source).then(|| source.bookmarked_page.or(source.start_page).unwrap_or(1))
+    (is_pdf(source) || has_page_images(source))
+        .then(|| source.bookmarked_page.or(source.start_page).unwrap_or(1))
 }
 
 /// The PDF of the source `source_id` to show: the one named `file_name` or, when
@@ -264,6 +265,10 @@ fn opening_document(documents: &[Document], last_shown: Option<i32>) -> Option<&
 
 fn is_pdf(source: &store::Source) -> bool {
     source.source_type.as_deref() == Some(SourceType::Pdf.as_str())
+}
+
+fn has_page_images(source: &store::Source) -> bool {
+    source.source_type.as_deref() == Some(SourceType::Images.as_str())
 }
 
 /// Adds the source, or replaces the one that already has its identifier.
@@ -332,7 +337,7 @@ pub(crate) async fn is_image_collection(
     source_id: &str,
 ) -> diesel::QueryResult<Option<bool>> {
     let source = store::find(conn, source_id).await?;
-    Ok(source.map(|source| source.source_type.as_deref() == Some(SourceType::Images.as_str())))
+    Ok(source.as_ref().map(has_page_images))
 }
 
 /// The language the AI talks to the learner in about the cards of the source

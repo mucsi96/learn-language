@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { createCard, createSource } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { createGoetheA1 } from "../page-areas.ts";
+import { createTwoPageArbeitsblatt, picture } from "../page-images.ts";
 import { pageField, pageText } from "../source-pages.ts";
 import { entry, switcher, switchTo } from "../source-switcher.ts";
 
@@ -41,6 +42,17 @@ test("goes from one JSON source to another", async ({ page }) => {
   await expect(page.getByText("3 cards in this source", { exact: true })).toBeVisible();
   await expect(page).toHaveTitle("JSON / ckad-count | Learn language");
   await expect(switcher(page, "CKAD Count")).toBeVisible();
+});
+
+test("goes from a JSON source to an image collection", async ({ page }) => {
+  await createCkadPrep();
+  await createTwoPageArbeitsblatt(2);
+  await page.goto("/sources/ckad-prep/json");
+
+  await switchTo(page, "CKAD Prep", "Arbeitsblatt");
+
+  await expect(picture(page, "zwei.png")).toBeVisible();
+  await expect(pageField(page)).toHaveValue("2");
 });
 
 test("choosing the source shown keeps its JSON page", async ({ page }) => {

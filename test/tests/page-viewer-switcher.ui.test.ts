@@ -4,6 +4,7 @@ import { createVocabularyCard } from "../cards.ts";
 import { addPdf, createBookSource, createPdfSource, createSource } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { confirmSelection, createGoetheA1, dragAround, expectAround, openPage9, selectedArea } from "../page-areas.ts";
+import { createTwoPageArbeitsblatt, picture } from "../page-images.ts";
 import { pdfSaying, textbook } from "../pdf-making.ts";
 import { documentChoice, nextPage, openPages, pageField, pageText } from "../source-pages.ts";
 import { entry, placeholder, switcher, switchTo } from "../source-switcher.ts";
@@ -163,6 +164,44 @@ test("opens the drafts of an e-book's source", async ({ page }) => {
     .toEqual([{ ID: "haus-haz" }]);
   await readinessFilter(page).click();
   await expect(page.getByRole("option", { selected: true })).toHaveText(["DRAFT"]);
+});
+
+test("goes to an image collection and back", async ({ page }) => {
+  await createGoetheA1();
+  await createTwoPageArbeitsblatt(2);
+  await page.goto("/sources/goethe-a1/pages/9");
+
+  await switchTo(page, "Goethe A1", "Arbeitsblatt");
+
+  await expect(page).toHaveURL("/sources/arbeitsblatt/pages/2");
+  await expect(picture(page, "zwei.png")).toBeVisible();
+  await expect(heading(page, "Arbeitsblatt")).toBeVisible();
+  await expect(switcher(page, "Arbeitsblatt")).toBeVisible();
+
+  await switchTo(page, "Arbeitsblatt", "Goethe A1");
+
+  await expect(pageText(page, "die Abfahrt")).toBeVisible();
+  await expect(pageField(page)).toHaveValue("9");
+});
+
+test("switching back shows the page image shown last", async ({ page }) => {
+  await createGoetheA1();
+  await createTwoPageArbeitsblatt(1);
+  await page.goto("/sources/arbeitsblatt/pages/1");
+  await expect(picture(page, "eins.png")).toBeVisible();
+  await expect(switcher(page, "Arbeitsblatt")).toBeVisible();
+  // The way back is right at once, not only when the sources are read again.
+  const answer = await holdBackSources(page);
+  await nextPage(page).click();
+  await expect(picture(page, "zwei.png")).toBeVisible();
+
+  await switchTo(page, "Arbeitsblatt", "Goethe A1");
+  await expect(pageText(page, "die Abfahrt")).toBeVisible();
+  await switchTo(page, "Goethe A1", "Arbeitsblatt");
+
+  await expect(picture(page, "zwei.png")).toBeVisible();
+  await expect(pageField(page)).toHaveValue("2");
+  answer();
 });
 
 test("switching back shows the page shown last", async ({ page }) => {
