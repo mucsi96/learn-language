@@ -84,7 +84,7 @@ test("refuses to read a page without permission to create decks", async () => {
   });
   const imagePage = await sendFromApp("POST", "/source-page?id=arbeitsblatt&page=1", await getAccessToken());
   const { image, ...rest } = await imagePage.json();
-  expect(rest).toEqual({ sourceType: "IMAGES", page: 1 });
+  expect(rest).toEqual({ sourceType: "IMAGES", page: 1, rememberedAreas: [] });
   expect(image).toEqual({ id: expect.any(Number), fileName: "eins.png" });
 
   const refusedPicture = await sendFromApp("GET", `/page-images/${image.id}`, await getReaderAccessToken());

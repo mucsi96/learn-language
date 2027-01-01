@@ -7,10 +7,11 @@ use diesel::{
     ExpressionMethods, NullableExpressionMethods, OptionalExtension, QueryDsl, Queryable,
     Selectable, SelectableHelper,
 };
-use diesel_async::{AsyncPgConnection, RunQueryDsl};
+use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 use serde::Serialize;
 
 use super::MAX_FILE_NAME_LEN;
+use super::areas::forget_areas_of;
 use crate::auth::CreateDeck;
 use crate::db::DbConn;
 use crate::error::AppError;
@@ -23,7 +24,7 @@ use crate::schema::learn_language::documents;
 #[diesel(check_for_backend(diesel::pg::Pg))]
 #[serde(rename_all = "camelCase")]
 pub struct PageImage {
-    id: i32,
+    pub id: i32,
     file_name: String,
 }
 
@@ -95,21 +96,26 @@ pub async fn add_image(
     Ok(AddedImage { page, image })
 }
 
-/// Deletes the image on the page `page` of the source `source_id`. Answers whether it
-/// had one.
+/// Deletes the image on the page `page` of the source `source_id`, and forgets the
+/// areas on it. Answers whether the page had one.
 pub async fn delete_image(
     conn: &mut AsyncPgConnection,
     source_id: &str,
     page: i32,
 ) -> diesel::QueryResult<bool> {
-    let deleted = diesel::delete(
-        documents::table
-            .filter(documents::source_id.eq(source_id))
-            .filter(documents::page_number.eq(page)),
-    )
-    .execute(conn)
-    .await?;
-    Ok(deleted > 0)
+    conn.transaction(async |conn| {
+        let deleted: Vec<i32> = diesel::delete(
+            documents::table
+                .filter(documents::source_id.eq(source_id))
+                .filter(documents::page_number.eq(page)),
+        )
+        .returning(documents::id)
+        .get_results(conn)
+        .await?;
+        forget_areas_of(conn, &deleted).await?;
+        Ok(!deleted.is_empty())
+    })
+    .await
 }
 
 /// Refuses a file that is not named like an image or whose name is too long to be
