@@ -4,8 +4,14 @@ import { contains, type Area, type PlacedArea, type Point } from "./areas"
 /** A found word with the number of the page it is printed on, see `pageOf`. */
 export type WordOnPage = FoundWord & { page: number }
 
-/** A found word with its card, if it has one. */
-export type WordWithCard = WordOnPage & { card: SourceCard | null }
+/**
+ * A found word with its card, if it has one. `resemblesCard` tells of a word
+ * without one that a card begins like it, so that its card may be a duplicate.
+ */
+export type WordWithCard = WordOnPage & {
+  card: SourceCard | null
+  resemblesCard: boolean
+}
 
 /** A found word that a card can be made for. */
 export type NewWord = WordOnPage & {
@@ -17,14 +23,16 @@ export type ConfirmedAreas = { areas: Area[]; words: WordWithCard[] | null }
 
 /**
  * How far found words are on the way to a card: they have one, one can be made,
- * or that is not possible because the translation failed.
+ * one can be made but may be a duplicate, or that is not possible because the
+ * translation failed.
  */
-export type WordStatus = "card" | "new" | "failed"
+export type WordStatus = "card" | "new" | "duplicate" | "failed"
 
 /** What assistive technology says about found words with each status. */
 export const statusDescriptions: Record<WordStatus, string> = {
   card: "Card exists",
   new: "Card does not exist",
+  duplicate: "Possible duplicate",
   failed: "Hungarian translation failed",
 }
 
@@ -49,11 +57,13 @@ export function wordsFor(
 
 /**
  * The status of a found word, or of all words that a piece stands for, of which
- * there is at least one: a single one that failed or has no card shows.
+ * there is at least one: a single one that failed, may be a duplicate or has no
+ * card shows, in this order.
  */
 export function statusOf(words: WordWithCard[]): WordStatus {
   if (words.every(({ card }) => card)) return "card"
-  return words.some(({ translation }) => !translation) ? "failed" : "new"
+  if (words.some(({ translation }) => !translation)) return "failed"
+  return words.some(({ resemblesCard }) => resemblesCard) ? "duplicate" : "new"
 }
 
 /** The texts of the pieces that belong to the area. */

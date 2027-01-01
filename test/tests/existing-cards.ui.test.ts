@@ -29,6 +29,7 @@ import {
   expectMarked,
   extractedRegions,
   findTranslated,
+  findWordsOfFahren,
   findWordsOfPage9,
   highlighted,
   loadingRegions,
@@ -54,24 +55,6 @@ const abfahrtCard = { id: "abfahrt-indulas", word: "Abfahrt", hungarian: "indul√
 async function createGoetheA2WithAbfahren(groupId: string | null = null): Promise<void> {
   await createSource({ id: "goethe-a2", name: "Goethe A2", languageLevel: "A2", cardTypes: "VOCABULARY", groupId });
   await createVocabularyCard({ ...abfahrenCard, sourceId: "goethe-a2", sourcePageNumber: 8 });
-}
-
-/**
- * Opens a page of "Goethe A1", which has exactly `cards`, with the piece "fahren", and has "fahren" and "abfahren" found
- * and translated there. Gives the piece, and the words and links in the list it opens.
- */
-async function findWordsOfFahren(page: Page, cards: (typeof abfahrenCard)[]) {
-  await createPdfSource({ id: "goethe-a1", name: "Goethe A1", pdf: pdfSaying("fahren") });
-  for (const card of cards) await createVocabularyCard(card);
-  await findTranslated({ fahren: "menni", abfahren: "elindulni" });
-  await openPage(page, "/sources/goethe-a1/pages/1", "Goethe A1");
-  await confirmAround(page, "fahren");
-  const list = page.getByRole("dialog", { name: "Words for fahren", exact: true });
-  return {
-    piece: pageContent(page).getByRole("button", { name: "fahren", exact: true }),
-    words: list.getByRole("listitem"),
-    links: list.getByRole("link"),
-  };
 }
 
 /** Checks that the Edit Card page shows the card of "abfahren". */
@@ -141,7 +124,7 @@ test("articles, accents and further translations make no difference", async ({ p
   await expectMarked(page, { linked: ["abfahren", "die Abfahrt"], others: [] });
 });
 
-test("a card for another meaning does not count", async ({ page }) => {
+test("a card for another meaning makes a possible duplicate", async ({ page }) => {
   await createPdfSource({ id: "goethe-a1", name: "Goethe A1", pdf: pdfSaying("die Bank") });
   await createVocabularyCard({ id: "bank-bank", word: "die Bank", hungarian: "bank" });
   await answerWords([{ word: "die Bank", examples: ["Er sitzt auf der Bank."] }]);
@@ -150,7 +133,7 @@ test("a card for another meaning does not count", async ({ page }) => {
 
   await confirmAround(page, "die Bank");
 
-  await expectMarked(page, { linked: [], others: ["die Bank"] });
+  await expectMarked(page, { linked: [], others: [], duplicates: ["die Bank"] });
 });
 
 test("a card with an identifier of its own does not count", async ({ page }) => {

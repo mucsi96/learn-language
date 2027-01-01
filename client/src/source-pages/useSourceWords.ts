@@ -66,7 +66,15 @@ const withCards = (
   words: WordOnPage[],
   cards: ReadonlyMap<string, SourceCard>
 ): WordWithCard[] =>
-  words.map((word) => ({
-    ...word,
-    card: (word.translation && cards.get(word.translation.cardId)) ?? null,
-  }))
+  words.map((word) => {
+    const { translation } = word
+    const card = (translation && cards.get(translation.cardId)) ?? null
+    return {
+      ...word,
+      card,
+      resemblesCard:
+        !card &&
+        translation !== null &&
+        [...cards.keys()].some((id) => id.startsWith(translation.cardIdPrefix)),
+    }
+  })

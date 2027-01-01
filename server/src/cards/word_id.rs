@@ -12,11 +12,13 @@ const HUNGARIAN_ARTICLES: [&str; 3] = ["a", "az", "egy"];
 /// The identifier of the card for the German `word` in the meaning of its
 /// `translation`: the main part of each, without its article.
 pub fn word_id(word: &str, translation: &str) -> String {
-    format!(
-        "{}-{}",
-        main_part(word, &GERMAN_ARTICLES),
-        main_part(translation, &HUNGARIAN_ARTICLES)
-    )
+    word_id_prefix(word) + &main_part(translation, &HUNGARIAN_ARTICLES)
+}
+
+/// What the identifiers of the cards for the German `word` begin with, whatever
+/// its meaning. Those of longer phrases that begin with the word do, too.
+pub fn word_id_prefix(word: &str) -> String {
+    main_part(word, &GERMAN_ARTICLES) + "-"
 }
 
 /// The words of `text` before its first comma, slash, bracket or hyphen, joined
@@ -82,6 +84,21 @@ mod tests {
                 expected,
                 "{word}: {translation}"
             );
+        }
+    }
+
+    #[test]
+    fn makes_the_beginning_of_card_identifiers_from_the_word() {
+        let cases = [
+            ("abfahren", "abfahren-"),
+            ("die Tür", "tur-"),
+            ("auf jeden Fall", "auf-jeden-fall-"),
+            ("sich freuen (auf)", "sich-freuen-"),
+            ("die E-Mail", "e-"),
+            ("日本", "-"),
+        ];
+        for (word, expected) in cases {
+            assert_eq!(word_id_prefix(word), expected, "{word}");
         }
     }
 }

@@ -12,7 +12,12 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover"
-import { statusDescriptions, statusOf, type WordWithCard } from "./found-words"
+import {
+  statusDescriptions,
+  statusOf,
+  type WordStatus,
+  type WordWithCard,
+} from "./found-words"
 
 /**
  * The SVG group of a piece of text that stands for several found words, as a
@@ -65,7 +70,10 @@ export function SeveralWords({
                   href={cardPagePath(card.sourceId, card.id)}
                   state={returnAfterDelete}
                   aria-description={statusDescriptions[status]}
-                  className="rounded-lg text-success-soft underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                  className={cn(
+                    "rounded-lg underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                    looks[status]
+                  )}
                 >
                   {word}
                 </AppLink>
@@ -75,12 +83,7 @@ export function SeveralWords({
                 key={`${word} ${translation?.cardId}`}
                 lang="de"
                 aria-description={statusDescriptions[status]}
-                className={cn(
-                  "break-words",
-                  status === "failed"
-                    ? "text-destructive-soft"
-                    : "text-warn-soft"
-                )}
+                className={cn("break-words", looks[status])}
               >
                 {word}
               </li>
@@ -90,6 +93,14 @@ export function SeveralWords({
       </PopoverContent>
     </Popover>
   )
+}
+
+/** How a word of the list looks by its status. */
+const looks: Record<WordStatus, string> = {
+  card: "text-success-soft",
+  new: "text-warn-soft",
+  duplicate: "w-fit rounded-sm bg-warn px-1 text-warn-foreground",
+  failed: "text-destructive-soft",
 }
 
 /** Whether Tab, or Shift+Tab, moves the focus to another link of the list. */
