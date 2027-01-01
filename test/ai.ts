@@ -75,9 +75,34 @@ export function answerDuplicates(duplicates: DuplicatePair[], model?: string): P
   return post("control", { duplicates: [{ model, text: JSON.stringify({ duplicates }) }] });
 }
 
+/** What a model tells of the grammar lesson on a photo. */
+export type Lesson = { title: string; level: string; summary: string; examples: string[] };
+
+/** A lesson for tests that are not about what it teaches. */
+const seinLesson: Lesson = {
+  title: 'Konjugation von "sein" im Präsens',
+  level: "A1",
+  summary:
+    'Die Lektion behandelt die Konjugation des Verbs "sein" im Präsens und die Verwendung der Personalpronomen als Subjekt.',
+  examples: ["Das ist Paco.", "Das ist Frau Wachter.", "ich bin", "du bist"],
+};
+
+/** Makes every chat model describe the lesson on a photo as `lesson`, or only `model`, by the provider's name for it. */
+export function answerLesson(lesson: Lesson = seinLesson, model?: string): Promise<void> {
+  return post("control", { lesson: [{ model, text: JSON.stringify(lesson) }] });
+}
+
+/** A new sentence with its gaps in square brackets that a model writes for a lesson. */
+export type Exercise = { sentence: string };
+
+/** Makes every chat model write these sentences for a lesson, or only `model`, by the provider's name for it. */
+export function answerExercises(exercises: Exercise[], model?: string): Promise<void> {
+  return post("control", { exercises: [{ model, text: JSON.stringify({ exercises }) }] });
+}
+
 /**
  * Holds back chat answers from now on until they are released: of a model, to what is asked for, such as `hungarian`,
- * `gender` or `duplicates`, or about a text.
+ * `gender`, `duplicates`, `lesson` or `exercises`, or about a text.
  */
 export function holdAnswers(name: string): Promise<void> {
   return post("hold", { name });
@@ -137,8 +162,8 @@ export type Refusal = { status: number; body: object } | "no answer";
 /**
  * Has calls refused from now on with exactly `refusal`: those to a model or a voice, by the provider's name for it,
  * those to read a text or to draw a scene, those about a draft, by what is asked for, such as `hungarian` or `gender`, or by a text asked
- * about, with the name `duplicates` those for duplicates, or with the name `voices` those for the list of voices of the
- * ElevenLabs account.
+ * about, with the name `duplicates`, `lesson` or `exercises` those for duplicates, for the lesson on a photo or for the
+ * sentences for it, or with the name `voices` those for the list of voices of the ElevenLabs account.
  */
 export function refuseWork(name: string, refusal: Refusal): Promise<void> {
   return post("control", { refusals: { [name]: refusal } });
@@ -303,6 +328,14 @@ export type ComparedWord = { id: string; word?: string; hungarian?: string };
 /** Every question for duplicates the chat models were asked, one per model, in the order the requests came. */
 export async function duplicateRequests(): Promise<DuplicateRequest[]> {
   return recorded<DuplicateRequest>("duplicate-requests");
+}
+
+/** A question for the lesson on a photo or for sentences about it: who was asked, the whole prompt, and the pictures, each as base64. */
+export type PhotoRequest = PageRequest;
+
+/** Every question the chat models were asked to get from a photo to sentences, in the order the requests came. */
+export async function photoRequests(): Promise<PhotoRequest[]> {
+  return recorded<PhotoRequest>("photo-requests");
 }
 
 /** What the mock recorded under `/<endpoint>`. */
