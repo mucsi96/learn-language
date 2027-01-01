@@ -322,7 +322,7 @@ More control over images and audio, and hearing cards while studying.
 - [x] **F93 `page-card-extraction` (extend)** - Grammar cards from a page.
   - Scope: choose a grammar topic before creating; extracting sentences with gaps and creating grammar cards; a sentence with a card in this source or its group counts as existing.
   - Notes: Depends on: F90, F92.
-- [~] **F94 `source-pages` (extend)** - Switch sources on the page viewer.
+- [x] **F94 `source-pages` (extend)** - Switch sources on the page viewer.
   - Scope: source switcher in the header on the page viewer and the JSON page, opening each source's own page (pages, JSON page, an e-book's drafts), also from a source of sentences to one of words; on the Cards page it opens each source's Cards page.
   - Notes: Depends on: F81, F21.
 
