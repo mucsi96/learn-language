@@ -10,7 +10,7 @@ use image::{
     imageops,
 };
 
-use super::area::Area;
+use super::area::{Area, PlacedArea};
 use crate::ai::Picture;
 
 /// The most memory a decoded picture may take, in bytes: about 50 megapixels. Turning
@@ -39,30 +39,51 @@ impl From<ImageError> for Uncuttable {
     }
 }
 
+/// Checks that each of the `areas` is on the picture in `file`. Only the start of the
+/// file is read, so damage further on is not noticed.
+pub fn check(file: &[u8], areas: &[PlacedArea]) -> Result<(), Uncuttable> {
+    check_within(areas)?;
+    open(file)?;
+    Ok(())
+}
+
 /// Cuts each of the `areas` out of the picture in `file`, in their order, as sharp as
 /// the picture itself.
-pub fn pictures(file: &[u8], areas: &[Area]) -> Result<Vec<Picture>, Uncuttable> {
-    if !areas.iter().all(|area| area.is_within(1.0, 1.0)) {
-        return Err(Uncuttable::OutsidePicture);
-    }
+pub fn pictures(file: &[u8], areas: &[PlacedArea]) -> Result<Vec<Picture>, Uncuttable> {
+    check_within(areas)?;
     let shown = decode(file)?;
     areas
         .iter()
-        .map(|area| encode(cut(&shown, *area)))
+        .map(|placed| encode(cut(&shown, placed.area)))
         .collect()
 }
 
-/// The picture in `file` as browsers show it: its kind is told by the content, and a
-/// photo taken sideways is upright. Of an animated picture it is the first one.
-fn decode(file: &[u8]) -> Result<DynamicImage, Uncuttable> {
+fn check_within(areas: &[PlacedArea]) -> Result<(), Uncuttable> {
+    if areas.iter().all(|placed| placed.area.is_within(1.0, 1.0)) {
+        Ok(())
+    } else {
+        Err(Uncuttable::OutsidePicture)
+    }
+}
+
+/// The picture in `file` before it is decoded, with its kind, which is told by the
+/// content. One that would take too much memory is refused.
+fn open(file: &[u8]) -> Result<(Option<ImageFormat>, impl ImageDecoder), Uncuttable> {
     let reader = ImageReader::new(Cursor::new(file))
         .with_guessed_format()
         .map_err(|_| Uncuttable::Unreadable)?;
     let format = reader.format();
-    let mut decoder = reader.into_decoder()?;
+    let decoder = reader.into_decoder()?;
     if decoder.total_bytes() > MAX_DECODED_LEN {
         return Err(Uncuttable::TooLarge);
     }
+    Ok((format, decoder))
+}
+
+/// The picture in `file` as browsers show it: a photo taken sideways is upright. Of an
+/// animated picture it is the first one.
+fn decode(file: &[u8]) -> Result<DynamicImage, Uncuttable> {
+    let (format, mut decoder) = open(file)?;
     let orientation = match format {
         // Browsers ignore the note in a WEBP.
         Some(ImageFormat::WebP) => Orientation::NoTransforms,

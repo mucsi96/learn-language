@@ -1,4 +1,4 @@
-//! The areas of the PDFs' pages that cards were created from.
+//! The areas of PDF pages and page images that cards were created from.
 
 use diesel::{
     ExpressionMethods, Insertable, NullableExpressionMethods, QueryDsl, Queryable, Selectable,
@@ -8,8 +8,9 @@ use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 
 use crate::schema::learn_language::{documents, extraction_regions, sources};
 
-/// Where an area is on its page: its left top corner and its size, in points from
-/// the page's top left corner.
+/// Where an area is on its page: its left top corner and its size, from the page's top
+/// left corner. They are in points on a page of a PDF, and shares of the picture's
+/// width and height on a page image.
 #[derive(Clone, Copy, Insertable, PartialEq, Queryable, Selectable)]
 #[diesel(table_name = extraction_regions)]
 #[diesel(check_for_backend(diesel::pg::Pg))]
@@ -101,6 +102,19 @@ pub async fn forget_areas(
         .select(documents::id.nullable());
     diesel::delete(
         extraction_regions::table.filter(extraction_regions::document_id.eq_any(its_documents)),
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Forgets the areas on the documents with the identifiers `document_ids`.
+pub async fn forget_areas_of(
+    conn: &mut AsyncPgConnection,
+    document_ids: &[i32],
+) -> diesel::QueryResult<()> {
+    diesel::delete(
+        extraction_regions::table.filter(extraction_regions::document_id.eq_any(document_ids)),
     )
     .execute(conn)
     .await?;

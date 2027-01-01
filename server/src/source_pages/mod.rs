@@ -1,7 +1,7 @@
 //! Reading the pages of a source. A page of an image collection is an image. A page of
-//! a PDF is its text, each piece where it is printed, with the areas that cards were
-//! created from. Chat models find words or sentences in areas of either, which have or
-//! get cards, and words may be duplicates of other cards.
+//! a PDF is its text, each piece where it is printed. Either comes with the areas that
+//! cards were created from. Chat models find words or sentences in areas of either,
+//! which have or get cards, and words may be duplicates of other cards.
 
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -98,10 +98,13 @@ struct VisitedPdfPage {
 
 /// A page of an image collection.
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct ImagePage {
     page: i32,
     /// None for an empty page.
     image: Option<PageImage>,
+    /// The areas of the image that cards were created from.
+    remembered_areas: Vec<Area>,
 }
 
 /// A page as the learner visits it, by the type of its source.
@@ -141,7 +144,15 @@ async fn read_image_page(
     let page = i32::try_from(requested.max(1)).unwrap_or(i32::MAX);
     let image = documents::image_on(conn, source_id, page).await?;
     sources::remember_page(conn, source_id, None, page).await?;
-    Ok(ImagePage { page, image })
+    let remembered_areas = match &image {
+        Some(image) => remembered_areas(conn, image.id, page).await?,
+        None => Vec::new(),
+    };
+    Ok(ImagePage {
+        page,
+        image,
+        remembered_areas,
+    })
 }
 
 async fn read_pdf_page(
@@ -159,15 +170,21 @@ async fn read_pdf_page(
     let source_page =
         spawn_blocking(move || extract_page(document.file_name, pdf, requested)).await??;
     sources::remember_page(conn, source_id, Some(document.id), source_page.page).await?;
-    let remembered_areas = documents::areas_on(conn, document.id, source_page.page)
-        .await?
-        .into_iter()
-        .map(Area::from)
-        .collect();
+    let remembered_areas = remembered_areas(conn, document.id, source_page.page).await?;
     Ok(VisitedPdfPage {
         source_page,
         remembered_areas,
     })
+}
+
+/// The areas on the page `page` of a PDF or page image that cards were created from.
+async fn remembered_areas(
+    conn: &mut AsyncPgConnection,
+    document_id: i32,
+    page: i32,
+) -> diesel::QueryResult<Vec<Area>> {
+    let areas = documents::areas_on(conn, document_id, page).await?;
+    Ok(areas.into_iter().map(Area::from).collect())
 }
 
 #[derive(Deserialize)]

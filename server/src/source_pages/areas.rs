@@ -94,10 +94,7 @@ impl Selection {
         self.read_files(|_, content, areas| {
             Ok(match content {
                 Content::Pdf(pdf) => pdf_page::pictures(pdf, areas)?,
-                Content::Image(image) => {
-                    let areas: Vec<_> = areas.iter().map(|placed| placed.area).collect();
-                    page_image::pictures(&image, &areas)?
-                }
+                Content::Image(image) => page_image::pictures(&image, areas)?,
             })
         })
         .await
@@ -109,11 +106,7 @@ impl Selection {
         self.read_files(|document_id, content, areas| {
             match content {
                 Content::Pdf(pdf) => pdf_page::check(pdf, areas)?,
-                Content::Image(_) => {
-                    return Err(AppError::Invalid(
-                        "Only areas of PDFs can be remembered".into(),
-                    ));
-                }
+                Content::Image(image) => page_image::check(&image, areas)?,
             }
             Ok(areas
                 .iter()

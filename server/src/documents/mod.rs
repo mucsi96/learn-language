@@ -1,5 +1,5 @@
-//! The PDF files of the sources, which source has which, the areas of their pages
-//! that are remembered, and the page images of image collections.
+//! The PDF files of the sources, which source has which, the page images of image
+//! collections, and the areas that are remembered on either.
 
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
