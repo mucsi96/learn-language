@@ -13,11 +13,13 @@ import { useSource } from "@/sources/api"
 import { AddPdfButton } from "./AddPdfButton"
 import { sourcePagePath, useSourcePage } from "./api"
 import { DocumentField } from "./DocumentField"
+import { DuplicatesDialog } from "./DuplicatesDialog"
 import { PageContent } from "./PageContent"
 import { PageField } from "./PageField"
 import { useKeptScrollPosition } from "./scroll-position"
 import { SelectionBar } from "./SelectionBar"
 import { useCardCreation } from "./useCardCreation"
+import { useDuplicateReview } from "./useDuplicateReview"
 import { useImageRoom } from "./useImageRoom"
 import { useSourceWords } from "./useSourceWords"
 
@@ -65,11 +67,18 @@ export function SourcePageViewer({
     isFinding,
     select,
     remove,
-    removeWord,
+    removeWords,
     cancel,
     confirm,
   } = useSourceWords(sourceId)
-  const creation = useCardCreation(sourceId, newWords, confirmed)
+  const creation = useCardCreation(sourceId)
+  const review = useDuplicateReview({
+    sourceId,
+    newWords,
+    confirmed,
+    onSkip: removeWords,
+    onReviewed: creation.create,
+  })
   const room = useImageRoom(
     newWords,
     sourcePagePath(sourceId, requestedPage, requestedPdf)
@@ -146,7 +155,7 @@ export function SourcePageViewer({
           offersSelecting={isForVocabularyOnly}
           onSelect={select}
           onRemove={remove}
-          onRemoveWord={removeWord}
+          onRemoveWord={(cardId) => removeWords([cardId])}
         />
       )}
       {/* For the areas of all pages, so also while none is shown. */}
@@ -155,10 +164,18 @@ export function SourcePageViewer({
         newWordCount={creation.isCreating ? 0 : newWords.length}
         room={room}
         isFinding={isFinding}
+        isChecking={review.isChecking}
         onCancel={cancel}
         onConfirm={confirm}
-        onCreate={creation.create}
+        onCreate={review.check}
       />
+      {review.duplicates && (
+        <DuplicatesDialog
+          duplicates={review.duplicates}
+          onContinue={review.resume}
+          onCancel={review.cancel}
+        />
+      )}
       {creation.progress && (
         <CompletionDialog
           progress={creation.progress}
