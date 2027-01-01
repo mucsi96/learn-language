@@ -57,7 +57,7 @@ export type Source = {
   | { sourceType: PagedSourceType; openingPage: number }
 )
 
-/** How the words are laid out in a PDF. */
+/** How the words are laid out on a source's pages. */
 export type FormatType =
   | "WORD_LIST_WITH_EXAMPLES"
   | "WORD_LIST_WITH_FORMS_AND_EXAMPLES"
@@ -93,10 +93,13 @@ type SourceSettings = {
   groupId: string | null
 }
 
-/** The settings only a PDF source has. */
-type PdfSettings = {
-  /** The page it opens at until one is visited; `null` when left empty. */
-  startPage: number | null
+/** The settings only a source with pages has. */
+type PageSettings = {
+  /**
+   * The page a PDF source opens at until one is visited; `null` when left empty.
+   * An image collection has none to choose.
+   */
+  startPage?: number | null
   /** `null` when none is chosen, as only vocabulary needs one. */
   formatType: FormatType | null
 }
@@ -108,7 +111,7 @@ type PdfSettings = {
 export type NewSource = SourceSettings &
   (
     | { sourceType: "JSON" }
-    | ({ sourceType: "PDF"; fileName: string } & Partial<PdfSettings>)
+    | ({ sourceType: "PDF"; fileName: string } & Partial<PageSettings>)
   )
 
 const sourcesKey = ["sources"]
@@ -211,7 +214,7 @@ export function useCreateSource() {
  * The settings of a source the learner may change; its identifier and type
  * stay, and a limit or start page that is `null` keeps its stored value.
  */
-export type SourceChanges = SourceSettings & Partial<PdfSettings>
+export type SourceChanges = SourceSettings & Partial<PageSettings>
 
 /** Saves a source's changed settings and refreshes the list and the source. */
 export function useUpdateSource() {

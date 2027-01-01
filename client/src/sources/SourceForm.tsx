@@ -83,7 +83,7 @@ export type SourceFormValues = {
   languageLevel: LanguageLevel | null
   /** An existing source keeps its type; only a new one can choose. */
   sourceType: SourceType | null
-  /** Shown for a PDF with vocabulary cards. */
+  /** Shown for a PDF or an image collection with vocabulary cards. */
   formatType: FormatType | null
   /** The text of the "Start Page" field, which is shown for a PDF. */
   startPage: string
@@ -194,10 +194,9 @@ export function SourceForm({
   const newCardLimit = parsePositive(newCardLimitText)
   const isPdf = sourceType === "PDF"
   const needsPdf = isPdf && isNew
-  const needsFormatType = isPdf && checkedCardTypes.has("VOCABULARY")
-  const pdfSettings = isPdf
-    ? completePdfSettings(startPageText, needsFormatType, formatType)
-    : {}
+  const hasPages = isPdf || sourceType === "IMAGES"
+  const needsFormatType = hasPages && checkedCardTypes.has("VOCABULARY")
+  const startPage = isPdf ? parsePositive(startPageText) : undefined
 
   const complete =
     name !== "" &&
@@ -206,7 +205,8 @@ export function SourceForm({
     languageLevel !== null &&
     cardLimit !== "invalid" &&
     newCardLimit !== "invalid" &&
-    pdfSettings !== null &&
+    startPage !== "invalid" &&
+    (!needsFormatType || formatType !== null) &&
     (!needsPdf || pdf !== null)
 
   function setCardType(type: CardType, checked: boolean) {
@@ -240,7 +240,10 @@ export function SourceForm({
           ? null
           : Number(learningPartner),
       groupId: group === noChoice ? null : group,
-      ...pdfSettings,
+      ...(hasPages && {
+        startPage,
+        formatType: needsFormatType ? formatType : null,
+      }),
     }
     onSubmit(settings, needsPdf ? pdf : null)
   }
@@ -477,19 +480,6 @@ export function SourceForm({
       </DialogFooter>
     </form>
   )
-}
-
-/** What a PDF source is saved with, or `null` while something is missing or invalid. */
-function completePdfSettings(
-  startPageText: string,
-  needsFormatType: boolean,
-  formatType: FormatType | null
-) {
-  const startPage = parsePositive(startPageText)
-  if (startPage === "invalid" || (needsFormatType && formatType === null)) {
-    return null
-  }
-  return { startPage, formatType: needsFormatType ? formatType : null }
 }
 
 /** A field for a whole number of at least 1, which may be left empty. */

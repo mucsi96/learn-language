@@ -5,6 +5,7 @@ import { getAccessToken, getReaderAccessToken } from "../auth.ts";
 import {
   cardIds,
   createCard,
+  createImageCollection,
   createPdfSource,
   createSource,
   createSourceGroup,
@@ -341,6 +342,7 @@ describe("changing a source", () => {
   test("refuses a start page or a format type that does not fit the source", async () => {
     await createSource({ id: "ckad-prep", name: "CKAD Prep", languageLevel: "A1" });
     await createPdfSource({ id: "goethe-a1", name: "Goethe A1", pdf: textbook(2) });
+    await createImageCollection({ id: "arbeitsblatt", name: "Arbeitsblatt", images: [] });
     const token = await getAccessToken();
     const pdfChanges = { ...sourceChanges("Changed"), startPage: 2, formatType: "FLOWING_TEXT" };
 
@@ -349,6 +351,8 @@ describe("changing a source", () => {
       ["ckad-prep", { ...sourceChanges("Changed"), formatType: "FLOWING_TEXT" }],
       ["goethe-a1", { ...pdfChanges, startPage: 0 }],
       ["goethe-a1", { ...pdfChanges, formatType: null }],
+      ["arbeitsblatt", pdfChanges],
+      ["arbeitsblatt", sourceChanges("Changed")],
     ] as const) {
       const response = await changeSourceFromApp(id, changes, token);
 
@@ -356,6 +360,7 @@ describe("changing a source", () => {
     }
     expect(await getSource("ckad-prep")).toMatchObject({ name: "CKAD Prep" });
     expect(await getSource("goethe-a1")).toMatchObject({ name: "Goethe A1" });
+    expect(await getSource("arbeitsblatt")).toMatchObject({ name: "Arbeitsblatt" });
 
     // Typing practice is always off for a PDF source.
     const complete = await changeSourceFromApp("goethe-a1", { ...pdfChanges, typingPractice: true }, token);
@@ -363,6 +368,20 @@ describe("changing a source", () => {
     expect(complete.status).toBe(204);
     expect(await getSource("goethe-a1")).toMatchObject({ name: "Changed", typingPractice: false });
     expect(await pdfSettings("goethe-a1")).toMatchObject({ startPage: 2, formatType: "FLOWING_TEXT" });
+  });
+
+  test("keeps typing practice off for an image collection", async () => {
+    await createImageCollection({ id: "arbeitsblatt", name: "Arbeitsblatt", images: [] });
+
+    const response = await changeSourceFromApp(
+      "arbeitsblatt",
+      { ...sourceChanges("Changed"), formatType: "WORD_LIST_WITH_EXAMPLES", typingPractice: true },
+      await getAccessToken(),
+    );
+
+    expect(response.status).toBe(204);
+    expect(await getSource("arbeitsblatt")).toMatchObject({ name: "Changed", typingPractice: false });
+    expect(await pdfSettings("arbeitsblatt")).toMatchObject({ startPage: 1, formatType: "WORD_LIST_WITH_EXAMPLES" });
   });
 
   test("remembers a PDF source with speech or grammar cards but no vocabulary as flowing text", async () => {

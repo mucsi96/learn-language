@@ -519,7 +519,7 @@ impl CardType {
     }
 }
 
-/// How the words are laid out in a source's PDF.
+/// How the words are laid out on a source's pages.
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub(crate) enum FormatType {
@@ -551,9 +551,9 @@ impl FormatType {
     }
 }
 
-/// The format type of a PDF source with these card types. Only words can be laid
-/// out in several ways, so only vocabulary needs the `chosen` one. Sentences are
-/// flowing text, and simple cards have no format type.
+/// The format type of a PDF source or an image collection with these card types.
+/// Only words can be laid out in several ways, so only vocabulary needs the
+/// `chosen` one. Sentences are flowing text, and simple cards have no format type.
 fn format_type_for(
     card_types: &[CardType],
     chosen: Option<FormatType>,
@@ -561,7 +561,7 @@ fn format_type_for(
     if card_types.contains(&CardType::Vocabulary) {
         chosen
             .map(Some)
-            .ok_or("a PDF source with vocabulary needs a format type")
+            .ok_or("a source with pages and vocabulary needs a format type")
     } else if card_types
         .iter()
         .any(|card_type| *card_type != CardType::Simple)
@@ -762,22 +762,25 @@ struct SourceChanges {
     group_id: Option<String>,
     /// None keeps the stored start page. Only for a PDF source.
     start_page: Option<i32>,
-    /// None keeps the stored format type. Only for a PDF source.
+    /// None keeps the stored format type. Only for a PDF source or an image
+    /// collection.
     format_type: Option<FormatType>,
 }
 
 impl SourceChanges {
     /// These changes as they apply to `source`, or why it cannot take them.
     fn fitted_to(self, source: &store::Source) -> Result<Self, &'static str> {
-        if is_pdf(source) {
+        if has_page_images(source) && self.start_page.is_some() {
+            Err("an image collection has no start page to choose")
+        } else if is_pdf(source) || has_page_images(source) {
             Ok(Self {
                 format_type: format_type_for(&self.card_types, self.format_type)?,
-                // The answers of a PDF source's cards are never typed.
+                // The answers of these sources' cards are never typed.
                 typing_practice: false,
                 ..self
             })
         } else if self.start_page.is_some() || self.format_type.is_some() {
-            Err("only a PDF source has a start page and a format type")
+            Err("only a source with pages has a start page or a format type")
         } else {
             Ok(self)
         }

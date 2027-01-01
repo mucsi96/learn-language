@@ -23,21 +23,19 @@ import {
   pickFile,
   sourceDialog,
   sourceType,
+  sourceTypes,
   startPage,
+  typingPractice,
   update,
   updateButton,
 } from "../pdf-sources.ts";
 import { choosePages, documentChoice, openActions, openActionsMenu, openPages, pageText } from "../source-pages.ts";
 
-const sourceTypes = (page: Page) =>
-  sourceDialog(page).getByRole("radiogroup", { name: "Source Type", exact: true }).getByRole("radio");
 const pdfHint = (page: Page) => sourceDialog(page).getByText("PDF files only", { exact: true });
 const dropText = (page: Page) =>
   sourceDialog(page).getByText("Drag and drop a PDF file here or browse", { exact: true });
 const notAPdf = (page: Page) => pdfArea(page).getByRole("alert");
 const removeFile = (page: Page) => pdfArea(page).getByRole("button", { name: "Remove file", exact: true });
-const typingPractice = (page: Page) =>
-  sourceDialog(page).getByRole("checkbox", { name: "Practice typing the answer", exact: true });
 const listedSources = (page: Page) => tableColumns(page.getByRole("table", { name: "Sources" }), ["Name", "Level"]);
 
 const uploadingPdf = (page: Page) => addDialog(page).getByRole("status", { name: "Uploading PDF", exact: true });

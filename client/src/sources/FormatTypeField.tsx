@@ -18,7 +18,7 @@ const formatTypes: { value: FormatType; label: string }[] = [
   { value: "FLOWING_TEXT", label: "Flowing text" },
 ]
 
-/** The choice of how the words are laid out in a PDF; `null` while unset. */
+/** The choice of how the words are laid out on a source's pages; `null` while unset. */
 export function FormatTypeField({
   value,
   onValueChange,
