@@ -2,6 +2,7 @@ import { useRef, useState } from "react"
 import { Spinner } from "@/components/ui/spinner"
 import { navigate } from "@/lib/location"
 import { reportFailure } from "@/lib/query-client"
+import { isImageFile } from "@/sources/api"
 import { sourcePagePath, useAddPageImage, type ImagePage } from "./api"
 import { ImageDropzone } from "./ImageDropzone"
 import { PageImage } from "./PageImage"
@@ -36,19 +37,31 @@ export function ImagePageViewer({
   const image = page?.image
   const pageArea = useRef<HTMLDivElement>(null)
   // Kept here, as the learner may turn to a page with an image during an upload.
-  const { mutate: addImage, isPending: isUploading } = useAddPageImage(sourceId)
+  const upload = useAddPageImage(sourceId)
+  const [rejected, setRejected] = useState(false)
 
-  const add = (file: File) =>
+  function add(file: File) {
+    // A dropped file has not passed the file input's `accept`, and a file
+    // chooser may offer every file in spite of it.
+    const isImage = isImageFile(file)
+    setRejected(!isImage)
+    if (!isImage) {
+      // Clears a failed upload, as only the outcome of the last choice counts.
+      upload.reset()
+      return
+    }
     // Given to `mutate`, so it is skipped once the viewer has been left.
-    addImage(file, {
+    upload.mutate(file, {
       onSuccess: (added) => {
         const path = sourcePagePath(sourceId, added.page)
         // The page open by now, which need not be the one the image was added on.
         if (window.location.pathname !== path) navigate(path)
-        // "browse" is gone, and the keyboard must not start again at the top.
-        pageArea.current?.focus({ preventScroll: true })
       },
+      // "browse" went away with the upload, and the keyboard must not start again
+      // at the top.
+      onSettled: () => pageArea.current?.focus({ preventScroll: true }),
     })
+  }
 
   return (
     <PageViewerFrame
@@ -59,7 +72,7 @@ export function ImagePageViewer({
       isLoading={isLoading || (!!image && outcome === undefined)}
       isPageShown={outcome === "loaded"}
     >
-      {isUploading && (
+      {upload.isPending && (
         <Spinner aria-label="Uploading" className="size-6 self-center" />
       )}
       <div
@@ -81,7 +94,17 @@ export function ImagePageViewer({
           />
         )}
         {page && !image && (
-          <ImageDropzone isUploading={isUploading} onChoose={add} />
+          <ImageDropzone
+            isUploading={upload.isPending}
+            problem={
+              rejected
+                ? "Only image files (PNG, JPG, JPEG, GIF, WEBP) are allowed"
+                : upload.isError
+                  ? "Upload failed"
+                  : null
+            }
+            onChoose={add}
+          />
         )}
       </div>
     </PageViewerFrame>

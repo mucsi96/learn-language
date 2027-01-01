@@ -4,13 +4,15 @@ import { Button } from "@/components/ui/button"
 /**
  * Where the learner adds an image, by dropping it or picking it with "browse". Of
  * several files dropped together the first counts. While one `isUploading` no
- * other is taken.
+ * other is taken. `problem` says why the last one could not be added.
  */
 export function ImageDropzone({
   isUploading,
+  problem,
   onChoose,
 }: {
   isUploading: boolean
+  problem: string | null
   onChoose: (file: File) => void
 }) {
   const hintId = useId()
@@ -51,13 +53,23 @@ export function ImageDropzone({
             type="file"
             accept=".png,.jpg,.jpeg,.gif,.webp"
             hidden
-            onChange={(event) => choose(event.target.files)}
+            onChange={(event) => {
+              choose(event.target.files)
+              // Otherwise the browser reports no change when the same file is
+              // picked again.
+              event.target.value = ""
+            }}
           />
         </>
       )}
       <p id={hintId} className="text-sm text-muted-foreground">
         PNG, JPG, JPEG, GIF, WEBP
       </p>
+      {problem && (
+        <p role="alert" className="text-center text-sm text-destructive-soft">
+          {problem}
+        </p>
+      )}
     </section>
   )
 }
