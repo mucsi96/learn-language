@@ -110,12 +110,25 @@ impl From<RememberedArea> for Area {
     }
 }
 
+impl From<Area> for RememberedArea {
+    fn from(Area(edges): Area) -> Self {
+        let [left, top, right, bottom] =
+            [edges.left, edges.top, edges.right, edges.bottom].map(f64::from);
+        Self {
+            x: left,
+            y: top,
+            width: right - left,
+            height: bottom - top,
+        }
+    }
+}
+
 /// An area and the page it is on.
 pub struct PlacedArea {
-    /// The position of its PDF among those that are drawn from.
+    /// The position of its PDF among those given with the areas.
     pub pdf: usize,
     /// The number of its page, from 1.
-    pub page: usize,
+    pub page: i32,
     pub edges: Area,
 }
 
@@ -132,14 +145,8 @@ pub enum Undrawable {
 /// of what is around it, in the order of the areas. None is drawn unless all can
 /// be.
 pub fn pictures(pdfs: Vec<Vec<u8>>, areas: &[PlacedArea]) -> Result<Vec<Picture>, Undrawable> {
-    let pdfs = pdfs
-        .into_iter()
-        .map(|pdf| Pdf::new(pdf).map_err(|_| Undrawable::Unreadable))
-        .collect::<Result<Vec<_>, _>>()?;
-    let pages = areas
-        .iter()
-        .map(|area| page_around(&pdfs[area.pdf], area))
-        .collect::<Result<Vec<_>, _>>()?;
+    let pdfs = parse(pdfs)?;
+    let pages = pages_around(&pdfs, areas)?;
     // What is kept of one PDF, such as its fonts, means nothing in another.
     let caches: Vec<_> = pdfs.iter().map(|_| RenderCache::new()).collect();
     Ok(areas
@@ -149,12 +156,36 @@ pub fn pictures(pdfs: Vec<Vec<u8>>, areas: &[PlacedArea]) -> Result<Vec<Picture>
         .collect())
 }
 
+/// Checks that each of the `areas` of pages of the `pdfs` could be drawn, without
+/// drawing any.
+pub fn check(pdfs: Vec<Vec<u8>>, areas: &[PlacedArea]) -> Result<(), Undrawable> {
+    pages_around(&parse(pdfs)?, areas).map(|_| ())
+}
+
+fn parse(pdfs: Vec<Vec<u8>>) -> Result<Vec<Pdf>, Undrawable> {
+    pdfs.into_iter()
+        .map(|pdf| Pdf::new(pdf).map_err(|_| Undrawable::Unreadable))
+        .collect()
+}
+
+/// The page that each of the `areas` is on, when all are on a page of their PDF.
+fn pages_around<'a>(
+    pdfs: &'a [Pdf],
+    areas: &[PlacedArea],
+) -> Result<Vec<&'a Page<'a>>, Undrawable> {
+    areas
+        .iter()
+        .map(|area| page_around(&pdfs[area.pdf], area))
+        .collect()
+}
+
 /// The page of `pdf` that the area is on, when it has that page and the area does
 /// not reach beyond it.
 fn page_around<'a>(pdf: &'a Pdf, area: &PlacedArea) -> Result<&'a Page<'a>, Undrawable> {
     let page = area
         .page
         .checked_sub(1)
+        .and_then(|index| usize::try_from(index).ok())
         .and_then(|index| pdf.pages().get(index))
         .ok_or(Undrawable::NoSuchPage)?;
     let (width, height) = page.render_dimensions();

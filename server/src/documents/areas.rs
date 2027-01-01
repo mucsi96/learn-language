@@ -1,15 +1,16 @@
 //! The areas of the PDFs' pages that cards were created from.
 
 use diesel::{
-    ExpressionMethods, NullableExpressionMethods, QueryDsl, Queryable, Selectable, SelectableHelper,
+    ExpressionMethods, Insertable, NullableExpressionMethods, QueryDsl, Queryable, Selectable,
+    SelectableHelper,
 };
-use diesel_async::{AsyncPgConnection, RunQueryDsl};
+use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 
-use crate::schema::learn_language::{documents, extraction_regions};
+use crate::schema::learn_language::{documents, extraction_regions, sources};
 
 /// Where an area is on its page: its left top corner and its size, in points from
 /// the page's top left corner.
-#[derive(Queryable, Selectable)]
+#[derive(Clone, Copy, Insertable, PartialEq, Queryable, Selectable)]
 #[diesel(table_name = extraction_regions)]
 #[diesel(check_for_backend(diesel::pg::Pg))]
 pub struct RememberedArea {
@@ -17,6 +18,60 @@ pub struct RememberedArea {
     pub y: f64,
     pub width: f64,
     pub height: f64,
+}
+
+/// An area and the page it is on.
+#[derive(Clone, Copy, Insertable, PartialEq, Queryable)]
+#[diesel(table_name = extraction_regions)]
+pub struct AreaOnPage {
+    pub document_id: i32,
+    pub page_number: i32,
+    #[diesel(embed)]
+    pub area: RememberedArea,
+}
+
+/// Remembers the `areas` of the source `source_id`, each once, also when it is
+/// given twice or was remembered before. Without such a source, nothing is found.
+pub async fn remember_areas(
+    conn: &mut AsyncPgConnection,
+    source_id: &str,
+    areas: &[AreaOnPage],
+) -> diesel::QueryResult<()> {
+    conn.transaction(async |conn| {
+        // Locked, so no other request can remember the same areas at the same time.
+        sources::table
+            .find(source_id)
+            .select(sources::id)
+            .for_update()
+            .first::<String>(conn)
+            .await?;
+        let mut remembered: Vec<AreaOnPage> = extraction_regions::table
+            .filter(extraction_regions::source_id.eq(source_id))
+            .filter(extraction_regions::document_id.is_not_null())
+            .select((
+                extraction_regions::document_id.assume_not_null(),
+                extraction_regions::page_number,
+                RememberedArea::as_select(),
+            ))
+            .load(conn)
+            .await?;
+        let first_new = remembered.len();
+        for area in areas {
+            if !remembered.contains(area) {
+                remembered.push(*area);
+            }
+        }
+        let new: Vec<_> = remembered[first_new..]
+            .iter()
+            .map(|area| (extraction_regions::source_id.eq(source_id), area))
+            .collect();
+        diesel::insert_into(extraction_regions::table)
+            .values(new)
+            .execute(conn)
+            .await?;
+        Ok(())
+    })
+    .await
 }
 
 /// The areas remembered on the page `page` of the document `document_id`, in the

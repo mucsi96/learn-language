@@ -1,6 +1,6 @@
 //! Reading the pages of a PDF source: the text of one page, each piece where it
-//! is printed, the words that chat models find in areas of it, and the cards such
-//! words have or get.
+//! is printed, the words that chat models find in areas of it, the cards such words
+//! have or get, and the areas that cards were created from.
 
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -14,12 +14,13 @@ use crate::error::AppError;
 use crate::extract;
 use crate::{cards, documents, sources};
 
+mod areas;
 mod pdf_page;
 mod pieces;
 mod word_cards;
 mod words;
 
-use pdf_page::{Area, PdfPage, Unreadable};
+use pdf_page::{Area, PdfPage, Undrawable, Unreadable};
 use pieces::Piece;
 
 pub fn routes() -> Router<AppState> {
@@ -27,6 +28,7 @@ pub fn routes() -> Router<AppState> {
     // lets a link on another site open a GET route, but never a POST route.
     Router::new()
         .route("/source-page", post(read))
+        .route("/source-page/areas", post(areas::remember))
         .route("/source-page/cards", get(list_cards))
         .route("/source-page/word-cards", post(word_cards::create))
         .route("/source-page/words", post(words::find))
@@ -142,6 +144,16 @@ async fn list_cards(
 impl From<Unreadable> for AppError {
     fn from(_: Unreadable) -> Self {
         Self::Conflict("The file is not a readable PDF".into())
+    }
+}
+
+impl From<Undrawable> for AppError {
+    fn from(reason: Undrawable) -> Self {
+        match reason {
+            Undrawable::Unreadable => Unreadable.into(),
+            Undrawable::NoSuchPage => Self::Invalid("The PDF has no such page".into()),
+            Undrawable::OutsidePage => Self::Invalid("An area reaches beyond its page".into()),
+        }
     }
 }
 

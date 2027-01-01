@@ -913,23 +913,34 @@ export async function addPdf({
 /** The edges of an area of a page, in points from the page's top left corner. */
 export type AreaEdges = { left: number; top: number; right: number; bottom: number };
 
+/** An area of a page of the PDF `fileName`. */
+export type PlacedArea = { fileName: string; page: number; edges: AreaEdges };
+
 /** Makes the product remember an area of a page of the source's PDF `fileName`, as if cards had been created from it. */
 export async function rememberArea({
   sourceId,
   fileName,
   page,
   edges: { left, top, right, bottom },
-}: {
-  sourceId: string;
-  fileName: string;
-  page: number;
-  edges: AreaEdges;
-}): Promise<void> {
+}: PlacedArea & { sourceId: string }): Promise<void> {
   await pool.query(
     `INSERT INTO learn_language.extraction_regions (source_id, document_id, page_number, x, y, width, height)
      SELECT source_id, id, $3, $4, $5, $6, $7 FROM learn_language.documents WHERE source_id = $1 AND file_name = $2`,
     [sourceId, fileName, page, left, top, right - left, bottom - top],
   );
+}
+
+/** The areas the product remembers for the source `sourceId`, in the order they were remembered. */
+export async function rememberedAreas(sourceId: string): Promise<PlacedArea[]> {
+  const { rows } = await pool.query<{ fileName: string; page: number } & AreaEdges>(
+    `SELECT documents.file_name AS "fileName", areas.page_number AS page, areas.x AS left, areas.y AS top,
+            areas.x + areas.width AS right, areas.y + areas.height AS bottom
+     FROM learn_language.extraction_regions AS areas
+     LEFT JOIN learn_language.documents ON documents.id = areas.document_id
+     WHERE areas.source_id = $1 ORDER BY areas.id`,
+    [sourceId],
+  );
+  return rows.map(({ fileName, page, ...edges }) => ({ fileName, page, edges }));
 }
 
 /** The page of the source with the identifier `id` shown last, and the PDF it belongs to. */

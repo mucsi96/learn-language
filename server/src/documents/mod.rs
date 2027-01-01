@@ -16,7 +16,7 @@ use crate::extract;
 mod areas;
 mod store;
 
-pub use areas::{RememberedArea, areas_on};
+pub use areas::{AreaOnPage, RememberedArea, areas_on, remember_areas};
 pub use store::{Document, attach, content, file_exists, of_source, save_file};
 
 /// The largest PDF that is taken, in bytes.
