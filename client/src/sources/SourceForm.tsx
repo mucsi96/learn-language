@@ -73,8 +73,18 @@ const sourceTypes: Record<SourceType, { label: string; content?: string }> = {
   },
 }
 
+/** What a new source is made of: its type, with the chosen file of a PDF source. */
+export type NewSourceContent =
+  | { sourceType: "PDF"; pdf: File }
+  | { sourceType: "IMAGES" }
+  | { sourceType: "JSON" }
+
 /** The types a new source can have, as the form offers them. */
-const newSourceTypes: SourceType[] = ["PDF", "JSON"]
+const newSourceTypes: NewSourceContent["sourceType"][] = [
+  "PDF",
+  "IMAGES",
+  "JSON",
+]
 
 /** What the form starts with; unset fields are `null`. */
 export type SourceFormValues = {
@@ -132,9 +142,9 @@ export const emptySourceForm: SourceFormValues = {
 /**
  * A source's settings, as both the Add and the Edit dialog show them. The
  * submit button is enabled once every required field is set; `onSubmit`
- * gets the card types in the order they are offered, and the file of a new PDF
- * source. Without a file, a new source is a JSON source. `status` is shown above
- * the buttons and tells how submitting goes.
+ * gets the card types in the order they are offered, and the content of a new
+ * source; that of an existing one is `null`, as it stays. `status` is shown
+ * above the buttons and tells how submitting goes.
  */
 export function SourceForm({
   initial,
@@ -147,7 +157,7 @@ export function SourceForm({
   submitLabel: string
   submitting?: boolean
   status?: React.ReactNode
-  onSubmit: (settings: SourceChanges, pdf: File | null) => void
+  onSubmit: (settings: SourceChanges, content: NewSourceContent | null) => void
 }) {
   const id = useId()
   const [name, setName] = useState(initial.name)
@@ -193,21 +203,20 @@ export function SourceForm({
   const cardLimit = parsePositive(cardLimitText)
   const newCardLimit = parsePositive(newCardLimitText)
   const isPdf = sourceType === "PDF"
-  const needsPdf = isPdf && isNew
+  const content = isNew ? newSourceContent(sourceType, pdf) : null
   const hasPages = isPdf || sourceType === "IMAGES"
   const needsFormatType = hasPages && checkedCardTypes.has("VOCABULARY")
   const startPage = isPdf ? parsePositive(startPageText) : undefined
 
   const complete =
     name !== "" &&
-    sourceType !== null &&
+    (!isNew || content !== null) &&
     checkedCardTypes.size > 0 &&
     languageLevel !== null &&
     cardLimit !== "invalid" &&
     newCardLimit !== "invalid" &&
     startPage !== "invalid" &&
-    (!needsFormatType || formatType !== null) &&
-    (!needsPdf || pdf !== null)
+    (!needsFormatType || formatType !== null)
 
   function setCardType(type: CardType, checked: boolean) {
     setCheckedCardTypes((types) => {
@@ -245,7 +254,7 @@ export function SourceForm({
         formatType: needsFormatType ? formatType : null,
       }),
     }
-    onSubmit(settings, needsPdf ? pdf : null)
+    onSubmit(settings, content)
   }
 
   return (
@@ -335,7 +344,7 @@ export function SourceForm({
         {sourceType !== null && (
           <FieldSet>
             <FieldLegend>Content</FieldLegend>
-            {needsPdf && <PdfField file={pdf} onFileChange={setPdf} />}
+            {isNew && isPdf && <PdfField file={pdf} onFileChange={setPdf} />}
             {isPdf ? (
               <PositiveNumberField
                 label="Start Page"
@@ -480,6 +489,25 @@ export function SourceForm({
       </DialogFooter>
     </form>
   )
+}
+
+/**
+ * The content of a new source, or `null` while it is not complete. A PDF chosen
+ * before another type was is no part of it.
+ */
+function newSourceContent(
+  sourceType: SourceType | null,
+  pdf: File | null
+): NewSourceContent | null {
+  switch (sourceType) {
+    case "PDF":
+      return pdf && { sourceType, pdf }
+    case "IMAGES":
+    case "JSON":
+      return { sourceType }
+    default:
+      return null
+  }
 }
 
 /** A field for a whole number of at least 1, which may be left empty. */

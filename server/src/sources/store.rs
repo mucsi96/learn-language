@@ -36,7 +36,8 @@ pub struct Source {
     /// The PDF the last visited page belongs to; none for the source's first one, and
     /// for an image collection.
     pub bookmarked_document_id: Option<i32>,
-    /// How the words are laid out in the PDF of a PDF source.
+    /// How the words are laid out on the pages of a PDF source or an image
+    /// collection.
     pub format_type: Option<String>,
 }
 
@@ -103,6 +104,7 @@ impl<'a> From<&'a NewSource> for SourceRow<'a> {
                 format_type,
                 ..
             } => (Some(start_page), format_type),
+            SourceContent::Images { format_type } => (Some(1), format_type),
             SourceContent::Json | SourceContent::EbookDictionary => (None, None),
         };
         Self {
@@ -126,7 +128,8 @@ impl<'a> From<&'a NewSource> for SourceRow<'a> {
 
 /// Saves `source` under its identifier, with its PDF if it has one. A source
 /// that already has the identifier gets the new values and forgets the page and
-/// the PDF shown last; its other columns, its cards and its PDFs are kept.
+/// the PDF shown last; its other columns, its cards, its PDFs and its page
+/// images are kept.
 pub async fn save(conn: &mut AsyncPgConnection, source: &NewSource) -> diesel::QueryResult<Source> {
     conn.transaction(async |conn| {
         let saved = diesel::insert_into(sources::table)

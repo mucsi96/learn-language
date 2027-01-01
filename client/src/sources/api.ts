@@ -106,12 +106,14 @@ type PageSettings = {
 
 /**
  * What the learner chooses when adding a source. `fileName` names an uploaded
- * PDF, and a start page left empty means page 1.
+ * PDF, and a start page left empty means page 1. An image collection gets its
+ * images later.
  */
 export type NewSource = SourceSettings &
   (
     | { sourceType: "JSON" }
     | ({ sourceType: "PDF"; fileName: string } & Partial<PageSettings>)
+    | ({ sourceType: "IMAGES" } & Partial<Pick<PageSettings, "formatType">>)
   )
 
 const sourcesKey = ["sources"]
