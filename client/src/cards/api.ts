@@ -107,6 +107,12 @@ export function cardPagePath(sourceId: string, cardId: string): string {
   return `/sources/${encodeURIComponent(sourceId)}/cards/${encodeURIComponent(cardId)}`
 }
 
+/**
+ * The history state to open a card's Edit Card page with from a page that is
+ * shown again once the card is deleted.
+ */
+export const returnAfterDelete = { backAfterDelete: true }
+
 /** A German text's translations: Hungarian, English and Swiss German, each only if given. */
 export type Translations = { hu?: string; en?: string; ch?: string }
 
@@ -415,8 +421,8 @@ function deleteCard(sourceId: string, cardId: string) {
 
 /**
  * Deletes the card for good, with its learning history, then goes back to the
- * source's Cards page: back in the history when the card was opened from it,
- * else in place of this page. A failure is reported by the app's notification
+ * page it was opened from with `returnAfterDelete`, else to the source's Cards
+ * page in place of this page. A failure is reported by the app's notification
  * and the page stays.
  */
 export function useDeleteCard(sourceId: string, cardId: string) {
@@ -425,7 +431,7 @@ export function useDeleteCard(sourceId: string, cardId: string) {
     mutationFn: () => deleteCard(sourceId, cardId),
     onSuccess: () => {
       toast.success("Card deleted successfully", notice)
-      if (window.history.state?.fromCardsPage) {
+      if (window.history.state?.backAfterDelete) {
         window.history.back()
       } else {
         navigate(cardsPagePath(sourceId), { replace: true })

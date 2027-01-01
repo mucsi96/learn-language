@@ -4,7 +4,7 @@ import {
   type ComponentPropsWithoutRef,
   type KeyboardEvent,
 } from "react"
-import { cardPagePath } from "@/cards/api"
+import { cardPagePath, returnAfterDelete } from "@/cards/api"
 import { AppLink } from "@/components/nav-link"
 import {
   Popover,
@@ -58,6 +58,7 @@ export function SeveralWords({
               <li key={`${word} ${cardId}`} lang="de" className="break-words">
                 <AppLink
                   href={cardPagePath(card.sourceId, card.id)}
+                  state={returnAfterDelete}
                   aria-description={existingCard}
                   className="rounded-lg text-success-soft underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
                 >

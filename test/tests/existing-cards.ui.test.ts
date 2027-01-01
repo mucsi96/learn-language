@@ -12,7 +12,14 @@ import {
 } from "../ai.ts";
 import { edges, themeColor } from "../app.ts";
 import { createVocabularyCard } from "../cards.ts";
-import { createPdfSource, createSource, createSourceGroup, disableModels, enableModels } from "../db.ts";
+import {
+  createPdfSource,
+  createSource,
+  createSourceGroup,
+  disableModels,
+  enableModels,
+  rememberedCalls,
+} from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import {
   confirmAround,
@@ -91,6 +98,13 @@ async function expectMarked(page: Page, { linked, others }: { linked: string[]; 
 async function expectCardOfAbfahren(page: Page): Promise<void> {
   await expect(page).toHaveTitle("Edit Card | Learn language");
   await expect(page.getByRole("textbox", { name: "German translation", exact: true })).toHaveValue("abfahren");
+}
+
+/** Deletes the card shown on the Edit Card page. */
+async function deleteCard(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Delete card", exact: true }).click();
+  const confirmation = page.getByRole("dialog", { name: "Confirmation", exact: true });
+  await confirmation.getByRole("button", { name: "Yes", exact: true }).click();
 }
 
 /** Where a text is on the screen and how it is printed. */
@@ -256,6 +270,22 @@ test("opens a card of another source in the group", async ({ page }) => {
   await expectCardOfAbfahren(page);
 });
 
+test("a deleted card is no longer linked", async ({ page }) => {
+  await createGoetheA1();
+  await createVocabularyCard(abfahrenCard);
+  await findTranslated({ abfahren: "elindulni" });
+  await openPage9(page);
+  await confirmAround(page, "abfahren");
+  await wordLink(page, "abfahren").click();
+  await expectCardOfAbfahren(page);
+
+  await deleteCard(page);
+
+  await expect(pageField(page)).toHaveValue("9");
+  await expectMarked(page, { linked: [], others: ["abfahren"] });
+  expect((await rememberedCalls()).map(({ task }) => task).sort()).toEqual(["EXTRACTION", "TRANSLATION"]);
+});
+
 test("a piece for several words links those with a card", async ({ page }) => {
   const { piece, words, links } = await findWordsOfFahren(page, [abfahrenCard]);
   await expect(piece).toHaveAccessibleDescription(noCard);
@@ -278,6 +308,15 @@ test("a piece for several words links those with a card", async ({ page }) => {
   await links.click();
 
   await expectCardOfAbfahren(page);
+
+  // Deleting the card leads back to the page from here, too.
+  await deleteCard(page);
+
+  await expect(pageField(page)).toHaveValue("1");
+  await expect(piece).toHaveAccessibleDescription(noCard);
+  await piece.click();
+  await expect(words).toHaveText(["fahren", "abfahren"]);
+  await expect(links).toHaveCount(0);
 });
 
 test("a piece whose words all have a card says so", async ({ page }) => {

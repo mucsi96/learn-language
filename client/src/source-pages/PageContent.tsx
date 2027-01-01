@@ -1,5 +1,5 @@
 import { cn } from "cn"
-import { cardPagePath } from "@/cards/api"
+import { cardPagePath, returnAfterDelete } from "@/cards/api"
 import { AppLink } from "@/components/nav-link"
 import type { Piece, SourcePage } from "./api"
 import { isOnPage, type PlacedArea } from "./areas"
@@ -188,6 +188,7 @@ function PrintedPiece({
       {card ? (
         <AppLink
           href={cardPagePath(card.sourceId, card.id)}
+          state={returnAfterDelete}
           aria-description={existingCard}
           className={clickable}
         >
