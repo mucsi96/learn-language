@@ -1,15 +1,11 @@
-use diesel::collation::Custom;
 use diesel::{
     ExpressionMethods, OptionalExtension, QueryDsl, SelectableHelper, TextExpressionMethods,
 };
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 
 use super::SourceGroup;
+use crate::db::GERMAN_ORDER;
 use crate::schema::learn_language::source_groups;
-
-/// PostgreSQL's built-in German order: case does not separate names, and "Ü"
-/// stands next to "U". Quoted, because the name goes into the SQL as it is.
-const GERMAN_ORDER: Custom = Custom(r#""de-x-icu""#);
 
 /// Every group, by name.
 pub async fn list(conn: &mut AsyncPgConnection) -> diesel::QueryResult<Vec<SourceGroup>> {

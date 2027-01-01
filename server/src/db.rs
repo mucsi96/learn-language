@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use axum::extract::{FromRef, FromRequestParts};
 use axum::http::request::Parts;
+use diesel::collation::Custom;
 use diesel_async::pooled_connection::AsyncDieselConnectionManager;
 use diesel_async::pooled_connection::bb8::{Pool, PooledConnection};
 use diesel_async::{AsyncMigrationHarness, AsyncPgConnection};
@@ -10,6 +11,10 @@ use diesel_migrations::{EmbeddedMigrations, MigrationHarness, embed_migrations};
 use crate::error::AppError;
 
 pub type DbPool = Pool<AsyncPgConnection>;
+
+/// PostgreSQL's built-in German order: case does not separate names, and "Ü"
+/// stands next to "U". Quoted, because the name goes into the SQL as it is.
+pub(crate) const GERMAN_ORDER: Custom = Custom(r#""de-x-icu""#);
 
 const MIGRATIONS: EmbeddedMigrations = embed_migrations!();
 
