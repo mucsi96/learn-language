@@ -49,6 +49,40 @@ describe("adding a grammar topic", () => {
   });
 });
 
+/** Asks to rename the grammar topic `id` as the app does, signed in with `token`. */
+function renameTopic(id: number, name: string, token: string): Promise<Response> {
+  return fetch(`${topicsUrl}/${id}`, {
+    method: "PUT",
+    headers: { "content-type": "application/json", ...fromApp(token) },
+    body: JSON.stringify({ name }),
+  });
+}
+
+describe("renaming a grammar topic", () => {
+  test("refuses to rename a topic to a blank or too long name", async () => {
+    const id = await createGrammarTopic("Akkusativ");
+    const token = await getAccessToken();
+
+    for (const name of ["   ", "a".repeat(256)]) {
+      const response = await renameTopic(id, name, token);
+
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: "A grammar topic needs a name of 1 to 255 characters" });
+    }
+    expect(await grammarTopics()).toEqual(["Akkusativ"]);
+  });
+
+  test("refuses to rename a topic without permission to create decks", async () => {
+    const id = await createGrammarTopic("Akkusativ");
+
+    const response = await renameTopic(id, "Dativ", await getReaderAccessToken());
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "Forbidden" });
+    expect(await grammarTopics()).toEqual(["Akkusativ"]);
+  });
+});
+
 describe("deleting a grammar topic", () => {
   test("refuses to delete a topic without permission to create decks", async () => {
     const id = await createGrammarTopic("Akkusativ");

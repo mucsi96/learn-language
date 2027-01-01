@@ -1,4 +1,6 @@
-use diesel::{ExpressionMethods, QueryDsl, SelectableHelper, TextExpressionMethods};
+use diesel::{
+    ExpressionMethods, OptionalExtension, QueryDsl, SelectableHelper, TextExpressionMethods,
+};
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 
 use super::GrammarTopic;
@@ -21,6 +23,21 @@ pub async fn add(conn: &mut AsyncPgConnection, name: &str) -> diesel::QueryResul
         .returning(GrammarTopic::as_returning())
         .get_result(conn)
         .await
+}
+
+/// Renames the topic `id`, or returns `None` when there is none. A taken name is
+/// a unique violation.
+pub async fn rename(
+    conn: &mut AsyncPgConnection,
+    id: i32,
+    name: &str,
+) -> diesel::QueryResult<Option<GrammarTopic>> {
+    diesel::update(grammar_topics::table.find(id))
+        .set(grammar_topics::name.eq(name))
+        .returning(GrammarTopic::as_returning())
+        .get_result(conn)
+        .await
+        .optional()
 }
 
 /// Deletes the topic `id`, if there is one.
