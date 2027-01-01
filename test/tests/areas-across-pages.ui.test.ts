@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { aiRequests, findWords, holdAnswers, refuseWork, releaseAnswers, wordRequests } from "../ai.ts";
 import { chooseOption, edges } from "../app.ts";
 import { createPdfSource, enableModels } from "../db.ts";
+import { createLesebuch } from "../extracted-items.ts";
 import { expect, test } from "../fixtures.ts";
 import {
   abfahrtExample,
@@ -26,7 +27,7 @@ import {
   removeSelection,
   selectedArea,
 } from "../page-areas.ts";
-import { makePdf, type PdfText, pdfSaying, textbook } from "../pdf-making.ts";
+import { makePdf, pdfSaying, textbook } from "../pdf-making.ts";
 import { openAiRefusal } from "../provider-billing.ts";
 import {
   documentChoice,
@@ -45,25 +46,6 @@ import {
 } from "../source-pages.ts";
 
 const model = "gpt-5.6-sol";
-
-/**
- * Adds the PDF source "Lesebuch" of flowing text. Its pages have these texts, those of the first page in red and those of
- * any other in blue, and end with their number in black.
- */
-const createLesebuch = (...texts: string[]) =>
-  createPdfSource({
-    id: "lesebuch",
-    name: "Lesebuch",
-    formatType: "FLOWING_TEXT",
-    pdf: makePdf(
-      texts.map((text, index): { texts: PdfText[] } => ({
-        texts: [
-          { text, x: 60, y: 100, color: index === 0 ? "red" : "blue" },
-          { text: `Seite ${index + 1}`, x: 280, y: 800 },
-        ],
-      })),
-    ),
-  });
 
 /** Opens page 1 of "Teil 1.pdf" of "Kursbuch" and selects an area around "der Apfel" there. */
 async function selectApfel(page: Page): Promise<void> {
