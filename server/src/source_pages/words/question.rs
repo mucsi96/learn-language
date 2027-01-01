@@ -96,10 +96,10 @@ fn layout_rules(
     }
 }
 
-/// The words a model found, as it answers them and the learner's page gets them.
-#[derive(Debug, PartialEq, Deserialize, Serialize)]
+/// The words a model found, as it answers them.
+#[derive(Debug, PartialEq, Deserialize)]
 pub struct FoundWords {
-    words: Vec<FoundWord>,
+    pub words: Vec<FoundWord>,
 }
 
 impl FoundWords {
@@ -112,15 +112,16 @@ impl FoundWords {
     }
 }
 
+/// A word as a model answers it and the learner's page gets it.
 #[derive(Debug, PartialEq, Deserialize, Serialize)]
-struct FoundWord {
+pub struct FoundWord {
     /// In its dictionary form, a noun with its definite article.
-    word: String,
+    pub word: String,
     /// Its other forms in the order they are learned, such as a noun's plural.
     /// Many words have none.
     forms: Vec<String>,
     /// Sentences that use it: those printed for it, or a new one.
-    examples: Vec<String>,
+    pub examples: Vec<String>,
 }
 
 /// The words in the answered `text` with their forms and examples, without

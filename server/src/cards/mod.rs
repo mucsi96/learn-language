@@ -27,9 +27,12 @@ mod gaps;
 mod health;
 mod retention;
 pub mod store;
+mod word_id;
 
+pub(crate) use completion::hungarian_translation;
 pub(crate) use gaps::{blank_gaps, without_gaps};
 pub use retention::remove_unused_pictures;
+pub(crate) use word_id::word_id;
 
 pub fn routes() -> Router<AppState> {
     // The source identifier travels in the query: an empty one is allowed,

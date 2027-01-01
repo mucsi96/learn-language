@@ -5,6 +5,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query"
 import { fetchApi } from "@/lib/api"
+import { refreshBillingIssues } from "@/provider-billing/api"
 import { sourceKey } from "@/sources/api"
 import type { PlacedArea } from "./areas"
 import { useForgetPdfAreas } from "./source-words"
@@ -72,11 +73,17 @@ export function useSourcePage(
   })
 }
 
-/** A word that AI found on a page, in its dictionary form; a noun has its article. */
-export type FoundWord = { word: string }
+/** A word that AI found on a page. */
+export type FoundWord = {
+  /** In its dictionary form; a noun has its article. */
+  word: string
+  /** The identifier its card has, if there is one; `null` when the word could not be translated. */
+  cardId: string | null
+}
 
 /** Has AI find the words in areas of the source's pages, all of them together. */
 export function useFindWords(sourceId: string) {
+  const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (areas: PlacedArea[]) => {
       const { words } = await fetchApi<{ words: FoundWord[] }>(
@@ -89,6 +96,8 @@ export function useFindWords(sourceId: string) {
       )
       return words
     },
+    // Words are also found when a provider refused to translate them or another model took over.
+    onSuccess: () => void refreshBillingIssues(queryClient),
   })
 }
 
