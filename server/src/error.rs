@@ -29,6 +29,9 @@ pub enum AppError {
     Forbidden,
     #[error("not found")]
     NotFound,
+    /// What the request is about does not exist, with a message for the caller.
+    #[error("missing: {0}")]
+    Missing(&'static str),
     /// A request the current state does not allow, with a message for the caller.
     #[error("conflict: {0}")]
     Conflict(Cow<'static, str>),
@@ -79,6 +82,7 @@ impl AppError {
             Self::Unauthorized => (StatusCode::UNAUTHORIZED, "Unauthorized"),
             Self::Forbidden => (StatusCode::FORBIDDEN, "Forbidden"),
             Self::NotFound => (StatusCode::NOT_FOUND, "Not found"),
+            Self::Missing(message) => (StatusCode::NOT_FOUND, *message),
             Self::Conflict(message) => (StatusCode::CONFLICT, message.as_ref()),
             Self::PayloadTooLarge => (StatusCode::PAYLOAD_TOO_LARGE, "Request body too large"),
             Self::ProviderBilling(provider) => {

@@ -1,7 +1,7 @@
 //! The learner's list of grammar topics, which grammar cards are created for.
 
 use axum::http::StatusCode;
-use axum::routing::{delete, get};
+use axum::routing::{get, put};
 use axum::{Json, Router};
 use diesel::result::{DatabaseErrorKind, Error as DieselError};
 use diesel::{Queryable, Selectable};
@@ -19,7 +19,7 @@ mod store;
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/grammar-topics", get(list).post(create))
-        .route("/grammar-topics/{id}", delete(remove))
+        .route("/grammar-topics/{id}", put(rename).delete(remove))
 }
 
 /// A grammar topic, as the Grammar Topics page shows it.
@@ -54,6 +54,22 @@ async fn create(
         .await
         .map_err(|error| saving_error(error, name))?;
     Ok((StatusCode::CREATED, Json(added)))
+}
+
+/// Gives a topic another name, unless another one already has it. Cards keep the
+/// topic name they were given.
+async fn rename(
+    _: CreateDeck,
+    DbConn(mut conn): DbConn,
+    extract::Path(id): extract::Path<i32>,
+    extract::Json(input): extract::Json<TopicInput>,
+) -> Result<Json<GrammarTopic>, AppError> {
+    let name = validated_name(&input.name)?;
+    let renamed = store::rename(&mut conn, id, name)
+        .await
+        .map_err(|error| saving_error(error, name))?
+        .ok_or(AppError::Missing("Grammar topic not found"))?;
+    Ok(Json(renamed))
 }
 
 /// Deletes a topic for good. Cards keep the topic name they were given. A topic
