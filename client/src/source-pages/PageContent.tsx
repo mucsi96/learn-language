@@ -3,7 +3,7 @@ import { cn } from "cn"
 import { cardPagePath, returnAfterDelete } from "@/cards/api"
 import { AppLink } from "@/components/nav-link"
 import { Button } from "@/components/ui/button"
-import type { Piece, SourcePage } from "./api"
+import type { Piece, PdfPage } from "./api"
 import { coverSamePart, isOnPage, type PlacedArea } from "./areas"
 import {
   ascent,
@@ -38,7 +38,7 @@ export function PageContent({
   onRemove,
   onRemoveWord,
 }: {
-  page: SourcePage
+  page: PdfPage
   selected: PlacedArea[]
   confirmed: ShownRequest[]
   offersSelecting: boolean

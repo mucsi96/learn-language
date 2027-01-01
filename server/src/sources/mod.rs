@@ -325,6 +325,16 @@ pub(crate) async fn holds_card_type(
     }))
 }
 
+/// Whether the pages of the source `source_id` are images, or none when there is no
+/// such source.
+pub(crate) async fn is_image_collection(
+    conn: &mut AsyncPgConnection,
+    source_id: &str,
+) -> diesel::QueryResult<Option<bool>> {
+    let source = store::find(conn, source_id).await?;
+    Ok(source.map(|source| source.source_type.as_deref() == Some(SourceType::Images.as_str())))
+}
+
 /// The language the AI talks to the learner in about the cards of the source
 /// `source_id`, or none when there is no such source.
 pub(crate) async fn ai_language(
@@ -424,6 +434,8 @@ enum SourceType {
     EbookDictionary,
     /// Pages of a PDF.
     Pdf,
+    /// Pages that are images.
+    Images,
 }
 
 impl SourceType {
@@ -432,6 +444,7 @@ impl SourceType {
             Self::Json => "JSON",
             Self::EbookDictionary => "EBOOK_DICTIONARY",
             Self::Pdf => "PDF",
+            Self::Images => "IMAGES",
         }
     }
 }
@@ -688,6 +701,7 @@ impl TryFrom<NewSourceInput> for NewSource {
                 format_type: format_type_for(&card_types, input.format_type)?,
             },
             SourceType::EbookDictionary => return Err("only a lookup adds a book's source"),
+            SourceType::Images => return Err("an image collection cannot be added"),
             SourceType::Json
                 if input.file_name.is_some()
                     || input.start_page.is_some()

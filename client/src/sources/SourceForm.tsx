@@ -56,6 +56,11 @@ const aiLanguages: { value: AiLanguage; label: string }[] = [
 /** How each source type is named, and how its cards are added if that needs explaining. */
 const sourceTypes: Record<SourceType, { label: string; content?: string }> = {
   PDF: { label: "PDF Document" },
+  IMAGES: {
+    label: "Image Collection",
+    content:
+      "Images will be added from the page view after creating the source.",
+  },
   JSON: {
     label: "JSON",
     content:

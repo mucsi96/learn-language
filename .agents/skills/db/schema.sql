@@ -96,6 +96,7 @@ CREATE TABLE documents (
     source_id character varying(255) NOT NULL,
     file_name character varying(255) NOT NULL,
     page_number integer,
+    image_data bytea,
     CONSTRAINT documents_pkey PRIMARY KEY (id)
 );
 

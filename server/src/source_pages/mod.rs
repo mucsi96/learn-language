@@ -1,7 +1,7 @@
-//! Reading the pages of a PDF source: the text of one page, each piece where it
-//! is printed, the words or sentences that chat models find in areas of it, the cards
-//! these have or get, the cards that words may be duplicates of, and the areas that
-//! cards were created from.
+//! Reading the pages of a source. A page of an image collection is an image. A page of
+//! a PDF is its text, each piece where it is printed, with the words or sentences that
+//! chat models find in areas of it, the cards these have or get, the cards that words
+//! may be duplicates of, and the areas that cards were created from.
 
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -15,6 +15,7 @@ use crate::auth::CreateDeck;
 use crate::cards::NewCard;
 use crate::chat_model_settings::{self, ChatTask, TaskModels};
 use crate::db::DbConn;
+use crate::documents::PageImage;
 use crate::error::AppError;
 use crate::extract;
 use crate::sources::CardType;
@@ -59,9 +60,11 @@ pub fn routes() -> Router<AppState> {
 struct PageQuery {
     /// The source's identifier. It may be empty, so it is not in the path.
     id: String,
-    /// Any number; one outside the PDF means its first or last page.
+    /// Any number; one outside the PDF means its first or last page. An image
+    /// collection has every page from 1 on.
     page: i64,
-    /// The PDF of the source to read; the one it opens with when missing.
+    /// The PDF of the source to read; the one it opens with when missing. An image
+    /// collection has none, so it is ignored there.
     file_name: Option<String>,
 }
 
@@ -79,18 +82,33 @@ struct SourcePage {
     pieces: Vec<Piece>,
 }
 
-/// A page as the learner visits it.
+/// A page of a PDF as the learner visits it.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct VisitedPage {
+struct VisitedPdfPage {
     #[serde(flatten)]
     source_page: SourcePage,
     /// The areas of it that cards were created from.
     remembered_areas: Vec<Area>,
 }
 
-/// The page of one of the source's PDFs, which becomes the source's last visited
-/// page.
+/// A page of an image collection.
+#[derive(Serialize)]
+struct ImagePage {
+    page: i32,
+    /// None for an empty page.
+    image: Option<PageImage>,
+}
+
+/// A page as the learner visits it, by the type of its source.
+#[derive(Serialize)]
+#[serde(tag = "sourceType", rename_all = "SCREAMING_SNAKE_CASE")]
+enum VisitedPage {
+    Pdf(VisitedPdfPage),
+    Images(ImagePage),
+}
+
+/// A page of the source, which becomes the source's last visited page.
 async fn read(
     _: CreateDeck,
     DbConn(mut conn): DbConn,
@@ -100,23 +118,52 @@ async fn read(
         file_name,
     }): extract::Query<PageQuery>,
 ) -> Result<Json<VisitedPage>, AppError> {
-    let document = sources::document_to_show(&mut conn, &id, file_name.as_deref())
+    let has_images = sources::is_image_collection(&mut conn, &id)
         .await?
         .ok_or(AppError::NotFound)?;
-    let pdf = documents::content(&mut conn, &document.file_name)
+    let visited = if has_images {
+        VisitedPage::Images(read_image_page(&mut conn, &id, page).await?)
+    } else {
+        VisitedPage::Pdf(read_pdf_page(&mut conn, &id, page, file_name.as_deref()).await?)
+    };
+    Ok(Json(visited))
+}
+
+async fn read_image_page(
+    conn: &mut AsyncPgConnection,
+    source_id: &str,
+    requested: i64,
+) -> Result<ImagePage, AppError> {
+    let page = i32::try_from(requested.max(1)).unwrap_or(i32::MAX);
+    let image = documents::image_on(conn, source_id, page).await?;
+    sources::remember_page(conn, source_id, None, page).await?;
+    Ok(ImagePage { page, image })
+}
+
+async fn read_pdf_page(
+    conn: &mut AsyncPgConnection,
+    source_id: &str,
+    requested: i64,
+    file_name: Option<&str>,
+) -> Result<VisitedPdfPage, AppError> {
+    let document = sources::document_to_show(conn, source_id, file_name)
         .await?
         .ok_or(AppError::NotFound)?;
-    let source_page = spawn_blocking(move || extract_page(document.file_name, pdf, page)).await??;
-    sources::remember_page(&mut conn, &id, document.id, source_page.page).await?;
-    let remembered_areas = documents::areas_on(&mut conn, document.id, source_page.page)
+    let pdf = documents::content(conn, &document.file_name)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let source_page =
+        spawn_blocking(move || extract_page(document.file_name, pdf, requested)).await??;
+    sources::remember_page(conn, source_id, Some(document.id), source_page.page).await?;
+    let remembered_areas = documents::areas_on(conn, document.id, source_page.page)
         .await?
         .into_iter()
         .map(Area::from)
         .collect();
-    Ok(Json(VisitedPage {
+    Ok(VisitedPdfPage {
         source_page,
         remembered_areas,
-    }))
+    })
 }
 
 #[derive(Deserialize)]

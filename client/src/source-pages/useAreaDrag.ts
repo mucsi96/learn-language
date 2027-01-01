@@ -1,5 +1,5 @@
 import { useState, type PointerEvent } from "react"
-import type { SourcePage } from "./api"
+import type { PdfPage } from "./api"
 import { areaBetween, type Area, type Point } from "./areas"
 
 /** A drag this wide or high on the screen, in pixels, is rather a shaky click. */
@@ -11,7 +11,7 @@ const largestClick = 5
  * left to the browser, which scrolls with them. `onSelect` gets each rectangle
  * once the button is released; `dragged` is the one being dragged.
  */
-export function useAreaDrag(page: SourcePage, onSelect: (area: Area) => void) {
+export function useAreaDrag(page: PdfPage, onSelect: (area: Area) => void) {
   const [drag, setDrag] = useState<{ start: Point; end: Point } | null>(null)
 
   const handlers = {
@@ -48,7 +48,7 @@ export function useAreaDrag(page: SourcePage, onSelect: (area: Area) => void) {
 }
 
 /** Where on the page the pointer is, which may be outside of it. */
-function placeOf(event: PointerEvent<SVGSVGElement>, page: SourcePage): Point {
+function placeOf(event: PointerEvent<SVGSVGElement>, page: PdfPage): Point {
   const { left, top } = event.currentTarget.getBoundingClientRect()
   const pixels = pixelsPerPoint(event.currentTarget, page)
   return {
@@ -57,5 +57,5 @@ function placeOf(event: PointerEvent<SVGSVGElement>, page: SourcePage): Point {
   }
 }
 
-const pixelsPerPoint = (svg: SVGSVGElement, page: SourcePage) =>
+const pixelsPerPoint = (svg: SVGSVGElement, page: PdfPage) =>
   svg.getBoundingClientRect().width / page.width

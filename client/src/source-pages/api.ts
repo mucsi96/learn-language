@@ -34,7 +34,8 @@ export type Piece = {
 }
 
 /** A page of one of a source's PDFs with its printed size in points. */
-export type SourcePage = {
+export type PdfPage = {
+  sourceType: "PDF"
   /** The PDF it belongs to. */
   fileName: string
   /** The number of the page shown, from 1 to `pageCount`. */
@@ -48,6 +49,20 @@ export type SourcePage = {
   rememberedAreas: Area[]
 }
 
+/** The picture a page of an image collection is made of. */
+export type PageImageFile = { id: number; fileName: string }
+
+/** A page of an image collection, which has every page from 1 on. */
+export type ImagePage = {
+  sourceType: "IMAGES"
+  page: number
+  /** `null` for an empty page. */
+  image: PageImageFile | null
+}
+
+/** A page of a source, by the type the source has when it is read. */
+export type SourcePage = PdfPage | ImagePage
+
 /** The key of all pages of the source. */
 const sourcePagesKey = (sourceId: string) => ["source-page", sourceId]
 
@@ -58,9 +73,9 @@ const sourcePageKey = (
 ) => [...sourcePagesKey(sourceId), page, fileName]
 
 /**
- * The page `page` of the source's PDF `fileName`, or of the PDF shown last when
- * that is `null`; its first or last page when the number is outside the PDF.
- * While it loads, the page before it stands in.
+ * The page `page` of an image collection or of the source's PDF `fileName`, or of
+ * the PDF shown last when that is `null`; its first or last page when the number
+ * is outside the PDF. While it loads, the page before it stands in.
  *
  * Reading a page makes it the last visited one, hence the POST. So each visit
  * asks the server once: a page is neither kept after it is left, nor read again
@@ -252,14 +267,15 @@ export function useRememberAreas(sourceId: string) {
     onSuccess: (_, areas) => {
       queryClient.setQueriesData<SourcePage>(
         { queryKey: sourcePagesKey(sourceId) },
-        (page) => page && withRemembered(page, areas)
+        (page) =>
+          page?.sourceType === "PDF" ? withRemembered(page, areas) : page
       )
     },
   })
 }
 
 /** The page with those of `areas` that are on it among its remembered ones, each once. */
-const withRemembered = (page: SourcePage, areas: PlacedArea[]): SourcePage => ({
+const withRemembered = (page: PdfPage, areas: PlacedArea[]): PdfPage => ({
   ...page,
   rememberedAreas: areas
     .filter((area) => isOnPage(area, page))
@@ -425,7 +441,7 @@ export function useAddPdf(sourceId: string) {
 
 /**
  * The address of a page of the source's PDF `fileName`, or of whichever PDF is
- * shown last when it is opened if that is `null`.
+ * shown last when it is opened if that is `null`, as for an image collection.
  */
 export function sourcePagePath(
   sourceId: string,

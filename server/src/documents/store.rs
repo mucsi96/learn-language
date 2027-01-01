@@ -85,13 +85,15 @@ pub struct Document {
     pub file_name: String,
 }
 
-/// The PDFs of the source `source_id`, in the order they were added.
+/// The PDFs of the source `source_id`, in the order they were added. Only its page
+/// images have a page number: it keeps them when it becomes a PDF source.
 pub async fn of_source(
     conn: &mut AsyncPgConnection,
     source_id: &str,
 ) -> diesel::QueryResult<Vec<Document>> {
     documents::table
         .filter(documents::source_id.eq(source_id))
+        .filter(documents::page_number.is_null())
         .order(documents::id)
         .select(Document::as_select())
         .load(conn)
