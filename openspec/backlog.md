@@ -292,7 +292,7 @@ More control over images and audio, and hearing cards while studying.
 - [x] **F83 `page-card-extraction` (new)** - Select words on a page: the learner drags regions over the page and the AI finds the words in them.
   - Scope: drag several numbered regions, remove or cancel them, confirm to extract with the enabled extraction models; found words are highlighted on the page; known words are left out; adjectives get comparative and superlative forms.
   - Notes: Depends on: F81, F50, F45.
-- [~] **F84 `page-card-extraction` (extend)** - Select across pages.
+- [x] **F84 `page-card-extraction` (extend)** - Select across pages.
   - Scope: regions and found words persist across page navigation and are extracted together.
   - Notes: Depends on: F83.
 - [ ] **F85 `page-card-extraction` (extend)** - Words that already have cards are marked and link to the card.
