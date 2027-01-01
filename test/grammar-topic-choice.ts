@@ -9,6 +9,10 @@ export const topicChoice = (page: Page) =>
   topicDialog(page).getByRole("combobox", { name: "Grammar topic", exact: true });
 export const cancelButton = (page: Page) => topicDialog(page).getByRole("button", { name: "Cancel", exact: true });
 export const continueButton = (page: Page) => topicDialog(page).getByRole("button", { name: "Continue", exact: true });
+/** What the dialog says instead of offering the choice to a learner without topics. */
+export const noTopics = (page: Page) => topicDialog(page).getByText("No grammar topics defined yet.", { exact: true });
+export const loadingTopics = (page: Page) =>
+  topicDialog(page).getByRole("status").filter({ hasText: /^Loading topics\.\.\.$/ });
 
 /** Chooses the topic `name` in the open dialog and continues with it. */
 export async function chooseTopic(page: Page, name: string): Promise<void> {
