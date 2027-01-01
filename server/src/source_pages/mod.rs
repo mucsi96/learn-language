@@ -5,22 +5,26 @@
 
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use chrono::Utc;
 use diesel_async::AsyncPgConnection;
 use serde::{Deserialize, Serialize};
 use tokio::task::spawn_blocking;
 
 use crate::AppState;
 use crate::auth::CreateDeck;
+use crate::cards::NewCard;
 use crate::chat_model_settings::{self, ChatTask, TaskModels};
 use crate::db::DbConn;
 use crate::error::AppError;
 use crate::extract;
+use crate::sources::CardType;
 use crate::{cards, documents, sources};
 
 mod areas;
 mod duplicates;
 mod pdf_page;
 mod pieces;
+mod sentence_cards;
 mod sentences;
 mod word_cards;
 mod words;
@@ -36,6 +40,7 @@ pub fn routes() -> Router<AppState> {
         .route("/source-page/areas", post(areas::remember))
         .route("/source-page/cards", get(list_cards))
         .route("/source-page/duplicates", post(duplicates::find))
+        .route("/source-page/sentence-cards", post(sentence_cards::create))
         .route("/source-page/sentences", post(sentences::find))
         .route("/source-page/word-cards", post(word_cards::create))
         .route("/source-page/words", post(words::find))
@@ -113,7 +118,7 @@ struct CardsQuery {
     source_id: String,
 }
 
-/// A card that a word found on the source's pages can have.
+/// A card that a word or sentence found on the source's pages can have.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SourceCard {
@@ -129,7 +134,7 @@ impl From<(String, String)> for SourceCard {
     }
 }
 
-/// Every card that counts for the words found on the source's pages: those of
+/// Every card that counts for the words and sentences found on the source's pages: those of
 /// the source and of the other sources in its group, in no particular order. An
 /// unknown source is not found.
 async fn list_cards(
@@ -155,6 +160,43 @@ async fn extraction_models(conn: &mut AsyncPgConnection) -> Result<TaskModels, A
         .ok_or(AppError::Conflict(
             "No primary chat model configured for Extraction".into(),
         ))
+}
+
+/// Refuses a source that does not exist or holds no cards of `card_type`.
+async fn require_card_type(
+    conn: &mut AsyncPgConnection,
+    source_id: &str,
+    card_type: CardType,
+) -> Result<(), AppError> {
+    let holds_type = sources::holds_card_type(conn, source_id, card_type).await?;
+    if holds_type.ok_or(AppError::NotFound)? {
+        return Ok(());
+    }
+    let kind = match card_type {
+        CardType::Vocabulary => "vocabulary",
+        CardType::Speech => "sentence",
+        CardType::Grammar => "grammar",
+        CardType::Simple => "simple",
+    };
+    Err(AppError::Invalid(
+        format!("The source does not hold {kind} cards").into(),
+    ))
+}
+
+/// Adds `new_cards`, all of `card_type`, as drafts to the source. Answers the cards
+/// that were there already, in whatever source, and stay as they are. Without such a
+/// source, or when it holds no cards of that type, nothing is added.
+async fn add_drafts(
+    conn: &mut AsyncPgConnection,
+    source_id: &str,
+    card_type: CardType,
+    new_cards: &[NewCard],
+) -> Result<Json<Vec<SourceCard>>, AppError> {
+    require_card_type(conn, source_id, card_type).await?;
+    let in_the_way = cards::store::add(conn, new_cards, Utc::now().naive_utc())
+        .await
+        .map_err(cards::new_card_error)?;
+    Ok(Json(in_the_way.into_iter().map(SourceCard::from).collect()))
 }
 
 impl From<Unreadable> for AppError {

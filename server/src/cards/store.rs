@@ -15,6 +15,7 @@ use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 use serde::Serialize;
 
 use super::{CardContent, ExampleSentence, FoundBy, NewCard, Readiness, Translation};
+use crate::chat_model_settings::ModelName;
 use crate::error::AppError;
 use crate::images::{self, NewPicture};
 use crate::schema::learn_language::{cards, review_logs, sources};
@@ -780,10 +781,13 @@ struct VocabularyCardData<'a> {
 }
 
 /// A speech card as stored in `data`: its one example, the German sentence
-/// with its translations.
+/// with its translations, and the name of the model that found it on a page.
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct SpeechCardData<'a> {
     examples: [Example<'a>; 1],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    extraction_model: Option<&'a str>,
 }
 
 /// A grammar card as stored in `data`: its one example, the German sentence
@@ -872,11 +876,13 @@ fn card_data(content: &CardContent) -> serde_json::Value {
         CardContent::Speech {
             sentence,
             translation,
+            extraction_model,
         } => serde_json::to_value(SpeechCardData {
             examples: [Example {
                 de: sentence,
                 translation: translation.into(),
             }],
+            extraction_model: extraction_model.as_ref().map(ModelName::as_str),
         }),
         CardContent::Grammar {
             sentence,
