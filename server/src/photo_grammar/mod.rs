@@ -29,6 +29,8 @@ use crate::sources::{self, CardType};
 mod question;
 mod store;
 
+use question::Exercise;
+
 /// How long after expired photos were deleted it is done again.
 const CLEANUP_PAUSE: Duration = Duration::from_secs(30 * 60);
 
@@ -192,6 +194,9 @@ struct SentencesAnswer {
 struct WrittenSentence {
     /// In German, with each gap in square brackets.
     sentence: String,
+    /// In German, when its gaps are ambiguous without the lesson.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hint: Option<String>,
     /// The identifier that the sentence's card has, if there is one.
     card_id: String,
     /// The name of the model that wrote it.
@@ -244,7 +249,7 @@ async fn create_sentences(
     .map_err(|source| {
         AppError::failed_ai_work("The lesson on the photo could not be described", source)
     })?;
-    let sentences = answer_in_own_task(
+    let exercises = answer_in_own_task(
         &ai,
         &pool,
         writer,
@@ -255,11 +260,12 @@ async fn create_sentences(
     .await
     .map_err(|source| AppError::failed_ai_work("The sentences could not be written", source))?;
     store::delete(&mut *pool.get().await?, photo_id).await?;
-    let sentences = sentences
+    let sentences = exercises
         .into_iter()
-        .map(|sentence| WrittenSentence {
+        .map(|Exercise { sentence, hint }| WrittenSentence {
             card_id: cards::sentence_id(&sentence),
             sentence,
+            hint,
             extraction_model: writer.name,
         })
         .collect();

@@ -92,12 +92,14 @@ export function answerLesson(lesson: Lesson = seinLesson, model?: string): Promi
   return post("control", { lesson: [{ model, text: JSON.stringify(lesson) }] });
 }
 
-/** A new sentence with its gaps in square brackets that a model writes for a lesson. */
-export type Exercise = { sentence: string };
+/** A new sentence with its gaps in square brackets that a model writes for a lesson, with its hint unless it needs none. */
+export type Exercise = { sentence: string; hint?: string };
 
 /** Makes every chat model write these sentences for a lesson, or only `model`, by the provider's name for it. */
 export function answerExercises(exercises: Exercise[], model?: string): Promise<void> {
-  return post("control", { exercises: [{ model, text: JSON.stringify({ exercises }) }] });
+  // Models always answer a hint, an empty one where none is needed.
+  const answer = { exercises: exercises.map(({ sentence, hint = "" }) => ({ sentence, hint })) };
+  return post("control", { exercises: [{ model, text: JSON.stringify(answer) }] });
 }
 
 /**

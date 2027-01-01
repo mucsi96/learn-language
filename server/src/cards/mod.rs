@@ -781,13 +781,14 @@ impl NewCard {
 
     /// The grammar card of a `sentence` that `extraction_model` found on the page
     /// `source_page` of the source, with the identifier that the sentence gives. Its
-    /// gaps are in square brackets, and it practises the `grammar_topic`. Refuses a
-    /// blank sentence or topic.
+    /// gaps are in square brackets, and it practises the `grammar_topic`. A blank `hint`
+    /// is none. Refuses a blank sentence or topic.
     pub(crate) fn found_grammar_sentence(
         source_id: &str,
         source_page: i32,
         sentence: String,
         grammar_topic: String,
+        hint: Option<String>,
         extraction_model: ModelName,
     ) -> Result<Self, &'static str> {
         let sentence = required(sentence, "a grammar card needs a sentence")?;
@@ -800,7 +801,7 @@ impl NewCard {
                 sentence,
                 hu: None,
                 grammar_topic: Some(grammar_topic),
-                hint: None,
+                hint: optional(hint),
                 extraction_model: Some(extraction_model),
             },
         })

@@ -136,7 +136,7 @@ test("refuses requests about sentences that make no sense", async () => {
   const withoutLevel = await findSentences("ohne-niveau", { ...gutenTag, fileName: "ohne-niveau.pdf" }, token);
   expect(withoutLevel.status).toBe(400);
   expect(await withoutLevel.json()).toEqual({ error: "The source has no language level" });
-  for (const invalid of [{ sentence: "   " }, { page: 0 }, { extractionModel: "no-such-model" }]) {
+  for (const invalid of [{ sentence: "   " }, { page: 0 }, { extractionModel: "no-such-model" }, { hint: "sein" }]) {
     // The sentence before it makes sense, but is not added either.
     const refused = await createCards("dialoge", [foundGutenTag, { ...foundGutenTag, ...invalid }], token);
     expect(refused.status, JSON.stringify(invalid)).toBe(400);

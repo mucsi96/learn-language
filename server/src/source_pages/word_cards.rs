@@ -76,9 +76,7 @@ impl WordInput {
             extraction_model,
             translation,
         } = self;
-        if page < 1 {
-            return Err("pages are counted from 1");
-        }
+        let page = super::validated_page(page)?;
         if examples.len() != translation.examples.len() {
             return Err("each example needs its translation");
         }

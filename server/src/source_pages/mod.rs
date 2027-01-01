@@ -259,6 +259,14 @@ async fn require_card_type(
     ))
 }
 
+/// Checks the number of the page that a new card is from.
+fn validated_page(page: i32) -> Result<i32, &'static str> {
+    if page < 1 {
+        return Err("pages are counted from 1");
+    }
+    Ok(page)
+}
+
 /// Adds `new_cards`, all of `card_type`, as drafts to the source. Answers the cards
 /// that were there already, in whatever source, and stay as they are. Without such a
 /// source, or when it holds no cards of that type, nothing is added.
