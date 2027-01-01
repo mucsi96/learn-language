@@ -150,6 +150,7 @@ test("the settings lead to Daily Sessions, which survives a reload", async ({ pa
     "Known Words",
     "Learning Partners",
     "Source Groups",
+    "Grammar Topics",
     "API Tokens",
     "Daily Sessions",
   ]);

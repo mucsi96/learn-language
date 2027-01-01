@@ -2,6 +2,7 @@ import type { ReactNode } from "react"
 import { ApiTokensPage } from "@/api-tokens/ApiTokensPage"
 import { DataModelsPage } from "@/chat-model-settings/DataModelsPage"
 import { NavLink } from "@/components/nav-link"
+import { GrammarTopicsPage } from "@/grammar-topics/GrammarTopicsPage"
 import { ImageModelsPage } from "@/image-model-settings/ImageModelsPage"
 import { KnownWordsPage } from "@/known-words/KnownWordsPage"
 import { LearningPartnersPage } from "@/learning-partners/LearningPartnersPage"
@@ -44,6 +45,11 @@ export const settingsPages: {
     path: "/settings/source-groups",
     label: "Source Groups",
     render: () => <SourceGroupsPage />,
+  },
+  {
+    path: "/settings/grammar-topics",
+    label: "Grammar Topics",
+    render: () => <GrammarTopicsPage />,
   },
   {
     path: "/settings/api-tokens",

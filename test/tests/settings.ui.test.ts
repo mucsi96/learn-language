@@ -59,6 +59,7 @@ test("the settings navigation lists its pages from top to bottom and links to th
     "Known Words",
     "Learning Partners",
     "Source Groups",
+    "Grammar Topics",
     "API Tokens",
     "Daily Sessions",
   ]);
@@ -73,6 +74,7 @@ test("the settings navigation lists its pages from top to bottom and links to th
     { name: "Image Models", address: "/settings/image-models", level: 1, title: "Image Models" },
     { name: "Known Words", address: "/settings/known-words", level: 2, title: "Import Known Words" },
     { name: "Source Groups", address: "/settings/source-groups", level: 1, title: "Source Groups" },
+    { name: "Grammar Topics", address: "/settings/grammar-topics", level: 1, title: "Grammar Topics" },
     { name: "API Tokens", address: "/settings/api-tokens", level: 1, title: "API Tokens" },
   ]) {
     const link = settingsNavigation(page).getByRole("link", { name, exact: true });
