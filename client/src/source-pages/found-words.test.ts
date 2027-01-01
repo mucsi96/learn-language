@@ -14,7 +14,8 @@ const piece = (text: string, place: Partial<Piece> = {}): Piece => ({
 
 const around = { left: 80, top: 80, right: 200, bottom: 120 }
 
-const found = (...words: string[]) => words.map((word) => ({ word }))
+const found = (...words: string[]) =>
+  words.map((word) => ({ word, cardId: null }))
 
 describe("wordsFor", () => {
   it.each([

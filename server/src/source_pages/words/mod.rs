@@ -2,22 +2,23 @@
 
 use axum::Json;
 use axum::extract::State;
-use serde::Deserialize;
+use futures_util::future;
+use serde::{Deserialize, Serialize};
 use tokio::task::spawn_blocking;
 
 use super::pdf_page::{self, Area, PlacedArea, Undrawable, Unreadable};
 use crate::ai::AiClient;
 use crate::auth::CreateDeck;
 use crate::chat_answers;
-use crate::chat_model_settings::{self, ChatTask};
+use crate::chat_model_settings::{self, ChatTask, TaskModels};
 use crate::db::{DbConn, DbPool};
 use crate::error::AppError;
 use crate::extract;
-use crate::{documents, known_words, sources};
+use crate::{cards, documents, known_words, sources};
 
 mod question;
 
-use question::FoundWords;
+use question::FoundWord;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -37,8 +38,25 @@ struct SelectedArea {
     edges: Area,
 }
 
+/// The words found, as the learner's page gets them.
+#[derive(Serialize)]
+pub struct WordsAnswer {
+    words: Vec<TranslatedWord>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TranslatedWord {
+    #[serde(flatten)]
+    found: FoundWord,
+    /// The identifier that its card has, if there is one; `null` when the word
+    /// could not be translated.
+    card_id: Option<String>,
+}
+
 /// The words in areas of a source's pages, all areas together, by the answer of the
-/// models enabled for extraction that counts, without those the learner knows.
+/// models enabled for extraction that counts, without those the learner knows. Each
+/// tells the identifier of its card, for which it is translated into Hungarian.
 /// A request that makes no sense is refused before any model is asked.
 pub async fn find(
     _: CreateDeck,
@@ -46,7 +64,7 @@ pub async fn find(
     State(pool): State<DbPool>,
     State(ai): State<AiClient>,
     extract::Json(request): extract::Json<WordsRequest>,
-) -> Result<Json<FoundWords>, AppError> {
+) -> Result<Json<WordsAnswer>, AppError> {
     let WordsRequest { source_id, areas } = request;
     if areas.is_empty() {
         return Err(AppError::Invalid("No area is selected".into()));
@@ -83,7 +101,34 @@ pub async fn find(
     // Only now: words can become known while the models think.
     let mut conn = pool.get().await?;
     let known = known_words::store::words(&mut conn).await?;
-    Ok(Json(answer.content.without(&known.into_iter().collect())))
+    let found = answer.content.without(&known.into_iter().collect()).words;
+    let translators = chat_model_settings::task_models(&mut conn, ChatTask::Translation).await?;
+    drop(conn);
+    let words = future::join_all(found.into_iter().map(async |found| {
+        let card_id = match &translators {
+            Some(models) => card_id(&ai, &pool, models, &found).await,
+            None => None,
+        };
+        TranslatedWord { found, card_id }
+    }))
+    .await;
+    Ok(Json(WordsAnswer { words }))
+}
+
+/// The identifier that the `found` word's card has, by its translation. `None` when
+/// no model could translate it: the word is found all the same, and the failures
+/// are logged where the models are asked.
+async fn card_id(
+    ai: &AiClient,
+    pool: &DbPool,
+    models: &TaskModels,
+    found: &FoundWord,
+) -> Option<String> {
+    let FoundWord { word, examples, .. } = found;
+    let translation = cards::hungarian_translation(ai, pool, models, word, examples)
+        .await
+        .ok()?;
+    Some(cards::word_id(word, &translation))
 }
 
 /// The file names of the PDFs that the areas are on, each once, and the areas in

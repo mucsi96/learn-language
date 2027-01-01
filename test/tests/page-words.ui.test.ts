@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import {
   acceptWork,
   aiRequests,
+  answerDrafts,
   answerText,
   answerWords,
   findWords,
@@ -9,6 +10,7 @@ import {
   holdAnswers,
   refuseWork,
   releaseAnswers,
+  translationRequests,
   wordRequests,
 } from "../ai.ts";
 import { edges, themeColor } from "../app.ts";
@@ -55,6 +57,10 @@ async function onlyPrompt(): Promise<string> {
   await expect.poll(async () => (await wordRequests()).length).toBe(1);
   return (await wordRequests())[0].prompt;
 }
+
+/** The task and model of each remembered AI call, sorted, as the models answer in any order. */
+const sortedCalls = async (): Promise<string[]> =>
+  (await rememberedCalls()).map((call) => `${call.task} ${call.model}`).sort();
 
 /** Opens the only call on the Model Usage page and reads the words in the response it shows. */
 async function wordsInResponse(page: Page): Promise<FoundWord[]> {
@@ -500,6 +506,7 @@ test("asks every enabled model and no other", async ({ page }) => {
     { model: "gemini-3.1-pro-preview", task: "TRANSLATION", primary: true },
   ]);
   await findWords("aber", "abfahren", "die Abfahrt");
+  await answerDrafts({ hungarian: { aber: "de", abfahren: "elindulni", "die Abfahrt": "indulás" } });
   await createGoetheA1();
   await openPage9(page);
 
@@ -507,10 +514,15 @@ test("asks every enabled model and no other", async ({ page }) => {
 
   await expect(highlighted(page)).toHaveText(["aber", "abfahren", "die Abfahrt"]);
   for (const piece of await highlighted(page).all()) await expect(piece).toHaveAccessibleDescription(noCard);
-  // The models answer in any order.
-  const calls = (await rememberedCalls()).sort((one, other) => one.model.localeCompare(other.model));
-  expect(calls).toEqual(models.map((name) => ({ model: name, type: "CHAT", task: "EXTRACTION" })));
-  expect(await aiRequests()).toHaveLength(3);
+  expect(await sortedCalls()).toEqual([
+    "EXTRACTION gemini-3.1-pro-preview",
+    "EXTRACTION gpt-5.6-sol",
+    "EXTRACTION grok-4.6",
+    "TRANSLATION gemini-3.1-pro-preview",
+    "TRANSLATION gemini-3.1-pro-preview",
+    "TRANSLATION gemini-3.1-pro-preview",
+  ]);
+  expect(await aiRequests()).toHaveLength(6);
   // Each provider gets the picture in a request of its own shape.
   const requests = await wordRequests();
   expect(requests.map((request) => request.model).sort()).toEqual(models);
@@ -609,4 +621,76 @@ test("explains a refusal for billing reasons", async ({ page }) => {
   await expect(notifications(page)).toHaveText(/^An error occurred\./);
   await expect(notifications(page)).toContainText(billingReason("OpenAI"));
   await expect(billingAlert(page, "OpenAI")).toBeVisible();
+});
+
+test("asks for the translation of each word that is not known", async ({ page }) => {
+  const abfahrenExamples = ["Wir fahren um zwölf Uhr ab.", "Wann fährt der Zug ab?"];
+  await enableModels([
+    { model, task: "TRANSLATION" },
+    { model: "gemini-3.1-pro-preview", task: "TRANSLATION", primary: true },
+  ]);
+  await createKnownWords([{ word: "aber" }]);
+  await answerWords([
+    { word: "aber" },
+    { word: "abfahren", examples: abfahrenExamples },
+    { word: "die Abfahrt", examples: [abfahrtExample] },
+  ]);
+  await answerDrafts({ hungarian: { abfahren: "elindulni", "die Abfahrt": "indulás" } });
+  await createGoetheA1();
+  await openPage9(page);
+
+  await confirmAround(page, "aber", abfahrtExample);
+
+  await expect(highlighted(page)).toHaveText(["abfahren", "die Abfahrt"]);
+  expect(await sortedCalls()).toEqual([
+    "EXTRACTION gpt-5.6-sol",
+    "TRANSLATION gemini-3.1-pro-preview",
+    "TRANSLATION gemini-3.1-pro-preview",
+    "TRANSLATION gpt-5.6-sol",
+    "TRANSLATION gpt-5.6-sol",
+  ]);
+  const requests = await translationRequests();
+  expect(requests.map(({ language, texts }) => [language, ...texts]).sort()).toEqual([
+    ["hungarian", "abfahren"],
+    ["hungarian", "abfahren"],
+    ["hungarian", "die Abfahrt"],
+    ["hungarian", "die Abfahrt"],
+  ]);
+  for (const { prompt } of requests.filter(({ texts }) => texts.includes("abfahren"))) {
+    expect(prompt).toContain("into Hungarian");
+    for (const example of abfahrenExamples) expect(prompt).toContain(example);
+  }
+});
+
+test("finds words without a model for Translation", async ({ page }) => {
+  await enableOnly([{ model, task: "EXTRACTION", primary: true }]);
+  await findWords("aber", "abfahren", "die Abfahrt");
+  await createGoetheA1();
+  await openPage9(page);
+
+  await confirmAround(page, "aber", abfahrtExample);
+
+  await expect(highlighted(page)).toHaveText(["aber", "abfahren", "die Abfahrt"]);
+  for (const piece of await highlighted(page).all()) await expect(piece).toHaveAccessibleDescription(noCard);
+  await expect(notifications(page)).toHaveCount(0);
+  expect(await rememberedCalls()).toEqual([{ model, type: "CHAT", task: "EXTRACTION" }]);
+});
+
+test("shows the billing alert when translating is refused", async ({ page }) => {
+  await enableOnly([
+    { model: "gemini-3.1-pro-preview", task: "EXTRACTION", primary: true },
+    { model, task: "TRANSLATION", primary: true },
+  ]);
+  await findWords("aber");
+  await refuseWork(model, billingRefusals.OpenAI.insufficient_quota);
+  await createGoetheA1();
+  await openPage9(page);
+  await expect(billingAlert(page, "OpenAI")).toHaveCount(0);
+
+  await confirmAround(page, "aber");
+
+  await expect(pageText(page, "aber")).toHaveAccessibleDescription(noCard);
+  // At once, and not only when billing is checked the next time.
+  await expect(billingAlert(page, "OpenAI")).toBeVisible({ timeout: 3_000 });
+  await expect(notifications(page)).toHaveCount(0);
 });

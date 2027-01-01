@@ -16,7 +16,7 @@ use self::questions::{Language, Speaker};
 use super::{Readiness, UnknownStoredValue, WordType, store};
 use crate::ai::AiClient;
 use crate::auth::CreateDeck;
-use crate::chat_answers::{self, BestAnswer, Question};
+use crate::chat_answers::{self, AllFailed, BestAnswer, Question};
 use crate::chat_model_settings::{self, ChatTask, TaskModels};
 use crate::db::DbPool;
 use crate::error::AppError;
@@ -268,6 +268,24 @@ async fn translate_word(
         ask(ai, pool, models, ChatTask::Translation, question, read)
     });
     all_answers(answers).await
+}
+
+/// Has the `models` of Translation translate the German `word` into Hungarian, in
+/// the sense its `examples` use.
+pub(crate) async fn hungarian_translation(
+    ai: &AiClient,
+    pool: &DbPool,
+    models: &TaskModels,
+    word: &str,
+    examples: &[String],
+) -> Result<String, AllFailed> {
+    let language = Language::Hungarian;
+    let examples: Vec<_> = examples.iter().map(String::as_str).collect();
+    let question = questions::word_translations(language, word, &examples, &[word]);
+    let read = move |text: &str| questions::read_translations(language, 1, text)?.pop();
+    chat_answers::best_answer(ai, pool, models, ChatTask::Translation, question, read)
+        .await
+        .map(|answer| answer.content)
 }
 
 /// Has the models translate the draft's sentence into each language it misses,

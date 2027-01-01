@@ -218,7 +218,7 @@ async fn keep_word(
     };
     let card = NewCard::looked_up(
         &lookup.source_id,
-        identifiers::card_id(word, &explanation.translation),
+        cards::word_id(word, &explanation.translation),
         word,
         lookup.target_language.translation(&explanation.translation),
         &explanation.forms,

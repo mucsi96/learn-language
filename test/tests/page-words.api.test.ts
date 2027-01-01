@@ -66,7 +66,7 @@ test("refuses to find words without permission to create decks", async () => {
   const allowed = await findWords(wordsOfPage9, await getAccessToken());
 
   expect(allowed.status).toBe(200);
-  expect(await allowed.json()).toEqual({ words: [foundAbfahrt] });
+  expect(await allowed.json()).toEqual({ words: [{ ...foundAbfahrt, cardId: null }] });
   const requests = await wordRequests();
   expect(requests).toMatchObject([{ model: "gpt-5.6-sol", pictures: [{ mimeType: "image/png" }] }]);
   expect(requests[0].pictures.map(({ data }) => pngSize(data))).toEqual([{ width: 400, height: 100 }]);
