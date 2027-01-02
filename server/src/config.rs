@@ -26,7 +26,8 @@ pub struct Config {
     /// How long work counts towards the limits per minute.
     pub rate_limit_minute: Duration,
     pub story_storage: StorageSettings,
-    /// How long to wait between looking for interrupted preparations of stories.
+    /// How long to wait between looking for stories whose preparation was interrupted or
+    /// followed earlier rules.
     pub story_check_pause: Duration,
 }
 

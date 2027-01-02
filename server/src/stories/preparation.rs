@@ -8,7 +8,7 @@ use diesel_async::pooled_connection::bb8::RunError;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use super::question;
+use super::question::{self, RULES_VERSION};
 use super::storage::{self, StorageError, StoryStorage, UnusableText};
 use super::store::{self, Claim};
 use super::vocabulary::{self, UnusableWords};
@@ -23,7 +23,8 @@ use crate::sources::CollectionPath;
 /// may take, so that only one that was interrupted is ever started again.
 const LEASE: Duration = Duration::from_mins(6);
 
-/// How long to wait between looking for interrupted preparations. With the lease and the
+/// How long to wait between looking for interrupted preparations, and for stories prepared by
+/// earlier rules. With the lease and the
 /// preparation itself, a story is then prepared well within 15 minutes after a restart.
 pub const CHECK_PAUSE: Duration = Duration::from_mins(1);
 
@@ -122,6 +123,29 @@ async fn claim_interrupted(pool: &DbPool) -> Result<Vec<Claim>, Failure> {
     Ok(store::claim_interrupted(&mut *pool.get().await?, LEASE).await?)
 }
 
+/// Prepares the stories again whose words were picked by earlier rules, one after another.
+/// Looks for them now and after every `pause`, forever, because while an update is rolled
+/// out, the server before it may still finish a story by its own rules.
+pub async fn renew_outdated(ai: AiClient, pool: DbPool, storage: StoryStorage, pause: Duration) {
+    loop {
+        match claim_outdated(&pool).await {
+            Ok(Some(claim)) => {
+                tracing::info!(story = %claim.id, "preparing a story again by the present rules");
+                prepare(ai.clone(), pool.clone(), storage.clone(), claim).await;
+                // The next one follows at once.
+                continue;
+            }
+            Ok(None) => {}
+            Err(error) => tracing::error!(%error, "cannot look for stories of earlier rules"),
+        }
+        tokio::time::sleep(pause).await;
+    }
+}
+
+async fn claim_outdated(pool: &DbPool) -> Result<Option<Claim>, Failure> {
+    Ok(store::claim_outdated(&mut *pool.get().await?, RULES_VERSION, LEASE).await?)
+}
+
 /// Prepares the claimed story and remembers how that ended.
 async fn prepare(ai: AiClient, pool: DbPool, storage: StoryStorage, claim: Claim) {
     // In a task of its own, so that a panic is a failure like any other. Otherwise the story
@@ -140,7 +164,7 @@ async fn prepare(ai: AiClient, pool: DbPool, storage: StoryStorage, claim: Claim
         .inspect_err(|error| tracing::error!(?error, story = %claim.id, "preparing a story failed"))
         .map_err(|error| error.to_string());
     let remembered: Result<(), Failure> = async {
-        store::finish(&mut *pool.get().await?, &claim, outcome).await?;
+        store::finish(&mut *pool.get().await?, &claim, RULES_VERSION, outcome).await?;
         Ok(())
     }
     .await;

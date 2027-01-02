@@ -61,9 +61,28 @@ export async function whilePaused<T>(container: string, action: () => Promise<T>
 /** Restarts a container and waits until it is healthy again, for at most 20 seconds. */
 export async function restart(container: string): Promise<void> {
   await run("podman", ["restart", containerName(container)]);
+  await becomeHealthy(container);
+}
+
+/**
+ * Stops a container while `action` runs, then starts it again even when `action` fails, and waits until it is healthy,
+ * for at most 20 seconds.
+ */
+export async function whileStopped<T>(container: string, action: () => Promise<T>): Promise<T> {
+  await run("podman", ["stop", containerName(container)]);
+  try {
+    return await action();
+  } finally {
+    await run("podman", ["start", containerName(container)]);
+    await becomeHealthy(container);
+  }
+}
+
+/** Waits until a container that was just started is healthy, for at most 20 seconds. */
+async function becomeHealthy(container: string): Promise<void> {
   const deadline = Date.now() + 20_000;
   while (!(await isHealthy(container))) {
-    if (Date.now() > deadline) throw new Error(`${container} did not become healthy after its restart`);
+    if (Date.now() > deadline) throw new Error(`${container} did not become healthy after its start`);
     await delay(200);
   }
 }

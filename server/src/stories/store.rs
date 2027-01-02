@@ -5,7 +5,7 @@ use chrono::{DateTime, Utc};
 use diesel::upsert::excluded;
 use diesel::{
     AnyJsonExpressionMethods, AsChangeset, ExpressionMethods, NullableExpressionMethods,
-    OptionalExtension, QueryDsl, Queryable, Selectable, SelectableHelper,
+    OptionalExtension, PgJsonbExpressionMethods, QueryDsl, Queryable, Selectable, SelectableHelper,
 };
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 use serde_json::{Value, json};
@@ -175,6 +175,40 @@ pub async fn claim_interrupted(
         .await
 }
 
+/// Claims the first story, by the folders, whose words were picked by rules of a lower version
+/// than `rules_version`, for preparing it again within `lease`. Its words are removed, and its
+/// text stays. None when there is no such story.
+pub async fn claim_outdated(
+    conn: &mut AsyncPgConnection,
+    rules_version: i32,
+    lease: Duration,
+) -> diesel::QueryResult<Option<Claim>> {
+    let outdated = diesel::alias!(content_items as outdated);
+    // One that another server is claiming right now is skipped.
+    let first = outdated
+        .filter(outdated.field(content_items::status).eq(PREPARED))
+        .filter(
+            outdated
+                .field(content_items::rules_version)
+                .lt(rules_version),
+        )
+        .order(outdated.fields((content_items::collection_path, content_items::external_id)))
+        .select(outdated.field(content_items::id))
+        .limit(1)
+        .for_update()
+        .skip_locked();
+    diesel::update(content_items::table)
+        .filter(content_items::id.nullable().eq(first.single_value()))
+        .set((
+            Claiming::new(Utc::now(), lease),
+            content_items::preparation.eq(content_items::preparation.remove("words")),
+        ))
+        .returning(Claim::as_returning())
+        .get_result(conn)
+        .await
+        .optional()
+}
+
 /// Keeps the text of the claimed story, without its title, for every later preparation.
 /// Nothing changes when somebody else has claimed the story since.
 pub async fn keep_text(
@@ -190,12 +224,13 @@ pub async fn keep_text(
     Ok(())
 }
 
-/// Remembers how preparing the claimed story ended: with what was prepared, or with the
-/// reason why it failed, which leaves the text that is kept. Nothing changes when somebody
-/// else has claimed it since.
+/// Remembers how preparing the claimed story ended: with what was prepared, by the rules of
+/// `rules_version`, or with the reason why it failed, which leaves the text that is kept.
+/// Nothing changes when somebody else has claimed it since.
 pub async fn finish(
     conn: &mut AsyncPgConnection,
     claim: &Claim,
+    rules_version: i32,
     outcome: Result<Value, String>,
 ) -> diesel::QueryResult<()> {
     let (status, preparation, error) = match outcome {
@@ -207,7 +242,12 @@ pub async fn finish(
         .set((
             content_items::status.eq(status),
             // None changes nothing.
-            preparation.map(|preparation| content_items::preparation.eq(preparation)),
+            preparation.map(|preparation| {
+                (
+                    content_items::preparation.eq(preparation),
+                    content_items::rules_version.eq(rules_version),
+                )
+            }),
             content_items::error.eq(error),
             content_items::lease_token.eq(None::<Uuid>),
             content_items::lease_until.eq(None::<DateTime<Utc>>),

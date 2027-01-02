@@ -61,8 +61,8 @@ let storyRequests;
  * What is held back until it is released: the answers of a model or a voice, by
  * the provider's name for it, what any voice reads, by the text, what any image
  * model draws, by the scene, or the answers about a draft, by what is asked for,
- * such as `hungarian` or `gender`, or by a text asked about, such as a typed answer,
- * or those about duplicates, under `duplicates`, the lesson on a photo, under
+ * such as `hungarian` or `gender`, or by a text asked about, such as a typed answer
+ * or a whole story, or those about duplicates, under `duplicates`, the lesson on a photo, under
  * `lesson`, the exercises for it, under `exercises`, or the words of a story, under
  * `vocabulary`.
  * @type {Map<string, PromiseWithResolvers<void>>}
@@ -113,7 +113,7 @@ reset();
 /**
  * How the provider refuses the call, if that was arranged for one of `names`: a
  * model, a voice, a text to read, a scene to draw, what is asked for about a
- * draft, such as `hungarian`, or a text asked about, `duplicates`, `lesson`,
+ * draft, such as `hungarian`, or a text or a story asked about, `duplicates`, `lesson`,
  * `exercises` or `vocabulary` for the question for them, or `voices` for
  * ElevenLabs' list of voices.
  */
@@ -454,6 +454,7 @@ const arranged = (read, chat) => async (body, address) => {
     ...(typed === undefined ? [] : [typed]),
     ...(asked ? [asked.property, ...asked.texts] : []),
     ...(named ? [named] : []),
+    ...(named === "vocabulary" ? [material.story] : []),
   ];
   await released(...names);
   const refused = arrangedRefusal(...names);

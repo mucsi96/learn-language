@@ -91,6 +91,7 @@ pub mod learn_language {
             error -> Nullable<Text>,
             lease_token -> Nullable<Uuid>,
             lease_until -> Nullable<Timestamptz>,
+            rules_version -> Int4,
         }
     }
 

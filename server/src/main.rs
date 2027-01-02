@@ -95,6 +95,12 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
         state.story_storage.clone(),
         config.story_check_pause,
     ));
+    tokio::spawn(stories::renew_outdated(
+        state.ai.clone(),
+        state.pool.clone(),
+        state.story_storage.clone(),
+        config.story_check_pause,
+    ));
     let app = app(state).layer(
         TraceLayer::new_for_http()
             .make_span_with(DefaultMakeSpan::new().level(Level::INFO))
