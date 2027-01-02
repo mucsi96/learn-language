@@ -20,7 +20,7 @@ Every checkbox can be merged on its own. The names of the test files are those o
 ## 4. The flashcard
 
 - [x] 4.1 The word is on a flashcard that turns to its article, colour, word type and count. `WordCard` with the "Flashcard" button and content that scrolls inside; `WordTypeLabel` taken out of `VocabularyFaces`. Verify in card with "the back shows the count and the word type", "each article has its colour on the back", "a long word and a long sentence fit a phone" and "turning the card reveals the article" (with clicks in place of keys, until 5.2); in deciding with "a known noun is added without its article", now turning the card first; and with the existing tests of the word type label in `card-study.ui.test.ts`. Scenarios: Count and word type; Each article has its colour; A long word and a long sentence; A noun is added without its article.
-- [ ] 4.2 Up to two words that follow are seen behind the flashcard. Verify in card with "the stack behind the card gets smaller", and with "a long word and a long sentence fit a phone". Scenarios: The stack gets smaller.
+- [x] 4.2 Up to two words that follow are seen behind the flashcard. Verify in card with "the stack behind the card gets smaller", and with "a long word and a long sentence fit a phone". Scenarios: The stack gets smaller.
 
 ## 5. Swiping and keys
 

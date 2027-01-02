@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { expectNoSidewaysScrolling, expectWithinScreenWidth, themeColor } from "../app.ts";
+import { edges, expectNoSidewaysScrolling, expectWithinScreenWidth, themeColor } from "../app.ts";
 import { createWaitingWords, type WaitingWord, waitingWords } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import {
@@ -39,6 +39,25 @@ async function expectWordType(page: Page, name: string): Promise<void> {
 
 async function expectNoWordType(page: Page): Promise<void> {
   await expect(page.getByRole("term")).toHaveCount(0);
+}
+
+/**
+ * Expects of the words "sehen", "denken" and "Geschichte" only `next` on the flashcard and as a heading, and those
+ * that `follow` on cards that show below the flashcard, each further down, without being read out.
+ */
+async function expectStack(page: Page, next: string, follow: string[]): Promise<void> {
+  const shown = page.getByText(/^(sehen|denken|Geschichte)$/);
+  await expect(shown).toHaveText([next, ...follow]);
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText([next]);
+  const readOut = await page.getByRole("main").ariaSnapshot();
+  for (const word of follow) expect(readOut).not.toContain(word);
+
+  // A card behind holds nothing but its word, so the element of the word is the card.
+  const cardsBehind = follow.map((word) => page.getByText(word, { exact: true }));
+  const places = await Promise.all([flashcard(page), ...cardsBehind].map(edges));
+  for (const [i, { bottom }] of places.slice(1).entries()) {
+    expect(bottom).toBeGreaterThan(places[i].bottom + 4);
+  }
 }
 
 test("turning the card reveals the article", async ({ page }) => {
@@ -116,6 +135,8 @@ test("each article has its colour on the back", async ({ page }) => {
   const regular = await themeColor(page, "--card-foreground");
 
   await expect(subheading(page, "Film")).toHaveCSS("color", regular);
+  // No more than two of the words that follow show behind the card.
+  await expect(page.getByText(/^(Geschichte|Haus|sehen)$/)).toHaveText(["Geschichte", "Haus"]);
 
   await flashcard(page).click();
 
@@ -136,6 +157,24 @@ test("each article has its colour on the back", async ({ page }) => {
 
   await expect(flashcard(page)).toHaveAttribute("aria-pressed", "true");
   await expect(subheading(page, "sehen")).toHaveCSS("color", regular);
+});
+
+test("the stack behind the card gets smaller", async ({ page }) => {
+  await openWithWords(page, [
+    { word: "sehen", count: 39 },
+    { word: "denken", count: 29 },
+    { word: "Geschichte", count: 25 },
+  ]);
+
+  await expectStack(page, "sehen", ["denken", "Geschichte"]);
+
+  await knowButton(page).click();
+
+  await expectStack(page, "denken", ["Geschichte"]);
+
+  await knowButton(page).click();
+
+  await expectStack(page, "Geschichte", []);
 });
 
 test.describe("on a phone", () => {

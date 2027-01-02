@@ -20,7 +20,7 @@ import { WordCard } from "./WordCard"
  */
 export function TriageDeck(props: Parameters<typeof useTriage>[0]) {
   const triage = useTriage(props)
-  const next = triage.wordsLeft.at(0)
+  const [next, ...follow] = triage.wordsLeft
 
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col gap-4">
@@ -32,7 +32,7 @@ export function TriageDeck(props: Parameters<typeof useTriage>[0]) {
             <p>Remaining: {triage.wordsLeft.length}</p>
           </div>
           <Progress aria-label="Triage progress" value={triage.progress} />
-          <WordCard word={next} />
+          <WordCard word={next} follow={follow} />
           <div className="flex flex-wrap justify-center gap-3">
             <Button
               variant="outline"
