@@ -134,6 +134,8 @@ pub struct Claim {
     token: Uuid,
     /// The name of the story's own folder.
     pub folder: String,
+    /// As it was last listed.
+    pub title: String,
 }
 
 /// Claims the story `id` in the folder of `collection` for preparing it within `lease`. None
@@ -149,7 +151,7 @@ pub async fn claim(
     let is_interrupted = content_items::status
         .eq(PREPARING)
         .and(content_items::lease_until.le(now));
-    let folder = diesel::update(content_items::table.find(id))
+    let claimed: Option<(String, String)> = diesel::update(content_items::table.find(id))
         .filter(content_items::collection_path.eq(collection.as_str()))
         .filter(
             content_items::status
@@ -162,11 +164,19 @@ pub async fn claim(
             content_items::lease_until.eq(now + lease),
             content_items::error.eq(None::<String>),
         ))
-        .returning(content_items::external_id)
+        .returning((
+            content_items::external_id,
+            content_items::descriptor.retrieve_as_text("title"),
+        ))
         .get_result(conn)
         .await
         .optional()?;
-    Ok(folder.map(|folder| Claim { id, token, folder }))
+    Ok(claimed.map(|(folder, title)| Claim {
+        id,
+        token,
+        folder,
+        title,
+    }))
 }
 
 /// Remembers how preparing the claimed story ended: with what was prepared, or with the

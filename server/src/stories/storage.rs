@@ -214,15 +214,32 @@ fn title(text: &str) -> Option<&str> {
     (!title.is_empty()).then_some(title)
 }
 
-/// What a story's `text` tells after the line with its title, without surrounding blank
-/// space. Empty when nothing follows that line.
-pub(super) fn transcript(text: &str) -> &str {
-    text.split_once('\n').map_or("", |(_, story)| story.trim())
+/// Why there is no story in a text.
+#[derive(Debug, PartialEq, thiserror::Error)]
+pub(super) enum UnusableText {
+    #[error("Story text must start with its title")]
+    NoTitle,
+    #[error("Story transcript is empty")]
+    NoTranscript,
+}
+
+/// What a story's `text` tells after the line with its `title`, without surrounding blank
+/// space.
+pub(super) fn transcript<'a>(text: &'a str, title: &str) -> Result<&'a str, UnusableText> {
+    let (_, story) = text
+        .split_once('\n')
+        .filter(|(first, _)| first.trim() == title)
+        .ok_or(UnusableText::NoTitle)?;
+    let story = story.trim();
+    if story.is_empty() {
+        return Err(UnusableText::NoTranscript);
+    }
+    Ok(story)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{story_folders, title, transcript};
+    use super::{UnusableText, story_folders, title, transcript};
 
     fn files(names: &[&str]) -> Vec<String> {
         names.iter().map(|name| (*name).to_owned()).collect()
@@ -313,19 +330,24 @@ mod tests {
     }
 
     #[test]
-    fn a_transcript_is_all_after_the_first_line() {
+    fn a_transcript_is_all_after_the_line_with_the_title() {
         for (text, expected) in [
-            ("Brezel\n\nWir sehen ein Haus.", "Wir sehen ein Haus."),
+            ("Brezel\n\nWir sehen ein Haus.", Ok("Wir sehen ein Haus.")),
             (
-                "Brezel\r\n\r\n Wir sehen.\r\n\r\nEin Haus. \r\n",
-                "Wir sehen.\r\n\r\nEin Haus.",
+                " Brezel \r\n\r\n Wir sehen.\r\n\r\nEin Haus. \r\n",
+                Ok("Wir sehen.\r\n\r\nEin Haus."),
             ),
-            ("Brezel\nWir sehen ein Haus.", "Wir sehen ein Haus."),
-            ("Brezel\n \n", ""),
-            ("Brezel", ""),
-            ("", ""),
+            ("Brezel\nWir sehen ein Haus.", Ok("Wir sehen ein Haus.")),
+            ("Brezel\n", Err(UnusableText::NoTranscript)),
+            ("Brezel\r\n \t\n", Err(UnusableText::NoTranscript)),
+            ("Brezel", Err(UnusableText::NoTitle)),
+            ("", Err(UnusableText::NoTitle)),
+            ("\nBrezel\nWir sehen ein Haus.", Err(UnusableText::NoTitle)),
+            ("brezel\nWir sehen ein Haus.", Err(UnusableText::NoTitle)),
+            ("Brezel backen\nWir sehen.", Err(UnusableText::NoTitle)),
+            ("Frische Brezel\n", Err(UnusableText::NoTitle)),
         ] {
-            assert_eq!(transcript(text), expected, "{text:?}");
+            assert_eq!(transcript(text, "Brezel"), expected, "{text:?}");
         }
     }
 }

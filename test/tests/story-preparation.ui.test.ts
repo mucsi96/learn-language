@@ -43,10 +43,13 @@ import {
 } from "../stories.ts";
 import { refuseStorageAccess, storeFiles, storyFiles } from "../story-storage.ts";
 
+/** Makes `text` the whole text of the story "Brezel", with its title. */
+const storeBrezel = (text: string) => storeFiles(...storyFiles(`${deutschLernen.collectionPath}209-brezel/`, text));
+
 /** Adds "Deutsch lernen durch Hören A1–A2" with the story "Brezel", which tells `text` and was never prepared. */
 async function createBrezel(text = transcript): Promise<void> {
   await createDeutschLernen();
-  await storeFiles(...storyFiles(`${deutschLernen.collectionPath}209-brezel/`, `Brezel\n\n${text}`));
+  await storeBrezel(`Brezel\n\n${text}`);
 }
 
 /** Puts the story "Ein gutes Haus" into the folder of "Other stories", under the name that "Brezel" has in its own. */
@@ -74,6 +77,12 @@ const expectHausAndSehen = (page: Page) =>
   expect(storyWords(page)).toHaveText(["Haus Wir sehen ein Haus.", "sehen Wir sehen ein Haus."], {
     useInnerText: true,
   });
+
+/** Checks that preparing the story failed for this `reason`, and that the page shows no word. */
+async function expectFailure(page: Page, reason: string): Promise<void> {
+  await expect(preparationFailed(page)).toHaveText(`Preparation failed: ${reason}`);
+  await expect(storyWords(page)).toHaveCount(0);
+}
 
 /** A call of "gpt-5.5" for Extraction. */
 const extraction = { model: "gpt-5.5", type: "CHAT", task: "EXTRACTION" };
@@ -300,6 +309,89 @@ test("needs a primary model", async ({ page }) => {
     "Preparation failed: No primary chat model configured for Extraction",
   );
   expect(await rememberedCalls()).toEqual([]);
+});
+
+test("a changed title has to be listed first", async ({ page }) => {
+  await createBrezel();
+  await enableGptForStories();
+  await page.goto(storiesPage(deutschLernen.id));
+  await expect(storyLink(page, "Brezel")).toBeVisible();
+
+  await storeBrezel(storyText("Frische Brezel"));
+  await storyLink(page, "Brezel").click();
+
+  await expectFailure(page, "Story text must start with its title");
+  await expect(retryPreparation(page)).toBeVisible();
+  expect(await rememberedCalls()).toEqual([]);
+  expect(await aiRequests()).toEqual([]);
+
+  await backToStories(page).click();
+  await storyLink(page, "Frische Brezel").click();
+  await retryPreparation(page).click();
+
+  await expectHausAndSehen(page);
+  await expect(preparationFailed(page)).toHaveCount(0);
+});
+
+test("a text needs a line after its title", async ({ page }) => {
+  await createDeutschLernen();
+  await storeBrezel("Brezel");
+  await enableGptForStories();
+
+  await openBrezel(page);
+
+  await expectFailure(page, "Story text must start with its title");
+  expect(await rememberedCalls()).toEqual([]);
+  expect(await aiRequests()).toEqual([]);
+});
+
+test("a text needs more than a title", async ({ page }) => {
+  await createDeutschLernen();
+  await storeBrezel("Brezel\n");
+  await enableGptForStories();
+
+  await openBrezel(page);
+
+  await expectFailure(page, "Story transcript is empty");
+  expect(await rememberedCalls()).toEqual([]);
+  expect(await aiRequests()).toEqual([]);
+});
+
+test("different articles fail", async ({ page }) => {
+  await createBrezel("Der See ist kalt. Die See ist wild.");
+  await enableGptForStories();
+  const see = { lemma: "See", wordType: "NOUN", forms: ["die Seen"], spellings: ["See"] };
+  await answerVocabulary([
+    { ...see, article: "der", sentences: ["Der See ist kalt."] },
+    { ...see, article: "die", sentences: ["Die See ist wild."] },
+  ]);
+
+  await openBrezel(page);
+
+  await expectFailure(page, "Conflicting articles for vocabulary lemma: See");
+});
+
+test("a noun needs an article", async ({ page }) => {
+  await createBrezel();
+  await enableGptForStories();
+  const [sehen, haus] = foundWords;
+  await answerVocabulary([sehen, { ...haus, article: null }]);
+
+  await openBrezel(page);
+
+  await expectFailure(page, "Noun is missing a valid definite article: Haus");
+  expect(await storedPreparation("Brezel")).toBeNull();
+});
+
+test("a sentence has to be in the story", async ({ page }) => {
+  await createBrezel();
+  await enableGptForStories();
+  const haus = foundWords[1];
+  await answerVocabulary([{ ...haus, sentences: ["Das Haus ist groß."] }]);
+
+  await openBrezel(page);
+
+  await expectFailure(page, "Vocabulary has missing data or context outside the story");
 });
 
 test("an interrupted preparation starts again", async ({ page }) => {

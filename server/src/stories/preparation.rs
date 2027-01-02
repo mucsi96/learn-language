@@ -7,9 +7,10 @@ use diesel_async::pooled_connection::bb8::RunError;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use super::storage::{self, StorageError, StoryStorage};
+use super::question;
+use super::storage::{self, StorageError, StoryStorage, UnusableText};
 use super::store::{self, Claim};
-use super::{question, vocabulary};
+use super::vocabulary::{self, UnusableWords};
 use crate::ai::{AiClient, AiError};
 use crate::chat_answers::{self, Failure, UnusableAnswer};
 use crate::chat_model_settings::{self, ChatTask};
@@ -28,10 +29,14 @@ enum PreparationError {
     NoPrimaryModel,
     #[error("{}", .0.reason())]
     Storage(#[from] StorageError),
+    #[error(transparent)]
+    Text(#[from] UnusableText),
     #[error("{}", model_reason(.0))]
     Model(AiError),
     #[error("The model's answer has no list of words")]
     NoWordList,
+    #[error(transparent)]
+    Words(#[from] UnusableWords),
     #[error("Internal server error")]
     Internal(Failure),
 }
@@ -95,7 +100,7 @@ async fn prepare(
     collection: &CollectionPath,
     claim: &Claim,
 ) {
-    let outcome = find_words(ai, pool, storage, collection, &claim.folder)
+    let outcome = find_words(ai, pool, storage, collection, claim)
         .await
         .inspect_err(|error| tracing::error!(?error, story = %claim.id, "preparing a story failed"))
         .map_err(|error| error.to_string());
@@ -110,26 +115,26 @@ async fn prepare(
     }
 }
 
-/// What is remembered of the prepared story in `folder`: its text without the title, and the
-/// words found in it.
+/// What is remembered of the claimed story once it is prepared: its text without the title,
+/// and the words found in it.
 async fn find_words(
     ai: &AiClient,
     pool: &DbPool,
     storage: &StoryStorage,
     collection: &CollectionPath,
-    folder: &str,
+    claim: &Claim,
 ) -> Result<Value, PreparationError> {
     let task = ChatTask::Extraction;
     // The connection goes back to the pool before the storage and the model are asked.
     let model = chat_model_settings::primary_model(&mut *pool.get().await?, task)
         .await?
         .ok_or(PreparationError::NoPrimaryModel)?;
-    let text = storage.text(collection, folder).await?;
-    let transcript = storage::transcript(&text);
+    let text = storage.text(collection, &claim.folder).await?;
+    let transcript = storage::transcript(&text, &claim.title)?;
     let question = question::question(transcript);
     let found =
         chat_answers::logged_answer(ai, pool, model, task, &question, vocabulary::read_words)
             .await?;
-    let words = vocabulary::merged(found);
+    let words = vocabulary::usable_words(found, transcript)?;
     Ok(json!({ "transcript": transcript, "words": words }))
 }
