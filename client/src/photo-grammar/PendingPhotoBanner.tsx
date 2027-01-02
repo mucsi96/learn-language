@@ -11,14 +11,15 @@ const counts = [5, 10, 15, 20, 30]
 
 /**
  * Shows the `photo` of a grammar lesson that waits at the source, and lets the
- * learner have `sentences` for grammar cards written from it or discard it. Each
- * photo needs a banner of its own (a `key`), as an error is about the photo it was
- * shown for. `onFocusLost` is called when the banner goes away with the focus in it.
+ * learner have `sentences` for grammar cards written from it or discard it. While
+ * the sentences are blocked, a text says why. Each photo needs a banner of its own
+ * (a `key`), as an error is about the photo it was shown for. `onFocusLost` is
+ * called when the banner goes away with the focus in it.
  */
 export function PendingPhotoBanner({
   sourceId,
   photo,
-  sentences: { count, creation, chooseCount, create },
+  sentences: { count, creation, isBlocked, chooseCount, create },
   onFocusLost,
 }: {
   sourceId: string
@@ -27,6 +28,7 @@ export function PendingPhotoBanner({
   onFocusLost: () => void
 }) {
   const countId = useId()
+  const blockedId = useId()
   const discarding = useDiscardPhoto(sourceId)
   const banner = useRef<HTMLElement>(null)
   const loseFocus = useEffectEvent(onFocusLost)
@@ -83,8 +85,10 @@ export function PendingPhotoBanner({
           </Field>
           <Button
             aria-label="Create grammar cards from this photo"
-            disabled={isBusy}
-            // So that the focus stays when creating fails.
+            disabled={isBusy || isBlocked}
+            aria-describedby={isBlocked ? blockedId : undefined}
+            // So that the focus stays when creating fails, and that keyboard and
+            // screen reader users can learn why it is unavailable.
             focusableWhenDisabled
             className="aria-disabled:opacity-50"
             onClick={() => {
@@ -113,6 +117,12 @@ export function PendingPhotoBanner({
           )}
         </div>
       </div>
+      {isBlocked && (
+        <p id={blockedId} className="text-sm text-muted-foreground">
+          Areas are confirmed for another card type. Reload the page to create
+          grammar cards.
+        </p>
+      )}
       {error !== null && (
         <p role="alert" className="text-sm text-destructive-soft">
           {error}

@@ -43,7 +43,10 @@ type SourceAreas = {
   confirmed: ConfirmedRequest[]
   /** The card identifiers of the words the learner removed, in whatever areas they are found. */
   removedWords: string[]
-  /** Chosen by the learner; `null` until then, and for a source that needs no choice. */
+  /**
+   * Chosen by the learner, also by having sentences written from a photo, which are
+   * for grammar cards; `null` until then.
+   */
   cardType: PageCardType | null
   /** The source's only card type when it was read last; `null` if it had several or none for pages. */
   onlyCardType: PageCardType | null
@@ -160,6 +163,7 @@ function reduceSource(areas: SourceAreas, action: SourceAction): SourceAreas {
     case "sentencesRequested":
       return {
         ...areas,
+        cardType: "GRAMMAR",
         photo: { ...photo, creation: { photoId: action.photoId, error: null } },
       }
     case "sentencesWritten":

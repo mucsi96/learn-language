@@ -24,6 +24,8 @@ export type ShownRequest = Omit<ConfirmedRequest, "words"> & {
 
 /** Having sentences written from the photo of a grammar lesson, and how far that is. */
 export type PhotoSentences = PhotoWork & {
+  /** Whether none can be written, as areas are confirmed for cards of another type. */
+  isBlocked: boolean
   chooseCount: (count: number) => void
   /** Has them written from the photo `photoId`, which waits at the source. */
   create: (photoId: string) => void
@@ -47,11 +49,13 @@ export type PhotoSentences = PhotoWork & {
  * words or sentences found, which are treated alike. While it is `null`, nothing
  * can be confirmed. The only one counts as chosen when the source gets further
  * `cardTypes` while it has areas. When the source loses a card type, the areas
- * confirmed with it are gone, and so is the choice of it.
+ * confirmed with it are gone, and so is the choice of it. It is not to be changed
+ * while `isCardTypeLocked`: when areas are confirmed, and from having sentences
+ * written from a photo until each of them has a card or is removed.
  *
  * With `photoSentences` sentences are written from a photo instead of found in
- * areas. Once they are there they are treated alike, as a confirmed request
- * without areas, which `cancel` keeps.
+ * areas, which chooses grammar cards. Once they are there they are treated alike,
+ * as a confirmed request without areas, which `cancel` keeps.
  */
 export function useSourceWords(
   sourceId: string,
@@ -80,6 +84,7 @@ export function useSourceWords(
     confirmed: shown,
     newWords: newWords(shown),
     cardType,
+    isCardTypeLocked: isWriting || shown.some(locksCardType),
     isFinding: confirmed.some(({ words }) => words === null),
     chooseCardType: (cardType: PageCardType) =>
       dispatch({ type: "cardTypeChosen", cardType }),
@@ -108,6 +113,7 @@ export function useSourceWords(
     },
     photoSentences: {
       ...photo,
+      isBlocked: confirmed.some(({ cardType }) => cardType !== "GRAMMAR"),
       chooseCount: (count) => dispatch({ type: "photoCountChosen", count }),
       create: (photoId) => {
         if (isWriting) return
@@ -132,6 +138,10 @@ export function useSourceWords(
     } satisfies PhotoSentences,
   }
 }
+
+/** Sentences from a photo also do while it is not known which of them have a card. */
+const locksCardType = ({ fromPhoto, words }: ShownRequest): boolean =>
+  !fromPhoto || words === null || newWords([{ words }]).length > 0
 
 const asShown = (
   words: FoundOnPage[],
