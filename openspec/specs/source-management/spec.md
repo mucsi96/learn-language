@@ -86,9 +86,9 @@ the "Sources" table.
 
 ### Requirement: Add Source dialog
 
-The "Add Source" button SHALL open a dialog titled "Add New Source", with all fields empty or unset except study
-settings with a preset, in this order: under "General", "Name" (free text); under "Classification", "Card Types" (one or
-more), "Language Level" (see "Language levels") and "Source Type" (one; "PDF Document", "Image Collection" or "JSON", in
+"Add Source" SHALL open a dialog titled "Add New Source", with all fields empty or unset except study settings with a
+preset, in this order: under "General", "Name" (free text); under "Classification", "Card Types" (one or more), "Language
+Level" (see "Language levels") and "Source Type" (one; "PDF Document", "Image Collection", "JSON" or "Word Triage", in
 this order); then "Content" and "Study Settings", which begins with "New card introduction". It SHALL end with "Cancel"
 and "Create".
 
@@ -271,10 +271,10 @@ as forbidden and nothing is created.
 
 ### Requirement: Source actions menu
 
-Every row of the "Sources" table SHALL end with a button named "Actions for <source name>" that opens a menu of actions
-for that source, in this order: "Cards", which opens its Cards page (see `card-management`); "Pages", which opens the
-page viewer of a PDF source (see `source-pages`) or of an image collection (see `image-sources`), or the JSON page of a
-JSON source (see `json-card-import`); "Edit" (see "Editing a source"); and "Delete" (see "Deleting a source").
+Every row of the "Sources" table SHALL end with a button "Actions for <source name>" that opens a menu, in this order:
+"Cards", the Cards page (see `card-management`); "Pages", the page viewer of a PDF source (see `source-pages`) or image
+collection (see `image-sources`) or the JSON page of a JSON source (see `json-card-import`), or instead "Import Words"
+for a word triage source (see `word-triage`); "Edit" (see "Editing a source"); and "Delete" (see "Deleting a source").
 
 #### Scenario: Actions menu lists source actions
 
@@ -307,12 +307,20 @@ JSON source (see `json-card-import`); "Edit" (see "Editing a source"); and "Dele
 - **WHEN** the learner clicks "Actions for Goethe A1" in the Sources table
 - **THEN** the menu offers exactly "Cards", "Pages", "Edit" and "Delete", in this order
 
+#### Scenario: Actions of a word triage source
+
+- **GIVEN** a signed-in learner with the word triage source "Word Triage A1" (identifier word-triage-a1)
+- **WHEN** the learner clicks "Actions for Word Triage A1" in the Sources table
+- **THEN** the menu offers exactly "Cards", "Import Words", "Edit" and "Delete", in this order
+- **WHEN** the learner chooses "Import Words"
+- **THEN** the main heading "Word triage" and the name "Word Triage A1" are shown
+
 ### Requirement: Card types of a source
 
-"Card Types" SHALL offer, in this order, "Vocabulary" (German words with their translations), "Speech" (German sentences
-with their translations), "Grammar" (German sentences practising a grammar pattern) and "Simple" (question and answer
-cards); any combination may be chosen for a PDF source, an image collection or a JSON source. The source SHALL remember
-its card types in the order they are offered, whatever order the learner picked them in.
+"Card Types" SHALL offer, in this order, "Vocabulary" (German words with translations), "Speech" (German sentences with
+translations), "Grammar" (German sentences practising a grammar pattern) and "Simple" (question and answer cards), in any
+combination. A word triage source SHALL have Vocabulary only (see `word-triage`). The source SHALL remember its card
+types in the order they are offered, whatever order the learner picked them in.
 
 #### Scenario: All four card types are offered
 
@@ -1266,7 +1274,7 @@ first. It SHALL NOT offer "Practice typing the answer"; typing practice is off f
 
 - **GIVEN** a signed-in learner who opened the "Add Source" dialog
 - **WHEN** the learner opens the "Source Type" choice
-- **THEN** it offers, in this order, "PDF Document", "Image Collection" and "JSON"
+- **THEN** it offers, in this order, "PDF Document", "Image Collection", "JSON" and "Word Triage"
 - **WHEN** the learner chooses "PDF Document"
 - **THEN** the text "PDF files only" and the field "Start Page" holding 1 are shown, and "Practice typing the answer" is not
 - **WHEN** the learner chooses "JSON" instead

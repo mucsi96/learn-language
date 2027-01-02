@@ -627,3 +627,9 @@ Choosing the source shown SHALL keep the learner on its JSON page.
 - **GIVEN** a signed-in learner with the JSON source "CKAD Prep" (identifier ckad-prep) and the image collection "Arbeitsblatt" (identifier arbeitsblatt) with the page images "eins.png" (page 1) and "zwei.png" (page 2), last visited at page 2
 - **WHEN** the learner opens the JSON page of ckad-prep, presses the button "CKAD Prep" in the header and chooses "Arbeitsblatt"
 - **THEN** the picture "zwei.png" is shown and the field "Page" shows 2
+
+#### Scenario: From a JSON source to a word triage source
+
+- **GIVEN** a signed-in learner with the JSON source "CKAD Prep" (identifier ckad-prep) and the word triage source "Word Triage A1" (identifier word-triage-a1) at which no words wait
+- **WHEN** the learner opens the JSON page of ckad-prep, presses the button "CKAD Prep" in the header and chooses "Word Triage A1"
+- **THEN** the name "Word Triage A1" and the heading "Drop a word list" are shown
