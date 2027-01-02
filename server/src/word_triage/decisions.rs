@@ -61,8 +61,10 @@ pub async fn decide(
     match decision {
         Decision::Known => {
             conn.transaction(async |conn| {
-                let word = settle_word(conn, &source_id, word_id, decision).await?;
-                known_words::add_word_alone(conn, &word).await
+                let word = lock_waiting(conn, &source_id, word_id).await?;
+                let created = known_words::add_word_alone(conn, &word).await?;
+                store::decide(conn, word_id, decision, Some(created)).await?;
+                Ok::<_, AppError>(())
             })
             .await?;
         }
@@ -74,6 +76,31 @@ pub async fn decide(
             tokio::spawn(async move { learn(&ai, &pool, &source_id, word_id).await }).await??;
         }
     }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Undoes that a word is known: it waits at the source again, and is deleted from the known
+/// words if the decision added it. For a word that still waits nothing changes.
+pub async fn undo(
+    _: CreateDeck,
+    DbConn(mut conn): DbConn,
+    extract::Path(word_id): extract::Path<i32>,
+    extract::Query(WordsQuery { source_id }): extract::Query<WordsQuery>,
+) -> Result<StatusCode, AppError> {
+    conn.transaction(async |conn| {
+        require_word_triage(sources::lock_word_triage(conn, &source_id).await?)?;
+        // The time only now: the lock may have been waited for.
+        let (word, known_word_created) =
+            store::find_undoable(conn, &source_id, word_id, Utc::now().naive_utc())
+                .await?
+                .ok_or(AppError::NotFound)?;
+        if known_word_created == Some(true) {
+            known_words::remove_word(conn, &word).await?;
+        }
+        store::forget_decision(conn, word_id).await?;
+        Ok::<_, AppError>(())
+    })
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -137,27 +164,28 @@ async fn learn(
     let mut conn = pool.get().await?;
     conn.transaction(async |conn| {
         // Another decision may have been made while the model was thinking.
-        settle_word(conn, source_id, word_id, Decision::Learn).await?;
+        lock_waiting(conn, source_id, word_id).await?;
         cards::store::add(conn, &[card], Utc::now().naive_utc()).await?;
+        store::decide(conn, word_id, Decision::Learn, None).await?;
         Ok(())
     })
     .await
 }
 
-/// Ends the waiting of the word `word_id` at the source `source_id` with the `decision` and
-/// returns the word; call it inside a transaction. Of several decisions on one word only the
-/// first finds it waiting.
-async fn settle_word(
+/// The word `word_id`, which waits at the source `source_id` and can be decided on until the
+/// transaction ends; call it inside one. Of several decisions on one word only the first
+/// finds it waiting.
+async fn lock_waiting(
     conn: &mut AsyncPgConnection,
     source_id: &str,
     word_id: i32,
-    decision: Decision,
 ) -> Result<String, AppError> {
     // Uploads and deleting the source lock it first, too, so none of them blocks another
     // for good.
     require_word_triage(sources::lock_word_triage(conn, source_id).await?)?;
     // The time only now: the lock may have been waited for.
-    store::decide(conn, source_id, word_id, decision, Utc::now().naive_utc())
+    let (word, _) = store::find(conn, source_id, word_id, Utc::now().naive_utc())
         .await?
-        .ok_or(AppError::NotFound)
+        .ok_or(AppError::NotFound)?;
+    Ok(word)
 }

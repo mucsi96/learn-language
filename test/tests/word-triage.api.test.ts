@@ -8,6 +8,7 @@ import {
   createKnownWords,
   createPdfSource,
   createWaitingWords,
+  decidedWordIds,
   decidedWords,
   getSource,
   knownWords,
@@ -94,6 +95,10 @@ const decide = (
     signal,
   });
 
+/** Asks to undo the decision on the word `wordId` at the source `sourceId`. */
+const undo = (sourceId: string, wordId: number, token?: string | Promise<string>) =>
+  sendFromApp("DELETE", `word-triage/decisions/${wordId}?${new URLSearchParams({ sourceId })}`, { token });
+
 /** Asks to finish the triage of the source `sourceId`. */
 const finish = (sourceId: string, token?: string | Promise<string>) =>
   sendFromApp("DELETE", `word-triage/decisions?${new URLSearchParams({ sourceId })}`, { token });
@@ -158,6 +163,7 @@ test("refuses sources that are not for word triage", async () => {
     await uploadWords("goethe-a1", sehen),
     await decide("KNOWN", "goethe-a1", 1),
     await decide("LEARN", "goethe-a1", 1),
+    await undo("goethe-a1", 1),
     await finish("goethe-a1"),
   ]) {
     expect(ofPdf.status).toBe(400);
@@ -170,6 +176,7 @@ test("refuses sources that are not for word triage", async () => {
     await uploadWords("no-such-source", sehen),
     await decide("KNOWN", "no-such-source", 1),
     await decide("LEARN", "no-such-source", 1),
+    await undo("no-such-source", 1),
     await finish("no-such-source"),
   ]) {
     expect(unknown.status).toBe(404);
@@ -204,9 +211,15 @@ test("refuses undoing and finishing without permission to create decks", async (
   await createWaitingWords("word-triage-a1", [{ word: "denken", count: 29 }]);
   await createDecidedWords("serie", [{ word: "sehen", decision: "KNOWN" }]);
 
-  const refused = await finish("word-triage-a1", getReaderAccessToken());
-  expect(refused.status).toBe(403);
-  expect(await refused.json()).toEqual({ error: "Forbidden" });
+  const [sehen] = await decidedWordIds("word-triage-a1");
+
+  for (const refused of [
+    await undo("word-triage-a1", sehen, getReaderAccessToken()),
+    await finish("word-triage-a1", getReaderAccessToken()),
+  ]) {
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toEqual({ error: "Forbidden" });
+  }
   expect(await knownWords()).toEqual([{ word: "sehen", hungarianTranslation: null }]);
   expect(await decidedWords("word-triage-a1")).toEqual([{ word: "sehen", decision: "KNOWN" }]);
   expect(await waitingWords("word-triage-a1")).toMatchObject([{ word: "denken" }]);
@@ -257,6 +270,69 @@ test("refuses decisions on words that do not wait at the source", async () => {
   expect(decisions.map(({ status }) => status).sort()).toEqual([204, 404]);
   expect(await waitingWordIds("word-triage-a1")).toEqual([]);
   expect(await knownWords()).toEqual([{ word: "sehen", hungarianTranslation: null }]);
+});
+
+test("refuses undoing what the source does not remember", async () => {
+  await createWordTriageA1();
+  await createWordTriage("serie", "Serie");
+  await createKnownWords([{ word: "sehen" }]);
+  await createDecidedWords("word-triage-a1", [{ word: "sehen", decision: "KNOWN", knownWordCreated: true }]);
+  await createWaitingWords("word-triage-a1", [{ word: "denken", count: 29 }]);
+  const [sehen] = await decidedWordIds("word-triage-a1");
+  const [denken] = await waitingWordIds("word-triage-a1");
+
+  for (const refused of [await undo("serie", sehen), await undo("word-triage-a1", denken + 1)]) {
+    expect(refused.status).toBe(404);
+    expect(await refused.json()).toEqual({ error: "Not found" });
+  }
+  expect(await knownWords()).toEqual([{ word: "sehen", hungarianTranslation: null }]);
+  expect(await decidedWords("word-triage-a1")).toEqual([{ word: "sehen", decision: "KNOWN" }]);
+
+  // A word that still waits has no decision to take back.
+  expect((await undo("word-triage-a1", denken)).status).toBe(204);
+  expect(await waitingWordIds("word-triage-a1")).toEqual([denken]);
+  expect(await knownWords()).toEqual([{ word: "sehen", hungarianTranslation: null }]);
+
+  // An expired decision is remembered no longer, also before it is deleted. One to learn cannot be undone.
+  await createKnownWords([{ word: "film" }]);
+  await createDecidedWords(
+    "serie",
+    [{ word: "Film", decision: "KNOWN", knownWordCreated: true }],
+    new Date(Date.now() - 15 * day),
+  );
+  await createDecidedWords("serie", [{ word: "Haus", decision: "LEARN" }]);
+  for (const wordId of await decidedWordIds("serie")) {
+    expect((await undo("serie", wordId)).status).toBe(404);
+  }
+  expect(await decidedWords("serie")).toEqual([
+    { word: "Film", decision: "KNOWN" },
+    { word: "Haus", decision: "LEARN" },
+  ]);
+  expect((await knownWords()).map(({ word }) => word)).toEqual(["film", "sehen"]);
+
+  // Where it was made, the decision is undone.
+  expect((await undo("word-triage-a1", sehen)).status).toBe(204);
+  expect(await waitingWordIds("word-triage-a1")).toEqual([sehen, denken]);
+  expect(await decidedWords("word-triage-a1")).toEqual([]);
+  expect((await knownWords()).map(({ word }) => word)).toEqual(["film"]);
+});
+
+test("undoing deletes only a known word that the decision added", async () => {
+  await createWordTriageA1();
+  await createKnownWords([{ word: "haus", hungarianTranslation: "ház" }]);
+  await createWaitingWords("word-triage-a1", [{ word: "Haus", count: 9 }, { word: "Film", count: 5 }]);
+  const wordIds = await waitingWordIds("word-triage-a1");
+
+  for (const wordId of wordIds) {
+    expect((await decide("KNOWN", "word-triage-a1", wordId)).status).toBe(204);
+  }
+  expect((await knownWords()).map(({ word }) => word)).toEqual(["film", "haus"]);
+  for (const wordId of wordIds) {
+    expect((await undo("word-triage-a1", wordId)).status).toBe(204);
+  }
+
+  expect(await knownWords()).toEqual([{ word: "haus", hungarianTranslation: "ház" }]);
+  expect(await waitingWordIds("word-triage-a1")).toEqual(wordIds);
 });
 
 test("makes the card also when the learner leaves before the model has answered", async () => {

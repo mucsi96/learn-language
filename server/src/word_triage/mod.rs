@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use axum::extract::DefaultBodyLimit;
-use axum::routing::{get, post};
+use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use chrono::Utc;
 use diesel_async::{AsyncConnection, AsyncPgConnection};
@@ -40,6 +40,7 @@ pub fn routes() -> Router<AppState> {
             "/word-triage/decisions",
             post(decisions::decide).delete(decisions::finish),
         )
+        .route("/word-triage/decisions/{word_id}", delete(decisions::undo))
 }
 
 /// Deletes the words uploaded too long ago, decided or not, at once and then regularly until the

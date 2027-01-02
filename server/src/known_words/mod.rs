@@ -85,13 +85,19 @@ async fn add_word(
 }
 
 /// Adds one word without a translation. A word that is already known is what
-/// the learner asked for, not an error, and stays as it is.
+/// the learner asked for, not an error, and stays as it is. Returns whether the word is new.
 pub(crate) async fn add_word_alone(
     conn: &mut AsyncPgConnection,
     word: &str,
-) -> Result<(), AppError> {
+) -> Result<bool, AppError> {
     let word = NewWord::new(word, "")?;
-    store::add(conn, &[word]).await?;
+    Ok(store::add(conn, &[word]).await? > 0)
+}
+
+/// Deletes a word, read as `add_word_alone` reads it. One that is already gone is no error.
+pub(crate) async fn remove_word(conn: &mut AsyncPgConnection, word: &str) -> Result<(), AppError> {
+    let NewWord { word, .. } = NewWord::new(word, "")?;
+    store::delete_word(conn, &word).await?;
     Ok(())
 }
 
