@@ -12,6 +12,7 @@ use chrono::Utc;
 use diesel::result::{DatabaseErrorKind, Error as DieselError};
 use diesel_async::AsyncPgConnection;
 use serde::{Deserialize, Serialize};
+use tokio::task::spawn_blocking;
 use uuid::Uuid;
 
 use crate::AppState;
@@ -26,9 +27,11 @@ use crate::error::AppError;
 use crate::extract;
 use crate::sources::{self, CardType};
 
+mod lesson_pictures;
 mod question;
 mod store;
 
+use lesson_pictures::Unreadable;
 use question::Exercise;
 
 /// How long after expired photos were deleted it is done again.
@@ -235,14 +238,18 @@ async fn create_sentences(
         .ok_or(AppError::Conflict(
             "No primary chat model configured for Card Generation".into(),
         ))?;
-    // Returned to the pool: a connection is not kept while the models think.
+    // Returned to the pool: a connection is not kept while the photo is prepared and
+    // the models think.
     drop(conn);
+    let pictures = spawn_blocking(move || lesson_pictures::of(&photo.data))
+        .await?
+        .map_err(|Unreadable| AppError::Invalid("The photo cannot be read".into()))?;
     let lesson = answer_in_own_task(
         &ai,
         &pool,
         describer,
         ChatTask::LessonDescription,
-        question::lesson_question(photo, level),
+        question::lesson_question(pictures, level),
         question::read_lesson,
     )
     .await

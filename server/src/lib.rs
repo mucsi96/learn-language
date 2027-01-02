@@ -35,6 +35,7 @@ mod known_words;
 mod learning_partners;
 mod model_usage;
 mod photo_grammar;
+mod picture_file;
 mod pomodoro;
 mod provider_billing;
 mod schema;

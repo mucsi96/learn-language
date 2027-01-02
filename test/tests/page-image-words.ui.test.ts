@@ -21,6 +21,7 @@ import {
   greenGif,
   greenPicture,
   hugeRedAboveBlue,
+  red,
   redPicture,
   requestPicture,
   sidewaysPhoto,
@@ -124,7 +125,7 @@ test("the model gets the selected part in full sharpness", async ({ page }) => {
 
 test("a photo taken sideways is read upright", async ({ page }) => {
   await findWords();
-  await createArbeitsblatt({ fileName: "foto.jpg", data: await sidewaysPhoto(page, "red") });
+  await createArbeitsblatt({ fileName: "foto.jpg", data: await sidewaysPhoto(page, { upper: red }) });
   await openArbeitsblatt(page);
   const area = { left: 0.1, top: 0.4, right: 0.9, bottom: 0.6 };
 
@@ -140,7 +141,7 @@ test("a photo taken sideways is read upright", async ({ page }) => {
 
 test("the lowest part of a photo taken sideways can be read", async ({ page }) => {
   await findWords();
-  await createArbeitsblatt({ fileName: "foto.jpg", data: await sidewaysPhoto(page, "red") });
+  await createArbeitsblatt({ fileName: "foto.jpg", data: await sidewaysPhoto(page, { upper: red }) });
   await openArbeitsblatt(page);
   const area = { left: 0.1, top: 0.91, right: 0.6, bottom: 0.99 };
 

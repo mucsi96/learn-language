@@ -30,9 +30,9 @@ pub struct Exercise {
     pub hint: Option<String>,
 }
 
-/// Asks what the lesson on `photo` teaches, which is expected to be for learners at
-/// this `level`.
-pub fn lesson_question(photo: Picture, level: LanguageLevel) -> Question {
+/// Asks what the lesson on the `pictures` teaches, which is expected to be for learners
+/// at this `level`.
+pub fn lesson_question(pictures: Vec<Picture>, level: LanguageLevel) -> Question {
     let level = level.as_str();
     let prompt = format!(
         "The picture shows a page with a grammar lesson from a book or a worksheet for learners of \
@@ -63,7 +63,7 @@ pub fn lesson_question(photo: Picture, level: LanguageLevel) -> Question {
     });
     Question {
         prompt,
-        pictures: vec![photo],
+        pictures,
         schema,
     }
 }
