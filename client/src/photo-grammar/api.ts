@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { toast } from "sonner"
 import { fetchApi, fetchFound } from "@/lib/api"
+import { notice } from "@/lib/notice"
 import { refreshBillingIssues } from "@/provider-billing/api"
 import { refreshSourceCards, type FoundSentence } from "@/source-pages/api"
 
@@ -34,6 +36,33 @@ export function usePendingPhoto(sourceId: string, enabled: boolean) {
     enabled,
     refetchInterval: checkEveryMs,
     gcTime: 0,
+  })
+}
+
+/**
+ * Has the photo wait for the learner at the source, in place of the one before,
+ * and tells the learner so. It has succeeded once `usePendingPhoto` has asked
+ * again which photo waits.
+ */
+export function useCapturePhoto(sourceId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (photo: File) => {
+      const query = new URLSearchParams({ sourceId, fileName: photo.name })
+      return fetchApi<void>(`/api/pending-photo?${query}`, {
+        method: "PUT",
+        body: photo,
+      })
+    },
+    onSuccess: () => {
+      toast.success(
+        "Photo ready - open this source on your computer to create cards",
+        { ...notice, action: { ...notice.action, label: "OK" } }
+      )
+      return queryClient.invalidateQueries({
+        queryKey: pendingPhotoKey(sourceId),
+      })
+    },
   })
 }
 

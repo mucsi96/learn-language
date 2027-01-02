@@ -4,6 +4,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { navigate } from "@/lib/location"
 import { reportFailure } from "@/lib/query-client"
 import { usePendingPhoto } from "@/photo-grammar/api"
+import { CapturePhotoButton } from "@/photo-grammar/CapturePhotoButton"
 import { PendingPhotoBanner } from "@/photo-grammar/PendingPhotoBanner"
 import { isImageFile, type SourceDetails } from "@/sources/api"
 import {
@@ -25,7 +26,8 @@ import { useCardMaking } from "./useCardMaking"
  * last page, so the learner can go on to an empty one after the last image and add
  * another there. The image of a page can be deleted, which leaves the page empty.
  * Areas of the images can be selected to create cards from them. For grammar cards,
- * every page also shows the photo of a lesson that waits at the source.
+ * every page also offers to capture a photo of a lesson, and shows the one that waits
+ * at the source.
  *
  * `page` is `undefined` while it `isLoading` and when it could not be read.
  */
@@ -63,10 +65,8 @@ export function ImagePageViewer({
     pageNumber,
     sourcePagePath(sourceId, requestedPage)
   )
-  const { data: photo } = usePendingPhoto(
-    sourceId,
-    !!source?.cardTypes.includes("GRAMMAR")
-  )
+  const isForGrammar = !!source?.cardTypes.includes("GRAMMAR")
+  const { data: photo } = usePendingPhoto(sourceId, isForGrammar)
 
   // The keyboard must not start again at the top when the button used is gone.
   const focusPageArea = () => pageArea.current?.focus({ preventScroll: true })
@@ -124,21 +124,23 @@ export function ImagePageViewer({
         )
       }
       controlsAfter={
-        page &&
-        image && (
-          <Button
-            variant="outline"
-            disabled={deletion.isPending}
-            // So that the focus stays.
-            focusableWhenDisabled
-            className="aria-disabled:opacity-50"
-            onClick={(event) =>
-              deleteImage(page.page, image, event.currentTarget)
-            }
-          >
-            Delete image
-          </Button>
-        )
+        <>
+          {page && image && (
+            <Button
+              variant="outline"
+              disabled={deletion.isPending}
+              // So that the focus stays.
+              focusableWhenDisabled
+              className="aria-disabled:opacity-50"
+              onClick={(event) =>
+                deleteImage(page.page, image, event.currentTarget)
+              }
+            >
+              Delete image
+            </Button>
+          )}
+          {isForGrammar && <CapturePhotoButton sourceId={sourceId} />}
+        </>
       }
     >
       {photo && (

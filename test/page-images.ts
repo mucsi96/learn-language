@@ -17,7 +17,8 @@ export const browseButton = (page: Page) => dropZone(page).getByRole("button", {
 /** Shown only on a page with an image. */
 export const deleteImage = (page: Page) => page.getByRole("button", { name: "Delete image", exact: true });
 
-const asUpload = ({ fileName, data }: PageImageFile) => ({
+/** The file as a file chooser or a drop gives it to the browser. */
+export const asUpload = ({ fileName, data }: PageImageFile) => ({
   name: fileName,
   // The browser tells the type by the ending of the name; the product does not use it.
   mimeType: "application/octet-stream",

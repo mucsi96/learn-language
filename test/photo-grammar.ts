@@ -1,7 +1,7 @@
 // Image collections for grammar cards, and the banner for a photo of a grammar lesson that waits at one of them.
 import { expect, type Page } from "@playwright/test";
 import { createImageCollection, createPendingPhoto, type PageImageFile } from "./db.ts";
-import { dropZone } from "./page-images.ts";
+import { asUpload, dropZone } from "./page-images.ts";
 import { largePicture } from "./pictures.ts";
 import { nextPage, pageField } from "./source-pages.ts";
 
@@ -10,6 +10,18 @@ export const lektion: PageImageFile = { fileName: "lektion.png", data: largePict
 
 /** The address of page 1 of the source `sourceId`. */
 export const page1Of = (sourceId: string) => `/sources/${sourceId}/pages/1`;
+
+export const capturePhotoButton = (page: Page) =>
+  page.getByRole("button", { name: "Capture photo for grammar cards", exact: true });
+/** The field for the photo, which only "Capture photo" opens. */
+export const photoField = (page: Page) => page.getByLabel("Capture or upload grammar lesson photo", { exact: true });
+
+/** Captures `photo` with "Capture photo" on the page shown. */
+export async function capturePhoto(page: Page, photo: PageImageFile): Promise<void> {
+  const choosing = page.waitForEvent("filechooser");
+  await capturePhotoButton(page).click();
+  await (await choosing).setFiles(asUpload(photo));
+}
 
 export const banner = (page: Page) =>
   page.getByRole("region", { name: "Pending photo for grammar cards", exact: true });
@@ -35,17 +47,35 @@ export const otherCardTypeConfirmed = (page: Page) =>
 /** The button that makes cards for the new sentences, unlike the one in the banner, whose name also begins with "Create". */
 export const createCardsButton = (page: Page) => page.getByRole("button", { name: /^Create \d+ Cards$/ });
 
-/** Adds the image collection "Grammar A1" for grammar cards with `images` as its pages, in the source group `groupId` or in none, at which Anna's `photo` waits. */
-export async function createPhotoGrammarA1({
+/** Adds the image collection "Grammar A1" for grammar cards with `images` as its pages, in the source group `groupId` or in none. */
+export const createGrammarCollectionA1 = ({
   images = [],
-  photo = lektion,
   groupId = null,
+  lastVisitedPage,
+}: {
+  images?: PageImageFile[];
+  groupId?: string | null;
+  lastVisitedPage?: number;
+} = {}): Promise<void> =>
+  createImageCollection({
+    id: "grammar-a1",
+    name: "Grammar A1",
+    cardTypes: "GRAMMAR",
+    images,
+    groupId,
+    lastVisitedPage,
+  });
+
+/** Adds "Grammar A1" as `createGrammarCollectionA1` does, at which Anna's `photo` waits. */
+export async function createPhotoGrammarA1({
+  photo = lektion,
+  ...collection
 }: {
   images?: PageImageFile[];
   photo?: PageImageFile & { capturedAt?: Date };
   groupId?: string | null;
 } = {}): Promise<void> {
-  await createImageCollection({ id: "grammar-a1", name: "Grammar A1", cardTypes: "GRAMMAR", images, groupId });
+  await createGrammarCollectionA1(collection);
   await createPendingPhoto({ sourceId: "grammar-a1", ...photo });
 }
 
