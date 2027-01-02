@@ -35,6 +35,11 @@ export const storyLinks = (page: Page) => storyTable(page).getByRole("link");
 export const storyLink = (page: Page, title: string) =>
   storyTable(page).getByRole("link", { name: title, exact: true });
 
+export const searchContent = (page: Page) => page.getByRole("searchbox", { name: "Search content", exact: true });
+/** The link `name` above the heading of the pages about a source's stories. */
+export const contentLink = (page: Page, name: string) =>
+  page.getByRole("navigation", { name: "Content navigation", exact: true }).getByRole("link", { name, exact: true });
+
 export const refreshCatalogue = (page: Page) => page.getByRole("button", { name: "Refresh catalogue", exact: true });
 export const discovering = (page: Page) => page.getByRole("status", { name: "Discovering content", exact: true });
 export const discoveryFailed = (page: Page) =>
