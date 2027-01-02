@@ -1,4 +1,4 @@
-// Word triage sources and their Import Words page, which shows the word to decide on next.
+// Word triage sources and their Import Words page, which shows the word to decide on next or takes a word list.
 import type { Page } from "@playwright/test";
 import { createSource } from "./db.ts";
 
@@ -17,6 +17,44 @@ export const sourceName = (page: Page, name: string) => page.getByRole("main").g
 export const backToSources = (page: Page) => page.getByRole("link", { name: "Back to sources", exact: true });
 export const loadingWords = (page: Page) => page.getByRole("status", { name: "Loading word queue", exact: true });
 
+export const mainHeading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name, exact: true });
 /** The heading below the main one: the word that is next, or what the page shows instead. */
 export const subheading = (page: Page, name: string) => page.getByRole("heading", { level: 2, name, exact: true });
 export const remaining = (page: Page, count: number) => page.getByText(`Remaining: ${count}`, { exact: true });
+
+/** The heading of the area for a word list, which shows while no words wait. */
+export const dropHeading = (page: Page) => subheading(page, "Drop a word list");
+export const dropArea = (page: Page) => page.getByRole("region", { name: "Drop a word list", exact: true });
+export const chooseFile = (page: Page) => dropArea(page).getByRole("button", { name: "Choose JSON file", exact: true });
+/** The lines of the message about a file that is no word list. */
+export const problems = (page: Page) => dropArea(page).getByRole("alert").getByRole("paragraph");
+
+/** What became of the words of an uploaded list, in numbers. */
+type Summary = { inFile: number; toTriage: number; known?: number; withCards?: number; duplicates?: number };
+
+/** The summary of an upload. No words were left out for a reason that is not given. */
+export const summary = (page: Page, { inFile, toTriage, known = 0, withCards = 0, duplicates = 0 }: Summary) =>
+  page.getByText(
+    `${inFile} words in file · ${toTriage} to triage · ${known} already known · ${withCards} already have cards · ${duplicates} duplicates`,
+    { exact: true },
+  );
+
+/** A file with the text `content`, or with anything else as JSON. */
+type ListFile = { fileName: string; content: unknown };
+
+/** The file as a file chooser or a drop gives it to the browser. */
+const asUpload = ({ fileName, content }: ListFile) => ({
+  name: fileName,
+  mimeType: "application/octet-stream",
+  buffer: Buffer.from(typeof content === "string" ? content : JSON.stringify(content)),
+});
+
+/** Picks a file with "Choose JSON file". */
+export async function pickWordList(page: Page, content: unknown, fileName = "words.json"): Promise<void> {
+  const choosing = page.waitForEvent("filechooser");
+  await chooseFile(page).click();
+  await (await choosing).setFiles(asUpload({ fileName, content }));
+}
+
+/** Drops files together on the area for a word list. */
+export const dropFiles = (page: Page, ...files: ListFile[]) => dropArea(page).drop({ files: files.map(asUpload) });
