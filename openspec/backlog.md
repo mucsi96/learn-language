@@ -352,7 +352,7 @@ More control over images and audio, and hearing cards while studying.
 - [x] **F99 `word-triage` (extend)** - Decide word by word.
   - Scope: swipe deck showing lemma and example, flipping to article, gender colour, word type and count; "I know this" adds a known word, "Learn it" creates a draft card with a Hungarian translation; keyboard shortcuts; a failed save keeps the word.
   - Notes: Depends on: F98, F50.
-- [~] **F100 `word-triage` (extend)** - Undo and resume.
+- [x] **F100 `word-triage` (extend)** - Undo and resume.
   - Scope: undo the last decision (removing its known word or still-draft card); "N to triage" on the sources page resumes, with the counts of earlier decisions and the progress kept; finishing clears the queue.
   - Notes: Depends on: F99, F42.
 
