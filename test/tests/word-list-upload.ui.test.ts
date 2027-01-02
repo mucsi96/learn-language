@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { expectNoSidewaysScrolling, expectWithinScreenWidth, holdBack } from "../app.ts";
 import { waitingWords } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import {
@@ -13,6 +14,7 @@ import {
   problems,
   remaining,
   sourceName,
+  stagingWords,
   subheading,
   summary,
   wordsPage,
@@ -20,10 +22,17 @@ import {
 
 const sehen = { lemma: "sehen", count: 39, sentences: [] };
 
+const notification = (page: Page, text: string) =>
+  page.getByRole("region", { name: /^Notifications/ }).getByRole("listitem").filter({ hasText: text });
+const uploadFailure = (page: Page) => notification(page, "Could not stage the word list");
+/** The summary of any upload, whatever its numbers. */
+const anySummary = (page: Page) => page.getByText(/words in file/);
+
 /** Opens the Import Words page of the source "Word Triage A1", at which no words wait. */
 async function openWordTriageA1(page: Page): Promise<void> {
   await createWordTriageA1();
   await page.goto(wordsPage("word-triage-a1"));
+  await expect(dropHeading(page)).toBeVisible();
 }
 
 test("the page of a source without waiting words", async ({ page }) => {
@@ -201,4 +210,108 @@ test("the first in the alphabet comes first among equally frequent words", async
   await expect(remaining(page, 3)).toBeVisible();
   // Only the source's name and the count, and no sentence.
   await expect(page.getByRole("main").getByRole("paragraph")).toHaveText(["Word Triage A1", "Remaining: 3"]);
+});
+
+test("shows that the words are being uploaded", async ({ page }) => {
+  await openWordTriageA1(page);
+  const answer = await holdBack(page, "**/api/word-triage?*");
+
+  await pickWordList(page, [sehen], "words.json");
+
+  await expect(stagingWords(page)).toBeVisible();
+  await expect(dropArea(page).getByText("words.json", { exact: true })).toBeVisible();
+  await expect(chooseFile(page)).toBeDisabled();
+
+  // Another file is not taken meanwhile.
+  await dropFiles(page, { fileName: "notes.txt", content: "denken" });
+
+  await expect(dropArea(page).getByText("words.json", { exact: true })).toBeVisible();
+  await expect(dropArea(page).getByText("notes.txt", { exact: true })).toHaveCount(0);
+  await expect(problems(page)).toHaveCount(0);
+
+  answer();
+
+  await expect(subheading(page, "sehen")).toBeVisible();
+  await expect(stagingWords(page)).toHaveCount(0);
+});
+
+test("a failed upload can be tried again", async ({ page }) => {
+  await openWordTriageA1(page);
+  await page.route(
+    "**/api/word-triage?*",
+    (route) => route.fulfill({ status: 503, json: { error: "Service unavailable" } }),
+    { times: 1 },
+  );
+
+  await pickWordList(page, [sehen]);
+
+  await expect(uploadFailure(page)).toBeVisible();
+  await expect(notification(page, "An error occurred.")).toHaveText(/^An error occurred\.\s*Service unavailable$/);
+  await expect(dropHeading(page)).toBeVisible();
+  await expect(chooseFile(page)).toBeEnabled();
+  await expect(stagingWords(page)).toHaveCount(0);
+  await expect(anySummary(page)).toHaveCount(0);
+  expect(await waitingWords("word-triage-a1")).toEqual([]);
+
+  await pickWordList(page, [sehen]);
+
+  await expect(subheading(page, "sehen")).toBeVisible();
+  await expect(remaining(page, 1)).toBeVisible();
+});
+
+test("a word that is too long refuses the whole list", async ({ page }) => {
+  await openWordTriageA1(page);
+
+  await pickWordList(page, [sehen, { lemma: "a".repeat(256), count: 1, sentences: [] }]);
+
+  await expect(uploadFailure(page)).toBeVisible();
+  await expect(anySummary(page)).toHaveCount(0);
+  expect(await waitingWords("word-triage-a1")).toEqual([]);
+});
+
+test("takes the words of a whole novel", async ({ page }) => {
+  await openWordTriageA1(page);
+  const novel = JSON.stringify(
+    Array.from({ length: 15_000 }, (_, i) => ({
+      lemma: `Wort${i}`,
+      count: 15_000 - i,
+      sentences: Array.from({ length: 5 }, (_, n) => `Satz ${n} mit Wort${i} ist ${"sehr ".repeat(16)}lang.`),
+    })),
+  );
+  expect(Buffer.byteLength(novel) / 1_000_000).toBeCloseTo(9, 0);
+
+  await pickWordList(page, novel);
+
+  await expect(summary(page, { inFile: 15_000, toTriage: 15_000 })).toBeVisible({ timeout: 15_000 });
+  await expect(remaining(page, 15_000)).toBeVisible();
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("a long word fits a phone screen", async ({ page }) => {
+    const word = "Donaudampfschifffahrtsgesellschaft";
+    const sentence =
+      "Die Donaudampfschifffahrtsgesellschaft wurde vor fast zweihundert Jahren in Wien gegründet.";
+    await openWordTriageA1(page);
+
+    await expectWithinScreenWidth(page, [dropHeading(page), chooseFile(page)]);
+
+    const fileName = `${word.repeat(3)}.json`;
+    await pickWordList(page, [{}, {}], fileName);
+
+    await expect(problems(page)).toHaveCount(6);
+    await expectWithinScreenWidth(page, [dropArea(page).getByText(fileName, { exact: true }), problems(page).first()]);
+    await expectNoSidewaysScrolling(page);
+
+    await pickWordList(page, [{ lemma: word, count: 3, sentences: [sentence] }]);
+
+    await expectWithinScreenWidth(page, [
+      summary(page, { inFile: 1, toTriage: 1 }),
+      subheading(page, word),
+      page.getByText(sentence, { exact: true }),
+      remaining(page, 1),
+    ]);
+    await expectNoSidewaysScrolling(page);
+  });
 });

@@ -26,6 +26,9 @@ export const remaining = (page: Page, count: number) => page.getByText(`Remainin
 export const dropHeading = (page: Page) => subheading(page, "Drop a word list");
 export const dropArea = (page: Page) => page.getByRole("region", { name: "Drop a word list", exact: true });
 export const chooseFile = (page: Page) => dropArea(page).getByRole("button", { name: "Choose JSON file", exact: true });
+/** Shows while a file is checked and its words are uploaded. */
+export const stagingWords = (page: Page) =>
+  dropArea(page).getByRole("status", { name: "Staging words", exact: true });
 /** The lines of the message about a file that is no word list. */
 export const problems = (page: Page) => dropArea(page).getByRole("alert").getByRole("paragraph");
 

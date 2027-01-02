@@ -12,6 +12,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { pageTitle } from "@/lib/title"
 import { useSource } from "@/sources/api"
 import { type UploadSummary, useUploadWords, useWordQueue } from "./api"
+import type { ListedWord } from "./word-list"
 import { WordListDropzone } from "./WordListDropzone"
 
 /**
@@ -25,6 +26,14 @@ export function WordTriagePage({ sourceId }: { sourceId: string }) {
   const queue = useWordQueue(sourceId, isWordTriage || source.data === null)
   const upload = useUploadWords(sourceId)
 
+  async function uploadWords(words: ListedWord[]) {
+    try {
+      await upload.mutateAsync(words)
+    } catch {
+      // The learner has been told, and can choose a file again.
+    }
+  }
+
   function loadAgain() {
     void source.refetch()
     // Without the source it is not known yet whether it has a queue.
@@ -36,12 +45,7 @@ export function WordTriagePage({ sourceId }: { sourceId: string }) {
     if (queue.data) {
       const { next, remaining } = queue.data
       if (next) return <NextWord {...next} remaining={remaining} />
-      return (
-        <WordListDropzone
-          isUploading={upload.isPending}
-          onUpload={(words) => upload.mutate(words)}
-        />
-      )
+      return <WordListDropzone onUpload={uploadWords} />
     }
     if (source.isLoadingError || queue.isLoadingError) {
       return <LoadingFailed onTryAgain={loadAgain} />
