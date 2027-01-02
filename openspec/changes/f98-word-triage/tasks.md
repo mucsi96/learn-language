@@ -4,7 +4,7 @@ Every checkbox can be merged on its own. The names of the test files are those o
 
 ## 1. Word triage sources on the server
 
-- [ ] 1.1 The server keeps word triage sources, for vocabulary only. `SourceType::WordTriage` and `SourceContent::WordTriage` with the start page 1; the checks when creating and in `fitted_to`; typing practice turned off. Verify in api with "accepts vocabulary cards only". Scenarios: Word triage sources accept vocabulary cards only.
+- [x] 1.1 The server keeps word triage sources, for vocabulary only. `SourceType::WordTriage` and `SourceContent::WordTriage` with the start page 1; the checks when creating and in `fitted_to`; typing practice turned off. Verify in api with "accepts vocabulary cards only". Scenarios: Word triage sources accept vocabulary cards only.
 
 ## 2. Words wait at a source
 

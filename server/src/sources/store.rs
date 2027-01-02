@@ -105,6 +105,7 @@ impl<'a> From<&'a NewSource> for SourceRow<'a> {
                 ..
             } => (Some(start_page), format_type),
             SourceContent::Images { format_type } => (Some(1), format_type),
+            SourceContent::WordTriage => (Some(1), None),
             SourceContent::Json | SourceContent::EbookDictionary => (None, None),
         };
         Self {
