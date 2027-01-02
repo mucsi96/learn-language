@@ -84,7 +84,7 @@ export const learnButton = (page: Page) => page.getByRole("button", { name: "Add
 export const undoButton = (page: Page) => page.getByRole("button", { name: "Undo last decision", exact: true });
 /** The line below the buttons about swiping and keys. */
 export const instructions =
-  "Tap the card or press Enter to flip it. Swipe, or use ← / K for known, → / N for a new card.";
+  "Tap the card or press Enter to flip it. Swipe, or use ← / K for known, → / N for a new card, ⌫ to undo.";
 
 export const savingDecisions = (page: Page) => page.getByText("Saving decisions…", { exact: true });
 export const allSaved = (page: Page) => page.getByText("All decisions saved", { exact: true });

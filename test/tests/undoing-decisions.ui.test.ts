@@ -19,6 +19,7 @@ import { expect, test } from "../fixtures.ts";
 import {
   allSaved,
   backToSources,
+  completeHeading,
   createWordTriageA1,
   dropHeading,
   enableTranslation,
@@ -165,6 +166,46 @@ test("an undone word is on its front", async ({ page }) => {
 
   await expect(subheading(page, "Geschichte")).toBeVisible();
   await expect(flashcard(page)).toHaveAttribute("aria-pressed", "false");
+});
+
+test("Backspace and U undo", async ({ page }) => {
+  await openWithWords(page, [sehen, denken, geschichte]);
+  await expect(undoButton(page)).toHaveAccessibleDescription("Undo (Backspace)");
+
+  await page.keyboard.press("Backspace");
+
+  await expect(subheading(page, "sehen")).toBeVisible();
+  await expect(remaining(page, 3)).toBeVisible();
+
+  await page.keyboard.press("k");
+  await page.keyboard.press("k");
+  await expect(subheading(page, "Geschichte")).toBeVisible();
+  await page.keyboard.press("Backspace");
+
+  await expect(subheading(page, "denken")).toBeVisible();
+  await expect(known(page, 1)).toBeVisible();
+
+  await page.keyboard.press("u");
+
+  await expect(subheading(page, "sehen")).toBeVisible();
+  await expect(known(page, 0)).toBeVisible();
+});
+
+test("nothing can be undone after the last word", async ({ page }) => {
+  await openWithWords(page, [sehen]);
+  await knowButton(page).click();
+  await expect(completeHeading(page)).toBeVisible();
+  await expect(allSaved(page)).toBeVisible();
+
+  await expect(undoButton(page)).toHaveCount(0);
+
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("u");
+
+  // Undoing would show the word again at once.
+  await expect(completeHeading(page)).toBeVisible();
+  await expect(allSaved(page)).toBeVisible();
+  expect(await knownWords()).toEqual([{ word: "sehen", hungarianTranslation: null }]);
 });
 
 test("a word known before stays known", async ({ page }) => {

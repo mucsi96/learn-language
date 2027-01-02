@@ -29,17 +29,20 @@ const swipes: Record<
  * The flashcard with the word to decide on and a sentence. Clicking it turns it
  * to its back, which adds the article, the gender's colour, the word type and
  * how often the word occurs. Another `word` starts on the front. Swiping it to
- * the left or right decides. Keys do both, wherever the focus is. Longer content
- * scrolls inside. Up to two of the words that `follow` show behind it.
+ * the left or right decides. Keys do both, and undo the last decision, wherever
+ * the focus is. Longer content scrolls inside. Up to two of the words that
+ * `follow` show behind it.
  */
 export function WordCard({
   word,
   follow,
   onDecide,
+  onUndo,
 }: {
   word: WaitingWord
   follow: WaitingWord[]
   onDecide: (decision: Decision) => void
+  onUndo: () => void
 }) {
   const [turnedId, setTurnedId] = useState<number | null>(null)
   // Forgotten with the word, which may be shown again when its decision is undone.
@@ -51,7 +54,7 @@ export function WordCard({
     onSwipe: (direction) => onDecide(swipes[direction].decision),
     onTap: turn,
   })
-  useTriageKeys({ onTurn: turn, onDecide })
+  useTriageKeys({ onTurn: turn, onDecide, onUndo })
 
   // The card stays from word to word, so that it keeps the focus, and with it
   // how far it was scrolled.
