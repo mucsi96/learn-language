@@ -4,16 +4,18 @@ import { fetchApi } from "@/lib/api"
 import { notice } from "@/lib/notice"
 import type { ListedWord } from "./word-list"
 
-/** The words that wait at a word triage source for the learner to decide on. */
-type WordQueue = {
-  /** How many words wait, with the next one. */
-  remaining: number
-  /** `null` when no words wait. */
-  next: {
-    lemma: string
-    /** An example of its use; `null` when it has none. */
-    sentence: string | null
-  } | null
+/** A word that waits at a word triage source for the learner to decide on. */
+export type WaitingWord = {
+  id: number
+  lemma: string
+  /** In lower case; `null` when the list gave none. */
+  article: string | null
+  /** As the list names it; `null` when it gave none. */
+  wordType: string | null
+  /** How often the text has the word. */
+  count: number
+  /** An example of its use; `null` when it has none. */
+  sentence: string | null
 }
 
 /** What became of the words of an uploaded list; each counts once. */
@@ -36,18 +38,18 @@ const wordsUrl = (sourceId: string) =>
   `/api/word-triage?sourceId=${encodeURIComponent(sourceId)}`
 
 /**
- * The words that wait at the source `sourceId`, asked for once `enabled`. Asked
- * afresh on every visit, so the page never starts with a word from an earlier
- * one.
+ * The words that wait at the source `sourceId`, the next one first, asked for
+ * once `enabled`. Asked afresh on every visit, so the page never starts with a
+ * word from an earlier one.
  */
 export function useWordQueue(sourceId: string, enabled: boolean) {
   return useQuery({
     queryKey: wordQueueKey(sourceId),
-    queryFn: () => fetchApi<WordQueue>(wordsUrl(sourceId)),
+    queryFn: () => fetchApi<WaitingWord[]>(wordsUrl(sourceId)),
     enabled,
     gcTime: 0,
-    // What the learner is looking at must not change on coming back to the page.
-    refetchOnWindowFocus: false,
+    // What the learner is looking at must not change during a visit.
+    staleTime: Infinity,
   })
 }
 
@@ -61,7 +63,7 @@ export function useUploadWords(sourceId: string) {
   const queryKey = wordQueueKey(sourceId)
   return useMutation({
     mutationFn: (words: ListedWord[]) =>
-      fetchApi<{ summary: UploadSummary; queue: WordQueue }>(
+      fetchApi<{ summary: UploadSummary; queue: WaitingWord[] }>(
         wordsUrl(sourceId),
         {
           method: "POST",
@@ -77,7 +79,7 @@ export function useUploadWords(sourceId: string) {
       if (!queryClient.getQueryState(queryKey)) return
       // A read still under way may answer with the words from before.
       await queryClient.cancelQueries({ queryKey })
-      queryClient.setQueryData<WordQueue>(queryKey, queue)
+      queryClient.setQueryData<WaitingWord[]>(queryKey, queue)
     },
     onError: () => {
       toast.error("Could not stage the word list", notice)

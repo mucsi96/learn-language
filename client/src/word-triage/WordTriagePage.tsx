@@ -11,7 +11,12 @@ import {
 import { Spinner } from "@/components/ui/spinner"
 import { pageTitle } from "@/lib/title"
 import { useSource } from "@/sources/api"
-import { type UploadSummary, useUploadWords, useWordQueue } from "./api"
+import {
+  type UploadSummary,
+  useUploadWords,
+  useWordQueue,
+  type WaitingWord,
+} from "./api"
 import type { ListedWord } from "./word-list"
 import { WordListDropzone } from "./WordListDropzone"
 
@@ -43,8 +48,8 @@ export function WordTriagePage({ sourceId }: { sourceId: string }) {
   function content(): ReactNode {
     if (source.data && !isWordTriage) return <NotAvailable />
     if (queue.data) {
-      const { next, remaining } = queue.data
-      if (next) return <NextWord {...next} remaining={remaining} />
+      const next = queue.data.at(0)
+      if (next) return <NextWord word={next} remaining={queue.data.length} />
       return (
         <WordListDropzone
           // The summary of the file before would seem to be about this one.
@@ -102,12 +107,10 @@ const summaryText = (summary: UploadSummary) =>
   ].join(" · ")
 
 function NextWord({
-  lemma,
-  sentence,
+  word: { lemma, sentence },
   remaining,
 }: {
-  lemma: string
-  sentence: string | null
+  word: WaitingWord
   remaining: number
 }) {
   return (

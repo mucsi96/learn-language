@@ -6,7 +6,7 @@ use std::time::Duration;
 use axum::extract::DefaultBodyLimit;
 use axum::routing::get;
 use axum::{Json, Router};
-use chrono::{NaiveDateTime, Utc};
+use chrono::Utc;
 use diesel_async::{AsyncConnection, AsyncPgConnection};
 use serde::{Deserialize, Serialize};
 
@@ -21,6 +21,7 @@ mod sorting;
 mod store;
 
 use sorting::{SortedWords, sort_out};
+use store::WaitingWord;
 
 /// How long after expired words were deleted it is done again.
 const CLEANUP_PAUSE: Duration = Duration::from_secs(30 * 60);
@@ -59,51 +60,14 @@ struct WordsQuery {
     source_id: String,
 }
 
-/// The words that wait at a source, as far as the learner sees them.
-#[derive(Serialize)]
-struct WordQueue {
-    remaining: i64,
-    /// None when no words wait.
-    next: Option<NextWord>,
-}
-
-#[derive(Serialize)]
-struct NextWord {
-    lemma: String,
-    /// The first of its example sentences, if it has any.
-    sentence: Option<String>,
-}
-
 async fn find_queue(
     _: CreateDeck,
     DbConn(mut conn): DbConn,
     extract::Query(WordsQuery { source_id }): extract::Query<WordsQuery>,
-) -> Result<Json<WordQueue>, AppError> {
+) -> Result<Json<Vec<WaitingWord>>, AppError> {
     require_word_triage(sources::is_word_triage(&mut conn, &source_id).await?)?;
-    let queue = queue(&mut conn, &source_id, Utc::now().naive_utc()).await?;
+    let queue = store::waiting(&mut conn, &source_id, Utc::now().naive_utc()).await?;
     Ok(Json(queue))
-}
-
-/// The words that wait at the source `source_id` at the time `now`.
-async fn queue(
-    conn: &mut AsyncPgConnection,
-    source_id: &str,
-    now: NaiveDateTime,
-) -> diesel::QueryResult<WordQueue> {
-    let next = store::next_waiting(conn, source_id, now).await?;
-    Ok(match next {
-        None => WordQueue {
-            remaining: 0,
-            next: None,
-        },
-        Some(word) => WordQueue {
-            remaining: word.waiting,
-            next: Some(NextWord {
-                sentence: word.examples[0].as_str().map(String::from),
-                lemma: word.lemma,
-            }),
-        },
-    })
 }
 
 /// Refuses a source that does not exist or is of another type, by what `sources` says
@@ -196,7 +160,8 @@ fn trimmed(text: &str) -> Option<String> {
 #[derive(Serialize)]
 struct Uploaded {
     summary: Summary,
-    queue: WordQueue,
+    /// The next one first.
+    queue: Vec<WaitingWord>,
 }
 
 /// How many words a list has, and how many of them were sorted out for which reason.
@@ -272,6 +237,6 @@ async fn add_words(
             with_cards,
             duplicates,
         },
-        queue: queue(conn, source_id, now).await?,
+        queue: store::waiting(conn, source_id, now).await?,
     })
 }

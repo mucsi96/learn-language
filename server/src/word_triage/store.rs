@@ -1,10 +1,10 @@
 use chrono::{NaiveDateTime, TimeDelta};
-use diesel::dsl::count_star;
 use diesel::{
-    ExpressionMethods, Insertable, OptionalExtension, QueryDsl, Queryable, TextExpressionMethods,
-    WindowExpressionMethods,
+    AnyJsonExpressionMethods, ExpressionMethods, Insertable, NullableExpressionMethods, QueryDsl,
+    Queryable, TextExpressionMethods,
 };
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
+use serde::Serialize;
 
 use super::Word;
 use crate::db::GERMAN_ORDER;
@@ -20,23 +20,27 @@ const PENDING: &str = "PENDING";
 /// most 65,535 of them in one statement.
 const INSERT_CHUNK: usize = 5_000;
 
-/// The word that is next at a source.
-#[derive(Queryable)]
-pub struct NextWaiting {
-    pub lemma: String,
-    /// Its example sentences, a JSON array of texts.
-    pub examples: serde_json::Value,
-    /// How many words wait at the source, with this one.
-    pub waiting: i64,
+/// A word that waits for the learner to decide on it, as the app shows it.
+#[derive(Queryable, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WaitingWord {
+    id: i32,
+    lemma: String,
+    article: Option<String>,
+    word_type: Option<String>,
+    /// How often the text has the word.
+    count: i32,
+    /// The first of its example sentences, if it has any.
+    sentence: Option<String>,
 }
 
-/// The word that is next at the source `source_id`, if any waits: the most frequent one,
-/// and among equally frequent ones the first in alphabetical order.
-pub async fn next_waiting(
+/// The words that wait at the source `source_id`, the next one first: the most frequent
+/// one, and among equally frequent ones the first in alphabetical order.
+pub async fn waiting(
     conn: &mut AsyncPgConnection,
     source_id: &str,
     now: NaiveDateTime,
-) -> diesel::QueryResult<Option<NextWaiting>> {
+) -> diesel::QueryResult<Vec<WaitingWord>> {
     word_import_candidates::table
         .filter(word_import_candidates::source_id.eq(source_id))
         .filter(word_import_candidates::status.eq(PENDING))
@@ -45,15 +49,18 @@ pub async fn next_waiting(
             word_import_candidates::occurrence_count.desc(),
             word_import_candidates::lemma.collate(GERMAN_ORDER),
         ))
-        // Counted in the same query, so that the word and the number always match.
         .select((
+            word_import_candidates::id,
             word_import_candidates::lemma,
-            word_import_candidates::examples,
-            count_star().over(),
+            word_import_candidates::article,
+            word_import_candidates::word_type,
+            word_import_candidates::occurrence_count,
+            word_import_candidates::examples
+                .retrieve_as_text(0)
+                .nullable(),
         ))
-        .first(conn)
+        .load(conn)
         .await
-        .optional()
 }
 
 /// Deletes every word that no longer waits because of its age. Returns how many it deleted.
