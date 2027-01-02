@@ -27,6 +27,16 @@ export type WaitingWord = {
   sentence: string | null
 }
 
+/** The triage of a source, as far as it has come. */
+export type WordQueue = {
+  /** The next one first. */
+  waiting: WaitingWord[]
+  /** How many words were decided as known. */
+  known: number
+  /** How many words were decided as ones to learn. */
+  newCards: number
+}
+
 /** What the learner decides about a waiting word: they know it already, or want a card of it. */
 export type Decision = "KNOWN" | "LEARN"
 
@@ -56,13 +66,13 @@ const decisionsUrl = (sourceId: string) =>
   `/api/word-triage/decisions?sourceId=${encodeURIComponent(sourceId)}`
 
 const fetchWordQueue = (sourceId: string) =>
-  fetchApi<WaitingWord[]>(wordsUrl(sourceId))
+  fetchApi<WordQueue>(wordsUrl(sourceId))
 
 /**
- * The words that wait at the source `sourceId`, the next one first, asked for
- * once `enabled`. Asked afresh on every visit, so the page never starts with a
- * word from an earlier one. Decisions from an earlier visit that are still being
- * saved are waited for, as their words would seem to be undecided.
+ * The words that wait at the source `sourceId` and the numbers of decisions,
+ * asked for once `enabled`. Asked afresh on every visit, so the page never starts
+ * with a word from an earlier one. Decisions from an earlier visit that are still
+ * being saved are waited for, as their words would seem to be undecided.
  */
 export function useWordQueue(sourceId: string, enabled: boolean) {
   const isSaving = useIsMutating({ mutationKey: decisionsKey(sourceId) }) > 0
@@ -80,14 +90,14 @@ export function useWordQueue(sourceId: string, enabled: boolean) {
 async function replaceWordQueue(
   queryClient: QueryClient,
   sourceId: string,
-  queue: WaitingWord[]
+  queue: WordQueue
 ): Promise<void> {
   const queryKey = wordQueueKey(sourceId)
   // The page was left, and asks again when it is opened.
   if (!queryClient.getQueryState(queryKey)) return
-  // A read still under way may answer with the words from before.
+  // A read still under way may answer with the queue from before.
   await queryClient.cancelQueries({ queryKey })
-  queryClient.setQueryData<WaitingWord[]>(queryKey, queue)
+  queryClient.setQueryData<WordQueue>(queryKey, queue)
 }
 
 /**
@@ -99,7 +109,7 @@ export function useUploadWords(sourceId: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (words: ListedWord[]) =>
-      fetchApi<{ summary: UploadSummary; queue: WaitingWord[] }>(
+      fetchApi<{ summary: UploadSummary; queue: WordQueue }>(
         wordsUrl(sourceId),
         {
           method: "POST",
@@ -151,9 +161,9 @@ export function useSaveDecision(sourceId: string) {
 
 /**
  * Goes on from the decisions on the words of the source `sourceId`, once none is
- * being saved. With unsaved ones it only brings back the words that wait, if any.
- * Otherwise it finishes the triage, which forgets the decisions. Either way
- * `useWordQueue` then has the words that wait now.
+ * being saved. With unsaved ones it only brings back the words that wait, if any,
+ * and tells the learner so. Otherwise it finishes the triage, which forgets the
+ * decisions. Either way `useWordQueue` then has the queue as it is now.
  */
 export function useImportAnother(sourceId: string) {
   const queryClient = useQueryClient()
@@ -162,15 +172,21 @@ export function useImportAnother(sourceId: string) {
     mutationFn: async ({ hasUnsaved }: { hasUnsaved: boolean }) => {
       if (hasUnsaved) {
         const queue = await fetchWordQueue(sourceId)
-        if (queue.length > 0) return { queue, isFinished: false }
+        if (queue.waiting.length > 0) return { queue, isFinished: false }
       }
-      const queue = await fetchApi<WaitingWord[]>(decisionsUrl(sourceId), {
+      const queue = await fetchApi<WordQueue>(decisionsUrl(sourceId), {
         method: "DELETE",
       })
       return { queue, isFinished: true }
     },
-    onSuccess: async ({ queue }) => {
+    onSuccess: async ({ queue }, { hasUnsaved }) => {
       void refreshSources(queryClient)
+      if (hasUnsaved) {
+        toast.info(
+          "Some decisions were not saved. The words still waiting are back in the deck.",
+          notice
+        )
+      }
       await replaceWordQueue(queryClient, sourceId, queue)
     },
     onError: () => {

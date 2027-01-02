@@ -1,12 +1,19 @@
 import type { Page } from "@playwright/test";
+import { answerDrafts } from "../ai.ts";
 import { createVocabularyCard } from "../cards.ts";
 import { createKnownWords, createSource, createSourceGroup, createWaitingWords, waitingWords } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import {
+  allSaved,
   anySummary,
   createWordTriage,
   createWordTriageA1,
   dropHeading,
+  enableTranslation,
+  knowButton,
+  known,
+  learnButton,
+  newCards,
   openImportWords,
   pickWordList,
   problems,
@@ -193,6 +200,37 @@ test("a word that waits already is a duplicate", async ({ page, context }) => {
     { word: "sehen", count: 39 },
     { word: "denken", count: 29 },
   ]);
+});
+
+test("a word decided already is a duplicate unless it is known", async ({ page, context }) => {
+  await enableTranslation();
+  await answerDrafts({ hungarian: { denken: "gondolkodni" } });
+  await createWordTriageA1();
+  const secondTab = await context.newPage();
+  for (const tab of [page, secondTab]) {
+    await tab.goto(wordsPage("word-triage-a1"));
+    await expect(dropHeading(tab)).toBeVisible();
+  }
+  await pickWordList(page, [
+    { lemma: "sehen", count: 39, sentences: [] },
+    { lemma: "denken", count: 29, sentences: [] },
+    { lemma: "Geschichte", count: 25, sentences: [] },
+  ]);
+  await knowButton(page).click();
+  await learnButton(page).click();
+  await expect(allSaved(page)).toBeVisible();
+
+  await pickWordList(secondTab, [
+    { lemma: "sehen", count: 5, sentences: [] },
+    { lemma: "denken", count: 4, sentences: [] },
+    { lemma: "Film", count: 3, sentences: [] },
+  ]);
+
+  await expect(summary(secondTab, { inFile: 3, toTriage: 1, known: 1, duplicates: 1 })).toBeVisible();
+  await expect(subheading(secondTab, "Geschichte")).toBeVisible();
+  await expect(known(secondTab, 1)).toBeVisible();
+  await expect(newCards(secondTab, 1)).toBeVisible();
+  await expect(remaining(secondTab, 2)).toBeVisible();
 });
 
 test("words waiting at another source play no part", async ({ page }) => {

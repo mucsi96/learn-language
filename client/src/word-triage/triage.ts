@@ -1,11 +1,10 @@
 import { useEffect, useEffectEvent, useReducer, useState } from "react"
-import { toast } from "sonner"
-import { notice } from "@/lib/notice"
 import {
   type Decision,
   useImportAnother,
   useSaveDecision,
   type WaitingWord,
+  type WordQueue,
 } from "./api"
 
 /** How far saving a decision has come. */
@@ -16,8 +15,6 @@ type MadeDecision = { wordId: number; decision: Decision; status: SaveStatus }
 type TriageEvent =
   | { type: "decided"; wordId: number; decision: Decision }
   | { type: "settled"; wordId: number; status: "saved" | "failed" }
-  | { type: "failedForgotten" }
-  | { type: "startedAfresh" }
 
 function decisionsAfter(
   decisions: MadeDecision[],
@@ -32,27 +29,24 @@ function decisionsAfter(
       return decisions.map((made) =>
         made.wordId === event.wordId ? { ...made, status: event.status } : made
       )
-    case "failedForgotten":
-      return decisions.filter(({ status }) => status !== "failed")
-    case "startedAfresh":
-      return []
   }
 }
 
 /**
- * The learner's way through `words`, which wait at the source `sourceId`. A
- * decision counts at once and is saved in the background; one that fails goes on
- * counting, and its word is not asked again until the learner imports another
- * list.
+ * The learner's way through the words of `queue`, which wait at the source
+ * `sourceId`. A decision counts at once, on top of those in `queue`, and is saved
+ * in the background; one that fails goes on counting, and its word is not asked
+ * again until the learner imports another list. The decisions made here belong to
+ * this `queue`: one that was read later has them already.
  */
 export function useTriage({
   sourceId,
-  words,
+  queue,
   onFinished,
 }: {
   sourceId: string
-  words: WaitingWord[]
-  /** Called when the triage is finished, so what was made so far no longer matters. */
+  queue: WordQueue
+  /** Called when the triage is finished. */
   onFinished: () => void
 }) {
   const [decisions, dispatch] = useReducer(decisionsAfter, [])
@@ -61,13 +55,16 @@ export function useTriage({
   const { mutateAsync: goOnFromDecisions } = useImportAnother(sourceId)
 
   const decidedIds = new Set(decisions.map(({ wordId }) => wordId))
-  const wordsLeft = words.filter(({ id }) => !decidedIds.has(id))
+  const wordsLeft = queue.waiting.filter(({ id }) => !decidedIds.has(id))
   const countOf = (status: SaveStatus) =>
     decisions.filter((made) => made.status === status).length
   const isSaving = countOf("saving") > 0
   const unsavedCount = countOf("failed")
   const countAs = (decision: Decision) =>
     decisions.filter((made) => made.decision === decision).length
+  const knownCount = queue.known + countAs("KNOWN")
+  const newCardCount = queue.newCards + countAs("LEARN")
+  const decidedCount = knownCount + newCardCount
 
   function decide({ id: wordId }: WaitingWord, decision: Decision) {
     dispatch({ type: "decided", wordId, decision })
@@ -78,18 +75,11 @@ export function useTriage({
     )
   }
 
-  const hasUnsaved = unsavedCount > 0
-  const leaveDecisions = useEffectEvent(() => goOnFromDecisions({ hasUnsaved }))
+  const leaveDecisions = useEffectEvent(() =>
+    goOnFromDecisions({ hasUnsaved: unsavedCount > 0 })
+  )
   const goOn = useEffectEvent(({ isFinished }: { isFinished: boolean }) => {
-    if (hasUnsaved) {
-      toast.info(
-        "Some decisions were not saved. The words still waiting are back in the deck.",
-        notice
-      )
-    }
-    dispatch({ type: isFinished ? "startedAfresh" : "failedForgotten" })
     if (isFinished) onFinished()
-    setIsImportingAnother(false)
   })
   // Before the last decision is saved, its word would still wait.
   useEffect(() => {
@@ -102,17 +92,17 @@ export function useTriage({
   return {
     /** The words without a decision, the next one first. */
     wordsLeft,
-    knownCount: countAs("KNOWN"),
-    newCardCount: countAs("LEARN"),
+    knownCount,
+    newCardCount,
     /** The share of decided words in all, in whole percent. */
     progress: Math.round(
-      (100 * decisions.length) / (decisions.length + wordsLeft.length)
+      (100 * decidedCount) / (decidedCount + wordsLeft.length)
     ),
     isSaving,
     unsavedCount,
-    isAllSaved: decisions.length > 0 && countOf("saved") === decisions.length,
+    isAllSaved: decidedCount > 0 && !isSaving && unsavedCount === 0,
     decide,
-    /** From asking for another list until the page goes on. */
+    /** From asking for another list until the page goes on with another queue. */
     isImportingAnother,
     /**
      * Finishes the triage once nothing is being saved, or goes on with the words

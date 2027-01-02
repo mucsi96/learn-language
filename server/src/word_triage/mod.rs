@@ -1,5 +1,5 @@
 //! The words of uploaded word lists, which wait at a word triage source for the learner
-//! to decide on them.
+//! to decide on them, and the decisions until the triage is finished.
 
 use std::collections::HashMap;
 use std::time::Duration;
@@ -23,7 +23,7 @@ mod sorting;
 mod store;
 
 use sorting::{SortedWords, sort_out};
-use store::WaitingWord;
+use store::Queue;
 
 /// How long after expired words were deleted it is done again.
 const CLEANUP_PAUSE: Duration = Duration::from_secs(30 * 60);
@@ -42,7 +42,7 @@ pub fn routes() -> Router<AppState> {
         )
 }
 
-/// Deletes the words that have waited too long, at once and then regularly until the
+/// Deletes the words uploaded too long ago, decided or not, at once and then regularly until the
 /// server stops. They count no longer anyway, so a failure waits for the next time.
 pub async fn delete_expired_words(pool: DbPool) {
     loop {
@@ -80,9 +80,9 @@ async fn find_queue(
     _: CreateDeck,
     DbConn(mut conn): DbConn,
     extract::Query(WordsQuery { source_id }): extract::Query<WordsQuery>,
-) -> Result<Json<Vec<WaitingWord>>, AppError> {
+) -> Result<Json<Queue>, AppError> {
     require_word_triage(sources::is_word_triage(&mut conn, &source_id).await?)?;
-    let queue = store::waiting(&mut conn, &source_id, Utc::now().naive_utc()).await?;
+    let queue = store::queue(&mut conn, &source_id, Utc::now().naive_utc()).await?;
     Ok(Json(queue))
 }
 
@@ -172,12 +172,11 @@ fn trimmed(text: &str) -> Option<String> {
     (!text.is_empty()).then(|| text.to_owned())
 }
 
-/// What became of an uploaded word list, and the words that wait now.
+/// What became of an uploaded word list, and the triage as it is now.
 #[derive(Serialize)]
 struct Uploaded {
     summary: Summary,
-    /// The next one first.
-    queue: Vec<WaitingWord>,
+    queue: Queue,
 }
 
 /// How many words a list has, and how many of them were sorted out for which reason.
@@ -228,7 +227,7 @@ async fn add_words(
     // Only now: the lock may have been waited for.
     let now = Utc::now().naive_utc();
     store::delete_expired_at(conn, source_id, now).await?;
-    let waiting = store::waiting_lemmas(conn, source_id).await?;
+    let in_triage = store::lemmas(conn, source_id).await?;
     let known = known_words::store::words(conn).await?;
     let group_id = sources::group_id(conn, source_id).await?.flatten();
     let card_ids: Vec<String> =
@@ -243,7 +242,7 @@ async fn add_words(
         known,
         with_cards,
         duplicates,
-    } = sort_out(words, &known, &waiting, &card_ids);
+    } = sort_out(words, &known, &in_triage, &card_ids);
     store::add(conn, source_id, &to_triage, now).await?;
     Ok(Uploaded {
         summary: Summary {
@@ -253,6 +252,6 @@ async fn add_words(
             with_cards,
             duplicates,
         },
-        queue: store::waiting(conn, source_id, now).await?,
+        queue: store::queue(conn, source_id, now).await?,
     })
 }

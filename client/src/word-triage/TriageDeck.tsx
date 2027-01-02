@@ -14,9 +14,9 @@ import { useTriage } from "./triage"
 import { WordCard } from "./WordCard"
 
 /**
- * Takes the learner through `words`, which wait at the source `sourceId`, one by
- * one, and sums up the decisions after the last one. From there the learner goes
- * on to another list, which finishes the triage.
+ * Takes the learner through the words of `queue`, which wait at the source
+ * `sourceId`, one by one, and sums up the decisions after the last one. From there
+ * the learner goes on to another list, which finishes the triage.
  */
 export function TriageDeck(props: Parameters<typeof useTriage>[0]) {
   const triage = useTriage(props)
