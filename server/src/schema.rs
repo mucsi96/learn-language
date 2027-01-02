@@ -341,6 +341,28 @@ pub mod learn_language {
         }
     }
 
+    diesel::table! {
+        learn_language.word_import_candidates (id) {
+            id -> Int4,
+            #[max_length = 255]
+            source_id -> Varchar,
+            #[max_length = 255]
+            lemma -> Varchar,
+            #[max_length = 255]
+            word_type -> Nullable<Varchar>,
+            occurrence_count -> Int4,
+            examples -> Jsonb,
+            #[max_length = 255]
+            status -> Varchar,
+            #[max_length = 255]
+            card_id -> Nullable<Varchar>,
+            created_at -> Timestamp,
+            known_word_created -> Nullable<Bool>,
+            #[max_length = 255]
+            article -> Nullable<Varchar>,
+        }
+    }
+
     diesel::joinable!(card_audio -> cards (card_id));
     diesel::joinable!(cards -> sources (source_id));
     diesel::joinable!(documents -> sources (source_id));
@@ -354,6 +376,7 @@ pub mod learn_language {
     diesel::joinable!(study_session_cards -> learning_partners (learning_partner_id));
     diesel::joinable!(study_session_cards -> study_sessions (session_id));
     diesel::joinable!(study_sessions -> sources (source_id));
+    diesel::joinable!(word_import_candidates -> sources (source_id));
 
     diesel::allow_tables_to_appear_in_same_query!(
         api_tokens,
@@ -381,5 +404,6 @@ pub mod learn_language {
         study_session_cards,
         study_sessions,
         voice_configurations,
+        word_import_candidates,
     );
 }
