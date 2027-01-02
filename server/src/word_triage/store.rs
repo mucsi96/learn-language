@@ -154,40 +154,42 @@ pub async fn find(
         .optional()
 }
 
-/// Remembers the `decision` on the word `word_id`, and for a known word whether the decision
-/// added it to the known words.
+/// Remembers the `decision` on the word `word_id` with what it added: for a known word whether
+/// it is new among the known words, and for one to learn the card, if there was none yet.
 pub async fn decide(
     conn: &mut AsyncPgConnection,
     word_id: i32,
     decision: Decision,
     known_word_created: Option<bool>,
+    card_id: Option<&str>,
 ) -> diesel::QueryResult<()> {
     diesel::update(word_import_candidates::table.find(word_id))
         .set((
             word_import_candidates::status.eq(decision.as_str()),
             word_import_candidates::known_word_created.eq(known_word_created),
+            word_import_candidates::card_id.eq(card_id),
         ))
         .execute(conn)
         .await?;
     Ok(())
 }
 
-/// The word `word_id`, and whether the decision on it added it to the known words, if it
-/// waits at the source `source_id` or was decided there as known.
-pub async fn find_undoable(
+/// The word `word_id`, whether the decision on it added it to the known words, and the card
+/// the decision added, if the word waits at the source `source_id` or was decided there.
+pub async fn find_remembered(
     conn: &mut AsyncPgConnection,
     source_id: &str,
     word_id: i32,
     now: NaiveDateTime,
-) -> diesel::QueryResult<Option<(String, Option<bool>)>> {
+) -> diesel::QueryResult<Option<(String, Option<bool>, Option<String>)>> {
     word_import_candidates::table
         .find(word_id)
         .filter(word_import_candidates::source_id.eq(source_id))
         .filter(is_remembered(now))
-        .filter(word_import_candidates::status.ne(Decision::Learn.as_str()))
         .select((
             word_import_candidates::lemma,
             word_import_candidates::known_word_created,
+            word_import_candidates::card_id,
         ))
         .first(conn)
         .await
@@ -203,6 +205,7 @@ pub async fn forget_decision(
         .set((
             word_import_candidates::status.eq(PENDING),
             word_import_candidates::known_word_created.eq(None::<bool>),
+            word_import_candidates::card_id.eq(None::<&str>),
         ))
         .execute(conn)
         .await?;

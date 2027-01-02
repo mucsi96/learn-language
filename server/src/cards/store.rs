@@ -534,6 +534,33 @@ pub async fn delete(conn: &mut AsyncPgConnection, ids: &[String]) -> diesel::Que
     .await
 }
 
+/// Deletes the source's card `id` like `delete` if it is a draft; call it inside a
+/// transaction. Returns whether the source holds no such card now: false only for a card
+/// that is no draft, which stays.
+pub async fn delete_draft(
+    conn: &mut AsyncPgConnection,
+    source_id: &str,
+    id: &str,
+) -> diesel::QueryResult<bool> {
+    // Completing a draft locks it, too, so a card completed meanwhile is not deleted.
+    let readiness: Option<String> = cards::table
+        .find(id)
+        .filter(cards::source_id.eq(source_id))
+        .select(cards::readiness)
+        .for_update()
+        .first(conn)
+        .await
+        .optional()?;
+    match readiness.as_deref() {
+        None => Ok(true),
+        Some(DRAFT) => {
+            delete(conn, &[id.to_owned()]).await?;
+            Ok(true)
+        }
+        Some(_) => Ok(false),
+    }
+}
+
 /// Locks the cards `ids` until the caller's transaction ends; call it inside
 /// one. A grading holds its card's lock while it writes its review log, so
 /// review logs deleted after this leave none behind; saving a card's audio holds

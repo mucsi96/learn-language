@@ -1,5 +1,7 @@
 //! What the learner decides about waiting words, until the triage is finished.
 
+use std::slice;
+
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -63,7 +65,7 @@ pub async fn decide(
             conn.transaction(async |conn| {
                 let word = lock_waiting(conn, &source_id, word_id).await?;
                 let created = known_words::add_word_alone(conn, &word).await?;
-                store::decide(conn, word_id, decision, Some(created)).await?;
+                store::decide(conn, word_id, decision, Some(created), None).await?;
                 Ok::<_, AppError>(())
             })
             .await?;
@@ -79,8 +81,9 @@ pub async fn decide(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Undoes that a word is known: it waits at the source again, and is deleted from the known
-/// words if the decision added it. For a word that still waits nothing changes.
+/// Undoes the decision on a word: it waits at the source again, and the known word or the
+/// draft card that the decision added is deleted. A card that is no longer a draft is
+/// refused, and nothing changes then. Nothing changes either for a word that still waits.
 pub async fn undo(
     _: CreateDeck,
     DbConn(mut conn): DbConn,
@@ -90,12 +93,19 @@ pub async fn undo(
     conn.transaction(async |conn| {
         require_word_triage(sources::lock_word_triage(conn, &source_id).await?)?;
         // The time only now: the lock may have been waited for.
-        let (word, known_word_created) =
-            store::find_undoable(conn, &source_id, word_id, Utc::now().naive_utc())
+        let (word, known_word_created, card_id) =
+            store::find_remembered(conn, &source_id, word_id, Utc::now().naive_utc())
                 .await?
                 .ok_or(AppError::NotFound)?;
         if known_word_created == Some(true) {
             known_words::remove_word(conn, &word).await?;
+        }
+        if let Some(card_id) = card_id
+            && !cards::store::delete_draft(conn, &source_id, &card_id).await?
+        {
+            return Err(AppError::Conflict(
+                "The card created for this word is no longer a draft".into(),
+            ));
         }
         store::forget_decision(conn, word_id).await?;
         Ok::<_, AppError>(())
@@ -165,8 +175,10 @@ async fn learn(
     conn.transaction(async |conn| {
         // Another decision may have been made while the model was thinking.
         lock_waiting(conn, source_id, word_id).await?;
-        cards::store::add(conn, &[card], Utc::now().naive_utc()).await?;
-        store::decide(conn, word_id, Decision::Learn, None).await?;
+        let existing =
+            cards::store::add(conn, slice::from_ref(&card), Utc::now().naive_utc()).await?;
+        let added = existing.is_empty().then_some(card.id());
+        store::decide(conn, word_id, Decision::Learn, None, added).await?;
         Ok(())
     })
     .await
