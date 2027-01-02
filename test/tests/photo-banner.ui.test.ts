@@ -19,6 +19,7 @@ import {
   discardPhoto,
   expectNoPhotoAt,
   failPhotoRequests,
+  hoursAgo,
   howManyCards,
   lektion,
   page1Of,
@@ -29,7 +30,6 @@ import { phonePhoto, redPicture, sidewaysPhoto, yellowPicture } from "../picture
 import { nextPage, openActions, pageContent } from "../source-pages.ts";
 
 const grammarA1 = page1Of("grammar-a1");
-const hoursAgo = (hours: number) => new Date(Date.now() - hours * 60 * 60 * 1000);
 
 /** Checks that `upper` ends before `lower` begins. */
 async function expectAbove(upper: Locator, lower: Locator): Promise<void> {

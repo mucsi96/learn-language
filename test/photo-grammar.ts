@@ -1,12 +1,17 @@
 // Image collections for grammar cards, and the banner for a photo of a grammar lesson that waits at one of them.
 import { expect, type Page } from "@playwright/test";
+import { answerExercises, answerLesson, answerSentences, type Exercise } from "./ai.ts";
 import { createImageCollection, createPendingPhoto, type PageImageFile } from "./db.ts";
+import { confirmOnPicture } from "./page-image-areas.ts";
 import { asUpload, dropZone } from "./page-images.ts";
-import { largePicture } from "./pictures.ts";
+import { largePicture, redPicture } from "./pictures.ts";
 import { nextPage, pageField } from "./source-pages.ts";
 
 /** A photo of a lesson, for tests that are not about what it shows. */
 export const lektion: PageImageFile = { fileName: "lektion.png", data: largePicture.png };
+
+/** When a photo was captured that has waited for `hours`. */
+export const hoursAgo = (hours: number) => new Date(Date.now() - hours * 60 * 60 * 1000);
 
 /** The address of page 1 of the source `sourceId`. */
 export const page1Of = (sourceId: string) => `/sources/${sourceId}/pages/1`;
@@ -88,6 +93,26 @@ export async function createPhotoGrammarA1({
 } = {}): Promise<void> {
   await createGrammarCollectionA1(collection);
   await createPendingPhoto({ sourceId: "grammar-a1", ...photo });
+}
+
+/**
+ * Adds "Grammar A1" with the page image "eins.png", at which a photo waits, opens its page 1 and has only `sentence`
+ * found in an area of the picture.
+ */
+export async function findInArea(page: Page, sentence: string): Promise<void> {
+  await answerSentences([sentence]);
+  await createPhotoGrammarA1({ images: [{ fileName: "eins.png", data: redPicture.png }] });
+  await page.goto(page1Of("grammar-a1"));
+  await confirmOnPicture(page);
+  await expect(createCardsButton(page)).toHaveText("Create 1 Cards");
+}
+
+/** Has `exercises` written from the photo in the banner on the page shown. */
+export async function writeFromPhoto(page: Page, ...exercises: Exercise[]): Promise<void> {
+  await answerLesson();
+  await answerExercises(exercises);
+  await createFromPhoto(page).click();
+  await expect(banner(page)).toHaveCount(0);
 }
 
 /** Opens page 1 of the source `sourceId`, which has no page images, and checks that no photo waits there. */
