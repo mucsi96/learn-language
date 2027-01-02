@@ -346,7 +346,7 @@ More control over images and audio, and hearing cards while studying.
 
 ## Milestone 10 - Triage word lists
 
-- [ ] **F98 `word-triage` (new)** - Word list sources: the learner uploads a word frequency list and sees what needs deciding.
+- [~] **F98 `word-triage` (new)** - Word list sources: the learner uploads a word frequency list and sees what needs deciding.
   - Scope: Word Triage source type (vocabulary only); "Import Words" only there; schema validation; summary of words in file, to triage, already known, already with cards in this source or its group and duplicates; the source switcher on the page viewer and the JSON page opens the "Import Words" page of such a source.
   - Notes: Depends on: F45, F44, F94.
 - [ ] **F99 `word-triage` (extend)** - Decide word by word.
