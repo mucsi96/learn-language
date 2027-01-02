@@ -1,6 +1,7 @@
 // Word triage sources and their Import Words page, which shows the word to decide on next or takes a word list.
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { createSource } from "./db.ts";
+import { openActions } from "./source-pages.ts";
 
 /** Adds a word triage source at the level A1, by default in no source group. */
 export const createWordTriage = (id: string, name: string, groupId: string | null = null) =>
@@ -11,6 +12,14 @@ export const createWordTriageA1 = () => createWordTriage("word-triage-a1", "Word
 
 /** The address of the Import Words page of the source with the identifier `id`. */
 export const wordsPage = (id: string) => `/sources/${id}/words`;
+
+export const chooseImportWords = (menu: Locator) =>
+  menu.getByRole("menuitem", { name: "Import Words", exact: true }).click();
+
+/** Loads the Sources page and chooses "Import Words" in the actions menu of the source named `name`. */
+export async function openImportWords(page: Page, name: string): Promise<void> {
+  await chooseImportWords(await openActions(page, name));
+}
 
 /** The name of the source, which the page shows below its main heading. */
 export const sourceName = (page: Page, name: string) => page.getByRole("main").getByText(name, { exact: true });

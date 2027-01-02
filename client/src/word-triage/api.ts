@@ -25,6 +25,11 @@ export type UploadSummary = {
   duplicates: number
 }
 
+/** The address of a source's Import Words page. */
+export function wordsPagePath(id: string): string {
+  return `/sources/${encodeURIComponent(id)}/words`
+}
+
 const wordQueueKey = (sourceId: string) => ["word-queue", sourceId]
 
 const wordsUrl = (sourceId: string) =>
