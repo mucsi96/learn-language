@@ -4,7 +4,7 @@ Every checkbox can be merged on its own. The names of the test files are those o
 
 ## 1. Audio collections on the server
 
-- [ ] 1.1 The server keeps audio collections with their folder, for vocabulary only. `SourceType::AudioCollection`, `CollectionPath`, `collectionPath` in `POST /api/sources` and `GET /api/source`, `collection_path` in `store::save`, the check of the card types shared with word triage, and typing practice turned off. `test/db.ts` gets the source's `collectionPath`. Verify in api with "refuses folders that are not valid", "refuses a folder for another type", "accepts vocabulary cards only" and "refuses to change the folder". Scenarios: Validates collection paths without the dialog; Other sources have no collection folder; Other card types are refused; Keeps source collection identities fixed (the request; completed by 4.2).
+- [x] 1.1 The server keeps audio collections with their folder, for vocabulary only. `SourceType::AudioCollection`, `CollectionPath`, `collectionPath` in `POST /api/sources` and `GET /api/source`, `collection_path` in `store::save`, the check of the card types shared with word triage, and typing practice turned off. `test/db.ts` gets the source's `collectionPath`. Verify in api with "refuses folders that are not valid", "refuses a folder for another type", "accepts vocabulary cards only" and "refuses to change the folder". Scenarios: Validates collection paths without the dialog; Other sources have no collection folder; Other card types are refused; Keeps source collection identities fixed (the request; completed by 4.2).
 
 ## 2. The stories of a collection
 

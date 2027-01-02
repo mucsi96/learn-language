@@ -20,8 +20,11 @@ use crate::identifier::readable_id;
 use crate::source_groups::SourceGroup;
 use crate::word_triage;
 
+mod collection_path;
 mod page_images;
 mod store;
+
+use collection_path::CollectionPath;
 
 pub use store::remember_page;
 
@@ -111,6 +114,8 @@ struct SourceDetails {
     file_names: Vec<String>,
     /// The PDF a page belongs to when none is named; none without a PDF.
     opening_file_name: Option<String>,
+    /// The folder of an audio collection; none for other types.
+    collection_path: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -152,13 +157,14 @@ async fn show(
         new_card_introduction: source.new_card_introduction,
         learning_partner_id: source.learning_partner_id,
         group_id: source.group_id,
+        collection_path: source.collection_path,
         id: source.id,
         card_count,
     }))
 }
 
-/// Changes the settings the Edit Source dialog shows; the identifier, the
-/// source type and every other setting stay.
+/// Changes the settings the Edit Source dialog can change; the identifier, the
+/// source type, the collection folder and every other setting stay.
 async fn update(
     _: CreateDeck,
     DbConn(mut conn): DbConn,
@@ -292,6 +298,10 @@ fn has_page_images(source: &store::Source) -> bool {
 
 fn takes_word_lists(source: &store::Source) -> bool {
     source.source_type.as_deref() == Some(SourceType::WordTriage.as_str())
+}
+
+fn is_audio_collection(source: &store::Source) -> bool {
+    source.source_type.as_deref() == Some(SourceType::AudioCollection.as_str())
 }
 
 /// Adds the source, or replaces the one that already has its identifier.
@@ -486,6 +496,8 @@ enum SourceType {
     Images,
     /// Words of uploaded word lists that the learner decides on.
     WordTriage,
+    /// Words of recorded stories.
+    AudioCollection,
 }
 
 impl SourceType {
@@ -496,6 +508,7 @@ impl SourceType {
             Self::Pdf => "PDF",
             Self::Images => "IMAGES",
             Self::WordTriage => "WORD_TRIAGE",
+            Self::AudioCollection => "AUDIO_COLLECTION",
         }
     }
 }
@@ -516,6 +529,9 @@ enum SourceContent {
     },
     /// Its word lists are uploaded later.
     WordTriage,
+    AudioCollection {
+        collection_path: CollectionPath,
+    },
 }
 
 impl SourceContent {
@@ -526,6 +542,7 @@ impl SourceContent {
             Self::Pdf { .. } => SourceType::Pdf,
             Self::Images { .. } => SourceType::Images,
             Self::WordTriage => SourceType::WordTriage,
+            Self::AudioCollection { .. } => SourceType::AudioCollection,
         }
     }
 }
@@ -619,12 +636,13 @@ fn format_type_for(
     }
 }
 
-/// Checks the card types of a word triage source: a word list has only words.
-fn validated_word_triage_card_types(card_types: &[CardType]) -> Result<(), &'static str> {
+/// Checks the card types of a source that only words come from: a word triage
+/// source or an audio collection.
+fn validated_vocabulary_only(card_types: &[CardType]) -> Result<(), &'static str> {
     if card_types == [CardType::Vocabulary] {
         Ok(())
     } else {
-        Err("a word triage source holds vocabulary cards only")
+        Err("a word triage source or an audio collection holds vocabulary cards only")
     }
 }
 
@@ -743,6 +761,8 @@ struct NewSourceInput {
     /// None, or missing, for none chosen. Only for a PDF source or an image
     /// collection.
     format_type: Option<FormatType>,
+    /// Only for an audio collection, which needs it.
+    collection_path: Option<CollectionPath>,
     card_types: Vec<CardType>,
     language_level: LanguageLevel,
     /// None for no limit.
@@ -763,6 +783,11 @@ impl TryFrom<NewSourceInput> for NewSource {
 
     fn try_from(input: NewSourceInput) -> Result<Self, Self::Error> {
         let (name, card_types) = validated_name_and_card_types(input.name, input.card_types)?;
+        if input.collection_path.is_some()
+            && !matches!(input.source_type, SourceType::AudioCollection)
+        {
+            return Err("only an audio collection has a collection folder");
+        }
         let content = match input.source_type {
             SourceType::Pdf => SourceContent::Pdf {
                 file_name: input.file_name.ok_or("a PDF source needs a PDF")?,
@@ -776,24 +801,25 @@ impl TryFrom<NewSourceInput> for NewSource {
             SourceType::Images => SourceContent::Images {
                 format_type: format_type_for(&card_types, input.format_type)?,
             },
-            SourceType::Json
+            SourceType::Json | SourceType::WordTriage | SourceType::AudioCollection
                 if input.file_name.is_some()
                     || input.start_page.is_some()
                     || input.format_type.is_some() =>
             {
-                return Err("a JSON source has no PDF, no start page and no format type");
+                return Err("a source without pages has no PDF, no start page and no format type");
             }
             SourceType::Json => SourceContent::Json,
-            SourceType::WordTriage
-                if input.file_name.is_some()
-                    || input.start_page.is_some()
-                    || input.format_type.is_some() =>
-            {
-                return Err("a word triage source has no PDF, no start page and no format type");
-            }
             SourceType::WordTriage => {
-                validated_word_triage_card_types(&card_types)?;
+                validated_vocabulary_only(&card_types)?;
                 SourceContent::WordTriage
+            }
+            SourceType::AudioCollection => {
+                validated_vocabulary_only(&card_types)?;
+                SourceContent::AudioCollection {
+                    collection_path: input
+                        .collection_path
+                        .ok_or("an audio collection needs a collection folder")?,
+                }
             }
         };
         Ok(Self {
@@ -814,8 +840,8 @@ impl TryFrom<NewSourceInput> for NewSource {
     }
 }
 
-/// New values for the settings of an existing source. The source type is not
-/// among them: a source keeps the type it was created with.
+/// New values for the settings of an existing source. The source type and the
+/// collection folder are not among them: a source keeps those it was created with.
 #[derive(Deserialize)]
 #[serde(try_from = "SourceChangesInput")]
 struct SourceChanges {
@@ -854,8 +880,8 @@ impl SourceChanges {
             })
         } else if self.start_page.is_some() || self.format_type.is_some() {
             Err("only a source with pages has a start page or a format type")
-        } else if takes_word_lists(source) {
-            validated_word_triage_card_types(&self.card_types)?;
+        } else if takes_word_lists(source) || is_audio_collection(source) {
+            validated_vocabulary_only(&self.card_types)?;
             Ok(Self {
                 typing_practice: false,
                 ..self

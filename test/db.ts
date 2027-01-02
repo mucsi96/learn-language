@@ -39,7 +39,10 @@ export type SourceRow = {
   name: string;
   /** `null` stores none. */
   languageLevel: string | null;
-  /** `JSON` (the default), `EBOOK_DICTIONARY` for the source of a book, or `WORD_TRIAGE`; `null` stores none. */
+  /**
+   * `JSON` (the default), `EBOOK_DICTIONARY` for the source of a book, `WORD_TRIAGE`, or `AUDIO_COLLECTION`; `null`
+   * stores none.
+   */
   sourceType?: string | null;
   /** Its card types as stored, comma-separated in the remembered order; `SIMPLE` by default. */
   cardTypes?: string;
@@ -55,6 +58,8 @@ export type SourceRow = {
   newCardIntroduction?: string;
   /** The source group it belongs to; none by default. */
   groupId?: string | null;
+  /** The folder of an audio collection, ending with "/"; none by default. */
+  collectionPath?: string | null;
 };
 
 /** Adds a source, by default a JSON source with simple cards and the study settings of a new source. */
@@ -71,13 +76,14 @@ export async function createSource({
   learningPartnerId = null,
   newCardIntroduction = "DIRECT",
   groupId = null,
+  collectionPath = null,
 }: SourceRow): Promise<void> {
   await pool.query(
     `INSERT INTO learn_language.sources
        (id, name, source_type, card_types, language_level, typing_practice,
         card_limit, new_card_limit, new_card_introduction, ai_language, learning_partner_id,
-        group_id)
-     VALUES ($1, $2, $12, $3, $4, $7, $5, $6, $10, $8, $9, $11)`,
+        group_id, collection_path)
+     VALUES ($1, $2, $12, $3, $4, $7, $5, $6, $10, $8, $9, $11, $13)`,
     [
       id,
       name,
@@ -91,6 +97,7 @@ export async function createSource({
       newCardIntroduction,
       groupId,
       sourceType,
+      collectionPath,
     ],
   );
 }
@@ -621,6 +628,8 @@ export type StoredSource = {
   aiLanguage: string;
   learningPartnerId: number | null;
   groupId: string | null;
+  /** The folder of an audio collection; none for other types. */
+  collectionPath: string | null;
 };
 
 /** The source with the identifier `id`, or `undefined` when there is none. */
@@ -630,7 +639,8 @@ export async function getSource(id: string): Promise<StoredSource | undefined> {
             language_level AS "languageLevel", typing_practice AS "typingPractice",
             card_limit AS "cardLimit", new_card_limit AS "newCardLimit",
             new_card_introduction AS "newCardIntroduction", ai_language AS "aiLanguage",
-            learning_partner_id AS "learningPartnerId", group_id AS "groupId"
+            learning_partner_id AS "learningPartnerId", group_id AS "groupId",
+            collection_path AS "collectionPath"
      FROM learn_language.sources WHERE id = $1`,
     [id],
   );
