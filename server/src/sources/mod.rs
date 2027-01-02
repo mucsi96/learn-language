@@ -361,6 +361,16 @@ pub(crate) async fn is_word_triage(
     Ok(source.as_ref().map(takes_word_lists))
 }
 
+/// The same as `is_word_triage`, and locks the source until the transaction ends, so it
+/// can neither change nor be deleted in between.
+pub(crate) async fn lock_word_triage(
+    conn: &mut AsyncPgConnection,
+    source_id: &str,
+) -> diesel::QueryResult<Option<bool>> {
+    let source = store::find_for_update(conn, source_id).await?;
+    Ok(source.as_ref().map(takes_word_lists))
+}
+
 /// The language the AI talks to the learner in about the cards of the source
 /// `source_id`, or none when there is no such source.
 pub(crate) async fn ai_language(

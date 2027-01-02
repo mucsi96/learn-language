@@ -57,6 +57,17 @@ const changeWordTriageA1 = (changed: Record<string, unknown>) =>
 const findWords = (sourceId: string, token?: string | Promise<string>) =>
   sendFromApp("GET", `word-triage?${new URLSearchParams({ sourceId })}`, { token });
 
+/** Asks to upload a word list with the given words, without sentences, to the source `sourceId`. */
+const uploadWords = (
+  sourceId: string,
+  words: { lemma: string; count: number }[],
+  token?: string | Promise<string>,
+) =>
+  sendFromApp("POST", `word-triage?${new URLSearchParams({ sourceId })}`, {
+    token,
+    body: words.map((word) => ({ ...word, sentences: [] })),
+  });
+
 test("accepts vocabulary cards only", async () => {
   await createWordTriageA1();
   const before = await getSource("word-triage-a1");
@@ -97,24 +108,84 @@ test("refuses both without permission to create decks", async () => {
   await createWordTriageA1();
   await createWaitingWords("word-triage-a1", [{ word: "sehen" }]);
 
-  const refused = await findWords("word-triage-a1", getReaderAccessToken());
-
-  expect(refused.status).toBe(403);
-  expect(await refused.json()).toEqual({ error: "Forbidden" });
+  for (const refused of [
+    await findWords("word-triage-a1", getReaderAccessToken()),
+    await uploadWords("word-triage-a1", [{ lemma: "denken", count: 29 }], getReaderAccessToken()),
+  ]) {
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toEqual({ error: "Forbidden" });
+  }
   expect(await waitingWords("word-triage-a1")).toMatchObject([{ word: "sehen" }]);
 });
 
 test("refuses sources that are not for word triage", async () => {
   await createPdfSource({ id: "goethe-a1", name: "Goethe A1", pdf: pdfSaying("die Abfahrt") });
 
-  const ofPdf = await findWords("goethe-a1");
-  expect(ofPdf.status).toBe(400);
-  expect(await ofPdf.json()).toEqual({ error: "Only a word triage source can import words" });
+  const sehen = [{ lemma: "sehen", count: 3 }];
+
+  for (const ofPdf of [await findWords("goethe-a1"), await uploadWords("goethe-a1", sehen)]) {
+    expect(ofPdf.status).toBe(400);
+    expect(await ofPdf.json()).toEqual({ error: "Only a word triage source can import words" });
+  }
   expect(await waitingWords("goethe-a1")).toEqual([]);
 
-  const unknown = await findWords("no-such-source");
-  expect(unknown.status).toBe(404);
-  expect(await unknown.json()).toEqual({ error: "Not found" });
+  for (const unknown of [await findWords("no-such-source"), await uploadWords("no-such-source", sehen)]) {
+    expect(unknown.status).toBe(404);
+    expect(await unknown.json()).toEqual({ error: "Not found" });
+  }
+});
+
+test("refuses to upload nothing", async () => {
+  await createWordTriageA1();
+
+  const nothing = await uploadWords("word-triage-a1", []);
+  expect(nothing.status).toBe(400);
+  expect(await nothing.json()).toEqual({ error: "A word list needs at least one word" });
+
+  const blank = await uploadWords("word-triage-a1", [
+    { lemma: "sehen", count: 3 },
+    { lemma: " ", count: 3 },
+  ]);
+  expect(blank.status).toBe(400);
+  expect(await blank.json()).toEqual({ error: "A word cannot be blank" });
+
+  expect(await waitingWords("word-triage-a1")).toEqual([]);
+});
+
+test("answers a list over 10 MB itself", async () => {
+  await createWordTriageA1();
+
+  const refused = await uploadWords("word-triage-a1", [{ lemma: "a".repeat(12 * 1024 * 1024), count: 1 }]);
+
+  expect(refused.status).toBe(413);
+  expect(await refused.json()).toEqual({ error: "Request body too large" });
+  expect(await waitingWords("word-triage-a1")).toEqual([]);
+});
+
+test("sorts out lists uploaded at the same time one after another", async () => {
+  await createWordTriageA1();
+  // Long enough that the uploads overlap.
+  const numbers = Array.from({ length: 2000 }, (_, index) => index + 1);
+
+  const uploads = await Promise.all(
+    ["Essen", "essen", "ESSEN"].map((word) =>
+      uploadWords(
+        "word-triage-a1",
+        numbers.map((number) => ({ lemma: `${word} ${number}`, count: number })),
+      ),
+    ),
+  );
+
+  expect(uploads.map(({ status }) => status)).toEqual([200, 200, 200]);
+  const waiting = await waitingWords("word-triage-a1");
+  expect(waiting).toHaveLength(2000);
+  const queue = { remaining: 2000, next: { lemma: waiting[1999].word, sentence: null } };
+  const allNew = { summary: { inFile: 2000, toTriage: 2000, known: 0, withCards: 0, duplicates: 0 }, queue };
+  const nothingNew = { summary: { inFile: 2000, toTriage: 0, known: 0, withCards: 0, duplicates: 2000 }, queue };
+  const answers = await Promise.all(uploads.map((upload) => upload.json()));
+  // Any of them can be the first.
+  answers.sort((a, b) => b.summary.toTriage - a.summary.toTriage);
+  expect(answers).toEqual([allNew, nothingNew, nothingNew]);
 });
 
 test("deletes expired words when the service starts", { timeout: 30_000 }, async () => {
