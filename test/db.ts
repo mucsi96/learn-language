@@ -672,7 +672,7 @@ export type StoryPreparation = { transcript: string; words: StoryWord[] };
 
 /**
  * Remembers a story as one that was listed before and is as far as `status` says, with what was prepared for it, if
- * anything. Returns its identifier.
+ * anything, and until when it is being prepared at most, if it is. Returns its identifier.
  */
 export async function createStory({
   collectionPath,
@@ -680,12 +680,13 @@ export async function createStory({
   title,
   status,
   preparation = null,
-}: StoredStory & { preparation?: StoryPreparation | null }): Promise<string> {
+  preparingUntil = null,
+}: StoredStory & { preparation?: StoryPreparation | null; preparingUntil?: Date | null }): Promise<string> {
   const id = randomUUID();
   await pool.query(
-    `INSERT INTO learn_language.content_items (id, collection_path, external_id, descriptor, status, preparation)
-     VALUES ($1, $2, $3, jsonb_build_object('title', $4::text), $5, $6)`,
-    [id, collectionPath, folder, title, status, preparation],
+    `INSERT INTO learn_language.content_items (id, collection_path, external_id, descriptor, status, preparation, lease_until)
+     VALUES ($1, $2, $3, jsonb_build_object('title', $4::text), $5, $6, $7)`,
+    [id, collectionPath, folder, title, status, preparation, preparingUntil],
   );
   return id;
 }
@@ -697,6 +698,15 @@ export async function storedStories(): Promise<StoredStory[]> {
      FROM learn_language.content_items ORDER BY collection_path, external_id`,
   );
   return rows;
+}
+
+/** What was prepared for the one story with the title `title`; `null` until then. */
+export async function storedPreparation(title: string): Promise<StoryPreparation | null> {
+  const { rows } = await pool.query<{ preparation: StoryPreparation | null }>(
+    "SELECT preparation FROM learn_language.content_items WHERE descriptor->>'title' = $1",
+    [title],
+  );
+  return rows[0].preparation;
 }
 
 /** The identifiers of every source, in ascending order. */

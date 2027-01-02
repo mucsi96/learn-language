@@ -125,7 +125,7 @@ impl From<AiError> for AppError {
     fn from(error: AiError) -> Self {
         match error {
             AiError::Billing { provider, .. } => Self::ProviderBilling(provider),
-            AiError::Unanswered(_) => Self::unavailable(error),
+            AiError::Refused { .. } | AiError::Unanswered(_) => Self::unavailable(error),
         }
     }
 }

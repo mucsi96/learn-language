@@ -1,6 +1,7 @@
 // Audio collections, their Stories page, which lists the stories in the collection's folder, and the pages of the stories.
 import type { Page } from "@playwright/test";
-import { createSource, createStory, type SourceRow, type StoredStory, type StoryWord } from "./db.ts";
+import { answerVocabulary } from "./ai.ts";
+import { createSource, createStory, enableModels, type SourceRow, type StoredStory, type StoryWord } from "./db.ts";
 
 /** Adds an audio collection at the level A2. */
 const createCollection = (source: Pick<SourceRow, "id" | "name" | "collectionPath"> & Partial<SourceRow>) =>
@@ -32,7 +33,7 @@ export const storyText = (title: string) => `${title}\n\n${transcript}`;
 
 const sentences = ["Wir sehen ein Haus."];
 /** The words found in `transcript`, in the order of the story. */
-const foundWords: StoryWord[] = [
+export const foundWords: StoryWord[] = [
   { lemma: "sehen", wordType: "VERB", article: null, forms: ["sieht"], sentences, spellings: ["sehen"] },
   { lemma: "Haus", wordType: "NOUN", article: "das", forms: ["die Häuser"], sentences, spellings: ["Haus"] },
 ];
@@ -43,6 +44,12 @@ export const createPreparedStory = ({
   ...story
 }: Omit<StoredStory, "status"> & { words?: StoryWord[] }) =>
   createStory({ ...story, status: "prepared", preparation: { transcript, words } });
+
+/** Makes "gpt-5.5" the only enabled and primary model of Extraction, which finds "sehen" and "Haus" in every story. */
+export async function enableGptForStories(): Promise<void> {
+  await enableModels([{ model: "gpt-5.5", task: "EXTRACTION", primary: true }]);
+  await answerVocabulary(foundWords);
+}
 
 /** The address of the Stories page of the source with the identifier `id`. */
 export const storiesPage = (id: string) => `/sources/${id}/stories`;
@@ -74,6 +81,12 @@ export const transcriptUsed = (page: Page) => page.getByText("Transcript used", 
 /** The words a story's page lists, each with its sentences. */
 export const storyWords = (page: Page) =>
   page.getByRole("list", { name: "Story vocabulary", exact: true }).getByRole("listitem");
+/** The status a story's page shows while the story is being prepared. */
+export const preparing = (page: Page) =>
+  page.getByRole("status", { name: "Preparing transcript and vocabulary", exact: true });
+/** The alert that preparing a story failed, for whatever reason. */
+export const preparationFailed = (page: Page) => page.getByRole("alert").filter({ hasText: /^Preparation failed: / });
+export const retryPreparation = (page: Page) => page.getByRole("button", { name: "Retry preparation", exact: true });
 export const notRetrieved = (page: Page) =>
   page.getByRole("alert").filter({ hasText: /^Content could not be retrieved\.$/ });
 
