@@ -29,6 +29,7 @@ import {
   subheading,
   swipe,
   swipeHint,
+  undoButton,
   wordsPage,
 } from "../word-triage.ts";
 
@@ -400,6 +401,7 @@ test.describe("on a phone", () => {
       newCards(page, 0),
       remaining(page, 1),
       knowButton(page),
+      undoButton(page),
       learnButton(page),
     ]);
     const sentence = page.getByText(text, { exact: true });

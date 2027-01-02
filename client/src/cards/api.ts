@@ -86,7 +86,8 @@ export function useCards(sourceId: string) {
 
 /**
  * Has the cards of the source read again where they are shown or counted, after
- * something else added to them. A list on screen stays until the new one is there.
+ * something else added or removed some. A list on screen stays until the new one
+ * is there.
  */
 export async function refreshAddedCards(
   queryClient: QueryClient,

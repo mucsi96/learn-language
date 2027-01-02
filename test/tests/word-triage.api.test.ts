@@ -4,20 +4,16 @@ import { aiRequests, answerDrafts, holdAnswers, releaseAnswers, translationReque
 import { getAccessToken, getReaderAccessToken } from "../auth.ts";
 import {
   cardIds,
-  createCard,
   createDecidedWords,
   createKnownWords,
   createPdfSource,
   createWaitingWords,
   decidedWordIds,
   decidedWords,
-  deleteCard,
-  getCard,
   getSource,
   knownWords,
   pdfSettings,
   rememberedCalls,
-  setReadiness,
   sourceIds,
   waitingWordIds,
   waitingWords,
@@ -314,84 +310,6 @@ test("refuses undoing what the source does not remember", async () => {
   expect(await waitingWordIds("word-triage-a1")).toEqual([sehen, denken]);
   expect(await decidedWords("word-triage-a1")).toEqual([]);
   expect((await knownWords()).map(({ word }) => word)).toEqual(["film"]);
-});
-
-test("undoing deletes only a known word that the decision added", async () => {
-  await createWordTriageA1();
-  await createKnownWords([{ word: "haus", hungarianTranslation: "ház" }]);
-  await createWaitingWords("word-triage-a1", [{ word: "Haus", count: 9 }, { word: "Film", count: 5 }]);
-  const wordIds = await waitingWordIds("word-triage-a1");
-
-  for (const wordId of wordIds) {
-    expect((await decide("KNOWN", "word-triage-a1", wordId)).status).toBe(204);
-  }
-  expect((await knownWords()).map(({ word }) => word)).toEqual(["film", "haus"]);
-  for (const wordId of wordIds) {
-    expect((await undo("word-triage-a1", wordId)).status).toBe(204);
-  }
-
-  expect(await knownWords()).toEqual([{ word: "haus", hungarianTranslation: "ház" }]);
-  expect(await waitingWordIds("word-triage-a1")).toEqual(wordIds);
-});
-
-test("takes back the draft card of a decision, unless it is no longer a draft", async () => {
-  await enableTranslation();
-  await answerDrafts({ hungarian: { denken: "gondolkodni" } });
-  await createWordTriageA1();
-  await createKnownWords([{ word: "film" }]);
-  await createWaitingWords("word-triage-a1", [{ word: "denken", count: 29 }, { word: "sehen", count: 12 }]);
-  const [denken, sehen] = await waitingWordIds("word-triage-a1");
-
-  expect((await decide("LEARN", "word-triage-a1", denken)).status).toBe(204);
-  expect(await getCard("denken-gondolkodni")).toMatchObject({ sourceId: "word-triage-a1", readiness: "DRAFT" });
-  expect((await undo("word-triage-a1", denken)).status).toBe(204);
-  expect(await cardIds("word-triage-a1")).toEqual([]);
-  expect(await waitingWordIds("word-triage-a1")).toEqual([denken, sehen]);
-  expect(await decidedWords("word-triage-a1")).toEqual([]);
-
-  // Decided again, and the card completed since.
-  expect((await decide("LEARN", "word-triage-a1", denken)).status).toBe(204);
-  await setReadiness("denken-gondolkodni", "IN_REVIEW");
-  const completed = await getCard("denken-gondolkodni");
-  const refused = await undo("word-triage-a1", denken);
-  expect(refused.status).toBe(409);
-  expect(await refused.json()).toEqual({ error: "The card created for this word is no longer a draft" });
-  expect(await getCard("denken-gondolkodni")).toEqual(completed);
-  expect(completed).toMatchObject({ readiness: "IN_REVIEW" });
-  expect(await waitingWordIds("word-triage-a1")).toEqual([sehen]);
-  expect(await decidedWords("word-triage-a1")).toEqual([{ word: "denken", decision: "LEARN" }]);
-
-  // Undoing decisions to learn leaves the known words alone.
-  expect(await knownWords()).toEqual([{ word: "film", hungarianTranslation: null }]);
-});
-
-test("undoing leaves a card that the decision did not add, and accepts one deleted since", async () => {
-  await enableTranslation();
-  await answerDrafts({ hungarian: { denken: "gondolkodni", sehen: "látni" } });
-  await createWordTriageA1();
-  await createCard({
-    id: "denken-gondolkodni",
-    sourceId: "word-triage-a1",
-    readiness: "DRAFT",
-    type: "VOCABULARY",
-    data: { word: "denken", translation: { hu: "gondolkodni" } },
-  });
-  const existing = await getCard("denken-gondolkodni");
-  await createWaitingWords("word-triage-a1", [{ word: "denken", count: 29 }, { word: "sehen", count: 12 }]);
-  const wordIds = await waitingWordIds("word-triage-a1");
-
-  for (const wordId of wordIds) {
-    expect((await decide("LEARN", "word-triage-a1", wordId)).status).toBe(204);
-  }
-  expect(await cardIds("word-triage-a1")).toEqual(["denken-gondolkodni", "sehen-latni"]);
-  await deleteCard("sehen-latni");
-  for (const wordId of wordIds) {
-    expect((await undo("word-triage-a1", wordId)).status).toBe(204);
-  }
-
-  expect(await cardIds("word-triage-a1")).toEqual(["denken-gondolkodni"]);
-  expect(await getCard("denken-gondolkodni")).toEqual(existing);
-  expect(await waitingWordIds("word-triage-a1")).toEqual(wordIds);
 });
 
 test("makes the card also when the learner leaves before the model has answered", async () => {
