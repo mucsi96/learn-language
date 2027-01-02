@@ -6,7 +6,11 @@ use azure_security_keyvault_secrets::SecretClient;
 use url::Url;
 
 use crate::ai::{Endpoint, Endpoints};
+use crate::stories::{self, StorageSettings};
 use crate::usage_limits::MINUTE;
+
+/// The container with the stories of audio collections.
+const STORY_STORAGE_URL: &str = "https://ibari.blob.core.windows.net/learn-language";
 
 /// Settings read at startup. A missing value stops the server.
 pub struct Config {
@@ -21,6 +25,7 @@ pub struct Config {
     pub ai: Endpoints,
     /// How long work counts towards the limits per minute.
     pub rate_limit_minute: Duration,
+    pub story_storage: StorageSettings,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -38,8 +43,10 @@ pub enum ConfigError {
     InvalidDbUrl,
     #[error("OIDC_ISSUER must be an HTTPS URL, or HTTP on localhost")]
     InvalidOidcIssuer,
-    #[error("RATE_LIMIT_MINUTE_MS must be a whole number of milliseconds")]
-    InvalidRateLimitMinute,
+    #[error("{0} must be a whole number of milliseconds")]
+    InvalidDuration(&'static str),
+    #[error("STORY_STORAGE_URL must be a URL")]
+    InvalidStoryStorageUrl,
 }
 
 impl Config {
@@ -85,7 +92,12 @@ impl Config {
                     api_key: required("ELEVENLABS_API_KEY")?,
                 },
             },
-            rate_limit_minute: rate_limit_minute(optional("RATE_LIMIT_MINUTE_MS"))?,
+            rate_limit_minute: duration("RATE_LIMIT_MINUTE_MS", MINUTE)?,
+            story_storage: StorageSettings {
+                container: story_storage_url(&required("STORY_STORAGE_URL")?)?,
+                credential: None,
+                timeout: duration("STORY_STORAGE_TIMEOUT_MS", stories::TIMEOUT)?,
+            },
         })
     }
 
@@ -95,7 +107,8 @@ impl Config {
             source,
         };
         let credential = WorkloadIdentityCredential::new(None).map_err(key_vault_error)?;
-        let client = SecretClient::new(endpoint, credential, None).map_err(key_vault_error)?;
+        let client =
+            SecretClient::new(endpoint, credential.clone(), None).map_err(key_vault_error)?;
         Ok(Self {
             database_url: database_url(
                 &secret(&client, "db-url").await?,
@@ -128,6 +141,11 @@ impl Config {
                 },
             },
             rate_limit_minute: MINUTE,
+            story_storage: StorageSettings {
+                container: story_storage_url(STORY_STORAGE_URL)?,
+                credential: Some(credential),
+                timeout: stories::TIMEOUT,
+            },
         })
     }
 }
@@ -170,14 +188,19 @@ fn database_url(base: &str, username: &str, password: &str) -> Result<String, Co
     Ok(url.into())
 }
 
-/// The test pod shortens the minute, so that its tests need not wait for a real one.
-fn rate_limit_minute(milliseconds: Option<String>) -> Result<Duration, ConfigError> {
-    milliseconds.map_or(Ok(MINUTE), |value| {
-        value
+/// The duration in the variable `name`, or the `usual` one. The test pod shortens some, so
+/// that its tests need not wait for the real ones.
+fn duration(name: &'static str, usual: Duration) -> Result<Duration, ConfigError> {
+    optional(name).map_or(Ok(usual), |milliseconds| {
+        milliseconds
             .parse()
             .map(Duration::from_millis)
-            .map_err(|_| ConfigError::InvalidRateLimitMinute)
+            .map_err(|_| ConfigError::InvalidDuration(name))
     })
+}
+
+fn story_storage_url(url: &str) -> Result<Url, ConfigError> {
+    Url::parse(url).map_err(|_| ConfigError::InvalidStoryStorageUrl)
 }
 
 /// Tokens are only trusted from an issuer reached over TLS, except in the test pod.

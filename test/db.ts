@@ -5,6 +5,7 @@ import pg from "pg";
 import { resetAi } from "./ai.ts";
 import { anna, type User } from "./auth.ts";
 import { pod } from "./pod.ts";
+import { resetStoryStorage } from "./story-storage.ts";
 import { wav } from "./wav.ts";
 
 const pool = new pg.Pool({
@@ -16,11 +17,12 @@ const pool = new pg.Pool({
 });
 
 /**
- * Empties every app table, keeping Diesel's migration table, and resets the AI providers' stand-in. Pictures are
- * not limited per minute then: those of earlier tests would count towards the limit of a product just set up.
+ * Empties every app table, keeping Diesel's migration table, and resets the stand-ins of the AI providers and the
+ * story storage. Pictures are not limited per minute then: those of earlier tests would count towards the limit of a product just set up.
  */
 export async function resetState(): Promise<void> {
   await resetAi();
+  await resetStoryStorage();
   const { rows } = await pool.query<{ table_name: string }>(
     `SELECT table_name FROM information_schema.tables
      WHERE table_schema = 'learn_language'
@@ -645,6 +647,18 @@ export async function getSource(id: string): Promise<StoredSource | undefined> {
     [id],
   );
   return rows[0];
+}
+
+/** What the product remembers about a story: where it is, its title as last listed, and how far it is. */
+export type StoredStory = { collectionPath: string; folder: string; title: string; status: string };
+
+/** Every story the product remembers, by its collection's folder and its own. */
+export async function storedStories(): Promise<StoredStory[]> {
+  const { rows } = await pool.query<StoredStory>(
+    `SELECT collection_path AS "collectionPath", external_id AS folder, descriptor->>'title' AS title, status
+     FROM learn_language.content_items ORDER BY collection_path, external_id`,
+  );
+  return rows;
 }
 
 /** The identifiers of every source, in ascending order. */

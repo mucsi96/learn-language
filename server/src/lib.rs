@@ -8,6 +8,7 @@ use crate::auth::Auth;
 use crate::db::DbPool;
 use crate::health::VoiceChecks;
 use crate::images::RunningJobs;
+use crate::stories::StoryStorage;
 use crate::usage_limits::Turns;
 
 pub mod ai;
@@ -42,6 +43,7 @@ mod schema;
 mod source_groups;
 mod source_pages;
 mod sources;
+pub mod stories;
 mod study;
 mod telemetry;
 mod typing_practice;
@@ -64,6 +66,7 @@ pub struct AppState {
     pub voice_checks: VoiceChecks,
     pub turns: Turns,
     pub running_jobs: RunningJobs,
+    pub story_storage: StoryStorage,
 }
 
 /// Every route. Used by `main` and shared with anything that builds the app.
@@ -96,6 +99,7 @@ pub fn app(state: AppState) -> Router {
         .merge(source_groups::routes())
         .merge(source_pages::routes())
         .merge(sources::routes())
+        .merge(stories::routes())
         .merge(study::routes())
         .merge(telemetry::routes())
         .merge(typing_practice::routes())

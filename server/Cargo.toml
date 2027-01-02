@@ -12,6 +12,7 @@ axum-jwt-auth = "0.8"
 azure_core = "1"
 azure_identity = "1"
 azure_security_keyvault_secrets = "1"
+azure_storage_blob = "1"
 base64 = "0.23"
 bigdecimal = "0.4"
 chrono = { version = "0.4", default-features = false, features = ["now", "serde"] }

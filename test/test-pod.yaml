@@ -1,8 +1,8 @@
 # The app as it runs in production, behind Traefik, the only entry point for
 # the tests, except for the server's /internal and health routes: apps in the
 # same cluster and the platform call those on the server itself, so its port is
-# published too. PostgreSQL and the mocks (OIDC and AI providers) are also
-# published on the host, for the test helpers only. scripts/pod_up.sh renders
+# published too. PostgreSQL and the mocks (OIDC and AI providers, story
+# storage) are also published on the host, for the test helpers only. scripts/pod_up.sh renders
 # this file with a pod name per checkout and publishes each containerPort on a
 # host port Podman picks.
 apiVersion: v1
@@ -113,6 +113,23 @@ spec:
         periodSeconds: 2
         failureThreshold: 5
 
+    # Stands in for the story storage, in place of the container in Azure Blob Storage.
+    - name: mock-story-storage
+      image: docker.io/library/node:24-alpine
+      command: ["node", "/app/server.mjs"]
+      ports:
+        - containerPort: 8155
+      volumeMounts:
+        - name: mock-story-storage-server
+          mountPath: /app/server.mjs
+          readOnly: true
+      livenessProbe:
+        exec:
+          command: ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8155/health"]
+        initialDelaySeconds: 2
+        periodSeconds: 2
+        failureThreshold: 5
+
     - name: server
       image: localhost/learn-language-server:test
       ports:
@@ -150,6 +167,11 @@ spec:
           value: test-elevenlabs-key
         - name: ELEVENLABS_BASE_URL
           value: http://localhost:8154/elevenlabs
+        - name: STORY_STORAGE_URL
+          value: http://localhost:8155/learn-language
+        # How long the story storage may take to answer, so that no test waits for the real 30 seconds.
+        - name: STORY_STORAGE_TIMEOUT_MS
+          value: "3000"
         # What the limits per minute take for a minute, so that no test waits for a real one.
         # test/rate-limits.ts knows it as well.
         - name: RATE_LIMIT_MINUTE_MS
@@ -195,6 +217,10 @@ spec:
     - name: mock-ai-server
       hostPath:
         path: test/mock_ai/server.mjs
+        type: File
+    - name: mock-story-storage-server
+      hostPath:
+        path: test/mock_story_storage/server.mjs
         type: File
     - name: db-init
       hostPath:

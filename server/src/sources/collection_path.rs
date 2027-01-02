@@ -7,10 +7,10 @@ use serde::Deserialize;
 /// parts joined by single hyphens, so it can't lead out of the storage.
 #[derive(Deserialize)]
 #[serde(try_from = "String")]
-pub(super) struct CollectionPath(String);
+pub(crate) struct CollectionPath(String);
 
 impl CollectionPath {
-    pub(super) fn as_str(&self) -> &str {
+    pub(crate) fn as_str(&self) -> &str {
         &self.0
     }
 }
@@ -30,7 +30,9 @@ impl TryFrom<String> for CollectionPath {
     }
 }
 
-fn is_slug(name: &str) -> bool {
+/// Whether `name` has only lower-case letters a-z and digits, in parts joined by single
+/// hyphens.
+pub(crate) fn is_slug(name: &str) -> bool {
     name.split('-').all(|part| {
         !part.is_empty()
             && part

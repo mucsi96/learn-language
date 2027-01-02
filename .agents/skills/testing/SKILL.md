@@ -13,7 +13,7 @@ PostgreSQL and the built client behind Traefik. Each checkout (worktree) runs it
 `learn-language-test-<checkout>`, on host ports Podman picks, so checkouts and other apps' test pods run
 side by side. `pod_up.sh` writes the pod's addresses to `test/.pod.env`, and the suite finds the pod
 through `test/pod.ts`. Only systems we don't own are mocked:
-so far the OIDC provider and the AI providers. CI runs the same pod in its `test-e2e` job. `ui` tests run in Playwright Test,
+so far the OIDC provider, the AI providers and the story storage (Azure Blob Storage). CI runs the same pod in its `test-e2e` job. `ui` tests run in Playwright Test,
 and `api` tests run in Vitest in Node.
 
 ```
