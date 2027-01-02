@@ -1,7 +1,7 @@
 use chrono::{NaiveDateTime, TimeDelta};
 use diesel::{
-    AnyJsonExpressionMethods, ExpressionMethods, Insertable, NullableExpressionMethods, QueryDsl,
-    Queryable, TextExpressionMethods,
+    AnyJsonExpressionMethods, ExpressionMethods, Insertable, NullableExpressionMethods,
+    OptionalExtension, QueryDsl, Queryable, TextExpressionMethods,
 };
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 use serde::Serialize;
@@ -61,6 +61,26 @@ pub async fn waiting(
         ))
         .load(conn)
         .await
+}
+
+/// Deletes the word `word_id` if it waits at the source `source_id`, and returns the word.
+pub async fn take(
+    conn: &mut AsyncPgConnection,
+    source_id: &str,
+    word_id: i32,
+    now: NaiveDateTime,
+) -> diesel::QueryResult<Option<String>> {
+    diesel::delete(
+        word_import_candidates::table
+            .find(word_id)
+            .filter(word_import_candidates::source_id.eq(source_id))
+            .filter(word_import_candidates::status.eq(PENDING))
+            .filter(word_import_candidates::created_at.gt(now - WAITING_TIME)),
+    )
+    .returning(word_import_candidates::lemma)
+    .get_result(conn)
+    .await
+    .optional()
 }
 
 /// Deletes every word that no longer waits because of its age. Returns how many it deleted.

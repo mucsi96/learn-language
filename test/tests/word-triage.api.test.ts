@@ -5,8 +5,10 @@ import {
   createPdfSource,
   createWaitingWords,
   getSource,
+  knownWords,
   pdfSettings,
   sourceIds,
+  waitingWordIds,
   waitingWords,
 } from "../db.ts";
 import { pdfSaying } from "../pdf-making.ts";
@@ -68,6 +70,13 @@ const uploadWords = (
     body: words.map((word) => ({ ...word, sentences: [] })),
   });
 
+/** Asks to decide at the source `sourceId` that the word `wordId` is known. */
+const decideKnown = (sourceId: string, wordId: number, token?: string | Promise<string>) =>
+  sendFromApp("POST", `word-triage/decisions?${new URLSearchParams({ sourceId })}`, {
+    token,
+    body: { wordId, decision: "KNOWN" },
+  });
+
 test("accepts vocabulary cards only", async () => {
   await createWordTriageA1();
   const before = await getSource("word-triage-a1");
@@ -123,16 +132,62 @@ test("refuses sources that are not for word triage", async () => {
 
   const sehen = [{ lemma: "sehen", count: 3 }];
 
-  for (const ofPdf of [await findWords("goethe-a1"), await uploadWords("goethe-a1", sehen)]) {
+  for (const ofPdf of [
+    await findWords("goethe-a1"),
+    await uploadWords("goethe-a1", sehen),
+    await decideKnown("goethe-a1", 1),
+  ]) {
     expect(ofPdf.status).toBe(400);
     expect(await ofPdf.json()).toEqual({ error: "Only a word triage source can import words" });
   }
   expect(await waitingWords("goethe-a1")).toEqual([]);
 
-  for (const unknown of [await findWords("no-such-source"), await uploadWords("no-such-source", sehen)]) {
+  for (const unknown of [
+    await findWords("no-such-source"),
+    await uploadWords("no-such-source", sehen),
+    await decideKnown("no-such-source", 1),
+  ]) {
     expect(unknown.status).toBe(404);
     expect(await unknown.json()).toEqual({ error: "Not found" });
   }
+});
+
+test("refuses decisions without permission to create decks", async () => {
+  await createWordTriageA1();
+  await createWaitingWords("word-triage-a1", [{ word: "sehen", count: 39 }]);
+  const [sehen] = await waitingWordIds("word-triage-a1");
+
+  const refused = await decideKnown("word-triage-a1", sehen, getReaderAccessToken());
+
+  expect(refused.status).toBe(403);
+  expect(await refused.json()).toEqual({ error: "Forbidden" });
+  expect(await waitingWordIds("word-triage-a1")).toEqual([sehen]);
+  expect(await knownWords()).toEqual([]);
+});
+
+test("refuses decisions on words that do not wait at the source", async () => {
+  await createWordTriageA1();
+  await createWordTriage("serie", "Serie");
+  await createWaitingWords("word-triage-a1", [{ word: "sehen", count: 39 }]);
+  const [sehen] = await waitingWordIds("word-triage-a1");
+
+  for (const refused of [await decideKnown("serie", sehen), await decideKnown("word-triage-a1", sehen + 1)]) {
+    expect(refused.status).toBe(404);
+    expect(await refused.json()).toEqual({ error: "Not found" });
+  }
+  expect(await waitingWordIds("word-triage-a1")).toEqual([sehen]);
+  expect(await knownWords()).toEqual([]);
+
+  // An expired word waits no longer, also before it is deleted.
+  await createWaitingWords("serie", [{ word: "denken" }], new Date(Date.now() - 15 * day));
+  const [denken] = await waitingWordIds("serie");
+  expect((await decideKnown("serie", denken)).status).toBe(404);
+
+  // Where it waits, the word is decided, and only once.
+  const decisions = await Promise.all([1, 2].map(() => decideKnown("word-triage-a1", sehen)));
+  expect(decisions.map(({ status }) => status).sort()).toEqual([204, 404]);
+  expect(await waitingWordIds("word-triage-a1")).toEqual([]);
+  expect(await knownWords()).toEqual([{ word: "sehen", hungarianTranslation: null }]);
 });
 
 test("refuses to upload nothing", async () => {
