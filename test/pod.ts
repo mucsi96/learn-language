@@ -38,6 +38,8 @@ export const pod = {
   serverUrl: required(env, "SERVER_URL"),
   /** The stand-in for the AI providers, for `ai.ts`. */
   aiUrl: required(env, "AI_URL"),
+  /** The stand-in for the story storage, for `story-storage.ts`. */
+  storyStorageUrl: required(env, "STORY_STORAGE_URL"),
 };
 
 /** `podman kube play` names each container `<pod>-<container>`. */

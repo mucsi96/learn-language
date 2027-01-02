@@ -28,9 +28,9 @@ scripts/install_dependencies.sh   # server build, client and test dependencies, 
 scripts/pod_up.sh                 # builds the images and the client, starts the test pod
 ```
 
-`pod_up.sh` prints the address the app is served at. The pod runs the server, PostgreSQL, a mock
-OIDC provider and the built client behind Traefik, as in production. Stop it with
-`scripts/pod_down.sh`.
+`pod_up.sh` prints the address the app is served at. The pod runs the server, PostgreSQL, mocks
+of the OIDC provider, the AI providers and the story storage, and the built client behind Traefik, as
+in production. Stop it with `scripts/pod_down.sh`.
 
 ## Test it
 

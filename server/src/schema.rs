@@ -81,6 +81,20 @@ pub mod learn_language {
     }
 
     diesel::table! {
+        learn_language.content_items (id) {
+            id -> Uuid,
+            collection_path -> Text,
+            external_id -> Text,
+            descriptor -> Jsonb,
+            preparation -> Nullable<Jsonb>,
+            status -> Text,
+            error -> Nullable<Text>,
+            lease_token -> Nullable<Uuid>,
+            lease_until -> Nullable<Timestamptz>,
+        }
+    }
+
+    diesel::table! {
         learn_language.document_files (file_name) {
             #[max_length = 255]
             file_name -> Varchar,
@@ -384,6 +398,7 @@ pub mod learn_language {
         card_audio,
         cards,
         chat_model_settings,
+        content_items,
         document_files,
         documents,
         example_images,

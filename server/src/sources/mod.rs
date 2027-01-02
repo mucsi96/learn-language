@@ -24,8 +24,7 @@ mod collection_path;
 mod page_images;
 mod store;
 
-use collection_path::CollectionPath;
-
+pub(crate) use collection_path::{CollectionPath, is_slug};
 pub use store::remember_page;
 
 pub fn routes() -> Router<AppState> {
@@ -391,6 +390,24 @@ pub(crate) async fn lock_word_triage(
 ) -> diesel::QueryResult<Option<bool>> {
     let source = store::find_for_update(conn, source_id).await?;
     Ok(source.as_ref().map(takes_word_lists))
+}
+
+/// The folder of the audio collection `source_id`. Refuses a source that does not exist or
+/// is of another type.
+pub(crate) async fn collection_path(
+    conn: &mut AsyncPgConnection,
+    source_id: &str,
+) -> Result<CollectionPath, AppError> {
+    let source = store::find(conn, source_id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    if !is_audio_collection(&source) {
+        return Err(AppError::Invalid(
+            "Only an audio collection has stories".into(),
+        ));
+    }
+    CollectionPath::try_from(source.collection_path.unwrap_or_default())
+        .map_err(|reason| AppError::internal(format!("stored folder of {source_id:?}: {reason}")))
 }
 
 /// The language the AI talks to the learner in about the cards of the source
