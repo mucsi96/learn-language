@@ -13,6 +13,7 @@ import {
   dropHeading,
   enableTranslation,
   failDecision,
+  failReadingWords,
   failures,
   importAnotherButton,
   knowButton,
@@ -21,6 +22,7 @@ import {
   loadingWords,
   mainHeading,
   newCards,
+  notFinished,
   pickWordList,
   progress,
   remaining,
@@ -241,25 +243,24 @@ test("another list waits for the last save", async ({ page }) => {
   await expect(wordsAreBack(page)).toHaveCount(0);
 });
 
-test("another list can be asked for again after a failure", async ({ page }) => {
+test("words of failed decisions can be asked for again when reading them fails", async ({ page }) => {
   await openWithWords(page, [sehen]);
+  await failDecision(page);
   await knowButton(page).click();
-  await expect(allSaved(page)).toBeVisible();
-  await page.route(
-    "**/api/word-triage?*",
-    (route) => route.fulfill({ status: 503, json: { error: "Service unavailable" } }),
-    { times: 1 },
-  );
+  await expect(unsaved(page, 1)).toBeVisible();
+  await failReadingWords(page);
 
   await importAnotherButton(page).click();
 
-  await expect(failures(page)).toHaveText(/^An error occurred\.\s*Service unavailable$/);
+  await expect(notFinished(page)).toBeVisible();
   await expect(completeHeading(page)).toBeVisible();
-  await expect(importAnotherButton(page)).toBeEnabled();
+  await expect(unsaved(page, 1)).toBeVisible();
+  await expect(wordsAreBack(page)).toHaveCount(0);
 
   await importAnotherButton(page).click();
 
-  await expect(dropHeading(page)).toBeVisible();
+  await expect(wordsAreBack(page)).toBeVisible();
+  await expect(subheading(page, "sehen")).toBeVisible();
 });
 
 test("a word is decided once", async ({ page, context }) => {

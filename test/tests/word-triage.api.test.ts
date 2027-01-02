@@ -4,8 +4,11 @@ import { aiRequests, answerDrafts, holdAnswers, releaseAnswers, translationReque
 import { getAccessToken, getReaderAccessToken } from "../auth.ts";
 import {
   cardIds,
+  createDecidedWords,
+  createKnownWords,
   createPdfSource,
   createWaitingWords,
+  decidedWords,
   getSource,
   knownWords,
   pdfSettings,
@@ -22,7 +25,7 @@ const day = 24 * 60 * 60 * 1000;
 
 /** Sends a request as the app does, from its own site, by default for a learner allowed to create decks. */
 const sendFromApp = async (
-  method: "GET" | "POST" | "PUT",
+  method: "GET" | "POST" | "PUT" | "DELETE",
   path: string,
   {
     token = getAccessToken(),
@@ -91,6 +94,10 @@ const decide = (
     signal,
   });
 
+/** Asks to finish the triage of the source `sourceId`. */
+const finish = (sourceId: string, token?: string | Promise<string>) =>
+  sendFromApp("DELETE", `word-triage/decisions?${new URLSearchParams({ sourceId })}`, { token });
+
 test("accepts vocabulary cards only", async () => {
   await createWordTriageA1();
   const before = await getSource("word-triage-a1");
@@ -151,6 +158,7 @@ test("refuses sources that are not for word triage", async () => {
     await uploadWords("goethe-a1", sehen),
     await decide("KNOWN", "goethe-a1", 1),
     await decide("LEARN", "goethe-a1", 1),
+    await finish("goethe-a1"),
   ]) {
     expect(ofPdf.status).toBe(400);
     expect(await ofPdf.json()).toEqual({ error: "Only a word triage source can import words" });
@@ -162,6 +170,7 @@ test("refuses sources that are not for word triage", async () => {
     await uploadWords("no-such-source", sehen),
     await decide("KNOWN", "no-such-source", 1),
     await decide("LEARN", "no-such-source", 1),
+    await finish("no-such-source"),
   ]) {
     expect(unknown.status).toBe(404);
     expect(await unknown.json()).toEqual({ error: "Not found" });
@@ -185,6 +194,31 @@ test("refuses decisions without permission to create decks", async () => {
   expect(await knownWords()).toEqual([]);
   expect(await aiRequests()).toEqual([]);
   expect(await rememberedCalls()).toEqual([]);
+});
+
+test("refuses undoing and finishing without permission to create decks", async () => {
+  await createWordTriageA1();
+  await createWordTriage("serie", "Serie");
+  await createKnownWords([{ word: "sehen" }]);
+  await createDecidedWords("word-triage-a1", [{ word: "sehen", decision: "KNOWN", knownWordCreated: true }]);
+  await createWaitingWords("word-triage-a1", [{ word: "denken", count: 29 }]);
+  await createDecidedWords("serie", [{ word: "sehen", decision: "KNOWN" }]);
+
+  const refused = await finish("word-triage-a1", getReaderAccessToken());
+  expect(refused.status).toBe(403);
+  expect(await refused.json()).toEqual({ error: "Forbidden" });
+  expect(await knownWords()).toEqual([{ word: "sehen", hungarianTranslation: null }]);
+  expect(await decidedWords("word-triage-a1")).toEqual([{ word: "sehen", decision: "KNOWN" }]);
+  expect(await waitingWords("word-triage-a1")).toMatchObject([{ word: "denken" }]);
+
+  // With permission only the decisions at the source are forgotten.
+  const finished = await finish("word-triage-a1");
+  expect(finished.status).toBe(200);
+  expect(await finished.json()).toMatchObject([{ lemma: "denken", count: 29 }]);
+  expect(await decidedWords("word-triage-a1")).toEqual([]);
+  expect(await waitingWords("word-triage-a1")).toMatchObject([{ word: "denken" }]);
+  expect(await knownWords()).toEqual([{ word: "sehen", hungarianTranslation: null }]);
+  expect(await decidedWords("serie")).toEqual([{ word: "sehen", decision: "KNOWN" }]);
 });
 
 test("refuses decisions on words that do not wait at the source", async () => {

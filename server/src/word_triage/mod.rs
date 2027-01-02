@@ -36,7 +36,10 @@ pub fn routes() -> Router<AppState> {
                 .post(upload)
                 .layer(DefaultBodyLimit::max(documents::MAX_FILE_LEN)),
         )
-        .route("/word-triage/decisions", post(decisions::decide))
+        .route(
+            "/word-triage/decisions",
+            post(decisions::decide).delete(decisions::finish),
+        )
 }
 
 /// Deletes the words that have waited too long, at once and then regularly until the

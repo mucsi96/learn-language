@@ -5,11 +5,18 @@ import { expect, test } from "../fixtures.ts";
 import {
   allSaved,
   backToSources,
+  completeHeading,
   createWordTriageA1,
+  decided,
   decisionsUrl,
   dropHeading,
+  failFinishing,
+  failures,
+  importAnotherButton,
   knowButton,
+  known,
   mainHeading,
+  notFinished,
   pickWordList,
   remaining,
   sourceRow,
@@ -118,4 +125,43 @@ test("words at a source of another type need no attention", async ({ page }) => 
   await page.goto("/sources");
 
   await expectAllClear(page, "CKAD Prep");
+});
+
+test("finishing can be tried again", async ({ page }) => {
+  await createWordTriageA1();
+  await createWaitingWords("word-triage-a1", [sehen]);
+  await page.goto(wordsPage("word-triage-a1"));
+  await knowButton(page).click();
+  await expect(allSaved(page)).toBeVisible();
+  await failFinishing(page);
+
+  await importAnotherButton(page).click();
+
+  await expect(notFinished(page)).toBeVisible();
+  await expect(failures(page)).toHaveText(/^An error occurred\.\s*Service unavailable$/);
+  await expect(completeHeading(page)).toBeVisible();
+  await expect(decided(page, { known: 1, drafts: 0 })).toBeVisible();
+  await expect(importAnotherButton(page)).toBeEnabled();
+
+  await importAnotherButton(page).click();
+
+  await expect(dropHeading(page)).toBeVisible();
+});
+
+test("words uploaded in another tab are next", async ({ page }) => {
+  await createWordTriageA1();
+  await createWaitingWords("word-triage-a1", [sehen]);
+  await page.goto(wordsPage("word-triage-a1"));
+  await knowButton(page).click();
+  await expect(completeHeading(page)).toBeVisible();
+  await expect(allSaved(page)).toBeVisible();
+  // As if it was uploaded in another tab.
+  await createWaitingWords("word-triage-a1", [denken]);
+
+  await importAnotherButton(page).click();
+
+  await expect(subheading(page, "denken")).toBeVisible();
+  await expect(known(page, 0)).toBeVisible();
+  await expect(remaining(page, 1)).toBeVisible();
+  await expect(dropHeading(page)).toHaveCount(0);
 });

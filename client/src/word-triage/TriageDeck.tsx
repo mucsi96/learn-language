@@ -16,7 +16,7 @@ import { WordCard } from "./WordCard"
 /**
  * Takes the learner through `words`, which wait at the source `sourceId`, one by
  * one, and sums up the decisions after the last one. From there the learner goes
- * on to another list, for which the words are read again.
+ * on to another list, which finishes the triage.
  */
 export function TriageDeck(props: Parameters<typeof useTriage>[0]) {
   const triage = useTriage(props)

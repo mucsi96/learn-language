@@ -134,6 +134,21 @@ pub async fn take(
     .optional()
 }
 
+/// Deletes the words of the source `source_id` that the learner has decided on.
+pub async fn delete_decided(
+    conn: &mut AsyncPgConnection,
+    source_id: &str,
+) -> diesel::QueryResult<()> {
+    diesel::delete(
+        word_import_candidates::table
+            .filter(word_import_candidates::source_id.eq(source_id))
+            .filter(word_import_candidates::status.ne(PENDING)),
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 /// Deletes every word that no longer waits because of its age. Returns how many it deleted.
 pub async fn delete_expired(
     conn: &mut AsyncPgConnection,
