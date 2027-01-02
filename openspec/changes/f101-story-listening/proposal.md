@@ -23,7 +23,7 @@ Deliberate decisions:
 
 - The stories are numbered folders with a recording and a text, uploaded outside the app. The app only reads them.
 - The list shows number, title, level and status. It shows no duration, because the folder does not tell it.
-- One incomplete story makes the whole list fail, naming that story, so that a mistake in the upload is noticed.
+- One incomplete story makes the whole list fail, so that a mistake in the upload is noticed.
 - Once prepared, a story keeps the text it was prepared from, even if the stored text changes. Published stories are not
   expected to change.
 - Until F103 the story page lists all words found, whether the learner knows them or not.

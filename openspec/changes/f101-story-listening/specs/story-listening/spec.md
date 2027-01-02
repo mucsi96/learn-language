@@ -172,10 +172,10 @@ Cards page (see `card-management`).
 
 ### Requirement: Table of stories
 
-The table, named "Source content", SHALL list every story of the folder, however many, in the order of their folder
-names, so by number. Its columns are "Number", without leading zeros, "Title", a link to the story's page, "Level", the
-source's language level or "Unavailable" when it has none, and "Status" (see "Status of a story"). The title is the first
-line of the story's text, without surrounding spaces. Listing SHALL ask no AI model.
+The table, named "Source content", SHALL list every story of the folder, however many, by number and, for the same
+number, alphabetically by title. Its columns are "Number", without leading zeros, "Title", a link to the story's page,
+"Level", the source's language level or "Unavailable" when it has none, and "Status" (see "Status of a story"). The title
+is the first line of the story's text, without surrounding spaces. Listing SHALL ask no AI model.
 
 #### Scenario: Lists stories in numbered order
 
@@ -189,7 +189,7 @@ line of the story's text, without surrounding spaces. Listing SHALL ask no AI mo
 
 - **GIVEN** a signed-in learner with the audio collection "Other stories" (identifier other-stories), whose folder holds the story folders "209-zug" with the title "Abfahrt" and "209-brezel" with the title "Ein gutes Haus"
 - **WHEN** the learner opens the Stories page of other-stories
-- **THEN** the table lists "Ein gutes Haus" and then "Abfahrt", both with the number 209
+- **THEN** the table lists "Abfahrt" and then "Ein gutes Haus", both with the number 209
 
 #### Scenario: A source without a language level
 
@@ -274,15 +274,14 @@ before. The app SHALL also show its notification beginning with "An error occurr
 ### Requirement: Incomplete stories
 
 A story folder with only one of "audio.mp3" and "text.txt", or a text whose first line is blank, SHALL make reading the
-stories fail as a whole, as in "When the stories cannot be read", and nothing read then SHALL be remembered. The
-notification's reason SHALL be "Story requires text.txt and audio.mp3: <story folder>" or "Story title is empty: <story
-folder>", for the first such story in the order of the table.
+stories fail as a whole, with the alert, the button "Retry" and the notification of "When the stories cannot be read",
+and nothing read then SHALL be remembered.
 
 #### Scenario: Rejects incomplete story pairs without keeping a partial catalogue
 
 - **GIVEN** a signed-in learner with the audio collection "Deutsch lernen durch Hören A1–A2" (identifier deutsch-lernen-durch-horen-a1-a2), whose stories were never listed and whose folder holds "007-neue-geschichte" and "294-zwillinge", both complete, and "209-brezel" with "text.txt" but without "audio.mp3"
 - **WHEN** the learner opens the Stories page of deutsch-lernen-durch-horen-a1-a2
-- **THEN** the alert "Content discovery failed. Please retry." and a notification "An error occurred." followed by "Story requires text.txt and audio.mp3: 209-brezel" are shown
+- **THEN** the alert "Content discovery failed. Please retry." and a notification beginning with "An error occurred." are shown
 - **AND** no story is listed, and the product remembers none
 - **WHEN** "audio.mp3" is added to "209-brezel" and the learner clicks "Retry"
 - **THEN** the link "Brezel" is shown
@@ -291,7 +290,7 @@ folder>", for the first such story in the order of the table.
 
 - **GIVEN** a signed-in learner with the audio collection "Other stories" (identifier other-stories), whose folder holds the story folder "209-brezel" with "audio.mp3" and "text.txt", whose first line is blank and whose third line is "Wir sehen ein Haus."
 - **WHEN** the learner opens the Stories page of other-stories
-- **THEN** the alert "Content discovery failed. Please retry." and a notification "An error occurred." followed by "Story title is empty: 209-brezel" are shown
+- **THEN** the alert "Content discovery failed. Please retry." and a notification beginning with "An error occurred." are shown, and no story
 
 ### Requirement: Stories belong to their collection folder
 
@@ -507,8 +506,9 @@ model's provider refuses, the reason is the one it gave.
 ### Requirement: Stories that cannot be prepared
 
 Without an enabled primary model of Extraction, preparing SHALL fail with the reason "No primary chat model configured
-for Extraction". A text with nothing after its title SHALL make it fail with "Story transcript is empty". In both cases no
-model is asked.
+for Extraction". When the first line of the text, without surrounding spaces, is no longer the title the story was last
+listed with, or no line break follows it, preparing SHALL fail with "Story text must start with its title". When only
+blank space follows that line break, it SHALL fail with "Story transcript is empty". In all these cases no model is asked.
 
 #### Scenario: No primary model
 
@@ -517,10 +517,26 @@ model is asked.
 - **THEN** the alert "Preparation failed: No primary chat model configured for Extraction" is shown
 - **AND** the product remembers no AI call
 
+#### Scenario: The title was changed after the stories were listed
+
+- **GIVEN** a signed-in learner without remembered AI calls, with "gpt-5.5" as the only enabled and primary model of Extraction, on the Stories page of the audio collection "Deutsch lernen durch Hören A1–A2", which lists the story "Brezel" that was never prepared
+- **WHEN** the first line of the story's text is changed to "Frische Brezel" in the storage and the learner clicks "Brezel" without reloading the page
+- **THEN** the alert "Preparation failed: Story text must start with its title" and the button "Retry preparation" are shown
+- **AND** the product remembers no AI call
+- **WHEN** the learner clicks "Back to Stories", then "Frische Brezel" and then "Retry preparation", and "gpt-5.5" finds "sehen" and "Haus"
+- **THEN** the words "Haus" and "sehen" are shown and the alert is gone
+
+#### Scenario: A text without a line break
+
+- **GIVEN** a signed-in learner without remembered AI calls, with "gpt-5.5" as the only enabled and primary model of Extraction, and a story whose text is only "Brezel", without a line break
+- **WHEN** the learner opens the story from the Stories page
+- **THEN** the alert "Preparation failed: Story text must start with its title" is shown
+- **AND** the product remembers no AI call
+
 #### Scenario: A text with only a title
 
-- **GIVEN** a signed-in learner without remembered AI calls, with "gpt-5.5" as the only enabled and primary model of Extraction, and a story whose text is only the line "Brezel"
-- **WHEN** the learner opens the story
+- **GIVEN** a signed-in learner without remembered AI calls, with "gpt-5.5" as the only enabled and primary model of Extraction, and a story whose text is the line "Brezel" followed by a line break and nothing else
+- **WHEN** the learner opens the story from the Stories page
 - **THEN** the alert "Preparation failed: Story transcript is empty" is shown
 - **AND** the product remembers no AI call
 
