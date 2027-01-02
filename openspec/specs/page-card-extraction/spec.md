@@ -1112,7 +1112,7 @@ translation, as the model of its translations, and which gave its word type.
 A created card SHALL belong to the source whose pages are shown and remember the page its word was found on: that of
 the first area of the request, in the order of their numbers, that has a piece of text standing for the word. When no
 area has one, it is the page of the request's first area. The page shown when the learner clicks "Create N Cards"
-SHALL make no difference.
+SHALL make no difference. For the page of a card made from a photo see `photo-grammar`.
 
 #### Scenario: Source and page
 
@@ -2105,10 +2105,10 @@ confirmed.
 
 ### Requirement: The card type is locked while areas are confirmed
 
-From clicking "Confirm selection" on, the choice "Card type" SHALL be unavailable on all pages of the source, also while
-the words are being found and after cards were created from them. It SHALL be available again, still showing the chosen
-type, as soon as the source has no confirmed area left, such as after "Cancel selection" or a failure. Areas that are
-only remembered (see "Remembered areas on later visits") SHALL NOT lock it.
+From clicking "Confirm selection" on, "Card type" SHALL be unavailable on all pages of the source, also while the words
+are being found and after cards were created from them. Once the source has no confirmed area left, such as after "Cancel
+selection" or a failure, it SHALL be available again, still showing the chosen type, unless sentences from a photo lock it
+(see `photo-grammar`). Areas that are only remembered (see "Remembered areas on later visits") SHALL NOT lock it.
 
 #### Scenario: Locked while the words are being found
 
@@ -2714,10 +2714,10 @@ the choice nor the texts for a learner without topics. When loading fails, the a
 
 ### Requirement: A grammar card for every new sentence with gaps
 
-After "Continue", one grammar card SHALL be added to the source for each new sentence, first as a draft that holds only
-the German sentence with its gaps and the name of the chosen grammar topic. The draft SHALL then be completed by the
-rules for grammar drafts in `draft-completion`, which make no English translation and no pictures, and wait in review.
-It SHALL have no hint. The card SHALL remember which model's answer gave its sentence and which its translation.
+After "Continue", one grammar card SHALL be added to the source for each new sentence, first as a draft with only the
+German sentence with its gaps, the chosen grammar topic and, from a photo, its hint (see `photo-grammar`); others have no
+hint. It SHALL then be completed by the rules for grammar drafts in `draft-completion`, without English translation and
+pictures, and wait in review. It SHALL remember which model's answer gave its sentence and which its translation.
 
 #### Scenario: Grammar cards are created with sentences with gaps
 
