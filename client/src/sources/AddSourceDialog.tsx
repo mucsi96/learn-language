@@ -70,9 +70,10 @@ function AddSourceForm({ onCreated }: { onCreated: () => void }) {
           case "IMAGES":
           case "JSON":
           case "WORD_TRIAGE":
+          case "AUDIO_COLLECTION":
             // Clears the failed upload of a PDF the learner has given up on.
             uploadPdf.reset()
-            create({ ...settings, sourceType: content.sourceType })
+            create({ ...settings, ...content })
             break
         }
       }}

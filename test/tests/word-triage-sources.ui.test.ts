@@ -8,6 +8,7 @@ import {
   cardType,
   create,
   createButton,
+  deleteSource,
   editDialog,
   expectOnlyVocabulary,
   formatType,
@@ -158,13 +159,7 @@ test("a deleted source takes its words with it", async ({ page }) => {
   await createWordTriage("roman", "Roman");
   await createWaitingWords("roman", [{ word: "sehen" }]);
 
-  const menu = await openActions(page, "Roman");
-  await menu.getByRole("menuitem", { name: "Delete", exact: true }).click();
-  await page
-    .getByRole("dialog", { name: "Confirmation", exact: true })
-    .getByRole("button", { name: "Yes", exact: true })
-    .click();
-  await expect.poll(() => sourceIds()).toEqual([]);
+  await deleteSource(page, "Roman");
 
   await fillInWordTriage(page, "Roman");
   await create(page);
