@@ -52,6 +52,10 @@ export function TriageDeck(props: Parameters<typeof useTriage>[0]) {
               Learn it
             </Button>
           </div>
+          <p className="text-center text-sm text-balance text-muted-foreground">
+            Tap the card or press Enter to flip it. Swipe, or use ← / K for
+            known, → / N for a new card.
+          </p>
         </>
       ) : (
         <Empty>

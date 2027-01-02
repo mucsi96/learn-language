@@ -10,6 +10,7 @@ import {
   dropArea,
   dropFiles,
   dropHeading,
+  instructions,
   knowButton,
   known,
   learnButton,
@@ -212,12 +213,13 @@ test("the first in the alphabet comes first among equally frequent words", async
 
   await expect(subheading(page, "bauen")).toBeVisible();
   await expect(remaining(page, 3)).toBeVisible();
-  // Only the source's name and the counts, and no sentence.
+  // Only the source's name, the counts and the instructions, and no sentence.
   await expect(page.getByRole("main").getByRole("paragraph")).toHaveText([
     "Word Triage A1",
     "Known: 0",
     "New cards: 0",
     "Remaining: 3",
+    instructions,
   ]);
 });
 

@@ -4,8 +4,9 @@ import type { Grade } from "./api"
 /** What a key press asks of the shown card: to turn it over or to grade it. */
 export type StudyKeyAction = "toggle" | Grade
 
-/** Elements that keep Enter for themselves. */
-const ownsEnter = 'button, a, [role="button"], [role="link"], [role="menuitem"]'
+/** Selects the elements that keep Enter for themselves. */
+export const ownsEnter =
+  'button, a, [role="button"], [role="link"], [role="menuitem"]'
 
 /** The key codes TV browsers give the remote control's Red and Green keys. */
 const redKeyCode = 403

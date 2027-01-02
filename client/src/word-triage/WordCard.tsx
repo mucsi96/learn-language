@@ -4,6 +4,7 @@ import type { Gender, WordType } from "@/study/api"
 import { genderColors, wordTypeNames } from "@/study/vocabulary"
 import { WordTypeLabel } from "@/study/WordTypeLabel"
 import type { Decision, WaitingWord } from "./api"
+import { useTriageKeys } from "./triage-keys"
 import { type SwipeDirection, useSwipe } from "./useSwipe"
 
 /** What swiping the card decides, and how the card says so while it is dragged. */
@@ -28,8 +29,8 @@ const swipes: Record<
  * The flashcard with the word to decide on and a sentence. Clicking it turns it
  * to its back, which adds the article, the gender's colour, the word type and
  * how often the word occurs. Another `word` starts on the front. Swiping it to
- * the left or right decides. Longer content scrolls inside. Up to two of the
- * words that `follow` show behind it.
+ * the left or right decides. Keys do both, wherever the focus is. Longer content
+ * scrolls inside. Up to two of the words that `follow` show behind it.
  */
 export function WordCard({
   word,
@@ -42,11 +43,13 @@ export function WordCard({
 }) {
   const [turnedId, setTurnedId] = useState<number | null>(null)
   const turned = turnedId === word.id
+  const turn = () => setTurnedId(turned ? null : word.id)
   const card = useRef<HTMLDivElement>(null)
   const { offset, isReturning, direction, handlers } = useSwipe({
     onSwipe: (direction) => onDecide(swipes[direction].decision),
-    onTap: () => setTurnedId(turned ? null : word.id),
+    onTap: turn,
   })
+  useTriageKeys({ onTurn: turn, onDecide })
 
   // The card stays from word to word, so that it keeps the focus, and with it
   // how far it was scrolled.
