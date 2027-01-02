@@ -208,6 +208,8 @@ export function SourceForm({
   const cardLimit = parsePositive(cardLimitText)
   const newCardLimit = parsePositive(newCardLimitText)
   const isPdf = sourceType === "PDF"
+  // A word list makes vocabulary cards only.
+  const hasFixedCardTypes = sourceType === "WORD_TRIAGE"
   const content = isNew ? newSourceContent(sourceType, pdf) : null
   const hasPages = isPdf || sourceType === "IMAGES"
   const needsFormatType = hasPages && checkedCardTypes.has("VOCABULARY")
@@ -283,9 +285,14 @@ export function SourceForm({
             <FieldSet>
               <FieldLegend variant="label">Card Types</FieldLegend>
               {cardTypeOrder.map((type) => (
-                <Field key={type} orientation="horizontal">
+                <Field
+                  key={type}
+                  orientation="horizontal"
+                  data-disabled={hasFixedCardTypes}
+                >
                   <Checkbox
                     id={`${id}-${type}`}
+                    disabled={hasFixedCardTypes}
                     checked={checkedCardTypes.has(type)}
                     onCheckedChange={(checked) => setCardType(type, checked)}
                   />

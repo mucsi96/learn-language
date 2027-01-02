@@ -108,7 +108,8 @@ function EditSourceForm({
 function knownSourceType(stored: SourceDetails["sourceType"]): SourceType {
   return stored === "PDF" ||
     stored === "IMAGES" ||
-    stored === "EBOOK_DICTIONARY"
+    stored === "EBOOK_DICTIONARY" ||
+    stored === "WORD_TRIAGE"
     ? stored
     : "JSON"
 }
