@@ -30,6 +30,7 @@ import type {
   SourceChanges,
   SourceType,
 } from "./api"
+import { CollectionFolderField } from "./CollectionFolderField"
 import { FormatTypeField } from "./FormatTypeField"
 import { PdfField } from "./PdfField"
 
@@ -105,6 +106,8 @@ export type SourceFormValues = {
   languageLevel: LanguageLevel | null
   /** An existing source keeps its type; only a new one can choose. */
   sourceType: SourceType | null
+  /** The text of the "Collection folder" field, which is shown for an audio collection. */
+  collectionFolder: string
   /** Shown for a PDF or an image collection with vocabulary cards. */
   formatType: FormatType | null
   /** The text of the "Start Page" field, which is shown for a PDF. */
@@ -140,6 +143,7 @@ export const emptySourceForm: SourceFormValues = {
   cardTypes: [],
   languageLevel: null,
   sourceType: null,
+  collectionFolder: "",
   formatType: null,
   startPage: "1",
   cardLimit: String(defaultLimit),
@@ -215,8 +219,9 @@ export function SourceForm({
   const cardLimit = parsePositive(cardLimitText)
   const newCardLimit = parsePositive(newCardLimitText)
   const isPdf = sourceType === "PDF"
-  // A word list makes vocabulary cards only.
-  const hasFixedCardTypes = sourceType === "WORD_TRIAGE"
+  const isAudioCollection = sourceType === "AUDIO_COLLECTION"
+  // Word lists and stories make vocabulary cards only.
+  const hasFixedCardTypes = sourceType === "WORD_TRIAGE" || isAudioCollection
   const content = isNew ? newSourceContent(sourceType, pdf) : null
   const hasPages = isPdf || sourceType === "IMAGES"
   const needsFormatType = hasPages && checkedCardTypes.has("VOCABULARY")
@@ -324,7 +329,13 @@ export function SourceForm({
                 value={languageLevel}
                 onValueChange={setLanguageLevel}
               >
-                <SelectTrigger id={`${id}-level`} className="w-full">
+                <SelectTrigger
+                  id={`${id}-level`}
+                  aria-describedby={
+                    isAudioCollection ? `${id}-level-help` : undefined
+                  }
+                  className="w-full"
+                >
                   <SelectValue placeholder="Select a level" />
                 </SelectTrigger>
                 <SelectContent>
@@ -335,6 +346,11 @@ export function SourceForm({
                   ))}
                 </SelectContent>
               </Select>
+              {isAudioCollection && (
+                <FieldDescription id={`${id}-level-help`}>
+                  Used for AI-generated vocabulary examples.
+                </FieldDescription>
+              )}
             </Field>
             <FieldSet>
               <FieldLegend variant="label" id={`${id}-type`}>
@@ -360,6 +376,9 @@ export function SourceForm({
                 ))}
               </RadioGroup>
             </FieldSet>
+            {isAudioCollection && (
+              <CollectionFolderField folder={initial.collectionFolder} />
+            )}
             {needsFormatType && (
               <FormatTypeField
                 value={formatType}

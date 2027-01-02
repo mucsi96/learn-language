@@ -289,6 +289,8 @@ export type SourceDetails = {
   learningPartnerId: number | null
   /** `null` when the source belongs to no group. */
   groupId: string | null
+  /** The folder of an audio collection, ending with "/"; `null` for other source types. */
+  collectionPath: string | null
   /** The page a PDF or an image collection opens at; `null` for other source types. */
   openingPage: number | null
   /** `null` when the source has none. */
