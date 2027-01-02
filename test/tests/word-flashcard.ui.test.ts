@@ -344,6 +344,7 @@ test("a held key, a shortcut and a key in an open menu decide nothing more", asy
   await openWithWords(page, [
     { word: "sehen", count: 39 },
     { word: "denken", count: 29 },
+    { word: "Geschichte", count: 25 },
   ]);
 
   await page.keyboard.down("k");
@@ -351,10 +352,12 @@ test("a held key, a shortcut and a key in an open menu decide nothing more", asy
   await page.keyboard.up("k");
   await page.keyboard.press("Control+k");
   await page.keyboard.press("Alt+n");
+  await page.keyboard.press("Control+Backspace");
   await page.getByRole("button", { name: "Profile menu", exact: true }).click();
   await expect(page.getByRole("menu")).toBeVisible();
   await page.keyboard.press("n");
   await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Backspace");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toHaveCount(0);
 
@@ -362,10 +365,18 @@ test("a held key, a shortcut and a key in an open menu decide nothing more", asy
   await expect(known(page, 1)).toBeVisible();
   await expect(newCards(page, 0)).toBeVisible();
 
-  // The same keys decide once the menu is closed.
+  // The same keys work once the menu is closed.
   await page.keyboard.press("k");
 
-  await expect(completeHeading(page)).toBeVisible();
+  await expect(subheading(page, "Geschichte")).toBeVisible();
+  await expect(known(page, 2)).toBeVisible();
+
+  await page.keyboard.down("Backspace");
+  await page.keyboard.down("Backspace");
+  await page.keyboard.up("Backspace");
+
+  await expect(subheading(page, "denken")).toBeVisible();
+  await expect(known(page, 1)).toBeVisible();
 });
 
 test.describe("on a phone", () => {

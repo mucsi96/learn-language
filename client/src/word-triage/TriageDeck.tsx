@@ -36,6 +36,7 @@ export function TriageDeck(props: Parameters<typeof useTriage>[0]) {
             word={next}
             follow={follow}
             onDecide={(decision) => triage.decide(next, decision)}
+            onUndo={triage.undo}
           />
           <div className="flex flex-wrap justify-center gap-3">
             <Button
@@ -47,6 +48,7 @@ export function TriageDeck(props: Parameters<typeof useTriage>[0]) {
             </Button>
             <Button
               variant="ghost"
+              title="Undo (Backspace)"
               disabled={!triage.canUndo}
               // So that the focus stays when the last decision is undone.
               focusableWhenDisabled
@@ -64,7 +66,7 @@ export function TriageDeck(props: Parameters<typeof useTriage>[0]) {
           </div>
           <p className="text-center text-sm text-balance text-muted-foreground">
             Tap the card or press Enter to flip it. Swipe, or use ← / K for
-            known, → / N for a new card.
+            known, → / N for a new card, ⌫ to undo.
           </p>
         </>
       ) : (
