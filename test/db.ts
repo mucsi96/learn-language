@@ -39,7 +39,7 @@ export type SourceRow = {
   name: string;
   /** `null` stores none. */
   languageLevel: string | null;
-  /** `JSON` (the default), or `EBOOK_DICTIONARY` for the source of a book; `null` stores none. */
+  /** `JSON` (the default), `EBOOK_DICTIONARY` for the source of a book, or `WORD_TRIAGE`; `null` stores none. */
   sourceType?: string | null;
   /** Its card types as stored, comma-separated in the remembered order; `SIMPLE` by default. */
   cardTypes?: string;

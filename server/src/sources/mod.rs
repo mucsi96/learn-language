@@ -278,6 +278,10 @@ fn has_page_images(source: &store::Source) -> bool {
     source.source_type.as_deref() == Some(SourceType::Images.as_str())
 }
 
+fn takes_word_lists(source: &store::Source) -> bool {
+    source.source_type.as_deref() == Some(SourceType::WordTriage.as_str())
+}
+
 /// Adds the source, or replaces the one that already has its identifier.
 async fn create(
     _: CreateDeck,
@@ -448,6 +452,8 @@ enum SourceType {
     Pdf,
     /// Pages that are images.
     Images,
+    /// Words of uploaded word lists that the learner decides on.
+    WordTriage,
 }
 
 impl SourceType {
@@ -457,6 +463,7 @@ impl SourceType {
             Self::EbookDictionary => "EBOOK_DICTIONARY",
             Self::Pdf => "PDF",
             Self::Images => "IMAGES",
+            Self::WordTriage => "WORD_TRIAGE",
         }
     }
 }
@@ -475,6 +482,8 @@ enum SourceContent {
     Images {
         format_type: Option<FormatType>,
     },
+    /// Its word lists are uploaded later.
+    WordTriage,
 }
 
 impl SourceContent {
@@ -484,6 +493,7 @@ impl SourceContent {
             Self::EbookDictionary => SourceType::EbookDictionary,
             Self::Pdf { .. } => SourceType::Pdf,
             Self::Images { .. } => SourceType::Images,
+            Self::WordTriage => SourceType::WordTriage,
         }
     }
 }
@@ -574,6 +584,15 @@ fn format_type_for(
         Ok(Some(FormatType::FlowingText))
     } else {
         Ok(None)
+    }
+}
+
+/// Checks the card types of a word triage source: a word list has only words.
+fn validated_word_triage_card_types(card_types: &[CardType]) -> Result<(), &'static str> {
+    if card_types == [CardType::Vocabulary] {
+        Ok(())
+    } else {
+        Err("a word triage source holds vocabulary cards only")
     }
 }
 
@@ -733,11 +752,22 @@ impl TryFrom<NewSourceInput> for NewSource {
                 return Err("a JSON source has no PDF, no start page and no format type");
             }
             SourceType::Json => SourceContent::Json,
+            SourceType::WordTriage
+                if input.file_name.is_some()
+                    || input.start_page.is_some()
+                    || input.format_type.is_some() =>
+            {
+                return Err("a word triage source has no PDF, no start page and no format type");
+            }
+            SourceType::WordTriage => {
+                validated_word_triage_card_types(&card_types)?;
+                SourceContent::WordTriage
+            }
         };
         Ok(Self {
             id: readable_id(&name),
             name,
-            // The answers of the cards of a source with pages are never typed.
+            // Only the answers of a JSON source's cards can be typed.
             typing_practice: input.typing_practice && matches!(content, SourceContent::Json),
             content,
             card_types,
@@ -792,6 +822,12 @@ impl SourceChanges {
             })
         } else if self.start_page.is_some() || self.format_type.is_some() {
             Err("only a source with pages has a start page or a format type")
+        } else if takes_word_lists(source) {
+            validated_word_triage_card_types(&self.card_types)?;
+            Ok(Self {
+                typing_practice: false,
+                ..self
+            })
         } else {
             Ok(self)
         }
