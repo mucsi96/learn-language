@@ -31,7 +31,9 @@ mod sentence_id;
 pub mod store;
 mod word_id;
 
-pub(crate) use completion::hungarian_translation;
+pub(crate) use completion::{
+    NO_TRANSLATION_MODEL, WordTranslation, hungarian_translation, primary_hungarian_translation,
+};
 pub(crate) use gaps::{blank_gaps, without_gaps};
 pub use retention::remove_unused_pictures;
 pub(crate) use sentence_id::sentence_id;
@@ -712,7 +714,8 @@ impl NewCard {
     }
 
     /// The vocabulary card of a `word` found on the page `source_page` of the source,
-    /// with the identifier that the word and its `hungarian` translation give. Refuses
+    /// with the identifier that the word and its `hungarian` translation give. The
+    /// `models` are told for a word that models found. Refuses
     /// blank texts and a word too long for an identifier.
     pub(crate) fn found_word(
         source_id: &str,
@@ -721,7 +724,7 @@ impl NewCard {
         hungarian: String,
         forms: Vec<String>,
         examples: Vec<ExampleSentence>,
-        models: FoundBy,
+        models: Option<FoundBy>,
     ) -> Result<Self, &'static str> {
         let word = required(word, "a vocabulary card needs a word")?;
         let hungarian = required(hungarian, "a found word needs a translation")?;
@@ -752,7 +755,7 @@ impl NewCard {
                 },
                 forms,
                 examples,
-                models: Some(models),
+                models,
             },
         })
     }

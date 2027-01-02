@@ -1,7 +1,7 @@
 use chrono::{NaiveDateTime, TimeDelta};
 use diesel::{
-    AnyJsonExpressionMethods, ExpressionMethods, Insertable, NullableExpressionMethods,
-    OptionalExtension, QueryDsl, Queryable, TextExpressionMethods,
+    AnyJsonExpressionMethods, BoolExpressionMethods, ExpressionMethods, Insertable,
+    NullableExpressionMethods, OptionalExtension, QueryDsl, Queryable, TextExpressionMethods,
 };
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 use serde::Serialize;
@@ -34,6 +34,17 @@ pub struct WaitingWord {
     sentence: Option<String>,
 }
 
+/// Words that wait at the source `source_id` and have not expired.
+#[diesel::dsl::auto_type]
+fn waits_at<'a>(source_id: &'a str, now: NaiveDateTime) -> _ {
+    let pending: &'static str = PENDING;
+    let expired: NaiveDateTime = now - WAITING_TIME;
+    word_import_candidates::source_id
+        .eq(source_id)
+        .and(word_import_candidates::status.eq(pending))
+        .and(word_import_candidates::created_at.gt(expired))
+}
+
 /// The words that wait at the source `source_id`, the next one first: the most frequent
 /// one, and among equally frequent ones the first in alphabetical order.
 pub async fn waiting(
@@ -42,9 +53,7 @@ pub async fn waiting(
     now: NaiveDateTime,
 ) -> diesel::QueryResult<Vec<WaitingWord>> {
     word_import_candidates::table
-        .filter(word_import_candidates::source_id.eq(source_id))
-        .filter(word_import_candidates::status.eq(PENDING))
-        .filter(word_import_candidates::created_at.gt(now - WAITING_TIME))
+        .filter(waits_at(source_id, now))
         .order((
             word_import_candidates::occurrence_count.desc(),
             word_import_candidates::lemma.collate(GERMAN_ORDER),
@@ -63,6 +72,26 @@ pub async fn waiting(
         .await
 }
 
+/// The word `word_id` and its example sentences as stored, if it waits at the source
+/// `source_id`.
+pub async fn find(
+    conn: &mut AsyncPgConnection,
+    source_id: &str,
+    word_id: i32,
+    now: NaiveDateTime,
+) -> diesel::QueryResult<Option<(String, serde_json::Value)>> {
+    word_import_candidates::table
+        .find(word_id)
+        .filter(waits_at(source_id, now))
+        .select((
+            word_import_candidates::lemma,
+            word_import_candidates::examples,
+        ))
+        .first(conn)
+        .await
+        .optional()
+}
+
 /// Deletes the word `word_id` if it waits at the source `source_id`, and returns the word.
 pub async fn take(
     conn: &mut AsyncPgConnection,
@@ -73,9 +102,7 @@ pub async fn take(
     diesel::delete(
         word_import_candidates::table
             .find(word_id)
-            .filter(word_import_candidates::source_id.eq(source_id))
-            .filter(word_import_candidates::status.eq(PENDING))
-            .filter(word_import_candidates::created_at.gt(now - WAITING_TIME)),
+            .filter(waits_at(source_id, now)),
     )
     .returning(word_import_candidates::lemma)
     .get_result(conn)

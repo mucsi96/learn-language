@@ -16,8 +16,8 @@ use self::questions::{Language, Speaker};
 use super::{Readiness, UnknownStoredValue, WordType, store};
 use crate::ai::AiClient;
 use crate::auth::CreateDeck;
-use crate::chat_answers::{self, AllFailed, BestAnswer, Question};
-use crate::chat_model_settings::{self, ChatTask, TaskModels};
+use crate::chat_answers::{self, AllFailed, BestAnswer, Failure, Question};
+use crate::chat_model_settings::{self, ChatModel, ChatTask, TaskModels};
 use crate::db::DbPool;
 use crate::error::AppError;
 use crate::extract;
@@ -28,8 +28,10 @@ use crate::usage_limits::{self, Kind, Turns};
 mod draft;
 mod questions;
 
+pub(crate) use questions::WordTranslation;
+
 const NO_CLASSIFICATION_MODEL: &str = "No primary chat model configured for Classification";
-const NO_TRANSLATION_MODEL: &str = "No primary chat model configured for Translation";
+pub(crate) const NO_TRANSLATION_MODEL: &str = "No primary chat model configured for Translation";
 
 /// The draft a learner asks to complete.
 #[derive(Deserialize)]
@@ -280,13 +282,33 @@ pub(crate) async fn hungarian_translation(
     word: &str,
     examples: &[String],
 ) -> Result<BestAnswer<Vec<String>>, AllFailed> {
-    let language = Language::Hungarian;
+    let question = hungarian_question(word, examples);
+    let count = 1 + examples.len();
+    let read = move |text: &str| questions::read_translations(Language::Hungarian, count, text);
+    chat_answers::best_answer(ai, pool, models, ChatTask::Translation, question, read).await
+}
+
+/// Has only `model`, the primary one of Translation, translate the German `word` into
+/// Hungarian, in the sense its `examples` use, and these, too. An example it leaves
+/// untranslated is no failure.
+pub(crate) async fn primary_hungarian_translation(
+    ai: &AiClient,
+    pool: &DbPool,
+    model: &ChatModel,
+    word: &str,
+    examples: &[String],
+) -> Result<WordTranslation, Failure> {
+    let question = hungarian_question(word, examples);
+    let read = |text: &str| questions::read_word_translation(examples.len(), text);
+    chat_answers::logged_answer(ai, pool, model, ChatTask::Translation, &question, read).await
+}
+
+/// Asks for the Hungarian translation of the German `word`, followed by those of its
+/// `examples`.
+fn hungarian_question(word: &str, examples: &[String]) -> Question {
     let examples: Vec<_> = examples.iter().map(String::as_str).collect();
     let texts = [&[word], examples.as_slice()].concat();
-    let count = texts.len();
-    let question = questions::word_translations(language, word, &examples, &texts);
-    let read = move |text: &str| questions::read_translations(language, count, text);
-    chat_answers::best_answer(ai, pool, models, ChatTask::Translation, question, read).await
+    questions::word_translations(Language::Hungarian, word, &examples, &texts)
 }
 
 /// Has the models translate the draft's sentence into each language it misses,
