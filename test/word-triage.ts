@@ -1,5 +1,6 @@
 // Word triage sources and their Import Words page, which shows the word to decide on next or takes a word list.
 import type { Locator, Page } from "@playwright/test";
+import { edges } from "./app.ts";
 import { createSource, enableModels } from "./db.ts";
 import { openActions } from "./source-pages.ts";
 
@@ -34,6 +35,32 @@ export const mainHeading = (page: Page, name: string) => page.getByRole("heading
 export const subheading = (page: Page, name: string) => page.getByRole("heading", { level: 2, name, exact: true });
 /** The flashcard with the word that is next. Clicking it turns it. */
 export const flashcard = (page: Page) => page.getByRole("button", { name: "Flashcard", exact: true });
+/** What the flashcard shows while it is dragged: what letting go decides, or would further on. */
+export const swipeHint = (page: Page, hint: "Known" | "Learn") => page.getByText(hint, { exact: true });
+
+/** A place on the flashcard: the middle of its word. */
+export async function placeOnCard(page: Page): Promise<{ x: number; y: number }> {
+  const { left, right, top, bottom } = await edges(page.getByRole("heading", { level: 2 }));
+  return { x: (left + right) / 2, y: (top + bottom) / 2 };
+}
+
+/**
+ * Presses the mouse button on the flashcard and moves the pointer to each of `offsets` in turn, in pixels to the right
+ * of where it was pressed. `page.mouse.up()` lets go.
+ */
+export async function dragCard(page: Page, ...offsets: number[]): Promise<void> {
+  const { x, y } = await placeOnCard(page);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  for (const offset of offsets) await page.mouse.move(x + offset, y, { steps: 4 });
+}
+
+/** Drags the flashcard with the mouse by `offset` pixels to the right and lets go. */
+export async function swipe(page: Page, offset: number): Promise<void> {
+  await dragCard(page, offset);
+  await page.mouse.up();
+}
+
 export const remaining = (page: Page, count: number) => page.getByText(`Remaining: ${count}`, { exact: true });
 
 /** The number of words decided as known since the page was opened. */
