@@ -1,12 +1,8 @@
 import { cn } from "@/lib/utils"
 import type { VocabularyStudyCard } from "./api"
 import { PicturedFace } from "./PicturedFace"
-import {
-  genderColors,
-  genderNames,
-  wordTypeColors,
-  wordTypeNames,
-} from "./vocabulary"
+import { genderColors, genderNames } from "./vocabulary"
+import { WordTypeLabel } from "./WordTypeLabel"
 
 /**
  * A vocabulary card's face: the chosen example's favourite pictures with the
@@ -50,19 +46,7 @@ export function VocabularyFaces({
           {card.hungarian}
         </h2>
       )}
-      {card.wordType && (
-        <dl>
-          <dt className="sr-only">Word type</dt>
-          <dd
-            className={cn(
-              "inline-flex rounded-md border border-current px-2 py-0.5 text-sm font-medium",
-              wordTypeColors[card.wordType]
-            )}
-          >
-            {wordTypeNames[card.wordType]}
-          </dd>
-        </dl>
-      )}
+      {card.wordType && <WordTypeLabel wordType={card.wordType} />}
       {revealed && card.forms.length > 0 && (
         <p className="text-muted-foreground">{card.forms.join(", ")}</p>
       )}

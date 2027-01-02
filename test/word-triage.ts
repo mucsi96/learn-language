@@ -32,6 +32,8 @@ export const loadingWords = (page: Page) => page.getByRole("status", { name: "Lo
 export const mainHeading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name, exact: true });
 /** The heading below the main one: the word that is next, or what the page shows instead. */
 export const subheading = (page: Page, name: string) => page.getByRole("heading", { level: 2, name, exact: true });
+/** The flashcard with the word that is next. Clicking it turns it. */
+export const flashcard = (page: Page) => page.getByRole("button", { name: "Flashcard", exact: true });
 export const remaining = (page: Page, count: number) => page.getByText(`Remaining: ${count}`, { exact: true });
 
 /** The number of words decided as known since the page was opened. */
