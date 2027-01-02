@@ -11,6 +11,7 @@ import {
   dropHeading,
   enableTranslation,
   failures,
+  flashcard,
   importAnotherButton,
   knowButton,
   known,
@@ -86,6 +87,8 @@ test("a known noun is added without its article", async ({ page }) => {
   await createWaitingWords("word-triage-a1", [{ word: "Geschichte", count: 25, article: "die" }]);
   await page.goto(wordsPage("word-triage-a1"));
 
+  await flashcard(page).click();
+  await expect(subheading(page, "die Geschichte")).toBeVisible();
   await knowButton(page).click();
 
   await expect(allSaved(page)).toBeVisible();
@@ -128,7 +131,7 @@ test("sums up after the last word", async ({ page }) => {
   await expect(completeHeading(page)).toBeVisible();
   await expect(decided(page, { known: 1, drafts: 1 })).toBeVisible();
   await expect(allSaved(page)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Flashcard", exact: true })).toHaveCount(0);
+  await expect(flashcard(page)).toHaveCount(0);
   await expect(knowButton(page)).toHaveCount(0);
   await expect(learnButton(page)).toHaveCount(0);
   await expect(dropHeading(page)).toHaveCount(0);

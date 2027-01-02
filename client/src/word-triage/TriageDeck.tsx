@@ -10,8 +10,8 @@ import {
 } from "@/components/ui/empty"
 import { Progress } from "@/components/ui/progress"
 import { Spinner } from "@/components/ui/spinner"
-import type { WaitingWord } from "./api"
 import { useTriage } from "./triage"
+import { WordCard } from "./WordCard"
 
 /**
  * Takes the learner through `words`, which wait at the source `sourceId`, one by
@@ -32,7 +32,7 @@ export function TriageDeck(props: Parameters<typeof useTriage>[0]) {
             <p>Remaining: {triage.wordsLeft.length}</p>
           </div>
           <Progress aria-label="Triage progress" value={triage.progress} />
-          <NextWord word={next} />
+          <WordCard word={next} />
           <div className="flex flex-wrap justify-center gap-3">
             <Button
               variant="outline"
@@ -82,28 +82,6 @@ export function TriageDeck(props: Parameters<typeof useTriage>[0]) {
         </Empty>
       )}
       <SaveState {...triage} />
-    </div>
-  )
-}
-
-/** The word to decide on. It is read out when it changes, as the focus stays where it is. */
-function NextWord({ word: { lemma, sentence } }: { word: WaitingWord }) {
-  return (
-    <div
-      aria-live="polite"
-      className="flex min-h-40 flex-col justify-center gap-3 rounded-xl border bg-card p-4 text-center text-card-foreground sm:p-6"
-    >
-      <h2
-        lang="de"
-        className="font-heading text-2xl font-semibold wrap-anywhere text-strong-foreground"
-      >
-        {lemma}
-      </h2>
-      {sentence !== null && (
-        <p lang="de" className="wrap-anywhere">
-          {sentence}
-        </p>
-      )}
     </div>
   )
 }
