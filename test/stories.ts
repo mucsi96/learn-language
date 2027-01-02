@@ -82,6 +82,34 @@ export const createPreparedStory = ({
 }: Omit<StoredStory, "status"> & { words?: StoryWord[] }) =>
   createStory({ ...story, status: "prepared", preparation: { transcript, words } });
 
+/**
+ * Remembers a story of "Deutsch lernen durch Hören A1–A2" as prepared by earlier rules from `text`, with these words.
+ * The running product prepares it again within about a second. Returns its identifier.
+ */
+export const createOutdatedStory = (story: { folder: string; title: string; text: string; words: StoryWord[] }) =>
+  createStory({
+    collectionPath: deutschLernen.collectionPath,
+    folder: story.folder,
+    title: story.title,
+    status: "prepared",
+    preparation: { transcript: story.text, words: story.words },
+    rulesVersion: 0,
+  });
+
+/** Checks that the question `prompt` for the words of a story asks to leave out all that is not worth learning. */
+export function expectExclusions(prompt: string): void {
+  for (const leftOut of [
+    "proper names",
+    "numbers, dates, times and symbols",
+    "articles, pronouns, prepositions, conjunctions, question words, auxiliary and modal verbs, and particles",
+    "interjections, fillers and greetings",
+    'words that every learner meets in the first weeks at A1, such as "gut" and "gehen"',
+    "anything garbled or not German",
+  ]) {
+    expect(prompt.split("Leave out:\n")[1]).toContain(`- ${leftOut}`);
+  }
+}
+
 /** Makes "gpt-5.5" the only enabled and primary model of Extraction, which finds "sehen" and "Haus" in every story. */
 export async function enableGptForStories(): Promise<void> {
   await enableModels([{ model: "gpt-5.5", task: "EXTRACTION", primary: true }]);

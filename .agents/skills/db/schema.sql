@@ -81,6 +81,7 @@ CREATE TABLE content_items (
     error text,
     lease_token uuid,
     lease_until timestamp with time zone,
+    rules_version integer DEFAULT 1 NOT NULL,
     CONSTRAINT content_items_extension_id_external_id_key UNIQUE (collection_path, external_id),
     CONSTRAINT content_items_pkey PRIMARY KEY (id)
 );

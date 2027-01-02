@@ -172,8 +172,8 @@ spec:
         # How long the story storage may take to answer, so that no test waits for the real 30 seconds.
         - name: STORY_STORAGE_TIMEOUT_MS
           value: "3000"
-        # How long the server pauses between looking for interrupted preparations of stories, so that no test
-        # waits for the real minute.
+        # How long the server pauses between looking for stories whose preparation was interrupted or followed
+        # earlier rules, so that no test waits for the real minute.
         - name: STORY_CHECK_PAUSE_MS
           value: "1000"
         # What the limits per minute take for a minute, so that no test waits for a real one.

@@ -110,7 +110,7 @@ export function answerVocabulary(vocabulary: StoryWord[], model?: string): Promi
 
 /**
  * Holds back chat answers from now on until they are released: of a model, to what is asked for, such as `hungarian`,
- * `gender`, `duplicates`, `lesson`, `exercises` or `vocabulary`, or about a text.
+ * `gender`, `duplicates`, `lesson`, `exercises` or `vocabulary`, or about a text, such as the whole text of a story.
  */
 export function holdAnswers(name: string): Promise<void> {
   return post("hold", { name });
@@ -170,7 +170,7 @@ export type Refusal = { status: number; body: object } | "no answer";
 /**
  * Has calls refused from now on with exactly `refusal`: those to a model or a voice, by the provider's name for it,
  * those to read a text or to draw a scene, those about a draft, by what is asked for, such as `hungarian` or `gender`, or by a text asked
- * about, with the name `duplicates`, `lesson`, `exercises` or `vocabulary` those for duplicates, for the lesson on a
+ * about, those for the words of one story, by its whole text, with the name `duplicates`, `lesson`, `exercises` or `vocabulary` those for duplicates, for the lesson on a
  * photo, for the sentences for it or for the words of a story, or with the name `voices` those for the list of voices of the ElevenLabs account.
  */
 export function refuseWork(name: string, refusal: Refusal): Promise<void> {

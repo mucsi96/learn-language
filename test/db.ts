@@ -672,7 +672,8 @@ export type StoryPreparation = { transcript: string; words?: StoryWord[] };
 
 /**
  * Remembers a story as one that was listed before and is as far as `status` says, with what was prepared for it, if
- * anything. Returns its identifier.
+ * anything, by the version `rulesVersion` of the rules for picking words: 1, the present one, or 0 for earlier rules.
+ * Returns its identifier.
  */
 export async function createStory({
   collectionPath,
@@ -680,12 +681,14 @@ export async function createStory({
   title,
   status,
   preparation = null,
-}: StoredStory & { preparation?: StoryPreparation | null }): Promise<string> {
+  rulesVersion = 1,
+}: StoredStory & { preparation?: StoryPreparation | null; rulesVersion?: number }): Promise<string> {
   const id = randomUUID();
   await pool.query(
-    `INSERT INTO learn_language.content_items (id, collection_path, external_id, descriptor, status, preparation)
-     VALUES ($1, $2, $3, jsonb_build_object('title', $4::text), $5, $6)`,
-    [id, collectionPath, folder, title, status, preparation],
+    `INSERT INTO learn_language.content_items
+       (id, collection_path, external_id, descriptor, status, preparation, rules_version)
+     VALUES ($1, $2, $3, jsonb_build_object('title', $4::text), $5, $6, $7)`,
+    [id, collectionPath, folder, title, status, preparation, rulesVersion],
   );
   return id;
 }

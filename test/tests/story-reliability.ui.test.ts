@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import type { Page } from "@playwright/test";
 import {
   acceptWork,
@@ -9,9 +10,17 @@ import {
   storyRequests,
 } from "../ai.ts";
 import { tableColumns } from "../app.ts";
-import { enableModels, endLease, primaryModels, rememberedCalls, storedStories } from "../db.ts";
+import {
+  enableModels,
+  endLease,
+  primaryModels,
+  rememberedCalls,
+  storedPreparation,
+  storedStories,
+  type StoryWord,
+} from "../db.ts";
 import { expect, test } from "../fixtures.ts";
-import { restart } from "../pod.ts";
+import { restart, whileStopped } from "../pod.ts";
 import { openAiRefusal } from "../provider-billing.ts";
 import { openActionsMenu } from "../source-pages.ts";
 import {
@@ -21,10 +30,14 @@ import {
   collectionHeading,
   createBrezel,
   createCollection,
+  createDeutschLernen,
   createOtherStories,
+  createOutdatedStory,
   deutschLernen,
   enableGptForStories,
+  expectExclusions,
   expectHausAndSehen,
+  foundWords,
   nothingToLearn,
   openBrezel,
   preparationFailed,
@@ -36,8 +49,11 @@ import {
   storyHeading,
   storyLink,
   storyLinks,
+  storyPage,
   storyTable,
+  storyText,
   storyVocabulary,
+  storyWords,
   transcript,
   transcriptUsed,
 } from "../stories.ts";
@@ -294,4 +310,137 @@ test("a story is prepared once for two sources", async ({ page }) => {
 
   await expectHausAndSehen(page);
   expect((await storyRequests()).map(({ model }) => model)).toEqual(["gpt-5.5", "gpt-5.5"]);
+});
+
+/** A word as earlier rules picked it, found in `sentence` as it is written there. */
+const pickedEarlier = (lemma: string, sentence: string, spelling = lemma): StoryWord => ({
+  lemma,
+  wordType: "OTHER",
+  article: null,
+  forms: [],
+  sentences: [sentence],
+  spellings: [spelling],
+});
+
+test("changed rules find the words again in the kept text", async ({ page }) => {
+  await createDeutschLernen();
+  await enableGptForStories();
+  await refuseStorageAccess();
+  const words = ["ihr", "wir", "der", "ein", "mein", "alles", "Haus"].map((lemma) =>
+    pickedEarlier(lemma, "Wir sehen ein Haus."),
+  );
+
+  const brezel = await whileStopped("server", () =>
+    createOutdatedStory({ folder: "209-brezel", title: "Brezel", text: transcript, words }),
+  );
+
+  await expect.poll(() => storedPreparation("Brezel")).toEqual({ transcript, words: foundWords });
+  expect(await storedStories()).toMatchObject([{ title: "Brezel", status: "prepared" }]);
+  const requests = await storyRequests();
+  expect(requests).toMatchObject([{ model: "gpt-5.5", story: transcript }]);
+  expectExclusions(requests[0].prompt);
+  expect(await storageRequests()).toEqual([]);
+
+  await page.goto(storyPage(deutschLernen.id, brezel));
+
+  await expectHausAndSehen(page);
+
+  await restart("server");
+  await page.reload();
+
+  await expectHausAndSehen(page);
+  expect(await storyRequests()).toHaveLength(1);
+});
+
+test("changed rules replace words for women", async ({ page }) => {
+  const [aboutHer, aboutHim] = ["Meine Freundin ist Ärztin.", "Mein Freund ist Lehrer."];
+  const text = `${aboutHer} ${aboutHim}`;
+  const noun = { wordType: "NOUN", article: "der" };
+  const words: StoryWord[] = [
+    {
+      ...noun,
+      lemma: "Freund",
+      forms: ["die Freunde"],
+      sentences: [aboutHer, aboutHim],
+      spellings: ["Freundin", "Freund"],
+    },
+    { ...noun, lemma: "Arzt", forms: ["die Ärzte"], sentences: [aboutHer], spellings: ["Ärztin"] },
+    { ...noun, lemma: "Lehrer", forms: ["die Lehrer"], sentences: [aboutHim], spellings: ["Lehrer"] },
+  ];
+  await createDeutschLernen();
+  await enableGptForStories();
+  await answerVocabulary(words);
+
+  const story = await createOutdatedStory({
+    folder: "210-freunde",
+    title: "Freunde",
+    text,
+    words: [
+      pickedEarlier("Freundin", aboutHer),
+      pickedEarlier("Ärztin", aboutHer),
+      pickedEarlier("Freund", aboutHim),
+      pickedEarlier("Lehrer", aboutHim),
+    ],
+  });
+
+  await expect.poll(() => storedPreparation("Freunde")).toEqual({ transcript: text, words });
+
+  await page.goto(storyPage(deutschLernen.id, story));
+
+  await expect(storyWords(page)).toHaveText(
+    [`Arzt ${aboutHer}`, `Freund ${aboutHer} ${aboutHim}`, `Lehrer ${aboutHim}`],
+    { useInnerText: true },
+  );
+  expect(await storyRequests()).toMatchObject([{ model: "gpt-5.5", story: text }]);
+});
+
+test("stories are renewed one after another, and one may fail", async ({ page }) => {
+  const brezelText = "Die Brezel ist frisch.";
+  await createDeutschLernen();
+  await storeBrezel(`Brezel\n\n${brezelText}`);
+  await storeFiles(...storyFiles(`${deutschLernen.collectionPath}294-zwillinge/`, storyText("Zwillinge")));
+  await enableGptForStories();
+  await holdAnswers(brezelText);
+  await refuseWork(brezelText, openAiRefusal(503, "server_error", null, "The model is overloaded."));
+
+  await createOutdatedStory({
+    folder: "209-brezel",
+    title: "Brezel",
+    text: brezelText,
+    words: [pickedEarlier("frisch", brezelText)],
+  });
+  await createOutdatedStory({
+    folder: "294-zwillinge",
+    title: "Zwillinge",
+    text: transcript,
+    words: [pickedEarlier("ein", "Wir sehen ein Haus.")],
+  });
+
+  await expect.poll(storyRequests).toMatchObject([{ story: brezelText }]);
+  // A little longer than the pause between two rounds in the test pod, after which the other could be asked about.
+  await delay(1500);
+  expect(await storyRequests()).toHaveLength(1);
+
+  await releaseAnswers(brezelText);
+
+  await expect.poll(() => storedPreparation("Zwillinge")).toEqual({ transcript, words: foundWords });
+  expect(await storyRequests()).toMatchObject([
+    { model: "gpt-5.5", story: brezelText },
+    { model: "gpt-5.5", story: transcript },
+  ]);
+
+  await page.goto(storiesPage(deutschLernen.id));
+
+  await expect
+    .poll(() => tableColumns(storyTable(page), ["Title", "Status"]))
+    .toEqual([
+      { Title: "Brezel", Status: "Preparation failed" },
+      { Title: "Zwillinge", Status: "Prepared" },
+    ]);
+
+  await storyLink(page, "Brezel").click();
+
+  await expect(preparationFailed(page)).toBeVisible();
+  await expect(retryPreparation(page)).toBeVisible();
+  await expect(storyWords(page)).toHaveCount(0);
 });

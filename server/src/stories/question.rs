@@ -5,6 +5,12 @@ use serde_json::json;
 use super::vocabulary::WordType;
 use crate::chat_answers::Question;
 
+/// The version of the rules by which words are picked. Raise it by one with every change to
+/// which words `question` asks for, or to what it asks about them: every story prepared by a
+/// lower version is then prepared again, which costs one call each. A mere rewording does not
+/// need it.
+pub const RULES_VERSION: i32 = 1;
+
 /// Asks for the words worth learning in the story told in `transcript`. It is the last line,
 /// as JSON, so nothing in it can blur where it ends.
 pub fn question(transcript: &str) -> Question {
