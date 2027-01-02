@@ -1,14 +1,17 @@
 import type { Page } from "@playwright/test";
-import { acceptWork, aiRequests, refuseWork, storyRequests } from "../ai.ts";
-import { enableModels, primaryModels } from "../db.ts";
+import { acceptWork, aiRequests, answerVocabulary, refuseWork, storyRequests } from "../ai.ts";
+import { tableColumns } from "../app.ts";
+import { enableModels, primaryModels, rememberedCalls } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { openAiRefusal } from "../provider-billing.ts";
 import {
+  backToStories,
   createBrezel,
   createOtherStories,
   deutschLernen,
   enableGptForStories,
   expectHausAndSehen,
+  nothingToLearn,
   openBrezel,
   preparationFailed,
   retryPreparation,
@@ -17,10 +20,12 @@ import {
   storiesPage,
   storyHeading,
   storyLink,
+  storyTable,
+  storyVocabulary,
   transcript,
   transcriptUsed,
 } from "../stories.ts";
-import { refuseStorageAccess, storageRequests } from "../story-storage.ts";
+import { refuseStorageAccess, storageRequests, storeFiles, storyFiles } from "../story-storage.ts";
 
 /** Opens "Brezel", which was never prepared, while "gpt-5.5" refuses. */
 async function failToPrepareBrezel(page: Page): Promise<void> {
@@ -107,4 +112,31 @@ test("a retry asks the model that is primary by then", async ({ page }) => {
   await expectHausAndSehen(page);
   await expect(preparationFailed(page)).toHaveCount(0);
   expect((await storyRequests()).map(({ model }) => model)).toEqual(["gpt-5.5", "gemini-3.1-pro-preview"]);
+});
+
+test("a story with nothing to learn is prepared", async ({ page }) => {
+  await createOtherStories();
+  await storeFiles(...storyFiles("other-stories/001-begruessung/", "Begrüßung\n\nHallo! Wie geht es euch?"));
+  await enableGptForStories();
+  await answerVocabulary([]);
+  await page.goto(storiesPage("other-stories"));
+
+  await storyLink(page, "Begrüßung").click();
+
+  await expect(nothingToLearn(page)).toBeVisible();
+  await expect(transcriptUsed(page)).toBeVisible();
+  await expect(storyVocabulary(page)).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(retryPreparation(page)).toHaveCount(0);
+
+  await backToStories(page).click();
+
+  await expect
+    .poll(() => tableColumns(storyTable(page), ["Title", "Status"]))
+    .toEqual([{ Title: "Begrüßung", Status: "Prepared" }]);
+
+  await storyLink(page, "Begrüßung").click();
+
+  await expect(nothingToLearn(page)).toBeVisible();
+  expect(await rememberedCalls()).toHaveLength(1);
 });
