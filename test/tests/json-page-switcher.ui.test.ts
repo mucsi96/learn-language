@@ -5,6 +5,7 @@ import { createGoetheA1 } from "../page-areas.ts";
 import { createTwoPageArbeitsblatt, picture } from "../page-images.ts";
 import { pageField, pageText } from "../source-pages.ts";
 import { entry, switcher, switchTo } from "../source-switcher.ts";
+import { createWordTriageA1, dropHeading, sourceName } from "../word-triage.ts";
 
 const heading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name, exact: true });
 
@@ -53,6 +54,17 @@ test("goes from a JSON source to an image collection", async ({ page }) => {
 
   await expect(picture(page, "zwei.png")).toBeVisible();
   await expect(pageField(page)).toHaveValue("2");
+});
+
+test("goes from a JSON source to a word triage source", async ({ page }) => {
+  await createCkadPrep();
+  await createWordTriageA1();
+  await page.goto("/sources/ckad-prep/json");
+
+  await switchTo(page, "CKAD Prep", "Word Triage A1");
+
+  await expect(sourceName(page, "Word Triage A1")).toBeVisible();
+  await expect(dropHeading(page)).toBeVisible();
 });
 
 test("choosing the source shown keeps its JSON page", async ({ page }) => {

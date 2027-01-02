@@ -7,6 +7,7 @@ import {
   createWordTriage,
   createWordTriageA1,
   dropHeading,
+  openImportWords,
   pickWordList,
   problems,
   remaining,
@@ -59,7 +60,7 @@ test("skips words that are known or have a card", async ({ page }) => {
     wordType: "VERB",
     hungarian: "gondolkodni",
   });
-  await page.goto(wordsPage("word-triage-a1"));
+  await openImportWords(page, "Word Triage A1");
 
   await pickWordList(page, [
     { lemma: "sehen", count: 39, sentences: ["Ich kann dich sehen."] },

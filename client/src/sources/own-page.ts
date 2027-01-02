@@ -1,28 +1,37 @@
 import { cardsPagePath } from "@/cards/api"
 import { sourcePagePath } from "@/source-pages/api"
+import { wordsPagePath } from "@/word-triage/api"
 import { jsonPagePath, type Source } from "./api"
 
 /**
- * Where "Pages" leads: to the PDF or the page images where the learner left
- * them, or to the page to import cards on. The cards of a book come from
- * lookups, so it has none of these.
+ * The actions menu's entry for the source's material: "Pages" leads to the PDF
+ * or the page images where the learner left them, or to the page to import cards
+ * on, and "Import Words" to the words to decide on. The cards of a book come
+ * from lookups, so it has no such entry.
  */
-export function pagesPath(source: Source): string | null {
+export function materialEntry(
+  source: Source
+): { name: "Pages" | "Import Words"; path: string } | null {
   switch (source.sourceType) {
     case "PDF":
     case "IMAGES":
-      return sourcePagePath(source.id, source.openingPage)
+      return {
+        name: "Pages",
+        path: sourcePagePath(source.id, source.openingPage),
+      }
     case "EBOOK_DICTIONARY":
       return null
+    case "WORD_TRIAGE":
+      return { name: "Import Words", path: wordsPagePath(source.id) }
     default:
-      return jsonPagePath(source.id)
+      return { name: "Pages", path: jsonPagePath(source.id) }
   }
 }
 
 /**
- * The page where the learner works on the source's material: where "Pages"
- * leads, or the drafts of a source without pages.
+ * The page where the learner works on the source's material: where its entry in
+ * the actions menu leads, or the drafts of a source without one.
  */
 export function ownPagePath(source: Source): string {
-  return pagesPath(source) ?? cardsPagePath(source.id, "draft")
+  return materialEntry(source)?.path ?? cardsPagePath(source.id, "draft")
 }

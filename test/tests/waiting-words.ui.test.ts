@@ -9,6 +9,7 @@ import {
   dropHeading,
   loadingWords,
   mainHeading,
+  openImportWords,
   remaining,
   sourceName,
   subheading,
@@ -31,7 +32,7 @@ test("the most frequent word is next", async ({ page }) => {
     { word: "sehen", count: 12 },
   ]);
 
-  await page.goto(wordsPage("word-triage-a1"));
+  await openImportWords(page, "Word Triage A1");
 
   await expect(subheading(page, "Geschichte")).toBeVisible();
   await expect(page.getByText("Die Geschichte ist lang.", { exact: true })).toBeVisible();

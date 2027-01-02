@@ -42,7 +42,7 @@ import {
 } from "./api"
 import { DeleteSourceDialog } from "./DeleteSourceDialog"
 import { EditSourceDialog } from "./EditSourceDialog"
-import { pagesPath } from "./own-page"
+import { materialEntry } from "./own-page"
 
 export function SourcesPage() {
   const { data: sources, isPending, isError } = useSources()
@@ -333,7 +333,7 @@ function SourceActions({
   onEdit: () => void
   onDelete: () => void
 }) {
-  const pages = pagesPath(source)
+  const material = materialEntry(source)
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -351,9 +351,9 @@ function SourceActions({
         <DropdownMenuItem render={<AppLink href={cardsPagePath(source.id)} />}>
           Cards
         </DropdownMenuItem>
-        {pages !== null && (
-          <DropdownMenuItem render={<AppLink href={pages} />}>
-            Pages
+        {material !== null && (
+          <DropdownMenuItem render={<AppLink href={material.path} />}>
+            {material.name}
           </DropdownMenuItem>
         )}
         <DropdownMenuItem onClick={onEdit}>Edit</DropdownMenuItem>
