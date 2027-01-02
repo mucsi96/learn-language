@@ -26,6 +26,7 @@ import { JsonSourcePage } from "@/sources/JsonSourcePage"
 import { ownPagePath } from "@/sources/own-page"
 import { SourceListSwitcher } from "@/sources/SourceListSwitcher"
 import { SourcesPage } from "@/sources/SourcesPage"
+import { StoriesPage } from "@/stories/StoriesPage"
 import { usePomodoro } from "@/study/pomodoro"
 import { PomodoroAlert } from "@/study/PomodoroAlert"
 import { PomodoroEntries } from "@/study/PomodoroEntries"
@@ -182,6 +183,10 @@ function page(
   const wordsPageOf = sourceIdIn(pathname, "words")
   if (wordsPageOf !== null) {
     return <WordTriagePage key={wordsPageOf} sourceId={wordsPageOf} />
+  }
+  const storiesPageOf = sourceIdIn(pathname, "stories")
+  if (storiesPageOf !== null) {
+    return <StoriesPage key={storiesPageOf} sourceId={storiesPageOf} />
   }
   const sourcePage = sourcePageIn(pathname)
   if (sourcePage !== null) {

@@ -649,8 +649,20 @@ export async function getSource(id: string): Promise<StoredSource | undefined> {
   return rows[0];
 }
 
-/** What the product remembers about a story: where it is, its title as last listed, and how far it is. */
+/**
+ * What the product remembers about a story: where it is, its title as last listed, and how far it is, which is
+ * `unprepared`, `preparing`, `prepared` or `failed`.
+ */
 export type StoredStory = { collectionPath: string; folder: string; title: string; status: string };
+
+/** Remembers a story as one that was listed before and is as far as `status` says. */
+export async function createStory({ collectionPath, folder, title, status }: StoredStory): Promise<void> {
+  await pool.query(
+    `INSERT INTO learn_language.content_items (id, collection_path, external_id, descriptor, status)
+     VALUES ($1, $2, $3, jsonb_build_object('title', $4::text), $5)`,
+    [randomUUID(), collectionPath, folder, title, status],
+  );
+}
 
 /** Every story the product remembers, by its collection's folder and its own. */
 export async function storedStories(): Promise<StoredStory[]> {

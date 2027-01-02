@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { type Recording, recordingsJson } from "@/cards/card-audio"
 import { fetchApi } from "@/lib/api"
+import { germanOrder } from "@/lib/sorting"
 import type { Language } from "@/voices/api"
 import type { SpokenText } from "@/voices/useMadeSpeech"
 
@@ -33,8 +34,6 @@ export type VoiceChoice = {
   recordings: Recording[]
 }
 
-const alphabet = new Intl.Collator("de")
-
 /**
  * The voices the card can be read by, for each language in the order it is
  * shown, alphabetically by name; equal names stay in the order the voices were
@@ -51,7 +50,7 @@ export function useCardVoices(sourceId: string, cardId: string) {
       return languages.map((language) => ({
         ...language,
         voices: language.voices.toSorted((a, b) =>
-          alphabet.compare(a.name, b.name)
+          germanOrder.compare(a.name, b.name)
         ),
       }))
     },

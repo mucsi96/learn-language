@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { fetchApi } from "@/lib/api"
+import { germanOrder } from "@/lib/sorting"
 
 /** A named group of related sources. */
 export type SourceGroup = {
@@ -8,9 +9,6 @@ export type SourceGroup = {
 }
 
 const sourceGroupsKey = ["source-groups"]
-
-/** Orders names alphabetically whatever their case, with "Ü" next to "U". */
-const germanOrder = new Intl.Collator("de")
 
 /** The groups in alphabetical order of the names. */
 export function byName(groups: SourceGroup[]): SourceGroup[] {
