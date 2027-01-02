@@ -1,9 +1,9 @@
 use std::collections::HashMap;
 
-use diesel::ExpressionMethods;
 use diesel::upsert::excluded;
+use diesel::{AnyJsonExpressionMethods, ExpressionMethods, OptionalExtension, QueryDsl, Queryable};
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
-use serde_json::json;
+use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::storage::Story;
@@ -49,4 +49,33 @@ pub async fn remember(
         .into_iter()
         .map(|(folder, id, status)| (folder, (id, status)))
         .collect())
+}
+
+/// What is remembered of one story.
+#[derive(Queryable)]
+pub struct RememberedStory {
+    /// As it was last listed.
+    pub title: String,
+    pub status: String,
+    /// What was prepared; none until then.
+    pub preparation: Option<Value>,
+}
+
+/// The story `id`, if there is one in the folder of `collection`.
+pub async fn find(
+    conn: &mut AsyncPgConnection,
+    collection: &CollectionPath,
+    id: Uuid,
+) -> diesel::QueryResult<Option<RememberedStory>> {
+    content_items::table
+        .find(id)
+        .filter(content_items::collection_path.eq(collection.as_str()))
+        .select((
+            content_items::descriptor.retrieve_as_text("title"),
+            content_items::status,
+            content_items::preparation,
+        ))
+        .first(conn)
+        .await
+        .optional()
 }

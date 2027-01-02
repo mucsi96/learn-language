@@ -1,8 +1,9 @@
 // Stands in for the story storage in the test pod: a container of Azure Blob
 // Storage, which answers the two requests the server makes in the shape of the
 // real ones, a list of files and one file. The tests say which files there are and
-// how the storage behaves (POST /control), and read what was asked (GET /requests).
-// POST /hold and POST /release decide when it answers.
+// how the storage behaves (POST /control), and read which files it has (GET /files)
+// and what was asked (GET /requests). POST /hold and POST /release decide when it
+// answers.
 import { createServer } from "node:http";
 
 const port = 8155;
@@ -125,6 +126,8 @@ async function answer(request) {
   switch (`${request.method} ${url.pathname}`) {
     case "GET /health":
       return json({});
+    case "GET /files":
+      return json([...files].map(([name, text]) => ({ name, text })));
     case "GET /requests":
       return json(requests);
     case "POST /reset":

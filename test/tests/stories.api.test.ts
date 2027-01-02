@@ -4,7 +4,13 @@ import { getAccessToken, getCreatorAccessToken, getReaderAccessToken } from "../
 import { createPdfSource, createSource, getSource, pdfSettings, sourceIds, storedStories } from "../db.ts";
 import { pdfSaying } from "../pdf-making.ts";
 import { pod } from "../pod.ts";
-import { createDeutschLernen, createOtherStories, deutschLernen } from "../stories.ts";
+import {
+  createDeutschLernen,
+  createOtherStories,
+  createPreparedStory,
+  deutschLernen,
+  transcript,
+} from "../stories.ts";
 import {
   listInParts,
   removeFolder,
@@ -55,6 +61,14 @@ const changeSource = (id: string, name: string, changed: Record<string, unknown>
 /** Asks for the stories of the source `sourceId`. */
 const findStories = (sourceId: string, token?: Promise<string>) =>
   sendFromApp("GET", `stories?${new URLSearchParams({ sourceId })}`, undefined, token);
+
+/** Asks for the story `id` at the source `sourceId`. */
+const findStory = (sourceId: string, id: string, token?: Promise<string>) =>
+  sendFromApp("GET", `stories/${id}?${new URLSearchParams({ sourceId })}`, undefined, token);
+
+/** Remembers the prepared story "Ein gutes Haus" in the folder of "Other stories". Returns its identifier. */
+const createGutesHaus = () =>
+  createPreparedStory({ collectionPath: "other-stories/", folder: "209-brezel", title: "Ein gutes Haus" });
 
 /** A story as the list of a source has it. */
 type ListedStory = { id: string; number: number; title: string; status: string };
@@ -164,10 +178,41 @@ test("refuses sources that are no audio collection", async () => {
 test("refuses reading without permission to read decks", async () => {
   await createOtherStories();
   await storeFiles(...storyFiles("other-stories/209-brezel/", "Ein gutes Haus\n\nWir sehen ein Haus."));
+  const id = await createGutesHaus();
 
   expect((await findStories("other-stories", getCreatorAccessToken())).status).toBe(403);
+  expect((await findStory("other-stories", id, getCreatorAccessToken())).status).toBe(403);
   expect(await storageRequests()).toEqual([]);
-  expect(await storedStories()).toEqual([]);
+  expect(await storedStories()).toEqual([
+    { collectionPath: "other-stories/", folder: "209-brezel", title: "Ein gutes Haus", status: "prepared" },
+  ]);
+});
+
+test("finds a story only in its own collection", async () => {
+  await createDeutschLernen();
+  await createOtherStories();
+  const gutesHaus = await createGutesHaus();
+  const { collectionPath } = deutschLernen;
+  const brezel = await createPreparedStory({ collectionPath, folder: "209-brezel", title: "Brezel" });
+
+  const found = await findStory("other-stories", gutesHaus);
+  expect(found.status).toBe(200);
+  expect(await found.json()).toEqual({
+    id: gutesHaus,
+    title: "Ein gutes Haus",
+    status: "prepared",
+    transcript,
+    words: [
+      { lemma: "sehen", sentences: ["Wir sehen ein Haus."] },
+      { lemma: "Haus", sentences: ["Wir sehen ein Haus."] },
+    ],
+  });
+  expect((await findStory(deutschLernen.id, brezel)).status).toBe(200);
+
+  expect((await findStory(deutschLernen.id, gutesHaus)).status).toBe(404);
+  expect((await findStory("other-stories", brezel)).status).toBe(404);
+  expect((await findStory("no-such-source", brezel)).status).toBe(404);
+  expect((await findStory("other-stories", "209-brezel")).status).toBe(400);
 });
 
 test("refuses preparing without permission to create decks", async () => {

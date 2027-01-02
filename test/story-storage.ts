@@ -46,14 +46,20 @@ export function releaseStorage(): Promise<void> {
   return post("release");
 }
 
+/** Every file in the storage, in the order they are listed. */
+export const storedFiles = (): Promise<StoredFile[]> => read("files");
+
 /** A request the storage was sent: its method, and its path with the query. */
 export type StorageRequest = { method: string; url: string };
 
 /** Every request the storage was sent, in the order they came. */
-export async function storageRequests(): Promise<StorageRequest[]> {
-  const response = await fetch(`${pod.storyStorageUrl}/requests`);
-  if (!response.ok) throw new Error(`Mock story storage requests failed: ${response.status}`);
-  return (await response.json()) as StorageRequest[];
+export const storageRequests = (): Promise<StorageRequest[]> => read("requests");
+
+/** What the mock answers at `/<endpoint>`. */
+async function read<T>(endpoint: string): Promise<T> {
+  const response = await fetch(`${pod.storyStorageUrl}/${endpoint}`);
+  if (!response.ok) throw new Error(`Mock story storage ${endpoint} failed: ${response.status}`);
+  return (await response.json()) as T;
 }
 
 /** Posts `settings` to the mock's control endpoint `/<endpoint>`. */
