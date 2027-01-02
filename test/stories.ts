@@ -127,9 +127,12 @@ export const storyHeading = (page: Page, title: string) =>
   page.getByRole("heading", { level: 2, name: title, exact: true });
 export const backToStories = (page: Page) => page.getByRole("link", { name: "Back to Stories", exact: true });
 export const transcriptUsed = (page: Page) => page.getByText("Transcript used", { exact: true });
+export const storyVocabulary = (page: Page) => page.getByRole("list", { name: "Story vocabulary", exact: true });
 /** The words a story's page lists, each with its sentences. */
-export const storyWords = (page: Page) =>
-  page.getByRole("list", { name: "Story vocabulary", exact: true }).getByRole("listitem");
+export const storyWords = (page: Page) => storyVocabulary(page).getByRole("listitem");
+/** What the page of a prepared story without words says in place of its vocabulary. */
+export const nothingToLearn = (page: Page) =>
+  page.getByText("No words worth learning were found in this story.", { exact: true });
 /** Checks that exactly the words "Haus" and "sehen" are shown, each with its sentence. */
 export const expectHausAndSehen = (page: Page) =>
   expect(storyWords(page)).toHaveText(["Haus Wir sehen ein Haus.", "sehen Wir sehen ein Haus."], {

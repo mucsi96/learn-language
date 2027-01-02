@@ -99,7 +99,13 @@ function StoryContent({
       {story.status === "prepared" && (
         <>
           <Transcript text={story.transcript} />
-          <Vocabulary words={story.words} />
+          {story.words.length > 0 ? (
+            <Vocabulary words={story.words} />
+          ) : (
+            <p className="text-muted-foreground">
+              No words worth learning were found in this story.
+            </p>
+          )}
         </>
       )}
       {story.status === "failed" && (
