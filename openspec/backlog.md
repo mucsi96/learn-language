@@ -361,17 +361,17 @@ More control over images and audio, and hearing cards while studying.
 - [x] **F101 `story-listening` (new)** - Audio story collections: an audio collection source lists the stories stored in its folder.
   - Scope: Audio Collection source type with a fixed collection folder; "Stories" table in numbered order, read from storage on every visit ("Refresh catalogue"), incomplete stories and storage failures reported; opening a story prepares its vocabulary; the new-card introduction setting is available for every source type; the source switcher on the page viewer and the JSON page opens the "Stories" table of such a source.
   - Notes: Depends on: F32, F56, F94.
-- [ ] **F102 `story-listening` (extend)** - Reliable story preparation.
+- [~] **F102 `story-listening` (extend)** - Reliable story preparation.
   - Scope: preparation runs once, survives restarts, retries without fetching the text again, accepts stories with nothing to learn, is shared by sources of the same collection.
   - Notes: Depends on: F101.
 - [ ] **F103 `story-listening` (extend)** - Vocabulary needed before listening.
-  - Scope: a story unlocks when every word is known or has a ready card in this source or its group reviewed twice; prerequisites grouped as Missing card, Card not ready, Needs two reviews, sorted alphabetically in German; "Mark as known".
+  - Scope: a story unlocks when every word is known or has a ready card in this source or its group reviewed twice, and at once when it has no words; prerequisites grouped as Missing card, Card not ready, Needs two reviews, sorted alphabetically in German; "Mark as known".
   - Notes: Depends on: F102, F44.
 - [ ] **F104 `story-listening` (extend)** - Draft cards from a story.
   - Scope: "Create drafts" for missing words with the dictionary's examples at the source's level; nouns need an article; failures save nothing; cards of other groups are never overwritten.
   - Notes: Depends on: F103, F64.
 - [ ] **F105 `story-listening` (extend)** - Listen to a story.
-  - Scope: "Listen" from the home page; player with play, pause, seek and "Continue from m:ss"; locked stories never load audio; audio failures shown.
+  - Scope: "Listen" from the home page; player with play, pause, seek and "Continue from m:ss", also for a story without words; locked stories never load audio; audio failures shown.
   - Notes: Depends on: F103.
 - [ ] **F106 `story-listening` (extend)** - Listening progress that is never lost.
   - Scope: progress saved every five seconds, on pause, seek and leaving, kept locally until saved; older playback sessions cannot overwrite newer progress.
