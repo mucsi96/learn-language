@@ -39,6 +39,8 @@ pub struct Source {
     /// How the words are laid out on the pages of a PDF source or an image
     /// collection.
     pub format_type: Option<String>,
+    /// The folder of an audio collection; none for other types.
+    pub collection_path: Option<String>,
 }
 
 /// Every source with the group it belongs to, if any, in no particular order.
@@ -94,19 +96,23 @@ struct SourceRow<'a> {
     group_id: Option<&'a str>,
     start_page: Option<i32>,
     format_type: Option<&'a str>,
+    collection_path: Option<&'a str>,
 }
 
 impl<'a> From<&'a NewSource> for SourceRow<'a> {
     fn from(source: &'a NewSource) -> Self {
-        let (start_page, format_type) = match source.content {
+        let (start_page, format_type, collection_path) = match &source.content {
             SourceContent::Pdf {
                 start_page,
                 format_type,
                 ..
-            } => (Some(start_page), format_type),
-            SourceContent::Images { format_type } => (Some(1), format_type),
-            SourceContent::WordTriage => (Some(1), None),
-            SourceContent::Json | SourceContent::EbookDictionary => (None, None),
+            } => (Some(*start_page), *format_type, None),
+            SourceContent::Images { format_type } => (Some(1), *format_type, None),
+            SourceContent::WordTriage => (Some(1), None, None),
+            SourceContent::AudioCollection { collection_path } => {
+                (None, None, Some(collection_path.as_str()))
+            }
+            SourceContent::Json | SourceContent::EbookDictionary => (None, None, None),
         };
         Self {
             id: &source.id,
@@ -123,6 +129,7 @@ impl<'a> From<&'a NewSource> for SourceRow<'a> {
             group_id: source.group_id.as_deref(),
             start_page,
             format_type: format_type.map(FormatType::as_str),
+            collection_path,
         }
     }
 }
@@ -151,6 +158,7 @@ pub async fn save(conn: &mut AsyncPgConnection, source: &NewSource) -> diesel::Q
                 sources::group_id.eq(excluded(sources::group_id)),
                 sources::start_page.eq(excluded(sources::start_page)),
                 sources::format_type.eq(excluded(sources::format_type)),
+                sources::collection_path.eq(excluded(sources::collection_path)),
                 sources::bookmarked_page.eq(None::<i32>),
                 sources::bookmarked_document_id.eq(None::<i32>),
             ))

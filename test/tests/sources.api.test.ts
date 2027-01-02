@@ -254,6 +254,7 @@ describe("adding a source", () => {
       aiLanguage: "HUNGARIAN",
       learningPartnerId: null,
       groupId: null,
+      collectionPath: null,
     });
   });
 });

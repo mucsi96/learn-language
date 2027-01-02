@@ -286,6 +286,7 @@ test("a new book's source has no limits", async () => {
     aiLanguage: "HUNGARIAN",
     learningPartnerId: null,
     groupId: null,
+    collectionPath: null,
   });
 });
 
