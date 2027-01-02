@@ -351,6 +351,16 @@ pub(crate) async fn is_image_collection(
     Ok(source.as_ref().map(has_page_images))
 }
 
+/// Whether word lists can be uploaded to the source `source_id`, or none when there is
+/// no such source.
+pub(crate) async fn is_word_triage(
+    conn: &mut AsyncPgConnection,
+    source_id: &str,
+) -> diesel::QueryResult<Option<bool>> {
+    let source = store::find(conn, source_id).await?;
+    Ok(source.as_ref().map(takes_word_lists))
+}
+
 /// The language the AI talks to the learner in about the cards of the source
 /// `source_id`, or none when there is no such source.
 pub(crate) async fn ai_language(

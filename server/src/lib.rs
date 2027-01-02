@@ -47,10 +47,12 @@ mod telemetry;
 mod typing_practice;
 pub mod usage_limits;
 mod voices;
+mod word_triage;
 
 pub use cards::remove_unused_pictures;
 pub use documents::remove_unused_documents;
 pub use photo_grammar::delete_expired_photos;
+pub use word_triage::delete_expired_words;
 
 /// What handlers share. Each field is extracted on its own with `State<T>`.
 #[derive(Clone, FromRef)]
@@ -99,6 +101,7 @@ pub fn app(state: AppState) -> Router {
         .merge(typing_practice::routes())
         .merge(usage_limits::routes())
         .merge(voices::routes())
+        .merge(word_triage::routes())
         .layer(
             SecFetchLayer::new(|policy| {
                 policy.reject_missing_metadata();

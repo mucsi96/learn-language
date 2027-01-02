@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use learn_language_server::{
     AppState, ai::AiClient, api_tokens::TokenCipher, app, auth::Auth, config::Config, db,
-    delete_expired_photos, health::VoiceChecks, remove_unused_documents, remove_unused_pictures,
-    usage_limits::Turns,
+    delete_expired_photos, delete_expired_words, health::VoiceChecks, remove_unused_documents,
+    remove_unused_pictures, usage_limits::Turns,
 };
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
@@ -75,6 +75,7 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     tokio::spawn(delete_expired_photos(pool.clone()));
+    tokio::spawn(delete_expired_words(pool.clone()));
 
     let ai = AiClient::new(config.ai, pool.clone())?;
     let state = AppState {

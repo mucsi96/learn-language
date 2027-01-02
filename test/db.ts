@@ -1059,6 +1059,44 @@ export async function pendingPhotos(sourceId: string): Promise<StoredPhoto[]> {
   return rows;
 }
 
+/** A word of a word list that waits at a word triage source, as the product stores it. */
+export type WaitingWord = {
+  word: string;
+  wordType: string | null;
+  article: string | null;
+  count: number;
+  sentences: string[];
+};
+
+/**
+ * Lets words wait at the source `sourceId` as if they had been uploaded in this order at `uploadedAt`, by default just
+ * now. A word occurs once and has no type, article or sentences unless given.
+ */
+export async function createWaitingWords(
+  sourceId: string,
+  words: (Pick<WaitingWord, "word"> & Partial<WaitingWord>)[],
+  uploadedAt = new Date(),
+): Promise<void> {
+  for (const { word, wordType = null, article = null, count = 1, sentences = [] } of words) {
+    await pool.query(
+      `INSERT INTO learn_language.word_import_candidates
+         (source_id, lemma, word_type, article, occurrence_count, examples, status, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, 'PENDING', $7::timestamptz AT TIME ZONE 'UTC')`,
+      [sourceId, word, wordType, article, count, JSON.stringify(sentences), uploadedAt],
+    );
+  }
+}
+
+/** The words stored as waiting at the source `sourceId`, also expired ones, in the order they were uploaded. */
+export async function waitingWords(sourceId: string): Promise<WaitingWord[]> {
+  const { rows } = await pool.query<WaitingWord>(
+    `SELECT lemma AS word, word_type AS "wordType", article, occurrence_count AS count, examples AS sentences
+     FROM learn_language.word_import_candidates WHERE source_id = $1 AND status = 'PENDING' ORDER BY id`,
+    [sourceId],
+  );
+  return rows;
+}
+
 /** The edges of an area from its page's top left corner: in points, or for a page image in shares of its width and height. */
 export type AreaEdges = { left: number; top: number; right: number; bottom: number };
 
