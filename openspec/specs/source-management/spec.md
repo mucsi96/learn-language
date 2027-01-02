@@ -894,11 +894,11 @@ SHALL show the new counts without reloading the page.
 
 ### Requirement: Reasons a source needs attention
 
-The "Attention" column SHALL show, for each of these reasons that applies to at least one card of the
-source, the number of cards and the reason, in this order: "<N> flagged" (flagged cards of any
-readiness), "<N> draft" (see "Draft count of a source"), "<N> suggested known" (see "Cards suggested
-as known" in `card-management`) and "<N> unhealthy" (see `card-health`). The words are the same for
-any number. A card SHALL be counted under every reason that applies to it.
+The "Attention" column SHALL show, for each reason that applies, the number and the reason, in this order: "<N> to
+triage" (see "Words to triage on the Sources page" in `word-triage`), then for the source's cards "<N> flagged" (of any
+readiness), "<N> draft" (see "Draft count of a source"), "<N> suggested known" (see "Cards suggested as known" in
+`card-management`) and "<N> unhealthy" (see `card-health`). The words are the same for any number. A card SHALL count
+under every reason that applies.
 
 #### Scenario: Displays flagged and unhealthy card counts
 
@@ -920,12 +920,28 @@ any number. A card SHALL be counted under every reason that applies to it.
 - **THEN** the row "CKAD Prep" shows only "1 flagged" under "Attention"
 - **AND** the row "Docker Basics" shows only "1 unhealthy" under "Attention"
 
+#### Scenario: Words to triage come first
+
+- **GIVEN** a signed-in learner with the word triage source "Word Triage A1" (identifier word-triage-a1) at which "sehen" and "denken" wait, holding one complete draft vocabulary card, haus-haz, flagged, and the source "Goethe A1" without cards
+- **WHEN** the learner opens the Sources page
+- **THEN** the row "Word Triage A1" shows under "Attention", from left to right, "2 to triage", "1 flagged" and "1 draft"
+- **AND** the row "Goethe A1" shows "All clear"
+- **WHEN** the learner turns on "Needs attention only"
+- **THEN** the row "Word Triage A1" is shown and the row "Goethe A1" is not
+
+#### Scenario: Words to triage alone need attention
+
+- **GIVEN** a signed-in learner with the word triage source "Word Triage A1" (identifier word-triage-a1) without cards, at which only "sehen" waits
+- **WHEN** the learner opens the Sources page and turns on "Needs attention only"
+- **THEN** the row "Word Triage A1" is shown with "1 to triage" under "Attention", and not "All clear"
+
 ### Requirement: Attention counts link to the cards
 
-Every count under "Attention" SHALL be a link, which can also be opened in a new tab, to the view of
-the source's Cards page that lists the counted cards: the flagged, draft, suggested known or
-unhealthy view (see "Views of the Cards page" in `card-management`). For assistive technology it
-SHALL be named "<source name>: <N> <reason> cards", for example "Goethe A1: 2 flagged cards".
+Every count of cards under "Attention" SHALL be a link, which can also be opened in a new tab, to the view of the
+source's Cards page that lists the counted cards: the flagged, draft, suggested known or unhealthy view (see "Views of
+the Cards page" in `card-management`). For assistive technology it SHALL be named "<source name>: <N> <reason> cards",
+for example "Goethe A1: 2 flagged cards". For words to triage see "Words to triage on the Sources page" in
+`word-triage`.
 
 #### Scenario: Attention badge links to prefiltered cards page
 
