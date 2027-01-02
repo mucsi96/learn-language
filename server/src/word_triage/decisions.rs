@@ -1,12 +1,13 @@
-//! What the learner decides about a waiting word.
+//! What the learner decides about waiting words, until the triage is finished.
 
+use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use chrono::Utc;
 use diesel_async::{AsyncConnection, AsyncPgConnection};
 use serde::Deserialize;
 
-use super::{WordsQuery, require_word_triage, store};
+use super::{WaitingWord, WordsQuery, require_word_triage, store};
 use crate::ai::AiClient;
 use crate::auth::CreateDeck;
 use crate::cards::{self, ExampleSentence, NewCard, WordTranslation};
@@ -63,6 +64,25 @@ pub async fn decide(
         }
     }
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Finishes the triage of a source: its decisions are forgotten, but not the known words
+/// and cards they led to. Answers the words that still wait, the next one first.
+pub async fn finish(
+    _: CreateDeck,
+    DbConn(mut conn): DbConn,
+    extract::Query(WordsQuery { source_id }): extract::Query<WordsQuery>,
+) -> Result<Json<Vec<WaitingWord>>, AppError> {
+    let queue = conn
+        .transaction(async |conn| {
+            require_word_triage(sources::lock_word_triage(conn, &source_id).await?)?;
+            store::delete_decided(conn, &source_id).await?;
+            // The time only now: the lock may have been waited for.
+            let queue = store::waiting(conn, &source_id, Utc::now().naive_utc()).await?;
+            Ok::<_, AppError>(queue)
+        })
+        .await?;
+    Ok(Json(queue))
 }
 
 /// Has the primary model of Translation translate the word `word_id`, which waits at the

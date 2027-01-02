@@ -1,7 +1,12 @@
 import { useEffect, useEffectEvent, useReducer, useState } from "react"
 import { toast } from "sonner"
 import { notice } from "@/lib/notice"
-import { type Decision, useSaveDecision, type WaitingWord } from "./api"
+import {
+  type Decision,
+  useImportAnother,
+  useSaveDecision,
+  type WaitingWord,
+} from "./api"
 
 /** How far saving a decision has come. */
 type SaveStatus = "saving" | "saved" | "failed"
@@ -43,19 +48,17 @@ function decisionsAfter(
 export function useTriage({
   sourceId,
   words,
-  onReadAgain,
-  onStartAfresh,
+  onFinished,
 }: {
   sourceId: string
   words: WaitingWord[]
-  /** Reads `words` again. Gives those that wait now, or `null` when it failed. */
-  onReadAgain: () => Promise<WaitingWord[] | null>
-  /** Called when the decisions made so far no longer matter. */
-  onStartAfresh: () => void
+  /** Called when the triage is finished, so what was made so far no longer matters. */
+  onFinished: () => void
 }) {
   const [decisions, dispatch] = useReducer(decisionsAfter, [])
   const [isImportingAnother, setIsImportingAnother] = useState(false)
   const { mutateAsync: save } = useSaveDecision(sourceId)
+  const { mutateAsync: goOnFromDecisions } = useImportAnother(sourceId)
 
   const decidedIds = new Set(decisions.map(({ wordId }) => wordId))
   const wordsLeft = words.filter(({ id }) => !decidedIds.has(id))
@@ -75,28 +78,25 @@ export function useTriage({
     )
   }
 
-  const readAgain = useEffectEvent(onReadAgain)
-  const goOn = useEffectEvent((waiting: WaitingWord[] | null) => {
-    // The learner has been told of a failure, and can ask for it again.
-    if (waiting) {
-      if (unsavedCount > 0) {
-        toast.info(
-          "Some decisions were not saved. The words still waiting are back in the deck.",
-          notice
-        )
-      }
-      if (unsavedCount > 0 && waiting.length > 0) {
-        dispatch({ type: "failedForgotten" })
-      } else {
-        dispatch({ type: "startedAfresh" })
-        onStartAfresh()
-      }
+  const hasUnsaved = unsavedCount > 0
+  const leaveDecisions = useEffectEvent(() => goOnFromDecisions({ hasUnsaved }))
+  const goOn = useEffectEvent(({ isFinished }: { isFinished: boolean }) => {
+    if (hasUnsaved) {
+      toast.info(
+        "Some decisions were not saved. The words still waiting are back in the deck.",
+        notice
+      )
     }
+    dispatch({ type: isFinished ? "startedAfresh" : "failedForgotten" })
+    if (isFinished) onFinished()
     setIsImportingAnother(false)
   })
-  // Read before the last decision is saved, its word would still wait.
+  // Before the last decision is saved, its word would still wait.
   useEffect(() => {
-    if (isImportingAnother && !isSaving) void readAgain().then(goOn)
+    if (isImportingAnother && !isSaving) {
+      // The learner has been told of a failure, and can ask for it again.
+      void leaveDecisions().then(goOn, () => setIsImportingAnother(false))
+    }
   }, [isImportingAnother, isSaving])
 
   return {
@@ -112,11 +112,11 @@ export function useTriage({
     unsavedCount,
     isAllSaved: decisions.length > 0 && countOf("saved") === decisions.length,
     decide,
-    /** From asking for another list until the words have been read again. */
+    /** From asking for another list until the page goes on. */
     isImportingAnother,
     /**
-     * Goes on to the next list once all is saved, or to the words of decisions
-     * that could not be saved.
+     * Finishes the triage once nothing is being saved, or goes on with the words
+     * of decisions that could not be saved.
      */
     importAnother: () => setIsImportingAnother(true),
   }

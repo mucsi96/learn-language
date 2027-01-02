@@ -1106,6 +1106,37 @@ export async function waitingWordIds(sourceId: string): Promise<number[]> {
   return rows.map(({ id }) => id);
 }
 
+/** A word the learner has decided on, as stored until the triage is finished. */
+export type DecidedWord = { word: string; decision: "KNOWN" | "LEARN" };
+
+/**
+ * Makes the product remember decisions on words uploaded just now at the source `sourceId`. A decision has added no known
+ * word unless given. The known words themselves are not added.
+ */
+export async function createDecidedWords(
+  sourceId: string,
+  words: (DecidedWord & { knownWordCreated?: boolean })[],
+): Promise<void> {
+  for (const { word, decision, knownWordCreated = false } of words) {
+    await pool.query(
+      `INSERT INTO learn_language.word_import_candidates
+         (source_id, lemma, occurrence_count, examples, status, known_word_created, created_at)
+       VALUES ($1, $2, 1, '[]', $3, $4, now() AT TIME ZONE 'UTC')`,
+      [sourceId, word, decision, decision === "KNOWN" ? knownWordCreated : null],
+    );
+  }
+}
+
+/** The decisions remembered at the source `sourceId`, in the order their words were uploaded. */
+export async function decidedWords(sourceId: string): Promise<DecidedWord[]> {
+  const { rows } = await pool.query<DecidedWord>(
+    `SELECT lemma AS word, status AS decision
+     FROM learn_language.word_import_candidates WHERE source_id = $1 AND status <> 'PENDING' ORDER BY id`,
+    [sourceId],
+  );
+  return rows;
+}
+
 /** The edges of an area from its page's top left corner: in points, or for a page image in shares of its width and height. */
 export type AreaEdges = { left: number; top: number; right: number; bottom: number };
 

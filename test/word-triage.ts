@@ -89,14 +89,18 @@ export const allSaved = (page: Page) => page.getByText("All decisions saved", { 
 export const unsaved = (page: Page, count: number) =>
   page.getByRole("status").filter({ hasText: new RegExp(`^Unsaved decisions: ${count}$`) });
 
-/** The address at which decisions on words are saved, for `page.route` and `holdBack`. */
+/** The address at which decisions on words are saved and forgotten, for `page.route` and `holdBack`. */
 export const decisionsUrl = "**/api/word-triage/decisions?*";
 
+/** Makes the next request to `url` fail with the reason "Service unavailable". */
+const failNext = (page: Page, url: string) =>
+  page.route(url, (route) => route.fulfill({ status: 503, json: { error: "Service unavailable" } }), { times: 1 });
 /** Makes saving the next decision fail with the reason "Service unavailable". */
-export const failDecision = (page: Page) =>
-  page.route(decisionsUrl, (route) => route.fulfill({ status: 503, json: { error: "Service unavailable" } }), {
-    times: 1,
-  });
+export const failDecision = (page: Page) => failNext(page, decisionsUrl);
+/** Makes finishing the triage fail once with the reason "Service unavailable", when no decision is left to save. */
+export const failFinishing = (page: Page) => failNext(page, decisionsUrl);
+/** Makes reading the words that wait fail once with the reason "Service unavailable". */
+export const failReadingWords = (page: Page) => failNext(page, "**/api/word-triage?*");
 
 const notifications = (page: Page) => page.getByRole("region", { name: /^Notifications/ }).getByRole("listitem");
 /** The app's notifications that something failed. */
@@ -106,6 +110,10 @@ export const wordsAreBack = (page: Page) =>
   notifications(page).filter({
     hasText: "Some decisions were not saved. The words still waiting are back in the deck.",
   });
+
+/** The notification that the triage could not be finished. */
+export const notFinished = (page: Page) =>
+  notifications(page).filter({ hasText: /^Could not clear the import queue/ });
 
 /** The heading that follows the last decision. */
 export const completeHeading = (page: Page) => subheading(page, "Triage complete");

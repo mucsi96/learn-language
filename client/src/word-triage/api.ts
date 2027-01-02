@@ -3,6 +3,7 @@ import {
   useMutation,
   useQuery,
   useQueryClient,
+  type QueryClient,
 } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { refreshAddedCards } from "@/cards/api"
@@ -45,11 +46,17 @@ export function wordsPagePath(id: string): string {
 
 const wordQueueKey = (sourceId: string) => ["word-queue", sourceId]
 
-/** Of the decisions on the words of a source while they are being saved. */
+/** Of the decisions on the words of a source while they are being saved or forgotten. */
 const decisionsKey = (sourceId: string) => ["word-decisions", sourceId]
 
 const wordsUrl = (sourceId: string) =>
   `/api/word-triage?sourceId=${encodeURIComponent(sourceId)}`
+
+const decisionsUrl = (sourceId: string) =>
+  `/api/word-triage/decisions?sourceId=${encodeURIComponent(sourceId)}`
+
+const fetchWordQueue = (sourceId: string) =>
+  fetchApi<WaitingWord[]>(wordsUrl(sourceId))
 
 /**
  * The words that wait at the source `sourceId`, the next one first, asked for
@@ -61,12 +68,26 @@ export function useWordQueue(sourceId: string, enabled: boolean) {
   const isSaving = useIsMutating({ mutationKey: decisionsKey(sourceId) }) > 0
   return useQuery({
     queryKey: wordQueueKey(sourceId),
-    queryFn: () => fetchApi<WaitingWord[]>(wordsUrl(sourceId)),
+    queryFn: () => fetchWordQueue(sourceId),
     enabled: enabled && !isSaving,
     gcTime: 0,
     // What the learner is looking at must not change during a visit.
     staleTime: Infinity,
   })
+}
+
+/** Has the page of the source `sourceId` go on with `queue`, which the server has just answered. */
+async function replaceWordQueue(
+  queryClient: QueryClient,
+  sourceId: string,
+  queue: WaitingWord[]
+): Promise<void> {
+  const queryKey = wordQueueKey(sourceId)
+  // The page was left, and asks again when it is opened.
+  if (!queryClient.getQueryState(queryKey)) return
+  // A read still under way may answer with the words from before.
+  await queryClient.cancelQueries({ queryKey })
+  queryClient.setQueryData<WaitingWord[]>(queryKey, queue)
 }
 
 /**
@@ -76,7 +97,6 @@ export function useWordQueue(sourceId: string, enabled: boolean) {
  */
 export function useUploadWords(sourceId: string) {
   const queryClient = useQueryClient()
-  const queryKey = wordQueueKey(sourceId)
   return useMutation({
     mutationFn: (words: ListedWord[]) =>
       fetchApi<{ summary: UploadSummary; queue: WaitingWord[] }>(
@@ -92,11 +112,7 @@ export function useUploadWords(sourceId: string) {
       if (summary.toTriage === 0) {
         toast.info("No new words to triage in this file", notice)
       }
-      // The page was left, and asks again when it is opened.
-      if (!queryClient.getQueryState(queryKey)) return
-      // A read still under way may answer with the words from before.
-      await queryClient.cancelQueries({ queryKey })
-      queryClient.setQueryData<WaitingWord[]>(queryKey, queue)
+      await replaceWordQueue(queryClient, sourceId, queue)
     },
     onError: () => {
       toast.error("Could not stage the word list", notice)
@@ -115,14 +131,11 @@ export function useSaveDecision(sourceId: string) {
     mutationKey: decisionsKey(sourceId),
     scope: { id: `word-decisions-${sourceId}` },
     mutationFn: (decided: { wordId: number; decision: Decision }) =>
-      fetchApi<void>(
-        `/api/word-triage/decisions?sourceId=${encodeURIComponent(sourceId)}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(decided),
-        }
-      ),
+      fetchApi<void>(decisionsUrl(sourceId), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(decided),
+      }),
     onSuccess: (_, { decision }) => {
       // Not awaited, so the next decision is saved meanwhile.
       if (decision === "KNOWN") {
@@ -132,6 +145,36 @@ export function useSaveDecision(sourceId: string) {
         // Has the Sources page's list read again, too.
         void refreshAddedCards(queryClient, sourceId)
       }
+    },
+  })
+}
+
+/**
+ * Goes on from the decisions on the words of the source `sourceId`, once none is
+ * being saved. With unsaved ones it only brings back the words that wait, if any.
+ * Otherwise it finishes the triage, which forgets the decisions. Either way
+ * `useWordQueue` then has the words that wait now.
+ */
+export function useImportAnother(sourceId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationKey: decisionsKey(sourceId),
+    mutationFn: async ({ hasUnsaved }: { hasUnsaved: boolean }) => {
+      if (hasUnsaved) {
+        const queue = await fetchWordQueue(sourceId)
+        if (queue.length > 0) return { queue, isFinished: false }
+      }
+      const queue = await fetchApi<WaitingWord[]>(decisionsUrl(sourceId), {
+        method: "DELETE",
+      })
+      return { queue, isFinished: true }
+    },
+    onSuccess: async ({ queue }) => {
+      void refreshSources(queryClient)
+      await replaceWordQueue(queryClient, sourceId, queue)
+    },
+    onError: () => {
+      toast.error("Could not clear the import queue", notice)
     },
   })
 }
