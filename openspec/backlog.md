@@ -349,11 +349,11 @@ More control over images and audio, and hearing cards while studying.
 - [x] **F98 `word-triage` (new)** - Word list sources: the learner uploads a word frequency list and sees what needs deciding.
   - Scope: Word Triage source type (vocabulary only); "Import Words" only there; schema validation; summary of words in file, to triage, already known, already with cards in this source or its group and duplicates; the source switcher on the page viewer and the JSON page opens the "Import Words" page of such a source.
   - Notes: Depends on: F45, F44, F94.
-- [ ] **F99 `word-triage` (extend)** - Decide word by word.
+- [~] **F99 `word-triage` (extend)** - Decide word by word.
   - Scope: swipe deck showing lemma and example, flipping to article, gender colour, word type and count; "I know this" adds a known word, "Learn it" creates a draft card with a Hungarian translation; keyboard shortcuts; a failed save keeps the word.
   - Notes: Depends on: F98, F50.
 - [ ] **F100 `word-triage` (extend)** - Undo and resume.
-  - Scope: undo the last decision (removing its known word or still-draft card); "N to triage" on the sources page resumes; finishing clears the queue.
+  - Scope: undo the last decision (removing its known word or still-draft card); "N to triage" on the sources page resumes, with the counts of earlier decisions and the progress kept; finishing clears the queue.
   - Notes: Depends on: F99, F42.
 
 ## Milestone 11 - Listening to stories
