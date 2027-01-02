@@ -3,7 +3,6 @@ import { expect, test } from "vitest";
 import { getAccessToken, getReaderAccessToken } from "../auth.ts";
 import {
   createPdfSource,
-  createSource,
   createWaitingWords,
   getSource,
   pdfSettings,
@@ -12,6 +11,7 @@ import {
 } from "../db.ts";
 import { pdfSaying } from "../pdf-making.ts";
 import { pod, restart } from "../pod.ts";
+import { createWordTriage, createWordTriageA1 } from "../word-triage.ts";
 
 const day = 24 * 60 * 60 * 1000;
 
@@ -57,12 +57,8 @@ const changeWordTriageA1 = (changed: Record<string, unknown>) =>
 const findWords = (sourceId: string, token?: string | Promise<string>) =>
   sendFromApp("GET", `word-triage?${new URLSearchParams({ sourceId })}`, { token });
 
-/** Adds a word triage source at the level A1. */
-const createWordTriage = (id: string, name: string) =>
-  createSource({ id, name, languageLevel: "A1", sourceType: "WORD_TRIAGE", cardTypes: "VOCABULARY" });
-
 test("accepts vocabulary cards only", async () => {
-  await createWordTriage("word-triage-a1", "Word Triage A1");
+  await createWordTriageA1();
   const before = await getSource("word-triage-a1");
 
   for (const cardTypes of [["SPEECH"], ["VOCABULARY", "SPEECH"]]) {
@@ -98,7 +94,7 @@ test("has no pages and no typing practice", async () => {
 });
 
 test("refuses both without permission to create decks", async () => {
-  await createWordTriage("word-triage-a1", "Word Triage A1");
+  await createWordTriageA1();
   await createWaitingWords("word-triage-a1", [{ word: "sehen" }]);
 
   const refused = await findWords("word-triage-a1", getReaderAccessToken());

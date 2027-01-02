@@ -1,0 +1,122 @@
+import type { ReactNode } from "react"
+import { AppLink, NavLink } from "@/components/nav-link"
+import { Button } from "@/components/ui/button"
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "@/components/ui/empty"
+import { Spinner } from "@/components/ui/spinner"
+import { pageTitle } from "@/lib/title"
+import { useSource } from "@/sources/api"
+import { useWordQueue } from "./api"
+
+/** The Import Words page of a source: the word to decide on next. */
+export function WordTriagePage({ sourceId }: { sourceId: string }) {
+  const source = useSource(sourceId)
+  const isWordTriage = source.data?.sourceType === "WORD_TRIAGE"
+  // Asked for an unknown source, too: the refusal is reported like any failure.
+  const queue = useWordQueue(sourceId, isWordTriage || source.data === null)
+
+  function loadAgain() {
+    void source.refetch()
+    // Without the source it is not known yet whether it has a queue.
+    if (source.data !== undefined) void queue.refetch()
+  }
+
+  function content(): ReactNode {
+    if (source.data && !isWordTriage) return <NotAvailable />
+    if (queue.data) {
+      const { next, remaining } = queue.data
+      return next && <NextWord {...next} remaining={remaining} />
+    }
+    if (source.isLoadingError || queue.isLoadingError) {
+      return <LoadingFailed onTryAgain={loadAgain} />
+    }
+    return (
+      <Spinner aria-label="Loading word queue" className="size-6 self-center" />
+    )
+  }
+
+  return (
+    <section className="flex flex-col gap-6">
+      <title>{pageTitle("Word Triage")}</title>
+      <AppLink
+        href="/sources"
+        className="self-start rounded-lg text-sm font-medium text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+      >
+        Back to sources
+      </AppLink>
+      <header className="flex flex-col gap-1">
+        <h1 className="font-heading text-2xl font-semibold text-strong-foreground">
+          Word triage
+        </h1>
+        {/* Until the source is read, and for an unknown one, the identifier stands in. */}
+        <p className="wrap-anywhere text-muted-foreground">
+          {source.data?.name ?? sourceId}
+        </p>
+      </header>
+      {content()}
+    </section>
+  )
+}
+
+function NextWord({
+  lemma,
+  sentence,
+  remaining,
+}: {
+  lemma: string
+  sentence: string | null
+  remaining: number
+}) {
+  return (
+    <div className="flex flex-col gap-3 rounded-xl border bg-card p-4 text-center text-card-foreground sm:p-6">
+      <h2
+        lang="de"
+        className="font-heading text-2xl font-semibold wrap-anywhere text-strong-foreground"
+      >
+        {lemma}
+      </h2>
+      {sentence !== null && (
+        <p lang="de" className="wrap-anywhere">
+          {sentence}
+        </p>
+      )}
+      <p className="text-sm text-muted-foreground">Remaining: {remaining}</p>
+    </div>
+  )
+}
+
+function NotAvailable() {
+  return (
+    <Empty>
+      <EmptyHeader>
+        <EmptyTitle>Word triage is not available here</EmptyTitle>
+        <EmptyDescription>
+          Only word triage sources can import a word list.
+        </EmptyDescription>
+      </EmptyHeader>
+      <EmptyContent>
+        <NavLink href="/sources" current={false}>
+          Back to sources
+        </NavLink>
+      </EmptyContent>
+    </Empty>
+  )
+}
+
+function LoadingFailed({ onTryAgain }: { onTryAgain: () => void }) {
+  return (
+    <Empty>
+      <EmptyHeader>
+        <EmptyTitle>Could not load the word queue</EmptyTitle>
+      </EmptyHeader>
+      <EmptyContent>
+        <Button onClick={onTryAgain}>Try again</Button>
+      </EmptyContent>
+    </Empty>
+  )
+}

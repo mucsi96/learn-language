@@ -34,6 +34,7 @@ import { StudyPage } from "@/study/StudyPage"
 import { StudyPomodoro } from "@/study/StudyPomodoro"
 import { TurnSlotProvider } from "@/study/turn"
 import { useUsageTelemetry } from "@/usage/telemetry"
+import { WordTriagePage } from "@/word-triage/WordTriagePage"
 
 /**
  * The header above the current page, clear of the areas the device keeps for
@@ -177,6 +178,10 @@ function page(
   const cardsPageOf = sourceIdIn(pathname, "cards")
   if (cardsPageOf !== null) {
     return <CardsPage key={cardsPageOf} sourceId={cardsPageOf} />
+  }
+  const wordsPageOf = sourceIdIn(pathname, "words")
+  if (wordsPageOf !== null) {
+    return <WordTriagePage key={wordsPageOf} sourceId={wordsPageOf} />
   }
   const sourcePage = sourcePageIn(pathname)
   if (sourcePage !== null) {

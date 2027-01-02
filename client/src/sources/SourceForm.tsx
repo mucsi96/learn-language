@@ -71,6 +71,11 @@ const sourceTypes: Record<SourceType, { label: string; content?: string }> = {
     content:
       "Cards are added when you look up words in this book on your e-reader.",
   },
+  WORD_TRIAGE: {
+    label: "Word Triage",
+    content:
+      "Cards are added by importing a word list JSON after creating the source.",
+  },
 }
 
 /** What a new source is made of: its type, with the chosen file of a PDF source. */

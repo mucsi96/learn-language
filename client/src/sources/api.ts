@@ -36,9 +36,10 @@ export type CardCounts = {
 
 /**
  * Where a source's cards come from: imported as JSON, looked up in a book on an
- * e-reader, the pages of a PDF, or page images.
+ * e-reader, the pages of a PDF, page images, or uploaded lists of words.
  */
-export type SourceType = "JSON" | "EBOOK_DICTIONARY" | "PDF" | "IMAGES"
+export type SourceType =
+  "JSON" | "EBOOK_DICTIONARY" | "PDF" | "IMAGES" | "WORD_TRIAGE"
 
 /** The types of sources whose pages the page viewer shows. */
 type PagedSourceType = "PDF" | "IMAGES"
