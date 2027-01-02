@@ -178,6 +178,10 @@ export function isImageFile(file: File): boolean {
   return /\.(png|jpe?g|gif|webp)$/i.test(file.name)
 }
 
+/** What the learner is told about a file that is not an `isImageFile`. */
+export const onlyImageFiles =
+  "Only image files (PNG, JPG, JPEG, GIF, WEBP) are allowed"
+
 /**
  * Uploads a PDF for a source to be added with its file name. It replaces the
  * PDF uploaded before under the same name, if any, whose areas are then

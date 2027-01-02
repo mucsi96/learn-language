@@ -27,12 +27,13 @@ import {
   createGrammarCollectionA1,
   createPhotoGrammarA1,
   discardPhoto,
+  failPhotoRequests,
   howManyCards,
   page1Of,
   photo,
   photoField,
 } from "../photo-grammar.ts";
-import { encodedAs, largePicture, redPicture, yellowPicture } from "../pictures.ts";
+import { bluePicture, encodedAs, largePicture, paddedTo, redPicture, yellowPicture } from "../pictures.ts";
 import {
   cardTypeChoice,
   nextPage,
@@ -46,6 +47,7 @@ import {
 const grammarA1 = page1Of("grammar-a1");
 const eins = { fileName: "eins.png", data: redPicture.png };
 const lessonPhoto = { fileName: "photo-grammar-lesson.png", data: yellowPicture.png };
+const photoReady = "Photo ready - open this source on your computer to create cards";
 
 test("other sources offer no photo", async ({ page }) => {
   await createGoetheA1();
@@ -100,9 +102,7 @@ test("a captured photo waits and is no page image", async ({ page }) => {
   await capturePhoto(page, lessonPhoto);
 
   const ready = notifications(page).getByRole("listitem");
-  await expect(
-    ready.getByText("Photo ready - open this source on your computer to create cards", { exact: true }),
-  ).toBeVisible();
+  await expect(ready.getByText(photoReady, { exact: true })).toBeVisible();
   await expect(photo(page)).toBeVisible();
   expect(await pictureColor(photo(page))).toBe(yellowPicture.color);
   expect(await pendingPhotos("grammar-a1")).toMatchObject([{ contentType: "image/png", data: lessonPhoto.data }]);
@@ -136,6 +136,70 @@ test("offers no other photo while one is uploaded", async ({ page }) => {
 
   await expect(capturePhotoButton(page)).toBeEnabled();
   await expect(photo(page)).toBeVisible();
+});
+
+test("rejects a file that is not a picture", async ({ page }) => {
+  await createGrammarCollectionA1();
+  await page.goto(grammarA1);
+  const uploads: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "PUT") uploads.push(request.url());
+  });
+
+  await capturePhoto(page, { fileName: "notes.txt", data: Buffer.from("Hausaufgaben") });
+
+  // A failed request would be introduced by "An error occurred.".
+  await expect(notifications(page).getByRole("listitem")).toHaveText(
+    /^Only image files \(PNG, JPG, JPEG, GIF, WEBP\) are allowed\s*Dismiss$/,
+  );
+  await expect(capturePhotoButton(page)).toBeEnabled();
+  await expect(banner(page)).toHaveCount(0);
+  expect(uploads).toEqual([]);
+  expect(await pendingPhotos("grammar-a1")).toEqual([]);
+});
+
+test("refuses 11 MB and takes 9 MB", async ({ page }) => {
+  await createGrammarCollectionA1();
+  const jpeg = await encodedAs(page, "image/jpeg", largePicture.png);
+  await page.goto(grammarA1);
+
+  await capturePhoto(page, { fileName: "gross.jpg", data: paddedTo(11 * 1024 * 1024, jpeg) });
+
+  await expect(notifications(page).getByRole("listitem")).toHaveText(
+    /^An error occurred\.\s*Photo must be under 10 MB$/,
+  );
+  await expect(capturePhotoButton(page)).toBeEnabled();
+  await expect(banner(page)).toHaveCount(0);
+  expect(await pendingPhotos("grammar-a1")).toEqual([]);
+
+  await capturePhoto(page, { fileName: "foto.jpg", data: paddedTo(9 * 1024 * 1024, jpeg) });
+
+  await expect(photo(page)).toBeVisible();
+});
+
+test("a failed upload keeps the photo before and can be tried again", async ({ page }) => {
+  const blau = { fileName: "blau.png", data: bluePicture.png };
+  await createPhotoGrammarA1({ photo: { fileName: "rot.png", data: redPicture.png } });
+  await page.goto(grammarA1);
+  await expect(photo(page)).toBeVisible();
+  const letUploadSucceed = await failPhotoRequests(page, "PUT");
+
+  await capturePhoto(page, blau);
+
+  await expect(notifications(page).getByRole("listitem")).toHaveText(/^An error occurred\.\s*Service unavailable$/);
+  await expect(capturePhotoButton(page)).toBeEnabled();
+  await expect(photo(page)).toBeVisible();
+  expect(await pictureColor(photo(page))).toBe(redPicture.color);
+  // Browsers report no choice of the file that the field already has.
+  await expect(photoField(page)).toHaveValue("");
+
+  await letUploadSucceed();
+  await capturePhoto(page, blau);
+
+  await expect(notifications(page).getByText(photoReady, { exact: true })).toBeVisible();
+  // Available again once the banner follows.
+  await expect(capturePhotoButton(page)).toBeEnabled();
+  expect(await pictureColor(photo(page))).toBe(bluePicture.color);
 });
 
 test("the controls fit a phone screen", async ({ page }) => {

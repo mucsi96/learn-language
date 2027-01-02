@@ -6,7 +6,7 @@ import { reportFailure } from "@/lib/query-client"
 import { usePendingPhoto } from "@/photo-grammar/api"
 import { CapturePhotoButton } from "@/photo-grammar/CapturePhotoButton"
 import { PendingPhotoBanner } from "@/photo-grammar/PendingPhotoBanner"
-import { isImageFile, type SourceDetails } from "@/sources/api"
+import { isImageFile, onlyImageFiles, type SourceDetails } from "@/sources/api"
 import {
   sourcePagePath,
   useAddPageImage,
@@ -185,7 +185,7 @@ export function ImagePageViewer({
             isUploading={upload.isPending}
             problem={
               rejected
-                ? "Only image files (PNG, JPG, JPEG, GIF, WEBP) are allowed"
+                ? onlyImageFiles
                 : upload.isError
                   ? "Upload failed"
                   : null
