@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import {
+  type QueryClient,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query"
 import { fetchApi } from "@/lib/api"
 
 /** A German word the learner already knows, in lowercase. */
@@ -9,6 +14,11 @@ export type KnownWord = {
 }
 
 const knownWordsKey = ["known-words"]
+
+/** Has the known words read again where they are shown, after something else added to them. */
+export function refreshKnownWords(queryClient: QueryClient): Promise<void> {
+  return queryClient.invalidateQueries({ queryKey: knownWordsKey })
+}
 
 /** Every known word, in alphabetical order with ß and umlauts after z. */
 export function useKnownWords() {
