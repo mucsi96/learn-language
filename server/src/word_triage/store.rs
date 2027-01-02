@@ -154,25 +154,59 @@ pub async fn find(
         .optional()
 }
 
-/// Remembers the `decision` on the word `word_id` if it waits at the source `source_id`, and
-/// returns the word.
+/// Remembers the `decision` on the word `word_id`, and for a known word whether the decision
+/// added it to the known words.
 pub async fn decide(
+    conn: &mut AsyncPgConnection,
+    word_id: i32,
+    decision: Decision,
+    known_word_created: Option<bool>,
+) -> diesel::QueryResult<()> {
+    diesel::update(word_import_candidates::table.find(word_id))
+        .set((
+            word_import_candidates::status.eq(decision.as_str()),
+            word_import_candidates::known_word_created.eq(known_word_created),
+        ))
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// The word `word_id`, and whether the decision on it added it to the known words, if it
+/// waits at the source `source_id` or was decided there as known.
+pub async fn find_undoable(
     conn: &mut AsyncPgConnection,
     source_id: &str,
     word_id: i32,
-    decision: Decision,
     now: NaiveDateTime,
-) -> diesel::QueryResult<Option<String>> {
-    diesel::update(
-        word_import_candidates::table
-            .find(word_id)
-            .filter(waits_at(source_id, now)),
-    )
-    .set(word_import_candidates::status.eq(decision.as_str()))
-    .returning(word_import_candidates::lemma)
-    .get_result(conn)
-    .await
-    .optional()
+) -> diesel::QueryResult<Option<(String, Option<bool>)>> {
+    word_import_candidates::table
+        .find(word_id)
+        .filter(word_import_candidates::source_id.eq(source_id))
+        .filter(is_remembered(now))
+        .filter(word_import_candidates::status.ne(Decision::Learn.as_str()))
+        .select((
+            word_import_candidates::lemma,
+            word_import_candidates::known_word_created,
+        ))
+        .first(conn)
+        .await
+        .optional()
+}
+
+/// Has the word `word_id` wait again, without a decision.
+pub async fn forget_decision(
+    conn: &mut AsyncPgConnection,
+    word_id: i32,
+) -> diesel::QueryResult<()> {
+    diesel::update(word_import_candidates::table.find(word_id))
+        .set((
+            word_import_candidates::status.eq(PENDING),
+            word_import_candidates::known_word_created.eq(None::<bool>),
+        ))
+        .execute(conn)
+        .await?;
+    Ok(())
 }
 
 /// Deletes the words of the source `source_id` that the learner has decided on.

@@ -1,4 +1,4 @@
-use diesel::{QueryDsl, SelectableHelper};
+use diesel::{ExpressionMethods, QueryDsl, SelectableHelper};
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 
 use super::{KnownWord, NewWord};
@@ -47,6 +47,17 @@ pub(super) async fn add(
 /// Deletes the word `id`, if there is one.
 pub async fn delete(conn: &mut AsyncPgConnection, id: i32) -> diesel::QueryResult<()> {
     diesel::delete(known_words::table.find(id))
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// Deletes the German word `word` as it is stored, if it is known.
+pub(super) async fn delete_word(
+    conn: &mut AsyncPgConnection,
+    word: &str,
+) -> diesel::QueryResult<()> {
+    diesel::delete(known_words::table.filter(known_words::word.eq(word)))
         .execute(conn)
         .await?;
     Ok(())
