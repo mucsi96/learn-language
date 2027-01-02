@@ -125,7 +125,7 @@ How the less obvious ones are tested:
 
 Changed tests in `preparing`: "an interrupted preparation starts again" is deleted, as the new test of a restart takes its place, and "a noun needs an article" expects the kept text without words.
 
-Tests that restart the server take longer than 5 seconds. They are the four whose scenario is about a start of the product.
+Tests that restart the server take longer than 5 seconds. They are the three whose scenario has the product start: the interruption, the two tabs and the first one of changed rules.
 
 ## Risks / Trade-offs
 
@@ -137,7 +137,7 @@ Tests that restart the server take longer than 5 seconds. They are the four whos
 
 ## Migration Plan
 
-The migration only adds a column with a default and runs at the start, as all do. Going back to the version before needs no step: it ignores the column and words-less `preparation` of stories that are not prepared. No setting and no secret is needed in production.
+The migration only adds a column with a default and runs at the start, as all do. The version before ignores the column, but it cannot show a story that has a kept text and no words: going back to it needs `UPDATE content_items SET preparation = NULL WHERE status <> 'prepared'`, after which those texts are read again. While an update is rolled out, the page of such a story may show "Content could not be retrieved." for a moment. No setting and no secret is needed in production.
 
 ## Open questions
 
