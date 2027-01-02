@@ -1,5 +1,11 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import {
+  useIsMutating,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query"
 import { toast } from "sonner"
+import { refreshKnownWords } from "@/known-words/api"
 import { fetchApi } from "@/lib/api"
 import { notice } from "@/lib/notice"
 import type { ListedWord } from "./word-list"
@@ -18,6 +24,9 @@ export type WaitingWord = {
   sentence: string | null
 }
 
+/** What the learner decides about a waiting word: they know it already. */
+export type Decision = "KNOWN"
+
 /** What became of the words of an uploaded list; each counts once. */
 export type UploadSummary = {
   inFile: number
@@ -34,19 +43,24 @@ export function wordsPagePath(id: string): string {
 
 const wordQueueKey = (sourceId: string) => ["word-queue", sourceId]
 
+/** Of the decisions on the words of a source while they are being saved. */
+const decisionsKey = (sourceId: string) => ["word-decisions", sourceId]
+
 const wordsUrl = (sourceId: string) =>
   `/api/word-triage?sourceId=${encodeURIComponent(sourceId)}`
 
 /**
  * The words that wait at the source `sourceId`, the next one first, asked for
  * once `enabled`. Asked afresh on every visit, so the page never starts with a
- * word from an earlier one.
+ * word from an earlier one. Decisions from an earlier visit that are still being
+ * saved are waited for, as their words would seem to be undecided.
  */
 export function useWordQueue(sourceId: string, enabled: boolean) {
+  const isSaving = useIsMutating({ mutationKey: decisionsKey(sourceId) }) > 0
   return useQuery({
     queryKey: wordQueueKey(sourceId),
     queryFn: () => fetchApi<WaitingWord[]>(wordsUrl(sourceId)),
-    enabled,
+    enabled: enabled && !isSaving,
     gcTime: 0,
     // What the learner is looking at must not change during a visit.
     staleTime: Infinity,
@@ -83,6 +97,32 @@ export function useUploadWords(sourceId: string) {
     },
     onError: () => {
       toast.error("Could not stage the word list", notice)
+    },
+  })
+}
+
+/**
+ * Saves a decision on a word that waits at the source `sourceId`. Decisions are
+ * saved one after another in the order they were made, also after the page was
+ * left.
+ */
+export function useSaveDecision(sourceId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationKey: decisionsKey(sourceId),
+    scope: { id: `word-decisions-${sourceId}` },
+    mutationFn: (decided: { wordId: number; decision: Decision }) =>
+      fetchApi<void>(
+        `/api/word-triage/decisions?sourceId=${encodeURIComponent(sourceId)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(decided),
+        }
+      ),
+    onSuccess: () => {
+      // Not awaited, so the next decision is saved meanwhile.
+      void refreshKnownWords(queryClient)
     },
   })
 }

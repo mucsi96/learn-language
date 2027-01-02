@@ -11,18 +11,14 @@ import {
 import { Spinner } from "@/components/ui/spinner"
 import { pageTitle } from "@/lib/title"
 import { useSource } from "@/sources/api"
-import {
-  type UploadSummary,
-  useUploadWords,
-  useWordQueue,
-  type WaitingWord,
-} from "./api"
+import { type UploadSummary, useUploadWords, useWordQueue } from "./api"
+import { TriageDeck } from "./TriageDeck"
 import type { ListedWord } from "./word-list"
 import { WordListDropzone } from "./WordListDropzone"
 
 /**
- * The Import Words page of a source: the word to decide on next, or while none
- * waits a place to upload a word list.
+ * The Import Words page of a source: the words to decide on, or when none waits
+ * a place to upload a word list.
  */
 export function WordTriagePage({ sourceId }: { sourceId: string }) {
   const source = useSource(sourceId)
@@ -48,8 +44,9 @@ export function WordTriagePage({ sourceId }: { sourceId: string }) {
   function content(): ReactNode {
     if (source.data && !isWordTriage) return <NotAvailable />
     if (queue.data) {
-      const next = queue.data.at(0)
-      if (next) return <NextWord word={next} remaining={queue.data.length} />
+      if (queue.data.length) {
+        return <TriageDeck sourceId={sourceId} words={queue.data} />
+      }
       return (
         <WordListDropzone
           // The summary of the file before would seem to be about this one.
@@ -105,31 +102,6 @@ const summaryText = (summary: UploadSummary) =>
     `${summary.withCards} already have cards`,
     `${summary.duplicates} duplicates`,
   ].join(" · ")
-
-function NextWord({
-  word: { lemma, sentence },
-  remaining,
-}: {
-  word: WaitingWord
-  remaining: number
-}) {
-  return (
-    <div className="flex flex-col gap-3 rounded-xl border bg-card p-4 text-center text-card-foreground sm:p-6">
-      <h2
-        lang="de"
-        className="font-heading text-2xl font-semibold wrap-anywhere text-strong-foreground"
-      >
-        {lemma}
-      </h2>
-      {sentence !== null && (
-        <p lang="de" className="wrap-anywhere">
-          {sentence}
-        </p>
-      )}
-      <p className="text-sm text-muted-foreground">Remaining: {remaining}</p>
-    </div>
-  )
-}
 
 function NotAvailable() {
   return (

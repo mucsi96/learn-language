@@ -31,6 +31,36 @@ export const mainHeading = (page: Page, name: string) => page.getByRole("heading
 export const subheading = (page: Page, name: string) => page.getByRole("heading", { level: 2, name, exact: true });
 export const remaining = (page: Page, count: number) => page.getByText(`Remaining: ${count}`, { exact: true });
 
+/** The number of words decided as known since the page was opened. */
+export const known = (page: Page, count: number) => page.getByText(`Known: ${count}`, { exact: true });
+/** How many of all decided and remaining words are decided, in percent. */
+export const progress = (page: Page) => page.getByRole("progressbar", { name: "Triage progress", exact: true });
+export const knowButton = (page: Page) => page.getByRole("button", { name: "I know this word", exact: true });
+
+export const savingDecisions = (page: Page) => page.getByText("Saving decisions…", { exact: true });
+export const allSaved = (page: Page) => page.getByText("All decisions saved", { exact: true });
+export const unsaved = (page: Page, count: number) =>
+  page.getByRole("status").filter({ hasText: new RegExp(`^Unsaved decisions: ${count}$`) });
+
+/** The address at which decisions on words are saved, for `page.route` and `holdBack`. */
+export const decisionsUrl = "**/api/word-triage/decisions?*";
+
+/** Makes saving the next decision fail with the reason "Service unavailable". */
+export const failDecision = (page: Page) =>
+  page.route(decisionsUrl, (route) => route.fulfill({ status: 503, json: { error: "Service unavailable" } }), {
+    times: 1,
+  });
+
+/** The app's notifications that something failed. */
+export const failures = (page: Page) =>
+  page
+    .getByRole("region", { name: /^Notifications/ })
+    .getByRole("listitem")
+    .filter({ hasText: /^An error occurred\./ });
+
+/** The heading that follows the last decision. */
+export const completeHeading = (page: Page) => subheading(page, "Triage complete");
+
 /** The heading of the area for a word list, which shows while no words wait. */
 export const dropHeading = (page: Page) => subheading(page, "Drop a word list");
 export const dropArea = (page: Page) => page.getByRole("region", { name: "Drop a word list", exact: true });
