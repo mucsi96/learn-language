@@ -3,11 +3,20 @@ import { AppLink } from "@/components/nav-link"
 import { Spinner } from "@/components/ui/spinner"
 import { germanOrder } from "@/lib/sorting"
 import { useSource } from "@/sources/api"
-import { storiesPagePath, useStory, type Story, type StoryWord } from "./api"
-import { ReadingFailed } from "./ReadingFailed"
+import {
+  storiesPagePath,
+  useRetryPreparation,
+  useStory,
+  type Story,
+  type StoryWord,
+} from "./api"
+import { FailureAlert } from "./FailureAlert"
 import { StoriesFrame } from "./StoriesFrame"
 
-/** The page of one story of an audio collection: its words and its text. */
+/**
+ * The page of one story of an audio collection: its words and its text. Opening it
+ * has the story prepared, if it never was.
+ */
 export function StoryPage({
   sourceId,
   storyId,
@@ -28,9 +37,10 @@ export function StoryPage({
         />
       )
     }
-    if (!story.data) {
+    // Also when asking how far it is failed, while it is being prepared.
+    if (story.isError) {
       return (
-        <ReadingFailed
+        <FailureAlert
           message="Content could not be retrieved."
           onRetry={() => void story.refetch()}
         />
@@ -38,6 +48,7 @@ export function StoryPage({
     }
     return (
       <StoryContent
+        sourceId={sourceId}
         story={story.data}
         level={source.data?.languageLevel || "Level unavailable"}
       />
@@ -61,7 +72,15 @@ export function StoryPage({
   )
 }
 
-function StoryContent({ story, level }: { story: Story; level: string }) {
+function StoryContent({
+  sourceId,
+  story,
+  level,
+}: {
+  sourceId: string
+  story: Story
+  level: string
+}) {
   const headingId = useId()
 
   return (
@@ -76,13 +95,60 @@ function StoryContent({ story, level }: { story: Story; level: string }) {
         </h2>
         <p className="text-sm text-muted-foreground">{level}</p>
       </header>
+      {story.status === "preparing" && <Preparing />}
       {story.status === "prepared" && (
         <>
           <Transcript text={story.transcript} />
           <Vocabulary words={story.words} />
         </>
       )}
+      {story.status === "failed" && (
+        <PreparationFailed
+          sourceId={sourceId}
+          storyId={story.id}
+          reason={story.reason}
+        />
+      )}
     </article>
+  )
+}
+
+function Preparing() {
+  return (
+    <div
+      role="status"
+      aria-label="Preparing transcript and vocabulary"
+      className="flex flex-col items-center gap-3 rounded-xl border bg-card px-4 py-10 text-center text-card-foreground"
+    >
+      <Spinner role={undefined} aria-hidden className="size-6" />
+      <h3 className="font-heading font-semibold text-strong-foreground">
+        Preparing your story
+      </h3>
+      <p className="text-sm text-muted-foreground">
+        Checking the transcript and vocabulary before listening.
+      </p>
+    </div>
+  )
+}
+
+/** Says with the `reason` that the story could not be prepared, which the learner can have tried again. */
+function PreparationFailed({
+  sourceId,
+  storyId,
+  reason,
+}: {
+  sourceId: string
+  storyId: string
+  reason: string
+}) {
+  const retry = useRetryPreparation(sourceId, storyId)
+  return (
+    <FailureAlert
+      message={`Preparation failed: ${reason}`}
+      action="Retry preparation"
+      disabled={retry.isPending}
+      onRetry={() => retry.mutate()}
+    />
   )
 }
 

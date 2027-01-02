@@ -5,7 +5,7 @@ use serde::Deserialize;
 /// One or more folder names, each followed by "/", such as
 /// "stories/teil-2/". A name has only lower-case letters a-z and digits, in
 /// parts joined by single hyphens, so it can't lead out of the storage.
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(try_from = "String")]
 pub(crate) struct CollectionPath(String);
 

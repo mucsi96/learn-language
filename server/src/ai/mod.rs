@@ -64,6 +64,12 @@ pub enum AiError {
         provider: BillingProvider,
         source: reqwest::Error,
     },
+    /// The provider's own words tell the `reason`.
+    #[error("the AI provider refused the call: {reason}: {source}")]
+    Refused {
+        reason: String,
+        source: reqwest::Error,
+    },
     #[error("the AI provider did not answer the call: {0}")]
     Unanswered(#[from] reqwest::Error),
 }
@@ -73,7 +79,7 @@ pub enum AiError {
 pub fn billing_refusal(failure: &(dyn Error + Send + Sync + 'static)) -> Option<BillingProvider> {
     match failure.downcast_ref()? {
         AiError::Billing { provider, .. } => Some(*provider),
-        AiError::Unanswered(_) => None,
+        AiError::Refused { .. } | AiError::Unanswered(_) => None,
     }
 }
 
@@ -147,7 +153,13 @@ impl AiClient {
         // The status alone can tell the reason, so a body that cannot be read is no failure.
         let body = answer.json().await.unwrap_or_default();
         if !refusal::is_billing(provider, status, &body) {
-            return Err(source.into());
+            return Err(match refusal::message(provider, &body) {
+                Some(reason) => AiError::Refused {
+                    reason: reason.to_owned(),
+                    source,
+                },
+                None => source.into(),
+            });
         }
         provider_billing::remember(&self.pool, provider).await;
         Err(AiError::Billing { provider, source })

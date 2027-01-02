@@ -20,7 +20,7 @@ import {
   type ListedStory,
   type StoryStatus,
 } from "./api"
-import { ReadingFailed } from "./ReadingFailed"
+import { FailureAlert } from "./FailureAlert"
 import { StoriesFrame } from "./StoriesFrame"
 
 const statusTexts: Record<StoryStatus, string> = {
@@ -70,7 +70,7 @@ export function StoriesPage({ sourceId }: { sourceId: string }) {
     }
     if (!stories) {
       return (
-        <ReadingFailed
+        <FailureAlert
           message="Content discovery failed. Please retry."
           onRetry={readAgain}
         />

@@ -1,4 +1,4 @@
-//! Tells whether a provider refused a call for billing reasons.
+//! Tells why a provider refused a call, and whether for billing reasons.
 
 use std::iter;
 
@@ -129,6 +129,13 @@ pub fn is_billing(provider: BillingProvider, status: StatusCode, body: &Value) -
         .chain(quota_phrases)
         .chain(own_billing_phrases(provider))
         .any(|phrase| message.contains(phrase))
+}
+
+/// The message with which `provider` explains a refusal in the JSON `body` of its
+/// answer, if it has one.
+pub fn message(provider: BillingProvider, body: &Value) -> Option<&str> {
+    let (_, message) = reason(provider, body);
+    message.map(str::trim).filter(|message| !message.is_empty())
 }
 
 /// The codes and the message with which `provider` explains a refusal.

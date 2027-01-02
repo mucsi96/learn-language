@@ -26,6 +26,11 @@ pub struct Question {
 /// `ai::billing_refusal`.
 pub type Failure = Box<dyn Error + Send + Sync>;
 
+/// The model answered, but not what it was asked for.
+#[derive(Debug, thiserror::Error)]
+#[error("the answer is not what was asked for")]
+pub struct UnusableAnswer;
+
 /// Asks `model` and logs the call. Returns what `read` makes of the answer, which
 /// it gets as it is logged: `laid_out`. An answer it makes nothing of is logged
 /// with an empty response.
@@ -77,7 +82,7 @@ async fn answer_to_request<T>(
         time,
     )
     .await?;
-    content.ok_or_else(|| "the answer is not what was asked for".into())
+    content.ok_or_else(|| UnusableAnswer.into())
 }
 
 /// The answered `text` in the one layout answers are remembered in, so that they

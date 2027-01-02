@@ -62,6 +62,31 @@ pub(super) enum StorageError {
     TimedOut(#[from] Elapsed),
 }
 
+impl StorageError {
+    /// Why, as the learner reads it: what the storage gave as its reason, if it refused. It
+    /// never has the storage's address.
+    pub(super) fn reason(&self) -> String {
+        match self {
+            Self::Incomplete(_) => self.to_string(),
+            Self::Failed(error) => refusal_message(error).unwrap_or_else(|| UNANSWERED.into()),
+            Self::TimedOut(_) => UNANSWERED.into(),
+        }
+    }
+}
+
+const UNANSWERED: &str = "The story storage did not answer in time";
+
+/// What the storage said when it refused a request, if that is what `error` is. The lines
+/// after the first only identify the request.
+fn refusal_message(error: &azure_core::Error) -> Option<String> {
+    let refusal = azure_core::Error::from(error.kind().clone());
+    let message = azure_storage_blob::StorageError::try_from(refusal)
+        .ok()?
+        .message?;
+    let reason = message.lines().next()?.trim();
+    (!reason.is_empty()).then(|| reason.to_owned())
+}
+
 impl StoryStorage {
     pub fn new(settings: StorageSettings) -> azure_core::Result<Self> {
         let container = BlobContainerClient::new(settings.container, settings.credential, None)?;
@@ -100,13 +125,22 @@ impl StoryStorage {
         folder: &str,
         number: u16,
     ) -> Result<Story, StorageError> {
-        let text = self.text(collection, folder).await?;
+        let text = self.read_text(collection, folder).await?;
         let title = title(&text).ok_or_else(|| StorageError::Incomplete(folder.to_owned()))?;
         Ok(Story {
             folder: folder.to_owned(),
             number,
             title: title.to_owned(),
         })
+    }
+
+    /// The text of the story in `folder` of the collection, with its title.
+    pub(super) async fn text(
+        &self,
+        collection: &CollectionPath,
+        folder: &str,
+    ) -> Result<String, StorageError> {
+        Ok(timeout(self.timeout, self.read_text(collection, folder)).await??)
     }
 
     /// The names of all files below the folder `collection`, without that folder's.
@@ -129,8 +163,11 @@ impl StoryStorage {
             .collect())
     }
 
-    /// The text of the story in `folder`, with its title.
-    async fn text(&self, collection: &CollectionPath, folder: &str) -> azure_core::Result<String> {
+    async fn read_text(
+        &self,
+        collection: &CollectionPath,
+        folder: &str,
+    ) -> azure_core::Result<String> {
         let name = format!("{}{folder}/{TEXT}", collection.as_str());
         let file = self.container.blob_client(&name).download(None).await?;
         file.body.collect_string().await
@@ -177,9 +214,15 @@ fn title(text: &str) -> Option<&str> {
     (!title.is_empty()).then_some(title)
 }
 
+/// What a story's `text` tells after the line with its title, without surrounding blank
+/// space. Empty when nothing follows that line.
+pub(super) fn transcript(text: &str) -> &str {
+    text.split_once('\n').map_or("", |(_, story)| story.trim())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{story_folders, title};
+    use super::{story_folders, title, transcript};
 
     fn files(names: &[&str]) -> Vec<String> {
         names.iter().map(|name| (*name).to_owned()).collect()
@@ -266,6 +309,23 @@ mod tests {
             (" \t\r\nBrezel", None),
         ] {
             assert_eq!(title(text), expected, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn a_transcript_is_all_after_the_first_line() {
+        for (text, expected) in [
+            ("Brezel\n\nWir sehen ein Haus.", "Wir sehen ein Haus."),
+            (
+                "Brezel\r\n\r\n Wir sehen.\r\n\r\nEin Haus. \r\n",
+                "Wir sehen.\r\n\r\nEin Haus.",
+            ),
+            ("Brezel\nWir sehen ein Haus.", "Wir sehen ein Haus."),
+            ("Brezel\n \n", ""),
+            ("Brezel", ""),
+            ("", ""),
+        ] {
+            assert_eq!(transcript(text), expected, "{text:?}");
         }
     }
 }

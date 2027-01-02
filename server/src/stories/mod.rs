@@ -2,19 +2,26 @@
 //! product remembers what makes a story the same one again, and how far it is.
 
 use axum::extract::State;
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::{Json, Router};
+use diesel_async::AsyncPgConnection;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::AppState;
-use crate::auth::ReadDecks;
+use crate::ai::AiClient;
+use crate::auth::{CreateDeck, ReadDecks};
 use crate::db::{DbConn, DbPool};
 use crate::error::AppError;
+use crate::provider_billing::BillingProvider;
+use crate::sources::CollectionPath;
 use crate::{extract, sources};
 
+mod preparation;
+mod question;
 mod storage;
 mod store;
+mod vocabulary;
 
 use storage::StorageError;
 pub use storage::{StorageSettings, StoryStorage, TIMEOUT};
@@ -23,6 +30,7 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/stories", get(list))
         .route("/stories/{id}", get(read))
+        .route("/stories/{id}/preparation", post(prepare))
 }
 
 impl From<StorageError> for AppError {
@@ -78,6 +86,16 @@ struct Story {
     /// None until the story is prepared.
     #[serde(flatten)]
     preparation: Option<Preparation>,
+    #[serde(flatten)]
+    failure: Option<PreparationFailure>,
+}
+
+/// Why a story could not be prepared.
+#[derive(Serialize)]
+struct PreparationFailure {
+    reason: String,
+    /// Whether the model's provider refused for billing reasons.
+    billing: bool,
 }
 
 /// The stories that are in the collection's folder now, in no particular order.
@@ -118,7 +136,35 @@ async fn read(
     extract::Query(StoriesQuery { source_id }): extract::Query<StoriesQuery>,
 ) -> Result<Json<Story>, AppError> {
     let collection = sources::collection_path(&mut conn, &source_id).await?;
-    let story = store::find(&mut conn, &collection, id)
+    Ok(Json(story(&mut conn, &collection, id).await?))
+}
+
+/// Starts preparing a story of the collection, unless it is prepared or being prepared.
+/// Answers the story as it then is, without waiting for the preparation.
+async fn prepare(
+    _: CreateDeck,
+    DbConn(mut conn): DbConn,
+    State(pool): State<DbPool>,
+    State(ai): State<AiClient>,
+    State(storage): State<StoryStorage>,
+    extract::Path(id): extract::Path<Uuid>,
+    extract::Query(StoriesQuery { source_id }): extract::Query<StoriesQuery>,
+) -> Result<Json<Story>, AppError> {
+    let collection = sources::collection_path(&mut conn, &source_id).await?;
+    // `start` takes its connection itself, and none is kept while waiting for another.
+    drop(conn);
+    preparation::start(ai, pool.clone(), storage, collection.clone(), id).await?;
+    let mut conn = pool.get().await?;
+    Ok(Json(story(&mut conn, &collection, id).await?))
+}
+
+/// The story `id` of the `collection` as its page shows it.
+async fn story(
+    conn: &mut AsyncPgConnection,
+    collection: &CollectionPath,
+    id: Uuid,
+) -> Result<Story, AppError> {
+    let story = store::find(conn, collection, id)
         .await?
         .ok_or(AppError::NotFound)?;
     let preparation = story
@@ -126,10 +172,14 @@ async fn read(
         .map(serde_json::from_value)
         .transpose()
         .map_err(AppError::internal)?;
-    Ok(Json(Story {
+    Ok(Story {
         id,
         title: story.title,
         status: story.status,
         preparation,
-    }))
+        failure: story.error.map(|reason| PreparationFailure {
+            billing: BillingProvider::is_reason(&reason),
+            reason,
+        }),
+    })
 }
