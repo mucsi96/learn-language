@@ -667,8 +667,8 @@ export type StoryWord = {
   spellings: string[];
 };
 
-/** What was prepared for a story: its text without the title, and the words found in it. */
-export type StoryPreparation = { transcript: string; words: StoryWord[] };
+/** What was prepared for a story: its text without the title and, once it is prepared, the words found in it. */
+export type StoryPreparation = { transcript: string; words?: StoryWord[] };
 
 /**
  * Remembers a story as one that was listed before and is as far as `status` says, with what was prepared for it, if
@@ -700,7 +700,7 @@ export async function storedStories(): Promise<StoredStory[]> {
   return rows;
 }
 
-/** What was prepared for the one story with the title `title`; `null` until then. */
+/** What was prepared for the one story with the title `title`; `null` until its text was read. */
 export async function storedPreparation(title: string): Promise<StoryPreparation | null> {
   const { rows } = await pool.query<{ preparation: StoryPreparation | null }>(
     "SELECT preparation FROM learn_language.content_items WHERE descriptor->>'title' = $1",

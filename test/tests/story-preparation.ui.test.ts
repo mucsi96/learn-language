@@ -25,16 +25,20 @@ import {
   addCollection,
   backToStories,
   chooseStories,
+  createBrezel,
   createDeutschLernen,
   createOtherStories,
   createPreparedStory,
   deutschLernen,
   enableGptForStories,
+  expectHausAndSehen,
   foundWords,
+  openBrezel,
   preparationFailed,
   preparing,
   refreshCatalogue,
   retryPreparation,
+  storeBrezel,
   storeGutesHaus,
   storiesPage,
   storyHeading,
@@ -45,22 +49,7 @@ import {
   storyWords,
   transcript,
 } from "../stories.ts";
-import { refuseStorageAccess, storeFiles, storyFiles } from "../story-storage.ts";
-
-/** Makes `text` the whole text of the story "Brezel", with its title. */
-const storeBrezel = (text: string) => storeFiles(...storyFiles(`${deutschLernen.collectionPath}209-brezel/`, text));
-
-/** Adds "Deutsch lernen durch Hören A1–A2" with the story "Brezel", which tells `text` and was never prepared. */
-async function createBrezel(text = transcript): Promise<void> {
-  await createDeutschLernen();
-  await storeBrezel(`Brezel\n\n${text}`);
-}
-
-/** Opens "Brezel" from the Stories page of its source. */
-async function openBrezel(page: Page): Promise<void> {
-  await page.goto(storiesPage(deutschLernen.id));
-  await storyLink(page, "Brezel").click();
-}
+import { refuseStorageAccess } from "../story-storage.ts";
 
 /** Opens "Brezel" and returns the one question that preparing it asked. */
 async function askedAboutBrezel(page: Page): Promise<string> {
@@ -72,12 +61,6 @@ async function askedAboutBrezel(page: Page): Promise<string> {
   expect(requests).toHaveLength(1);
   return requests[0].prompt;
 }
-
-/** Checks that exactly the words "Haus" and "sehen" are shown, each with its sentence. */
-const expectHausAndSehen = (page: Page) =>
-  expect(storyWords(page)).toHaveText(["Haus Wir sehen ein Haus.", "sehen Wir sehen ein Haus."], {
-    useInnerText: true,
-  });
 
 /** Checks that preparing the story failed for this `reason`, and that the page shows no word. */
 async function expectFailure(page: Page, reason: string): Promise<void> {
@@ -381,7 +364,8 @@ test("a noun needs an article", async ({ page }) => {
   await openBrezel(page);
 
   await expectFailure(page, "Noun is missing a valid definite article: Haus");
-  expect(await storedPreparation("Brezel")).toBeNull();
+  // The text stays for the next attempt.
+  expect(await storedPreparation("Brezel")).toEqual({ transcript });
 });
 
 test("a sentence has to be in the story", async ({ page }) => {
