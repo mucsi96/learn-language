@@ -11,14 +11,19 @@ import {
 import { Spinner } from "@/components/ui/spinner"
 import { pageTitle } from "@/lib/title"
 import { useSource } from "@/sources/api"
-import { useWordQueue } from "./api"
+import { type UploadSummary, useUploadWords, useWordQueue } from "./api"
+import { WordListDropzone } from "./WordListDropzone"
 
-/** The Import Words page of a source: the word to decide on next. */
+/**
+ * The Import Words page of a source: the word to decide on next, or while none
+ * waits a place to upload a word list.
+ */
 export function WordTriagePage({ sourceId }: { sourceId: string }) {
   const source = useSource(sourceId)
   const isWordTriage = source.data?.sourceType === "WORD_TRIAGE"
   // Asked for an unknown source, too: the refusal is reported like any failure.
   const queue = useWordQueue(sourceId, isWordTriage || source.data === null)
+  const upload = useUploadWords(sourceId)
 
   function loadAgain() {
     void source.refetch()
@@ -30,7 +35,13 @@ export function WordTriagePage({ sourceId }: { sourceId: string }) {
     if (source.data && !isWordTriage) return <NotAvailable />
     if (queue.data) {
       const { next, remaining } = queue.data
-      return next && <NextWord {...next} remaining={remaining} />
+      if (next) return <NextWord {...next} remaining={remaining} />
+      return (
+        <WordListDropzone
+          isUploading={upload.isPending}
+          onUpload={(words) => upload.mutate(words)}
+        />
+      )
     }
     if (source.isLoadingError || queue.isLoadingError) {
       return <LoadingFailed onTryAgain={loadAgain} />
@@ -58,10 +69,27 @@ export function WordTriagePage({ sourceId }: { sourceId: string }) {
           {source.data?.name ?? sourceId}
         </p>
       </header>
+      {/* Always there, as screen readers announce only what changes in it. While
+          empty it takes no room. */}
+      <p
+        role="status"
+        className="text-center text-sm text-muted-foreground empty:sr-only"
+      >
+        {upload.data && summaryText(upload.data.summary)}
+      </p>
       {content()}
     </section>
   )
 }
+
+const summaryText = (summary: UploadSummary) =>
+  [
+    `${summary.inFile} words in file`,
+    `${summary.toTriage} to triage`,
+    `${summary.known} already known`,
+    `${summary.withCards} already have cards`,
+    `${summary.duplicates} duplicates`,
+  ].join(" · ")
 
 function NextWord({
   lemma,

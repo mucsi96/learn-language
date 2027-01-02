@@ -6,16 +6,16 @@ import { createGoetheA1 } from "../page-areas.ts";
 import {
   backToSources,
   createWordTriageA1,
+  dropHeading,
   loadingWords,
+  mainHeading,
   remaining,
   sourceName,
   subheading,
   wordsPage,
 } from "../word-triage.ts";
 
-const mainHeading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name, exact: true });
 const failure = (page: Page) => subheading(page, "Could not load the word queue");
-const dropHeading = (page: Page) => subheading(page, "Drop a word list");
 const notifications = (page: Page) => page.getByRole("region", { name: /^Notifications/ }).getByRole("listitem");
 
 test("the most frequent word is next", async ({ page }) => {
