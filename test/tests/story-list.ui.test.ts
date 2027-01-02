@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { tableColumns, tableData } from "../app.ts";
+import { createVocabularyCard } from "../cards.ts";
 import { createPdfSource, createStory, rememberedCalls, storedStories } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { pdfSaying } from "../pdf-making.ts";
@@ -7,6 +8,7 @@ import { restart } from "../pod.ts";
 import { openActions } from "../source-pages.ts";
 import { switcher } from "../source-switcher.ts";
 import {
+  contentLink,
   createDeutschLernen,
   createOtherStories,
   deutschLernen,
@@ -15,6 +17,7 @@ import {
   failureNotification,
   refreshCatalogue,
   retry,
+  searchContent,
   storiesPage,
   storyLink,
   storyLinks,
@@ -26,6 +29,7 @@ import {
   listInParts,
   refuseStorageAccess,
   releaseStorage,
+  removeFolder,
   storeFiles,
   storyFiles,
 } from "../story-storage.ts";
@@ -160,6 +164,72 @@ test("shows how far each story is", async ({ page }) => {
       { Title: "Brezel", Status: "Prepared" },
       { Title: "Zwillinge", Status: "Preparation failed" },
     ]);
+});
+
+test("searches by title, number and level", async ({ page }) => {
+  await createDeutschLernen();
+  await storeFiles(
+    ...deutschLernenStory("007-neue-geschichte", "Neue Geschichte"),
+    ...deutschLernenStory("209-brezel", "Brezel"),
+    ...deutschLernenStory("294-zwillinge", "Zwillinge"),
+  );
+  const all = ["Neue Geschichte", "Brezel", "Zwillinge"];
+  await page.goto(storiesPage(deutschLernen.id));
+  await expect(storyLinks(page)).toHaveText(all);
+
+  await searchContent(page).fill("BREZ");
+  await expect(storyLinks(page)).toHaveText(["Brezel"]);
+
+  await searchContent(page).fill("294");
+  await expect(storyLinks(page)).toHaveText(["Zwillinge"]);
+
+  // Another "294" that appears shows that the search outlasts reading the folder again.
+  await storeFiles(...deutschLernenStory("294-abfahrt", "Abfahrt"));
+  await refreshCatalogue(page).click();
+  await expect(storyLinks(page)).toHaveText(["Abfahrt", "Zwillinge"]);
+  await expect(searchContent(page)).toHaveValue("294");
+  await removeFolder(`${deutschLernen.collectionPath}294-abfahrt/`);
+  await refreshCatalogue(page).click();
+  await expect(storyLinks(page)).toHaveText(["Zwillinge"]);
+
+  await searchContent(page).fill("a2");
+  await expect(storyLinks(page)).toHaveText(all);
+
+  await searchContent(page).fill("Gespenst");
+  await expect(storyLinks(page)).toHaveCount(0);
+  await expect(storyTable(page)).toBeVisible();
+
+  await searchContent(page).clear();
+  await expect(storyLinks(page)).toHaveText(all);
+});
+
+test("leads to the other pages", async ({ page }) => {
+  await createOtherStories();
+  const card = { sourceId: "other-stories" };
+  await createVocabularyCard({ ...card, id: "haus-haz", word: "Haus", hungarian: "ház", readiness: "DRAFT" });
+  await createVocabularyCard({ ...card, id: "baum-fa", word: "Baum", hungarian: "fa" });
+  await page.goto(storiesPage("other-stories"));
+
+  await contentLink(page, "Draft cards").click();
+
+  await expect(page).toHaveTitle("Cards | Learn language");
+  await expect(page).toHaveURL(/\/sources\/other-stories\/cards\?/);
+  await expect
+    .poll(() => tableColumns(page.getByRole("table", { name: "Cards", exact: true }), ["ID"]))
+    .toEqual([{ ID: "haus-haz" }]);
+
+  await page.goBack();
+  await contentLink(page, "Study vocabulary").click();
+
+  await expect(page).toHaveURL("/sources/other-stories/study");
+  await expect(page).toHaveTitle("Study | Learn language");
+  await expect(page.getByRole("heading", { name: "Ready to study?", exact: true })).toBeVisible();
+
+  await page.goBack();
+  await contentLink(page, "Sources").click();
+
+  await expect(page).toHaveURL("/sources");
+  await expect(page.getByRole("heading", { level: 1, name: "Sources", exact: true })).toBeVisible();
 });
 
 test("finds a new story when refreshing", async ({ page }) => {

@@ -1,6 +1,8 @@
-import { useId, type ReactNode } from "react"
+import { useId, useState, type ReactNode } from "react"
 import { AppLink } from "@/components/nav-link"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import { Spinner } from "@/components/ui/spinner"
 import {
   Table,
@@ -33,9 +35,25 @@ const inOrder = (stories: ListedStory[]) =>
     (a, b) => a.number - b.number || germanOrder.compare(a.title, b.title)
   )
 
+/** The `stories` whose title, number or `level` contains `text`, whatever its case. */
+function containing(
+  text: string,
+  stories: ListedStory[],
+  level: string
+): ListedStory[] {
+  const searched = text.toLowerCase()
+  return stories.filter(({ title, number }) =>
+    [title, String(number), level].some((shown) =>
+      shown.toLowerCase().includes(searched)
+    )
+  )
+}
+
 /** The Stories page of an audio collection: the stories that are in its folder now. */
 export function StoriesPage({ sourceId }: { sourceId: string }) {
   const headingId = useId()
+  const searchId = useId()
+  const [searchText, setSearchText] = useState("")
   const source = useSource(sourceId)
   const { stories, isReading, readAgain } = useStories(sourceId)
 
@@ -50,18 +68,22 @@ export function StoriesPage({ sourceId }: { sourceId: string }) {
       )
     }
     if (!stories) return <DiscoveryFailed onRetry={readAgain} />
+    const level = source.data?.languageLevel || "Unavailable"
     return (
       <StoryTable
         sourceId={sourceId}
-        level={source.data?.languageLevel || "Unavailable"}
-        stories={inOrder(stories)}
+        level={level}
+        stories={inOrder(containing(searchText, stories, level))}
       />
     )
   }
 
   return (
     // Until the source is read, and for an unknown one, the identifier stands in.
-    <StoriesFrame sourceName={source.data?.name ?? sourceId}>
+    <StoriesFrame
+      sourceId={sourceId}
+      sourceName={source.data?.name ?? sourceId}
+    >
       <section aria-labelledby={headingId} className="flex flex-col gap-4">
         <header className="flex flex-wrap items-center justify-between gap-2">
           <h2
@@ -80,6 +102,16 @@ export function StoriesPage({ sourceId }: { sourceId: string }) {
             Refresh catalogue
           </Button>
         </header>
+        <div className="flex flex-col gap-2 sm:max-w-sm">
+          <Label htmlFor={searchId}>Search content</Label>
+          <Input
+            id={searchId}
+            type="search"
+            autoComplete="off"
+            value={searchText}
+            onChange={(event) => setSearchText(event.target.value)}
+          />
+        </div>
         {content()}
       </section>
     </StoriesFrame>
