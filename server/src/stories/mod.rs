@@ -23,6 +23,7 @@ mod storage;
 mod store;
 mod vocabulary;
 
+pub use preparation::{CHECK_PAUSE, finish_interrupted};
 use storage::StorageError;
 pub use storage::{StorageSettings, StoryStorage, TIMEOUT};
 

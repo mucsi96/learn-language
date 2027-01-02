@@ -23,6 +23,10 @@ use crate::sources::CollectionPath;
 /// may take, so that only one that was interrupted is ever started again.
 const LEASE: Duration = Duration::from_mins(6);
 
+/// How long to wait between looking for interrupted preparations. With the lease and the
+/// preparation itself, a story is then prepared well within 15 minutes after a restart.
+pub const CHECK_PAUSE: Duration = Duration::from_mins(1);
+
 /// Why a story could not be prepared, as the learner reads it.
 #[derive(Debug, thiserror::Error)]
 enum PreparationError {
@@ -86,32 +90,62 @@ pub async fn start(
     tokio::spawn(async move {
         let claim = store::claim(&mut *pool.get().await?, &collection, id, LEASE).await?;
         if let Some(claim) = claim {
-            tokio::spawn(async move { prepare(&ai, &pool, &storage, &collection, &claim).await });
+            tokio::spawn(prepare(ai, pool, storage, claim));
         }
         Ok(())
     })
     .await?
 }
 
-/// Prepares the claimed story and remembers how that ended.
-async fn prepare(
-    ai: &AiClient,
-    pool: &DbPool,
-    storage: &StoryStorage,
-    collection: &CollectionPath,
-    claim: &Claim,
+/// Takes up the preparations that were interrupted, as by a restart. Looks for them now and
+/// after every `pause`, forever, because their leases end only later.
+pub async fn finish_interrupted(
+    ai: AiClient,
+    pool: DbPool,
+    storage: StoryStorage,
+    pause: Duration,
 ) {
-    let outcome = find_words(ai, pool, storage, collection, claim)
-        .await
+    loop {
+        match claim_interrupted(&pool).await {
+            // Each in a task of its own, so that a slow one doesn't delay the others.
+            Ok(claims) => claims.into_iter().for_each(|claim| {
+                tracing::info!(story = %claim.id, "taking up an interrupted preparation");
+                tokio::spawn(prepare(ai.clone(), pool.clone(), storage.clone(), claim));
+            }),
+            Err(error) => tracing::error!(%error, "cannot take up interrupted preparations"),
+        }
+        tokio::time::sleep(pause).await;
+    }
+}
+
+async fn claim_interrupted(pool: &DbPool) -> Result<Vec<Claim>, Failure> {
+    Ok(store::claim_interrupted(&mut *pool.get().await?, LEASE).await?)
+}
+
+/// Prepares the claimed story and remembers how that ended.
+async fn prepare(ai: AiClient, pool: DbPool, storage: StoryStorage, claim: Claim) {
+    // In a task of its own, so that a panic is a failure like any other. Otherwise the story
+    // would be taken up, and the model paid, again and again.
+    let finding = tokio::spawn({
+        let (pool, claim) = (pool.clone(), claim.clone());
+        async move { find_words(&ai, &pool, &storage, &claim).await }
+    });
+    let found = match finding.await {
+        Ok(found) => found,
+        Err(error) if error.is_panic() => Err(PreparationError::Internal(error.into())),
+        // The server is stopping. The story is taken up once it runs again.
+        Err(_) => return,
+    };
+    let outcome = found
         .inspect_err(|error| tracing::error!(?error, story = %claim.id, "preparing a story failed"))
         .map_err(|error| error.to_string());
     let remembered: Result<(), Failure> = async {
-        store::finish(&mut *pool.get().await?, claim, outcome).await?;
+        store::finish(&mut *pool.get().await?, &claim, outcome).await?;
         Ok(())
     }
     .await;
     if let Err(error) = remembered {
-        // Its lease ends, and then it can be prepared again.
+        // Its lease ends, and then it is taken up as an interrupted one.
         tracing::error!(?error, story = %claim.id, "remembering a preparation failed");
     }
 }
@@ -122,7 +156,6 @@ async fn find_words(
     ai: &AiClient,
     pool: &DbPool,
     storage: &StoryStorage,
-    collection: &CollectionPath,
     claim: &Claim,
 ) -> Result<Value, PreparationError> {
     let task = ChatTask::Extraction;
@@ -132,7 +165,7 @@ async fn find_words(
         .ok_or(PreparationError::NoPrimaryModel)?;
     let transcript = match &claim.transcript {
         Some(kept) => kept.clone(),
-        None => read_transcript(pool, storage, collection, claim).await?,
+        None => read_transcript(pool, storage, claim).await?,
     };
     let question = question::question(&transcript);
     let found =
@@ -147,10 +180,9 @@ async fn find_words(
 async fn read_transcript(
     pool: &DbPool,
     storage: &StoryStorage,
-    collection: &CollectionPath,
     claim: &Claim,
 ) -> Result<String, PreparationError> {
-    let text = storage.text(collection, &claim.folder).await?;
+    let text = storage.text(&claim.collection, &claim.folder).await?;
     let transcript = storage::transcript(&text, &claim.title)?;
     store::keep_text(&mut *pool.get().await?, claim, transcript).await?;
     Ok(transcript.to_owned())
