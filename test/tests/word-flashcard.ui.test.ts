@@ -18,6 +18,7 @@ import {
   dragCard,
   enableTranslation,
   flashcard,
+  instructions,
   knowButton,
   known,
   learnButton,
@@ -97,8 +98,8 @@ test("turning the card reveals the article", async ({ page }) => {
   await expectWordType(page, "Ige");
   await expect(flashcard(page)).toHaveAttribute("aria-pressed", "true");
 
-  await knowButton(page).click();
-  await knowButton(page).click();
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowLeft");
 
   await expect(subheading(page, "Geschichte")).toBeVisible();
   await expect(page.getByText("Die Geschichte ist lang.", { exact: true })).toBeVisible();
@@ -110,7 +111,7 @@ test("turning the card reveals the article", async ({ page }) => {
   await expect(page.getByText("Die Geschichte ist lang.", { exact: true })).toBeVisible();
   await expectWordType(page, "Főnév");
 
-  await flashcard(page).click();
+  await page.keyboard.press("Enter");
 
   await expect(subheading(page, "Geschichte")).toBeVisible();
   await expect(subheading(page, "die Geschichte")).toHaveCount(0);
@@ -267,6 +268,103 @@ test("letting go too early decides nothing", async ({ page }) => {
   await page.keyboard.press("Space");
 
   await expect(subheading(page, "Geschichte")).toBeVisible();
+});
+
+test("the arrow keys decide", async ({ page }) => {
+  await enableTranslation();
+  await answerDrafts({ hungarian: { denken: "gondolkodni", "Wir denken an dich.": "Rád gondolunk." } });
+  await createWordTriageA1();
+  await page.goto(wordsPage("word-triage-a1"));
+
+  await pickWordList(page, [
+    { lemma: "sehen", count: 39, word_type: "verb", sentences: ["Ich kann dich sehen.", "Wir sehen den Film."] },
+    { lemma: "denken", count: 29, word_type: "verb", sentences: ["Wir denken an dich."] },
+    { lemma: "Geschichte", count: 25, word_type: "noun", article: "die", sentences: ["Die Geschichte ist lang."] },
+  ]);
+
+  await expect(subheading(page, "sehen")).toBeVisible();
+  const line = page.getByText(instructions, { exact: true });
+  await expect(line).toBeVisible();
+  expect((await edges(line)).top).toBeGreaterThan((await edges(knowButton(page))).bottom);
+
+  await page.keyboard.press("ArrowLeft");
+
+  await expect(subheading(page, "denken")).toBeVisible();
+  await expect(known(page, 1)).toBeVisible();
+
+  await page.keyboard.press("ArrowRight");
+
+  await expect(subheading(page, "Geschichte")).toBeVisible();
+  await expect(newCards(page, 1)).toBeVisible();
+  await expect(allSaved(page)).toBeVisible();
+  expect(await knownWords()).toEqual([{ word: "sehen", hungarianTranslation: null }]);
+  expect(await cardIds("word-triage-a1")).toEqual(["denken-gondolkodni"]);
+  expect(await getCard("denken-gondolkodni")).toMatchObject({ readiness: "DRAFT" });
+  expect(await waitingWords("word-triage-a1")).toMatchObject([{ word: "Geschichte" }]);
+});
+
+test("letters decide, and Space and Enter do what the focus says", async ({ page }) => {
+  await enableTranslation();
+  await answerDrafts({ hungarian: { denken: "gondolkodni" } });
+  await openWithWords(page, [
+    { word: "sehen", count: 39 },
+    { word: "denken", count: 29 },
+    { word: "Geschichte", count: 25, article: "die" },
+    { word: "Film", count: 20, article: "der" },
+  ]);
+
+  await page.keyboard.press("k");
+  await page.keyboard.press("n");
+
+  await expect(subheading(page, "Geschichte")).toBeVisible();
+  await expect(known(page, 1)).toBeVisible();
+  await expect(newCards(page, 1)).toBeVisible();
+
+  // Nothing has the focus yet.
+  await page.keyboard.press("Enter");
+  await expect(subheading(page, "die Geschichte")).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(subheading(page, "Geschichte")).toBeVisible();
+
+  await flashcard(page).focus();
+  await page.keyboard.press("Space");
+
+  await expect(subheading(page, "die Geschichte")).toBeVisible();
+
+  await knowButton(page).focus();
+  await page.keyboard.press("Enter");
+
+  await expect(subheading(page, "Film")).toBeVisible();
+  await expect(subheading(page, "der Film")).toHaveCount(0);
+  await expect(known(page, 2)).toBeVisible();
+});
+
+test("a held key, a shortcut and a key in an open menu decide nothing more", async ({ page }) => {
+  await openWithWords(page, [
+    { word: "sehen", count: 39 },
+    { word: "denken", count: 29 },
+  ]);
+
+  await page.keyboard.down("k");
+  await page.keyboard.down("k");
+  await page.keyboard.up("k");
+  await page.keyboard.press("Control+k");
+  await page.keyboard.press("Alt+n");
+  await page.getByRole("button", { name: "Profile menu", exact: true }).click();
+  await expect(page.getByRole("menu")).toBeVisible();
+  await page.keyboard.press("n");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+
+  await expect(subheading(page, "denken")).toBeVisible();
+  await expect(known(page, 1)).toBeVisible();
+  await expect(newCards(page, 0)).toBeVisible();
+
+  // The same keys decide once the menu is closed.
+  await page.keyboard.press("k");
+
+  await expect(completeHeading(page)).toBeVisible();
 });
 
 test.describe("on a phone", () => {

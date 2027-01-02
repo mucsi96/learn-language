@@ -71,6 +71,9 @@ export const newCards = (page: Page, count: number) => page.getByText(`New cards
 export const progress = (page: Page) => page.getByRole("progressbar", { name: "Triage progress", exact: true });
 export const knowButton = (page: Page) => page.getByRole("button", { name: "I know this word", exact: true });
 export const learnButton = (page: Page) => page.getByRole("button", { name: "Add as new card", exact: true });
+/** The line below the buttons about swiping and keys. */
+export const instructions =
+  "Tap the card or press Enter to flip it. Swipe, or use ← / K for known, → / N for a new card.";
 
 export const savingDecisions = (page: Page) => page.getByText("Saving decisions…", { exact: true });
 export const allSaved = (page: Page) => page.getByText("All decisions saved", { exact: true });
