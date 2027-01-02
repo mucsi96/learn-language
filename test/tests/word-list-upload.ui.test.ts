@@ -3,6 +3,7 @@ import { expectNoSidewaysScrolling, expectWithinScreenWidth, holdBack } from "..
 import { waitingWords } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import {
+  anySummary,
   backToSources,
   chooseFile,
   createWordTriageA1,
@@ -25,8 +26,6 @@ const sehen = { lemma: "sehen", count: 39, sentences: [] };
 const notification = (page: Page, text: string) =>
   page.getByRole("region", { name: /^Notifications/ }).getByRole("listitem").filter({ hasText: text });
 const uploadFailure = (page: Page) => notification(page, "Could not stage the word list");
-/** The summary of any upload, whatever its numbers. */
-const anySummary = (page: Page) => page.getByText(/words in file/);
 
 /** Opens the Import Words page of the source "Word Triage A1", at which no words wait. */
 async function openWordTriageA1(page: Page): Promise<void> {

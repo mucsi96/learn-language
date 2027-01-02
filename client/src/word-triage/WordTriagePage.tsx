@@ -45,7 +45,13 @@ export function WordTriagePage({ sourceId }: { sourceId: string }) {
     if (queue.data) {
       const { next, remaining } = queue.data
       if (next) return <NextWord {...next} remaining={remaining} />
-      return <WordListDropzone onUpload={uploadWords} />
+      return (
+        <WordListDropzone
+          // The summary of the file before would seem to be about this one.
+          onChoose={upload.reset}
+          onUpload={uploadWords}
+        />
+      )
     }
     if (source.isLoadingError || queue.isLoadingError) {
       return <LoadingFailed onTryAgain={loadAgain} />

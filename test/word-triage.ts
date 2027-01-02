@@ -2,9 +2,9 @@
 import type { Page } from "@playwright/test";
 import { createSource } from "./db.ts";
 
-/** Adds a word triage source at the level A1. */
-export const createWordTriage = (id: string, name: string) =>
-  createSource({ id, name, languageLevel: "A1", sourceType: "WORD_TRIAGE", cardTypes: "VOCABULARY" });
+/** Adds a word triage source at the level A1, by default in no source group. */
+export const createWordTriage = (id: string, name: string, groupId: string | null = null) =>
+  createSource({ id, name, languageLevel: "A1", sourceType: "WORD_TRIAGE", cardTypes: "VOCABULARY", groupId });
 
 /** Adds the word triage source "Word Triage A1" with the identifier word-triage-a1. */
 export const createWordTriageA1 = () => createWordTriage("word-triage-a1", "Word Triage A1");
@@ -41,6 +41,8 @@ export const summary = (page: Page, { inFile, toTriage, known = 0, withCards = 0
     `${inFile} words in file · ${toTriage} to triage · ${known} already known · ${withCards} already have cards · ${duplicates} duplicates`,
     { exact: true },
   );
+/** The summary of any upload, whatever its numbers. */
+export const anySummary = (page: Page) => page.getByText(/words in file/);
 
 /** A file with the text `content`, or with anything else as JSON. */
 type ListFile = { fileName: string; content: unknown };

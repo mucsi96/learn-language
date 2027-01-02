@@ -10,8 +10,11 @@ import { type ListedWord, readWordList } from "./word-list"
  * settles no other file is taken.
  */
 export function WordListDropzone({
+  onChoose,
   onUpload,
 }: {
+  /** Called with every file that is taken, before it is checked. */
+  onChoose: () => void
   /** Settles when the upload has ended, also when it failed. */
   onUpload: (words: ListedWord[]) => Promise<void>
 }) {
@@ -28,6 +31,7 @@ export function WordListDropzone({
   async function choose(files: FileList | null) {
     const file = files?.[0]
     if (!file || isStaging) return
+    onChoose()
     setIsStaging(true)
     setChosen({ fileName: file.name, problems: [] })
     const check = await readWordList(file)
