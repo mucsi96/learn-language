@@ -56,7 +56,7 @@ export function wordsPagePath(id: string): string {
 
 const wordQueueKey = (sourceId: string) => ["word-queue", sourceId]
 
-/** Of the decisions on the words of a source while they are being saved or forgotten. */
+/** Of the decisions on the words of a source while they are being saved, undone or forgotten. */
 const decisionsKey = (sourceId: string) => ["word-decisions", sourceId]
 
 const wordsUrl = (sourceId: string) =>
@@ -130,6 +130,29 @@ export function useUploadWords(sourceId: string) {
   })
 }
 
+/** Has requests about the decisions of a source sent one after another. */
+const decisionsScope = (sourceId: string) => ({
+  id: `word-decisions-${sourceId}`,
+})
+
+/**
+ * Has what `decision` adds to read again, after it was saved or undone at the
+ * source `sourceId`. Not waited for, so the next decision is saved meanwhile.
+ */
+function refreshDecided(
+  queryClient: QueryClient,
+  sourceId: string,
+  decision: Decision
+): void {
+  if (decision === "KNOWN") {
+    void refreshKnownWords(queryClient)
+    void refreshSources(queryClient)
+  } else {
+    // Has the Sources page's list read again, too.
+    void refreshAddedCards(queryClient, sourceId)
+  }
+}
+
 /**
  * Saves a decision on a word that waits at the source `sourceId`. Decisions are
  * saved one after another in the order they were made, also after the page was
@@ -139,23 +162,45 @@ export function useSaveDecision(sourceId: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationKey: decisionsKey(sourceId),
-    scope: { id: `word-decisions-${sourceId}` },
+    scope: decisionsScope(sourceId),
     mutationFn: (decided: { wordId: number; decision: Decision }) =>
       fetchApi<void>(decisionsUrl(sourceId), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(decided),
       }),
-    onSuccess: (_, { decision }) => {
-      // Not awaited, so the next decision is saved meanwhile.
-      if (decision === "KNOWN") {
-        void refreshKnownWords(queryClient)
-        void refreshSources(queryClient)
-      } else {
-        // Has the Sources page's list read again, too.
-        void refreshAddedCards(queryClient, sourceId)
-      }
+    onSuccess: (_, { decision }) =>
+      refreshDecided(queryClient, sourceId, decision),
+  })
+}
+
+/**
+ * Undoes a decision at the source `sourceId`, in turn with those being saved and
+ * also after the page was left. `saved` tells whether saving it succeeded, as it
+ * may be undone before that is known. If not, there is nothing to take back: the
+ * word may even have been decided in another tab, which must stay so.
+ */
+export function useUndoDecision(sourceId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationKey: decisionsKey(sourceId),
+    scope: decisionsScope(sourceId),
+    mutationFn: async ({
+      wordId,
+      saved,
+    }: {
+      wordId: number
+      decision: Decision
+      saved: Promise<boolean>
+    }) => {
+      if (!(await saved)) return
+      await fetchApi<void>(
+        `/api/word-triage/decisions/${wordId}?sourceId=${encodeURIComponent(sourceId)}`,
+        { method: "DELETE" }
+      )
     },
+    onSuccess: (_, { decision }) =>
+      refreshDecided(queryClient, sourceId, decision),
   })
 }
 

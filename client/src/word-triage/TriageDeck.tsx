@@ -46,6 +46,16 @@ export function TriageDeck(props: Parameters<typeof useTriage>[0]) {
               I know this
             </Button>
             <Button
+              variant="ghost"
+              disabled={!triage.canUndo}
+              // So that the focus stays when the last decision is undone.
+              focusableWhenDisabled
+              className="aria-disabled:opacity-50"
+              onClick={triage.undo}
+            >
+              Undo last decision
+            </Button>
+            <Button
               aria-label="Add as new card"
               onClick={() => triage.decide(next, "LEARN")}
             >

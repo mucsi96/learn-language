@@ -182,6 +182,11 @@ export async function knownWords(): Promise<KnownWordRow[]> {
   return rows;
 }
 
+/** Forgets the known word `word`, as when the learner deletes it in another tab. */
+export async function deleteKnownWord(word: string): Promise<void> {
+  await pool.query(`DELETE FROM learn_language.known_words WHERE word = $1`, [word]);
+}
+
 /** A chat model enabled for an AI task, as stored: `gpt-5.6-sol` for `TRANSLATION`, for example. */
 export type EnabledModel = { model: string; task: string };
 

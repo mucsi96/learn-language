@@ -29,6 +29,7 @@ import {
   savingDecisions,
   sourceName,
   subheading,
+  undoButton,
   unsaved,
   wordsAreBack,
   wordsPage,
@@ -214,6 +215,7 @@ test("words of failed decisions come back", async ({ page }) => {
   await expect(subheading(page, "sehen")).toBeVisible();
   await expect(known(page, 2)).toBeVisible();
   await expect(remaining(page, 1)).toBeVisible();
+  await expect(undoButton(page)).toBeDisabled();
   await expect(unsaved(page, 1)).toHaveCount(0);
 
   await knowButton(page).click();

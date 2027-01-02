@@ -42,6 +42,8 @@ export function WordCard({
   onDecide: (decision: Decision) => void
 }) {
   const [turnedId, setTurnedId] = useState<number | null>(null)
+  // Forgotten with the word, which may be shown again when its decision is undone.
+  if (turnedId !== null && turnedId !== word.id) setTurnedId(null)
   const turned = turnedId === word.id
   const turn = () => setTurnedId(turned ? null : word.id)
   const card = useRef<HTMLDivElement>(null)

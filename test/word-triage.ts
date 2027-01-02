@@ -80,6 +80,8 @@ export const newCards = (page: Page, count: number) => page.getByText(`New cards
 export const progress = (page: Page) => page.getByRole("progressbar", { name: "Triage progress", exact: true });
 export const knowButton = (page: Page) => page.getByRole("button", { name: "I know this word", exact: true });
 export const learnButton = (page: Page) => page.getByRole("button", { name: "Add as new card", exact: true });
+/** Takes back the latest decision. */
+export const undoButton = (page: Page) => page.getByRole("button", { name: "Undo last decision", exact: true });
 /** The line below the buttons about swiping and keys. */
 export const instructions =
   "Tap the card or press Enter to flip it. Swipe, or use ← / K for known, → / N for a new card.";
@@ -92,11 +94,16 @@ export const unsaved = (page: Page, count: number) =>
 /** The address at which decisions on words are saved and forgotten, for `page.route` and `holdBack`. */
 export const decisionsUrl = "**/api/word-triage/decisions?*";
 
+/** The address at which a decision is undone, for `holdBack`. */
+export const undoUrl = "**/api/word-triage/decisions/*?*";
+
 /** Makes the next request to `url` fail with the reason "Service unavailable". */
 const failNext = (page: Page, url: string) =>
   page.route(url, (route) => route.fulfill({ status: 503, json: { error: "Service unavailable" } }), { times: 1 });
 /** Makes saving the next decision fail with the reason "Service unavailable". */
 export const failDecision = (page: Page) => failNext(page, decisionsUrl);
+/** Makes undoing the next decision fail with the reason "Service unavailable". */
+export const failUndo = (page: Page) => failNext(page, undoUrl);
 /** Makes finishing the triage fail once with the reason "Service unavailable", when no decision is left to save. */
 export const failFinishing = (page: Page) => failNext(page, decisionsUrl);
 /** Makes reading the words that wait fail once with the reason "Service unavailable". */
