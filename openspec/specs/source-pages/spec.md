@@ -609,9 +609,9 @@ names the chosen source. Going back in the browser SHALL return to the page the 
 ### Requirement: Switching to a source without a PDF
 
 Choosing an image collection in the switcher SHALL open its page viewer (see `image-sources`) at its last visited page,
-or at page 1 when none has been visited yet. Choosing a JSON source SHALL open its JSON page (see `json-card-import`),
-and choosing a word triage source its Import Words page (see `word-triage`).
-Choosing a source added by an e-book lookup, which has no pages, SHALL open the draft view of its Cards page (see
+or at page 1 when none has been visited yet. Choosing a JSON source SHALL open its JSON page (see `json-card-import`), a
+word triage source its Import Words page (see `word-triage`), an audio collection its Stories page (see
+`story-listening`), and a source added by an e-book lookup, which has no pages, the draft view of its Cards page (see
 `card-management`).
 
 #### Scenario: To a JSON source
@@ -649,6 +649,13 @@ Choosing a source added by an e-book lookup, which has no pages, SHALL open the 
 - **WHEN** the learner presses the button "Goethe A1" and chooses "Word Triage A1"
 - **THEN** the browser tab title is "Word Triage | Learn language" and the address names the source word-triage-a1
 - **AND** the name "Word Triage A1" and the heading "Drop a word list" are shown
+
+#### Scenario: To an audio collection
+
+- **GIVEN** a signed-in learner on page 9 of the PDF source "Goethe A1" (identifier goethe-a1), who also has the audio collection "Other stories" (identifier other-stories), whose folder holds the story "Ein gutes Haus"
+- **WHEN** the learner presses the button "Goethe A1" and chooses "Other stories"
+- **THEN** the browser tab title is "Source Content | Learn language" and the address names the source other-stories
+- **AND** the main heading "Other stories" and the link "Ein gutes Haus" are shown
 
 ### Requirement: Returning to a source by switching
 
