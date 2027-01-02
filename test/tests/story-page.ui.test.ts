@@ -12,6 +12,7 @@ import {
   failureNotification,
   notRetrieved,
   retry,
+  storeGutesHaus,
   storiesPage,
   storyHeading,
   storyLink,
@@ -35,7 +36,7 @@ async function createBrezel(): Promise<string> {
 /** Adds "Other stories" with the prepared story "Ein gutes Haus". Returns the story's identifier. */
 async function createGutesHaus(languageLevel?: null): Promise<string> {
   await createOtherStories(languageLevel);
-  await storeFiles(...storyFiles("other-stories/209-brezel/", storyText("Ein gutes Haus")));
+  await storeGutesHaus();
   return createPreparedStory({ collectionPath: "other-stories/", folder: "209-brezel", title: "Ein gutes Haus" });
 }
 

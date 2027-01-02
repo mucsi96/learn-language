@@ -8,6 +8,7 @@ import { createArbeitsblatt, createTwoPageArbeitsblatt, dropZone, picture } from
 import { pdfSaying, textbook } from "../pdf-making.ts";
 import { documentChoice, nextPage, openPages, pageField, pageText } from "../source-pages.ts";
 import { entry, placeholder, switcher, switchTo } from "../source-switcher.ts";
+import { collectionHeading, createOtherStories, storeGutesHaus, storiesPage, storyLink } from "../stories.ts";
 import { createWordTriageA1, dropHeading, sourceName, wordsPage } from "../word-triage.ts";
 
 const heading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name, exact: true });
@@ -207,6 +208,20 @@ test("opens the Import Words page of a word triage source", async ({ page }) => 
   await expect(page).toHaveURL(wordsPage("word-triage-a1"));
   await expect(sourceName(page, "Word Triage A1")).toBeVisible();
   await expect(dropHeading(page)).toBeVisible();
+});
+
+test("opens the Stories page of an audio collection", async ({ page }) => {
+  await createGoetheA1();
+  await createOtherStories();
+  await storeGutesHaus();
+  await openPage9(page);
+
+  await switchTo(page, "Goethe A1", "Other stories");
+
+  await expect(page).toHaveTitle("Source Content | Learn language");
+  await expect(page).toHaveURL(storiesPage("other-stories"));
+  await expect(collectionHeading(page, "Other stories")).toBeVisible();
+  await expect(storyLink(page, "Ein gutes Haus")).toBeVisible();
 });
 
 test("switching back shows the page image shown last", async ({ page }) => {

@@ -32,6 +32,7 @@ import {
   preparing,
   refreshCatalogue,
   retryPreparation,
+  storeGutesHaus,
   storiesPage,
   storyHeading,
   storyLink,
@@ -51,9 +52,6 @@ async function createBrezel(text = transcript): Promise<void> {
   await createDeutschLernen();
   await storeBrezel(`Brezel\n\n${text}`);
 }
-
-/** Puts the story "Ein gutes Haus" into the folder of "Other stories", under the name that "Brezel" has in its own. */
-const storeGutesHaus = () => storeFiles(...storyFiles("other-stories/209-brezel/", storyText("Ein gutes Haus")));
 
 /** Opens "Brezel" from the Stories page of its source. */
 async function openBrezel(page: Page): Promise<void> {

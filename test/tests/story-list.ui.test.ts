@@ -8,6 +8,7 @@ import { restart } from "../pod.ts";
 import { openActions } from "../source-pages.ts";
 import { switcher } from "../source-switcher.ts";
 import {
+  collectionHeading,
   contentLink,
   createDeutschLernen,
   createOtherStories,
@@ -16,9 +17,11 @@ import {
   discovering,
   discoveryFailed,
   failureNotification,
+  openStories,
   refreshCatalogue,
   retry,
   searchContent,
+  storeGutesHaus,
   storiesPage,
   storyLink,
   storyLinks,
@@ -35,10 +38,6 @@ import {
   storeFiles,
   storyFiles,
 } from "../story-storage.ts";
-
-/** Puts the complete story "Ein gutes Haus" into the folder of "Other stories". */
-const storeGutesHaus = () =>
-  storeFiles(...storyFiles("other-stories/209-brezel/", storyText("Ein gutes Haus")));
 
 /** The files of the story `title` in `folder` of the collection that `createDeutschLernen` adds. */
 const deutschLernenStory = (folder: string, title: string) =>
@@ -59,10 +58,10 @@ test("opens the stories of a source", async ({ page }) => {
   await storeGutesHaus();
   await holdStorage();
 
-  await page.goto(storiesPage("other-stories"));
+  await openStories(page, "Other stories");
 
   await expect(discovering(page)).toBeVisible();
-  await expect(page.getByRole("heading", { level: 1, name: "Other stories", exact: true })).toBeVisible();
+  await expect(collectionHeading(page, "Other stories")).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: "Stories", exact: true })).toBeVisible();
   await expect(page).toHaveTitle("Source Content | Learn language");
 
@@ -85,7 +84,7 @@ test("lists stories in numbered order", async ({ page }) => {
   );
   await listInParts(4);
 
-  await page.goto(storiesPage(deutschLernen.id));
+  await openStories(page, deutschLernen.name);
 
   await expect
     .poll(() => tableData(storyTable(page)))

@@ -76,6 +76,11 @@ const sourceTypes: Record<SourceType, { label: string; content?: string }> = {
     content:
       "Cards are added by importing a word list JSON after creating the source.",
   },
+  AUDIO_COLLECTION: {
+    label: "Audio Collection",
+    content:
+      "Each numbered story folder contains audio.mp3 and text.txt. Vocabulary is prepared when you open a story.",
+  },
 }
 
 /** What a new source is made of: its type, with the chosen file of a PDF source. */
