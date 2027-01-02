@@ -86,11 +86,11 @@ the "Sources" table.
 
 ### Requirement: Add Source dialog
 
-"Add Source" SHALL open a dialog titled "Add New Source", with all fields empty or unset except study settings with a
-preset, in this order: under "General", "Name" (free text); under "Classification", "Card Types" (one or more), "Language
-Level" (see "Language levels") and "Source Type" (one; "PDF Document", "Image Collection", "JSON" or "Word Triage", in
-this order); then "Content" and "Study Settings", which begins with "New card introduction". It SHALL end with "Cancel"
-and "Create".
+"Add Source" SHALL open a dialog titled "Add New Source", with all fields empty or unset except presets in study
+settings, in this order: under "General", "Name"; under "Classification", "Card Types" (one or more), "Language Level"
+(see "Language levels") and "Source Type" (one; "PDF Document", "Image Collection", "JSON", "Word Triage" or "Audio
+Collection", in this order); then "Content" and "Study Settings", beginning with "New card introduction". It SHALL end
+with "Cancel" and "Create".
 
 #### Scenario: Creating a JSON source with simple cards
 
@@ -143,10 +143,10 @@ when its content is taller than the screen it SHALL scroll inside itself while "
 ### Requirement: Required fields when adding a source
 
 "Create" SHALL be disabled until a name, a source type, at least one card type and a language level are given, and
-enabled otherwise; see also "Required fields of a PDF source" and, in `image-sources`, "Required fields of an image
-collection". Any name that is not empty counts as given, even only spaces or punctuation. The product SHALL never create
-a source without at least one card type, even when asked to without the dialog: such a request is refused as invalid and
-nothing is created.
+enabled otherwise; PDF sources, image collections (see `image-sources`) and audio collections (see `story-listening`)
+need more. Any name that is not empty counts as given, even only spaces or punctuation. The product SHALL never create a
+source without a card type, even when asked to without the dialog: such a request is refused as invalid and nothing is
+created.
 
 #### Scenario: Create is enabled only when required fields are filled
 
@@ -272,9 +272,10 @@ as forbidden and nothing is created.
 ### Requirement: Source actions menu
 
 Every row of the "Sources" table SHALL end with a button "Actions for <source name>" that opens a menu, in this order:
-"Cards", the Cards page (see `card-management`); "Pages", the page viewer of a PDF source (see `source-pages`) or image
-collection (see `image-sources`) or the JSON page of a JSON source (see `json-card-import`), or instead "Import Words"
-for a word triage source (see `word-triage`); "Edit" (see "Editing a source"); and "Delete" (see "Deleting a source").
+"Cards" (see `card-management`); "Pages", for a PDF source (see `source-pages`), an image collection (see
+`image-sources`) or a JSON source (see `json-card-import`), or instead "Import Words" for a word triage source (see
+`word-triage`) or "Stories" for an audio collection (see `story-listening`); "Edit" (see "Editing a source"); and
+"Delete" (see "Deleting a source").
 
 #### Scenario: Actions menu lists source actions
 
@@ -315,11 +316,20 @@ for a word triage source (see `word-triage`); "Edit" (see "Editing a source"); a
 - **WHEN** the learner chooses "Import Words"
 - **THEN** the main heading "Word triage" and the name "Word Triage A1" are shown
 
+#### Scenario: Actions of an audio collection
+
+- **GIVEN** a signed-in learner with the audio collection "Other stories" (identifier other-stories), whose folder holds the story "Ein gutes Haus"
+- **WHEN** the learner clicks "Actions for Other stories" in the Sources table
+- **THEN** the menu offers exactly "Cards", "Stories", "Edit" and "Delete", in this order
+- **WHEN** the learner chooses "Stories"
+- **THEN** the main heading "Other stories" and the link "Ein gutes Haus" are shown
+
 ### Requirement: Card types of a source
 
 "Card Types" SHALL offer, in this order, "Vocabulary" (German words with translations), "Speech" (German sentences with
 translations), "Grammar" (German sentences practising a grammar pattern) and "Simple" (question and answer cards), in any
-combination. A word triage source SHALL have Vocabulary only (see `word-triage`). The source SHALL remember its card
+combination. A word triage source and an audio collection SHALL have Vocabulary only (see `word-triage` and
+`story-listening`). The source SHALL remember its card
 types in the order they are offered, whatever order the learner picked them in.
 
 #### Scenario: All four card types are offered
@@ -731,6 +741,16 @@ editing SHALL show the source's setting.
 - **WHEN** the learner clicks "Add Source"
 - **THEN** "New card introduction" shows "Start studying immediately" although no source type is chosen
 
+#### Scenario: Every source type offers the choice when adding a source, on a desktop and on a phone
+
+- **GIVEN** a signed-in learner on the Sources page, on a screen of 1280 by 1000 or 390 by 844 pixels
+- **WHEN** the learner clicks "Add Source", chooses each of the source types "PDF Document", "Image Collection", "JSON", "Word Triage" and "Audio Collection" in turn, each in a newly opened dialog, and scrolls to "New card introduction"
+- **THEN** each time it is entirely visible and shows "Start studying immediately"
+- **WHEN** the learner opens the choice
+- **THEN** the option "Preview new cards in a table" is entirely visible
+- **WHEN** the learner chooses it
+- **THEN** "New card introduction" shows "Preview new cards in a table"
+
 ### Requirement: New card introduction of a source
 
 "Create" and "Update" in the source dialogs SHALL save the "New card introduction" choice, and the
@@ -773,6 +793,14 @@ never chosen starts studying immediately. Saving other changes of a source SHALL
 - **GIVEN** a signed-in learner with the JSON source "Goethe A1" (identifier goethe-a1) set to "Start studying immediately"
 - **WHEN** the learner opens "Edit" for "Goethe A1", chooses "Preview new cards in a table" as "New card introduction" and clicks "Cancel"
 - **THEN** the product remembers the source goethe-a1 still set to "Start studying immediately"
+
+#### Scenario: Every source type keeps the choice, on a desktop and on a phone
+
+- **GIVEN** a signed-in learner, on a screen of 1280 by 1000 or 390 by 844 pixels, with a source "Introduction settings" (identifier introduction-settings, level A1, card type Vocabulary) set to "Preview new cards in a table", which is in turn a PDF source, an image collection, a source added by an e-book lookup, a JSON source, a word triage source and an audio collection with the collection folder "introduction-settings/"
+- **WHEN** the learner opens "Edit" for "Introduction settings" and scrolls to "New card introduction"
+- **THEN** it is entirely visible and shows "Preview new cards in a table"
+- **WHEN** the learner chooses "Start studying immediately", clicks "Update", reloads the page and opens "Edit" for "Introduction settings" again
+- **THEN** "New card introduction" shows "Start studying immediately"
 
 ### Requirement: Card count of a source
 
@@ -1290,7 +1318,7 @@ first. It SHALL NOT offer "Practice typing the answer"; typing practice is off f
 
 - **GIVEN** a signed-in learner who opened the "Add Source" dialog
 - **WHEN** the learner opens the "Source Type" choice
-- **THEN** it offers, in this order, "PDF Document", "Image Collection", "JSON" and "Word Triage"
+- **THEN** it offers, in this order, "PDF Document", "Image Collection", "JSON", "Word Triage" and "Audio Collection"
 - **WHEN** the learner chooses "PDF Document"
 - **THEN** the text "PDF files only" and the field "Start Page" holding 1 are shown, and "Practice typing the answer" is not
 - **WHEN** the learner chooses "JSON" instead

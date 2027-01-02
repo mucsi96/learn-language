@@ -633,3 +633,9 @@ Choosing the source shown SHALL keep the learner on its JSON page.
 - **GIVEN** a signed-in learner with the JSON source "CKAD Prep" (identifier ckad-prep) and the word triage source "Word Triage A1" (identifier word-triage-a1) at which no words wait
 - **WHEN** the learner opens the JSON page of ckad-prep, presses the button "CKAD Prep" in the header and chooses "Word Triage A1"
 - **THEN** the name "Word Triage A1" and the heading "Drop a word list" are shown
+
+#### Scenario: From a JSON source to an audio collection
+
+- **GIVEN** a signed-in learner with the JSON source "CKAD Prep" (identifier ckad-prep) and the audio collection "Other stories" (identifier other-stories), whose folder holds the story "Ein gutes Haus"
+- **WHEN** the learner opens the JSON page of ckad-prep, presses the button "CKAD Prep" in the header and chooses "Other stories"
+- **THEN** the main heading "Other stories" and the link "Ein gutes Haus" are shown

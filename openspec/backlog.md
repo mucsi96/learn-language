@@ -358,7 +358,7 @@ More control over images and audio, and hearing cards while studying.
 
 ## Milestone 11 - Listening to stories
 
-- [~] **F101 `story-listening` (new)** - Audio story collections: an audio collection source lists the stories stored in its folder.
+- [x] **F101 `story-listening` (new)** - Audio story collections: an audio collection source lists the stories stored in its folder.
   - Scope: Audio Collection source type with a fixed collection folder; "Stories" table in numbered order, read from storage on every visit ("Refresh catalogue"), incomplete stories and storage failures reported; opening a story prepares its vocabulary; the new-card introduction setting is available for every source type; the source switcher on the page viewer and the JSON page opens the "Stories" table of such a source.
   - Notes: Depends on: F32, F56, F94.
 - [ ] **F102 `story-listening` (extend)** - Reliable story preparation.
