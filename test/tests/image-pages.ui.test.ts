@@ -30,6 +30,7 @@ import {
   picture,
 } from "../page-images.ts";
 import { pdfSaying } from "../pdf-making.ts";
+import { createGrammarCollectionA1 } from "../photo-grammar.ts";
 import { bluePicture, hugePicture, redAboveBlue, redPicture, sidewaysPhoto, yellowPicture } from "../pictures.ts";
 import { restart } from "../pod.ts";
 import {
@@ -95,6 +96,21 @@ test("Card type comes first, also on an empty page", async ({ page }) => {
 
   await expect(dropZone(page)).toBeVisible();
   await expectControls(page, [...shared, "browse"]);
+});
+
+test("Capture photo comes last for grammar", async ({ page }) => {
+  await createGrammarCollectionA1({ images: [{ fileName: "eins.png", data: redPicture.png }], lastVisitedPage: 1 });
+
+  await openPages(page, "Grammar A1");
+
+  await expect(picture(page, "eins.png")).toBeVisible();
+  const shared = ["Previous page", "Page", "Next page", "View all cards"];
+  await expectControls(page, [...shared, "Delete image", "Capture photo for grammar cards"]);
+
+  await nextPage(page).click();
+
+  await expect(dropZone(page)).toBeVisible();
+  await expectControls(page, [...shared, "Capture photo for grammar cards", "browse"]);
 });
 
 test("a page without an image cannot be deleted", async ({ page }) => {
