@@ -1,7 +1,9 @@
 // Audio collections, their Stories page, which lists the stories in the collection's folder, and the pages of the stories.
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { answerVocabulary } from "./ai.ts";
 import { createSource, createStory, enableModels, type SourceRow, type StoredStory, type StoryWord } from "./db.ts";
+import { openActions } from "./source-pages.ts";
+import { storeFiles, storyFiles } from "./story-storage.ts";
 
 /** Adds an audio collection at the level A2. */
 const createCollection = (source: Pick<SourceRow, "id" | "name" | "collectionPath"> & Partial<SourceRow>) =>
@@ -31,6 +33,10 @@ export const transcript = "Wir sehen ein Haus. Wir sehen ein Haus.";
 /** The text of a story with the title `title`. */
 export const storyText = (title: string) => `${title}\n\n${transcript}`;
 
+/** Puts the complete story "Ein gutes Haus" into the folder of "Other stories", in a folder named as that of "Brezel" in its own. */
+export const storeGutesHaus = () =>
+  storeFiles(...storyFiles("other-stories/209-brezel/", storyText("Ein gutes Haus")));
+
 const sentences = ["Wir sehen ein Haus."];
 /** The words found in `transcript`, in the order of the story. */
 export const foundWords: StoryWord[] = [
@@ -53,6 +59,17 @@ export async function enableGptForStories(): Promise<void> {
 
 /** The address of the Stories page of the source with the identifier `id`. */
 export const storiesPage = (id: string) => `/sources/${id}/stories`;
+
+export const chooseStories = (menu: Locator) => menu.getByRole("menuitem", { name: "Stories", exact: true }).click();
+
+/** Loads the Sources page and chooses "Stories" in the actions menu of the source named `name`. */
+export async function openStories(page: Page, name: string): Promise<void> {
+  await chooseStories(await openActions(page, name));
+}
+
+/** The main heading of the pages about the stories of the source named `name`. */
+export const collectionHeading = (page: Page, name: string) =>
+  page.getByRole("heading", { level: 1, name, exact: true });
 
 /** The address of the page of the story `storyId` at the source `sourceId`. */
 export const storyPage = (sourceId: string, storyId: string) => `${storiesPage(sourceId)}/${storyId}`;
