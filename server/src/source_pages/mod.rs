@@ -18,6 +18,7 @@ use crate::db::DbConn;
 use crate::documents::PageImage;
 use crate::error::AppError;
 use crate::extract;
+use crate::picture_file::Unusable;
 use crate::sources::CardType;
 use crate::{cards, documents, sources};
 
@@ -302,8 +303,8 @@ impl From<Undrawable> for AppError {
 impl From<Uncuttable> for AppError {
     fn from(reason: Uncuttable) -> Self {
         let message = match reason {
-            Uncuttable::Unreadable => "The file is not a readable picture",
-            Uncuttable::TooLarge => "The picture is too large to be read",
+            Uncuttable::File(Unusable::Unreadable) => "The file is not a readable picture",
+            Uncuttable::File(Unusable::TooLarge) => "The picture is too large to be read",
             Uncuttable::OutsidePicture => "An area reaches beyond its page",
         };
         Self::Invalid(message.into())

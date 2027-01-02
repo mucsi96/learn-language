@@ -112,7 +112,8 @@ export async function writeFromPhoto(page: Page, ...exercises: Exercise[]): Prom
   await answerLesson();
   await answerExercises(exercises);
   await createFromPhoto(page).click();
-  await expect(banner(page)).toHaveCount(0);
+  // CI tests a server without optimization, which takes seconds to make a large photo smaller.
+  await expect(banner(page)).toHaveCount(0, { timeout: 15_000 });
 }
 
 /** Opens page 1 of the source `sourceId`, which has no page images, and checks that no photo waits there. */

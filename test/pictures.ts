@@ -1,4 +1,4 @@
-// Pictures of one or two colours, encoded here so tests can tell them apart by
+// Pictures of one or two colours or in shades of grey, encoded here so tests can tell them apart by
 // the colours the browser shows, a photo, and what is on pictures of a page.
 import { crc32, deflateSync } from "node:zlib";
 import type { Page } from "@playwright/test";
@@ -18,21 +18,24 @@ function chunk(type: string, data: Buffer): Buffer {
 
 type Rgb = [red: number, green: number, blue: number];
 
-const red: Rgb = [220, 0, 0];
+export const red: Rgb = [220, 0, 0];
 const green: Rgb = [0, 160, 0];
 const blue: Rgb = [0, 0, 220];
+const yellow: Rgb = [240, 200, 0];
+export const black: Rgb = [0, 0, 0];
+export const white: Rgb = [255, 255, 255];
 
 /** A row of `width` pixels, each with the colour that `colorAt` gives it, as a PNG stores it: after the filter type 0. */
 const pixelRow = (width: number, colorAt: (x: number) => Rgb) =>
   Buffer.from([0, ...Array.from({ length: width }, (_, x) => colorAt(x)).flat()]);
 
-/** A PNG of these rows, each `width` pixels wide. */
-function png(width: number, rows: Buffer[]): Buffer {
+/** A PNG of these rows, each `width` pixels wide, in colour or in shades of grey. */
+function png(width: number, rows: Buffer[], channels: "RGB" | "grey" = "RGB"): Buffer {
   const header = Buffer.alloc(13);
   header.writeUInt32BE(width, 0);
   header.writeUInt32BE(rows.length, 4);
   header[8] = 8; // bits per channel
-  header[9] = 2; // RGB
+  header[9] = channels === "RGB" ? 2 : 0;
   return Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk("IHDR", header),
@@ -43,6 +46,16 @@ function png(width: number, rows: Buffer[]): Buffer {
 
 /** `count` times the same row. */
 const repeated = (count: number, row: Buffer) => Array.from({ length: count }, () => row);
+
+/** A PNG in shades of grey, `width`×`height` pixels large: `shadeAt` gives the shade of each pixel, from 0 (black) to 255. */
+export function greyPicture(width: number, height: number, shadeAt: (x: number, y: number) => number): Buffer {
+  const rows = Array.from({ length: height }, (_, y) => {
+    const row = Buffer.alloc(1 + width); // after the filter type 0
+    for (let x = 0; x < width; x++) row[1 + x] = shadeAt(x, y);
+    return row;
+  });
+  return png(width, rows, "grey");
+}
 
 /** The width and height in pixels that the header of a PNG, given as base64, states. */
 export function pngSize(base64: string): { width: number; height: number } {
@@ -56,7 +69,7 @@ function solidPicture(color: Rgb, width = 16, height = 16): Picture {
 }
 
 export const greenPicture = solidPicture(green);
-export const yellowPicture = solidPicture([240, 200, 0]);
+export const yellowPicture = solidPicture(yellow);
 export const redPicture = solidPicture(red);
 export const bluePicture = solidPicture(blue);
 /** A picture as large as a photo, 800 pixels wide and 600 pixels high. */
@@ -75,20 +88,40 @@ export const hugeRedAboveBlue = () => redAndBlueHalves(3200, 4800);
 /** A picture as large as a page scanned in detail, 2000 pixels wide and 3000 pixels high. */
 export const hugePicture = () => solidPicture([160, 0, 200], 2000, 3000);
 
-/** A GIF of a single pixel, whose colour is `color`. */
-function gif(color: Rgb): Buffer {
+/** A GIF, `width`×`height` pixels large: its upper half is `upper`, its lower half `lower`. */
+export function gifHalves(upper: Rgb, lower: Rgb, width: number, height: number): Buffer {
+  const size = Buffer.alloc(4);
+  size.writeUInt16LE(width, 0);
+  size.writeUInt16LE(height, 2);
+  const pixels = Buffer.concat([
+    Buffer.alloc(width * Math.ceil(height / 2), 0),
+    Buffer.alloc(width * Math.floor(height / 2), 1),
+  ]);
+  // Codes start with 8 bits and grow only when the decoder has learned 126 sequences. The code 128 makes it forget them,
+  // so with one before every 100 pixels each code is a byte: a pixel's place in the table of colours. 129 ends them.
+  const codes: number[] = [];
+  for (let i = 0; i < pixels.length; i += 100) codes.push(128, ...pixels.subarray(i, i + 100));
+  codes.push(129);
+  const blocks: Buffer[] = [];
+  for (let i = 0; i < codes.length; i += 255) {
+    const block = codes.slice(i, i + 255);
+    blocks.push(Buffer.from([block.length, ...block]));
+  }
   return Buffer.concat([
     Buffer.from("GIF89a", "ascii"),
-    // 1×1 pixels large, with a table of two colours, of which the second is unused.
-    Buffer.from("01000100" + "800000", "hex"),
-    Buffer.from([...color, 0, 0, 0]),
-    // The picture at 0, 0 and its compressed data: the first colour once.
-    Buffer.from("2c" + "00000000" + "01000100" + "00" + "02" + "024401" + "00" + "3b", "hex"),
+    size,
+    Buffer.from("800000", "hex"), // with a table of two colours
+    Buffer.from([...upper, ...lower]),
+    Buffer.from("2c" + "00000000", "hex"), // the picture at 0, 0
+    size,
+    Buffer.from("00" + "07", "hex"), // pixels of 7 bits
+    ...blocks,
+    Buffer.from("00" + "3b", "hex"),
   ]);
 }
 
-export const yellowGif = gif([240, 200, 0]);
-export const greenGif = gif(green);
+export const yellowGif = gifHalves(yellow, yellow, 1, 1);
+export const greenGif = gifHalves(green, green, 1, 1);
 
 /** The picture `png` in another format, encoded by the browser of `page`. */
 export async function encodedAs(page: Page, type: "image/jpeg" | "image/webp", png: Buffer): Promise<Buffer> {
@@ -115,14 +148,17 @@ export const phonePhoto = (page: Page) => encodedAs(page, "image/jpeg", solidPic
 export const paddedTo = (size: number, data: Buffer) => Buffer.concat([data, Buffer.alloc(size - data.length)]);
 
 /**
- * A JPEG as a phone stores a photo taken sideways: 1200 pixels wide and 800 pixels high, with the note to turn it by 90
- * degrees clockwise. Its left half is `upper` and its right half blue, so upright it is `upper` above blue. The browser
- * of `page` encodes it.
+ * A JPEG as a phone stores a photo taken sideways, with the note to turn it by 90 degrees clockwise. Upright it is `width`
+ * pixels wide and `height` pixels high, and its upper half is `upper`, its lower half `lower`. The browser of `page`
+ * encodes it.
  */
-export async function sidewaysPhoto(page: Page, upper: "red" | "green" = "green"): Promise<Buffer> {
-  const left = { red, green }[upper];
-  const upperBesideBlue = png(1200, repeated(800, pixelRow(1200, (x) => (x < 600 ? left : blue))));
-  const jpeg = await encodedAs(page, "image/jpeg", upperBesideBlue);
+export async function sidewaysPhoto(
+  page: Page,
+  { upper = green, lower = blue, width = 800, height = 1200 } = {},
+): Promise<Buffer> {
+  // Stored on its side, the upper half is the left one.
+  const stored = png(height, repeated(width, pixelRow(height, (x) => (x < height / 2 ? upper : lower))));
+  const jpeg = await encodedAs(page, "image/jpeg", stored);
   // An Exif segment that holds nothing but the orientation (tag 0x0112) 6.
   const exif = Buffer.from(
     "ffe1" + "0022" + "457869660000" + "4d4d002a00000008" + "0001" + "0112000300000001" + "00060000" + "00000000",

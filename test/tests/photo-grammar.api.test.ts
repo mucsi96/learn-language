@@ -135,7 +135,7 @@ test("refuses numbers of sentences that make no sense", async () => {
     {
       model,
       prompt: expect.stringContaining("A1"),
-      pictures: [{ mimeType: "image/jpeg", data: lektion.data.toString("base64") }],
+      pictures: [{ mimeType: "image/png", data: expect.any(String) }],
     },
     { model, prompt: expect.stringContaining("exactly 50 new"), pictures: [] },
   ]);
