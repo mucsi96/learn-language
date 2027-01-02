@@ -28,6 +28,14 @@ export const typingPractice = (page: Page) =>
 export const createButton = (page: Page) => addDialog(page).getByRole("button", { name: "Create", exact: true });
 export const updateButton = (page: Page) => editDialog(page).getByRole("button", { name: "Update", exact: true });
 
+/** Checks that of the card types exactly "Vocabulary" is chosen, and whether the choice can be changed. */
+export async function expectOnlyVocabulary(page: Page, { changeable }: { changeable: boolean }): Promise<void> {
+  for (const name of ["Vocabulary", "Speech", "Grammar", "Simple"]) {
+    await expect(cardType(page, name)).toBeChecked({ checked: name === "Vocabulary" });
+    await expect(cardType(page, name)).toBeEnabled({ enabled: changeable });
+  }
+}
+
 /** What the Sources page lists, without the card counts. */
 export const listedSources = (page: Page) =>
   tableColumns(page.getByRole("table", { name: "Sources" }), ["Name", "Level"]);

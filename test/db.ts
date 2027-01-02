@@ -953,7 +953,7 @@ export async function getReviewLogs(cardId: string): Promise<StoredReviewLog[]> 
  * A PDF source as the tests arrange it: by default at the level A1, with vocabulary cards laid out as a word list
  * with examples.
  */
-export type PdfSourceRow = Pick<SourceRow, "id" | "name" | "cardTypes"> & {
+export type PdfSourceRow = Pick<SourceRow, "id" | "name" | "cardTypes" | "newCardIntroduction"> & {
   /** `null` stores none. */
   languageLevel?: string | null;
   /** As stored, such as `FLOWING_TEXT`; `null` stores none. */
@@ -982,8 +982,9 @@ export async function createPdfSource({
   cardTypes = "VOCABULARY",
   formatType = "WORD_LIST_WITH_EXAMPLES",
   groupId = null,
+  newCardIntroduction,
 }: PdfSourceRow): Promise<void> {
-  await createSource({ id, name, languageLevel, sourceType: "PDF", cardTypes, groupId });
+  await createSource({ id, name, languageLevel, sourceType: "PDF", cardTypes, groupId, newCardIntroduction });
   await pool.query(
     `UPDATE learn_language.sources
      SET start_page = $2, format_type = $3 WHERE id = $1`,
@@ -1051,7 +1052,8 @@ export async function createImageCollection({
   images,
   lastVisitedPage = null,
   groupId,
-}: Pick<SourceRow, "id" | "name" | "cardTypes" | "groupId"> & {
+  newCardIntroduction,
+}: Pick<SourceRow, "id" | "name" | "cardTypes" | "groupId" | "newCardIntroduction"> & {
   languageLevel?: string;
   /** `FLOWING_TEXT` by default; `null` stores none. */
   formatType?: string | null;
@@ -1059,7 +1061,7 @@ export async function createImageCollection({
   /** None (`null`) by default. */
   lastVisitedPage?: number | null;
 }): Promise<void> {
-  await createSource({ id, name, languageLevel, sourceType: "IMAGES", cardTypes, groupId });
+  await createSource({ id, name, languageLevel, sourceType: "IMAGES", cardTypes, groupId, newCardIntroduction });
   await pool.query(
     `UPDATE learn_language.sources
      SET start_page = 1, format_type = $2, bookmarked_page = $3 WHERE id = $1`,

@@ -9,6 +9,7 @@ import {
   create,
   createButton,
   editDialog,
+  expectOnlyVocabulary,
   formatType,
   languageLevel,
   listedSources,
@@ -40,14 +41,6 @@ const contentText = (page: Page) =>
   sourceDialog(page).getByText("Cards are added by importing a word list JSON after creating the source.", {
     exact: true,
   });
-
-/** Checks that of the card types exactly "Vocabulary" is chosen, and whether the choice can be changed. */
-async function expectOnlyVocabulary(page: Page, { changeable }: { changeable: boolean }): Promise<void> {
-  for (const name of ["Vocabulary", "Speech", "Grammar", "Simple"]) {
-    await expect(cardType(page, name)).toBeChecked({ checked: name === "Vocabulary" });
-    await expect(cardType(page, name)).toBeEnabled({ enabled: changeable });
-  }
-}
 
 /** Loads the Sources page and fills in the Add Source dialog for a word triage source at the level B1. */
 async function fillInWordTriage(page: Page, name: string): Promise<void> {

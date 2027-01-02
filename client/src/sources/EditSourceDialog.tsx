@@ -109,7 +109,8 @@ function knownSourceType(stored: SourceDetails["sourceType"]): SourceType {
   return stored === "PDF" ||
     stored === "IMAGES" ||
     stored === "EBOOK_DICTIONARY" ||
-    stored === "WORD_TRIAGE"
+    stored === "WORD_TRIAGE" ||
+    stored === "AUDIO_COLLECTION"
     ? stored
     : "JSON"
 }
@@ -123,6 +124,7 @@ function formValues(source: SourceDetails): SourceFormValues {
       languageLevels.find(({ value }) => value === source.languageLevel)
         ?.value ?? null,
     sourceType: knownSourceType(source.sourceType),
+    collectionFolder: source.collectionPath ?? "",
     formatType: source.formatType,
     startPage: String(source.openingPage ?? 1),
     cardLimit: String(source.cardLimit ?? defaultLimit),

@@ -6,7 +6,9 @@ import {
   cardIds,
   createBookSource,
   createCard,
+  createImageCollection,
   createLearningPartner,
+  createPdfSource,
   createReviewLog,
   createSource,
   createSourceGroup,
@@ -18,6 +20,7 @@ import {
   sourceIds,
 } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
+import { textbook } from "../pdf-making.ts";
 import { whilePaused } from "../pod.ts";
 
 const heading = (page: Page) => page.getByRole("heading", { level: 1, name: "Sources", exact: true });
@@ -1349,6 +1352,28 @@ test("a source is not changed when its chosen group was deleted in another tab",
 const startImmediately = "Start studying immediately";
 const previewInTable = "Preview new cards in a table";
 
+const previewingSource = {
+  id: "introduction-settings",
+  name: "Introduction settings",
+  languageLevel: "A1",
+  cardTypes: "VOCABULARY",
+  newCardIntroduction: "TABLE",
+};
+/** Adds the source "Introduction settings", which previews its new cards, as each source type. */
+const introductionSettings = {
+  "PDF Document": () => createPdfSource({ ...previewingSource, pdf: textbook(1) }),
+  "Image Collection": () => createImageCollection({ ...previewingSource, images: [] }),
+  "Ebook Dictionary": () => createSource({ ...previewingSource, sourceType: "EBOOK_DICTIONARY" }),
+  JSON: () => createSource({ ...previewingSource, sourceType: "JSON" }),
+  "Word Triage": () => createSource({ ...previewingSource, sourceType: "WORD_TRIAGE" }),
+  "Audio Collection": () =>
+    createSource({
+      ...previewingSource,
+      sourceType: "AUDIO_COLLECTION",
+      collectionPath: "introduction-settings/",
+    }),
+};
+
 for (const screen of [
   { width: 1280, height: 1000 },
   { width: 390, height: 844 },
@@ -1416,6 +1441,35 @@ for (const screen of [
 
     await expect(editIntroductionSelect(page)).toHaveText(startImmediately);
   });
+
+  for (const [type, createSettings] of Object.entries(introductionSettings)) {
+    test(`every source type keeps the introduction: ${type}, ${screen.width} by ${screen.height}`, async ({ page }) => {
+      await page.setViewportSize(screen);
+      await createSettings();
+      await openSourcesPage(page);
+      await openEdit(page, "Introduction settings");
+      await expect(editSourceTypeRadios(page)).toHaveAccessibleName(type);
+      // To the middle: as little scrolling as needed can leave a fraction of a pixel cut off.
+      await editIntroductionSelect(page).evaluate((select) => select.scrollIntoView({ block: "center" }));
+
+      await expect(editIntroductionSelect(page)).toBeInViewport({ ratio: 1 });
+      await expect(editIntroductionSelect(page)).toHaveText(previewInTable);
+
+      await chooseOption(page, editIntroductionSelect(page), startImmediately);
+      await updateButton(page).click();
+
+      await expect(editDialog(page)).toHaveCount(0);
+      // The dialog closes before the change is saved; reloading earlier could cancel it.
+      await expect
+        .poll(() => getSource("introduction-settings"))
+        .toMatchObject({ id: "introduction-settings", newCardIntroduction: "DIRECT" });
+
+      await page.reload();
+      await openEdit(page, "Introduction settings");
+
+      await expect(editIntroductionSelect(page)).toHaveText(startImmediately);
+    });
+  }
 }
 
 test("the preview setting persists", async ({ page }) => {
