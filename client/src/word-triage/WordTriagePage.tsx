@@ -41,11 +41,25 @@ export function WordTriagePage({ sourceId }: { sourceId: string }) {
     if (source.data !== undefined) void queue.refetch()
   }
 
+  async function readWordsAgain() {
+    const { isSuccess, data } = await queue.refetch()
+    // After a failure the words from before are still there.
+    return isSuccess ? data : null
+  }
+
   function content(): ReactNode {
     if (source.data && !isWordTriage) return <NotAvailable />
     if (queue.data) {
       if (queue.data.length) {
-        return <TriageDeck sourceId={sourceId} words={queue.data} />
+        return (
+          <TriageDeck
+            sourceId={sourceId}
+            words={queue.data}
+            onReadAgain={readWordsAgain}
+            // The summary of the list before would seem to be about the next one.
+            onStartAfresh={upload.reset}
+          />
+        )
       }
       return (
         <WordListDropzone

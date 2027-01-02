@@ -10,7 +10,7 @@ Every checkbox can be merged on its own. The names of the test files are those o
 
 ## 2. Going on after a triage
 
-- [ ] 2.1 "Import another list" leads to the next list or brings back words that were not saved. The button, waiting for the last save, reading the queue again, the notification, and starting afresh or keeping the saved decisions. Verify in deciding with "takes a second list" and "a word decided before can wait again", and in saving with "a decision that fails keeps the word", "words of failed decisions come back" (without "Draft cards created", until 3.2) and "a word is decided once" (with "I know this word" in both tabs, until 3.2). Scenarios: A second list; A word that was decided before; A decision that fails to save keeps the word in the queue; Words come back (until 3.2 without the number of draft cards).
+- [x] 2.1 "Import another list" leads to the next list or brings back words that were not saved. The button, waiting for the last save, reading the queue again, the notification, and starting afresh or keeping the saved decisions. Verify in deciding with "takes a second list" and "a word decided before can wait again", and in saving with "a decision that fails keeps the word", "words of failed decisions come back" (without "Draft cards created", until 3.2) and "a word is decided once" (with "I know this word" in both tabs, until 3.2). Scenarios: A second list; A word that was decided before; A decision that fails to save keeps the word in the queue; Words come back (until 3.2 without the number of draft cards).
 
 ## 3. Draft cards for words to learn
 
