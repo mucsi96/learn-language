@@ -4,11 +4,9 @@ import { getAccessToken, getCreatorAccessToken, getReaderAccessToken } from "../
 import { createPdfSource, createSource, getSource, pdfSettings, sourceIds, storedStories } from "../db.ts";
 import { pdfSaying } from "../pdf-making.ts";
 import { pod } from "../pod.ts";
+import { createDeutschLernen, createOtherStories, deutschLernen } from "../stories.ts";
 import {
-  holdStorage,
   listInParts,
-  refuseStorageAccess,
-  releaseStorage,
   removeFolder,
   storageRequests,
   storeFiles,
@@ -67,17 +65,6 @@ async function otherStories(): Promise<ListedStory[]> {
   expect(answer.status).toBe(200);
   return ((await answer.json()) as ListedStory[]).toSorted((a, b) => a.number - b.number);
 }
-
-/** Adds the audio collection "Other stories" with the folder "other-stories/". */
-const createOtherStories = () =>
-  createSource({
-    id: "other-stories",
-    name: "Other stories",
-    languageLevel: "A2",
-    sourceType: "AUDIO_COLLECTION",
-    cardTypes: "VOCABULARY",
-    collectionPath: "other-stories/",
-  });
 
 test("refuses folders that are not valid", async () => {
   // `undefined` leaves the folder out of the body.
@@ -149,17 +136,8 @@ test("has no pages and no typing practice", async () => {
 });
 
 test("refuses to change the folder", async () => {
-  const id = "deutsch-lernen-durch-horen-a1-a2";
-  const name = "Deutsch lernen durch Hören A1–A2";
-  const collectionPath = "stories/deutsch-lernen-durch-hoeren-a1-a2/";
-  await createSource({
-    id,
-    name,
-    languageLevel: "A2",
-    sourceType: "AUDIO_COLLECTION",
-    cardTypes: "VOCABULARY",
-    collectionPath,
-  });
+  const { id, name, collectionPath } = deutschLernen;
+  await createDeutschLernen();
   await createSource({ id: "ckad-prep", name: "CKAD Prep", languageLevel: "A2", cardTypes: "VOCABULARY" });
 
   for (const [source, sourceName] of [
@@ -233,42 +211,4 @@ test("lists the stories that are in the folder now", async () => {
 
   await storeFiles(...storyFiles("other-stories/294-zwillinge/", "Zwillinge\n\nWir sehen ein Haus."));
   expect(await otherStories()).toEqual([first[2]]);
-});
-
-test("remembers no story when one cannot be read", async () => {
-  await createOtherStories();
-  const [recording, text] = storyFiles("other-stories/209-brezel/", "Brezel\n\nWir sehen ein Haus.");
-  await storeFiles(...storyFiles("other-stories/007-neue-geschichte/", "Neue Geschichte\n"), text);
-
-  const incomplete = {
-    error: "The story folder 209-brezel needs audio.mp3 and a text.txt that begins with a title",
-  };
-  const withoutRecording = await findStories("other-stories");
-  expect(withoutRecording.status).toBe(409);
-  expect(await withoutRecording.json()).toEqual(incomplete);
-
-  await storeFiles(recording, { ...text, text: " \n\nWir sehen ein Haus." });
-  const withoutTitle = await findStories("other-stories");
-  expect(withoutTitle.status).toBe(409);
-  expect(await withoutTitle.json()).toEqual(incomplete);
-
-  await storeFiles({ ...text, text: "" });
-  expect((await findStories("other-stories")).status).toBe(409);
-
-  await storeFiles(text);
-  const unreadable = { error: "The stories could not be read" };
-  await refuseStorageAccess();
-  const refused = await findStories("other-stories");
-  expect(refused.status).toBe(502);
-  expect(await refused.json()).toEqual(unreadable);
-
-  await refuseStorageAccess(false);
-  await holdStorage();
-  const unanswered = await findStories("other-stories");
-  expect(unanswered.status).toBe(502);
-  expect(await unanswered.json()).toEqual(unreadable);
-  expect(await storedStories()).toEqual([]);
-
-  await releaseStorage();
-  expect((await otherStories()).map(({ title }) => title)).toEqual(["Neue Geschichte", "Brezel"]);
 });

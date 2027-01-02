@@ -1,3 +1,6 @@
+/** Orders German texts alphabetically whatever their case, with "Ü" next to "U". */
+export const germanOrder = new Intl.Collator("de")
+
 /** The column a table is sorted by, and which way; `null` while it is not sorted. */
 export type Sorting<Column extends string> = {
   column: Column
