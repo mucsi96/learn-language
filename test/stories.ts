@@ -8,7 +8,7 @@ import { openActions } from "./source-pages.ts";
 import { storeFiles, storyFiles } from "./story-storage.ts";
 
 /** Adds an audio collection at the level A2. */
-const createCollection = (source: Pick<SourceRow, "id" | "name" | "collectionPath"> & Partial<SourceRow>) =>
+export const createCollection = (source: Pick<SourceRow, "id" | "name" | "collectionPath"> & Partial<SourceRow>) =>
   createSource({ languageLevel: "A2", sourceType: "AUDIO_COLLECTION", cardTypes: "VOCABULARY", ...source });
 
 /** Adds the audio collection "Other stories" with the folder "other-stories/", by default at the level A2. */
@@ -33,13 +33,18 @@ export const createDeutschLernen = () => createCollection(deutschLernen);
 export const collectionFolder = (page: Page) =>
   sourceDialog(page).getByRole("textbox", { name: "Collection folder", exact: true });
 
-/** Adds an audio collection at the level A2 through the dialog, from the freshly loaded Sources page. */
-export async function addCollection(page: Page, name: string, collectionPath: string): Promise<void> {
+/** Adds an audio collection through the dialog, by default at the level A2, from the freshly loaded Sources page. */
+export async function addCollection(
+  page: Page,
+  name: string,
+  collectionPath: string,
+  level = "A2 - Elementary",
+): Promise<void> {
   await openAdd(page);
   await nameField(page).fill(name);
   await sourceType(page, "Audio Collection").check();
   await collectionFolder(page).fill(collectionPath);
-  await chooseOption(page, languageLevel(page), "A2 - Elementary");
+  await chooseOption(page, languageLevel(page), level);
   await create(page);
 }
 

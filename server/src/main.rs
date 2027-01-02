@@ -6,7 +6,7 @@ use std::time::Duration;
 use learn_language_server::{
     AppState, ai::AiClient, api_tokens::TokenCipher, app, auth::Auth, config::Config, db,
     delete_expired_photos, delete_expired_words, health::VoiceChecks, remove_unused_documents,
-    remove_unused_pictures, stories::StoryStorage, usage_limits::Turns,
+    remove_unused_pictures, stories, stories::StoryStorage, usage_limits::Turns,
 };
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
@@ -88,6 +88,13 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
         running_jobs: Default::default(),
         story_storage: StoryStorage::new(config.story_storage)?,
     };
+    // Only now that the server can serve: one that fails to start would claim stories in vain.
+    tokio::spawn(stories::finish_interrupted(
+        state.ai.clone(),
+        state.pool.clone(),
+        state.story_storage.clone(),
+        config.story_check_pause,
+    ));
     let app = app(state).layer(
         TraceLayer::new_for_http()
             .make_span_with(DefaultMakeSpan::new().level(Level::INFO))

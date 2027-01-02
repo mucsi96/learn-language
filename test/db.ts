@@ -672,7 +672,7 @@ export type StoryPreparation = { transcript: string; words?: StoryWord[] };
 
 /**
  * Remembers a story as one that was listed before and is as far as `status` says, with what was prepared for it, if
- * anything, and until when it is being prepared at most, if it is. Returns its identifier.
+ * anything. Returns its identifier.
  */
 export async function createStory({
   collectionPath,
@@ -680,15 +680,27 @@ export async function createStory({
   title,
   status,
   preparation = null,
-  preparingUntil = null,
-}: StoredStory & { preparation?: StoryPreparation | null; preparingUntil?: Date | null }): Promise<string> {
+}: StoredStory & { preparation?: StoryPreparation | null }): Promise<string> {
   const id = randomUUID();
   await pool.query(
-    `INSERT INTO learn_language.content_items (id, collection_path, external_id, descriptor, status, preparation, lease_until)
-     VALUES ($1, $2, $3, jsonb_build_object('title', $4::text), $5, $6, $7)`,
-    [id, collectionPath, folder, title, status, preparation, preparingUntil],
+    `INSERT INTO learn_language.content_items (id, collection_path, external_id, descriptor, status, preparation)
+     VALUES ($1, $2, $3, jsonb_build_object('title', $4::text), $5, $6)`,
+    [id, collectionPath, folder, title, status, preparation],
   );
   return id;
+}
+
+/**
+ * Ends the time in which only the one that prepares the story with the title `title` may do so, in place of waiting for
+ * its end. Fails when nobody is preparing it.
+ */
+export async function endLease(title: string): Promise<void> {
+  const { rowCount } = await pool.query(
+    `UPDATE learn_language.content_items SET lease_until = now() - interval '1 second'
+     WHERE descriptor->>'title' = $1 AND status = 'preparing'`,
+    [title],
+  );
+  if (rowCount !== 1) throw new Error(`${title} is not being prepared`);
 }
 
 /** Every story the product remembers, by its collection's folder and its own. */

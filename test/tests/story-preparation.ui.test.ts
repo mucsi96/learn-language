@@ -11,7 +11,6 @@ import {
 } from "../ai.ts";
 import { tableColumns } from "../app.ts";
 import {
-  createStory,
   enableModels,
   rememberedCalls,
   storedPreparation,
@@ -377,26 +376,6 @@ test("a sentence has to be in the story", async ({ page }) => {
   await openBrezel(page);
 
   await expectFailure(page, "Vocabulary has missing data or context outside the story");
-});
-
-test("an interrupted preparation starts again", async ({ page }) => {
-  await createBrezel();
-  await enableGptForStories();
-  await createStory({
-    collectionPath: deutschLernen.collectionPath,
-    folder: "209-brezel",
-    title: "Brezel",
-    status: "preparing",
-    preparingUntil: new Date(Date.now() - 1000),
-  });
-  await page.goto(storiesPage(deutschLernen.id));
-  await expect
-    .poll(() => tableColumns(storyTable(page), ["Title", "Status"]))
-    .toEqual([{ Title: "Brezel", Status: "Not prepared" }]);
-
-  await storyLink(page, "Brezel").click();
-
-  await expectHausAndSehen(page);
 });
 
 test("stories of two collections stay apart", async ({ page }) => {

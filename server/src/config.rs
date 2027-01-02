@@ -26,6 +26,8 @@ pub struct Config {
     /// How long work counts towards the limits per minute.
     pub rate_limit_minute: Duration,
     pub story_storage: StorageSettings,
+    /// How long to wait between looking for interrupted preparations of stories.
+    pub story_check_pause: Duration,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -98,6 +100,7 @@ impl Config {
                 credential: None,
                 timeout: duration("STORY_STORAGE_TIMEOUT_MS", stories::TIMEOUT)?,
             },
+            story_check_pause: duration("STORY_CHECK_PAUSE_MS", stories::CHECK_PAUSE)?,
         })
     }
 
@@ -146,6 +149,7 @@ impl Config {
                 credential: Some(credential),
                 timeout: stories::TIMEOUT,
             },
+            story_check_pause: stories::CHECK_PAUSE,
         })
     }
 }
