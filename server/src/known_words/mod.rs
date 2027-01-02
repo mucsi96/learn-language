@@ -6,6 +6,7 @@ use axum::http::StatusCode;
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use diesel::{Insertable, Queryable, Selectable};
+use diesel_async::AsyncPgConnection;
 use serde::{Deserialize, Serialize};
 
 use crate::AppState;
@@ -74,16 +75,24 @@ struct WordInput {
     word: String,
 }
 
-/// Adds one word without a translation. A word that is already known is what
-/// the learner asked for, not an error.
 async fn add_word(
     _: CreateDeck,
     DbConn(mut conn): DbConn,
     extract::Json(input): extract::Json<WordInput>,
 ) -> Result<StatusCode, AppError> {
-    let word = NewWord::new(&input.word, "")?;
-    store::add(&mut conn, &[word]).await?;
+    add_word_alone(&mut conn, &input.word).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Adds one word without a translation. A word that is already known is what
+/// the learner asked for, not an error, and stays as it is.
+pub(crate) async fn add_word_alone(
+    conn: &mut AsyncPgConnection,
+    word: &str,
+) -> Result<(), AppError> {
+    let word = NewWord::new(word, "")?;
+    store::add(conn, &[word]).await?;
+    Ok(())
 }
 
 /// Deletes a word for good. A word that is already gone is what the learner

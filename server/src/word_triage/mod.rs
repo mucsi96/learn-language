@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use axum::extract::DefaultBodyLimit;
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use chrono::Utc;
 use diesel_async::{AsyncConnection, AsyncPgConnection};
@@ -17,6 +17,7 @@ use crate::error::AppError;
 use crate::extract;
 use crate::{cards, documents, known_words, sources};
 
+mod decisions;
 mod sorting;
 mod store;
 
@@ -27,12 +28,14 @@ use store::WaitingWord;
 const CLEANUP_PAUSE: Duration = Duration::from_secs(30 * 60);
 
 pub fn routes() -> Router<AppState> {
-    Router::new().route(
-        "/word-triage",
-        get(find_queue)
-            .post(upload)
-            .layer(DefaultBodyLimit::max(documents::MAX_FILE_LEN)),
-    )
+    Router::new()
+        .route(
+            "/word-triage",
+            get(find_queue)
+                .post(upload)
+                .layer(DefaultBodyLimit::max(documents::MAX_FILE_LEN)),
+        )
+        .route("/word-triage/decisions", post(decisions::decide))
 }
 
 /// Deletes the words that have waited too long, at once and then regularly until the

@@ -1097,6 +1097,15 @@ export async function waitingWords(sourceId: string): Promise<WaitingWord[]> {
   return rows;
 }
 
+/** The identifiers of the words that `waitingWords` gives, in the same order. */
+export async function waitingWordIds(sourceId: string): Promise<number[]> {
+  const { rows } = await pool.query<{ id: number }>(
+    `SELECT id FROM learn_language.word_import_candidates WHERE source_id = $1 AND status = 'PENDING' ORDER BY id`,
+    [sourceId],
+  );
+  return rows.map(({ id }) => id);
+}
+
 /** The edges of an area from its page's top left corner: in points, or for a page image in shares of its width and height. */
 export type AreaEdges = { left: number; top: number; right: number; bottom: number };
 
