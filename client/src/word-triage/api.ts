@@ -48,8 +48,8 @@ export function useWordQueue(sourceId: string, enabled: boolean) {
 
 /**
  * Uploads the words of a list to the source `sourceId`, after which
- * `useWordQueue` has those that are left to decide on, too. A failure is told
- * even when the page has been left.
+ * `useWordQueue` has those that are left to decide on, too. A failure, and that
+ * a list has nothing new, is told even when the page has been left.
  */
 export function useUploadWords(sourceId: string) {
   const queryClient = useQueryClient()
@@ -64,7 +64,10 @@ export function useUploadWords(sourceId: string) {
           body: JSON.stringify(words),
         }
       ),
-    onSuccess: async ({ queue }) => {
+    onSuccess: async ({ summary, queue }) => {
+      if (summary.toTriage === 0) {
+        toast.info("No new words to triage in this file", notice)
+      }
       // The page was left, and asks again when it is opened.
       if (!queryClient.getQueryState(queryKey)) return
       // A read still under way may answer with the words from before.
