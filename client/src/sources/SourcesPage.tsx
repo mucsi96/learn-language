@@ -31,12 +31,12 @@ import { cardsPagePath, type CardView } from "@/cards/api"
 import { pageTitle } from "@/lib/title"
 import { sourceSections } from "@/source-groups/sections"
 import { StateCountBadges } from "@/study/StateCountBadges"
+import { wordsPagePath } from "@/word-triage/api"
 import { AddSourceDialog } from "./AddSourceDialog"
 import {
   useDeleteSource,
   useSources,
   useUpdateSource,
-  type CardCounts,
   type ReadinessCounts,
   type Source,
 } from "./api"
@@ -162,7 +162,7 @@ function SourceList({
     )
   }
   const shown = attentionOnly
-    ? sources.filter(({ cards }) => needsAttention(cards))
+    ? sources.filter((source) => attentionReasons(source).length > 0)
     : sources
   if (!shown.length) {
     return <p>No sources need attention.</p>
@@ -279,8 +279,8 @@ function ReadinessBreakdown({ counts }: { counts: ReadinessCounts }) {
   )
 }
 
-/** Each reason a source needs attention, in the order it is shown, with the view listing its cards. */
-const attentionReasons: {
+/** Each reason cards need attention, in the order it is shown, with the view listing them. */
+const cardReasons: {
   count: "flagged" | "drafts" | "suggestedKnown" | "unhealthy"
   words: string
   view: CardView
@@ -295,27 +295,40 @@ const attentionReasons: {
   { count: "unhealthy", words: "unhealthy", view: "unhealthy" },
 ]
 
-/** Whether any reason for attention applies to any of the source's cards. */
-function needsAttention(cards: CardCounts) {
-  return attentionReasons.some(({ count }) => cards[count] > 0)
+/** The reasons that apply to the source, in the order they are shown, with the page each leads to. */
+function attentionReasons({ id, name, wordsToTriage, cards }: Source) {
+  return [
+    {
+      count: wordsToTriage,
+      words: "to triage",
+      label: `${name}: ${wordsToTriage} words to triage`,
+      href: wordsPagePath(id),
+    },
+    ...cardReasons.map(({ count, words, view }) => ({
+      count: cards[count],
+      words,
+      label: `${name}: ${cards[count]} ${words} cards`,
+      href: cardsPagePath(id, view),
+    })),
+  ].filter(({ count }) => count > 0)
 }
 
-/** One count per reason that applies to any card, linked to the cards it counts, or "All clear". */
-function Attention({ source: { id, name, cards } }: { source: Source }) {
-  if (!needsAttention(cards)) {
+/** One count per reason that applies, linked to the words or cards it counts, or "All clear". */
+function Attention({ source }: { source: Source }) {
+  const reasons = attentionReasons(source)
+  if (!reasons.length) {
     return "All clear"
   }
-  const shown = attentionReasons.filter(({ count }) => cards[count] > 0)
   return (
     <ul aria-label="Reasons for attention" className="flex gap-2">
-      {shown.map(({ count, words, view }) => (
-        <li key={count}>
+      {reasons.map(({ count, words, label, href }) => (
+        <li key={words}>
           <AppLink
-            href={cardsPagePath(id, view)}
-            aria-label={`${name}: ${cards[count]} ${words} cards`}
+            href={href}
+            aria-label={label}
             className="inline-flex h-8 items-center rounded-lg border px-2 text-sm font-medium text-muted-foreground transition-colors outline-none hover:border-ring hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
           >
-            {`${cards[count]} ${words}`}
+            {`${count} ${words}`}
           </AppLink>
         </li>
       ))}

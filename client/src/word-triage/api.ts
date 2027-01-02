@@ -9,6 +9,7 @@ import { refreshAddedCards } from "@/cards/api"
 import { refreshKnownWords } from "@/known-words/api"
 import { fetchApi } from "@/lib/api"
 import { notice } from "@/lib/notice"
+import { refreshSources } from "@/sources/api"
 import type { ListedWord } from "./word-list"
 
 /** A word that waits at a word triage source for the learner to decide on. */
@@ -87,6 +88,7 @@ export function useUploadWords(sourceId: string) {
         }
       ),
     onSuccess: async ({ summary, queue }) => {
+      void refreshSources(queryClient)
       if (summary.toTriage === 0) {
         toast.info("No new words to triage in this file", notice)
       }
@@ -123,8 +125,13 @@ export function useSaveDecision(sourceId: string) {
       ),
     onSuccess: (_, { decision }) => {
       // Not awaited, so the next decision is saved meanwhile.
-      if (decision === "KNOWN") void refreshKnownWords(queryClient)
-      else void refreshAddedCards(queryClient, sourceId)
+      if (decision === "KNOWN") {
+        void refreshKnownWords(queryClient)
+        void refreshSources(queryClient)
+      } else {
+        // Has the Sources page's list read again, too.
+        void refreshAddedCards(queryClient, sourceId)
+      }
     },
   })
 }

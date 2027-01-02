@@ -51,6 +51,8 @@ export type Source = {
   languageLevel: string
   /** `null` when the source belongs to no group. */
   group: SourceGroup | null
+  /** How many words wait for the learner to decide on them. */
+  wordsToTriage: number
   cards: CardCounts
 } & (
   | { sourceType: Exclude<SourceType, PagedSourceType>; openingPage: null }
@@ -129,6 +131,14 @@ export function useSources() {
     queryFn: () => fetchApi<Source[]>("/api/sources"),
     gcTime: 0,
   })
+}
+
+/**
+ * Has the list of the Sources page read again when it is on screen, after
+ * something it counts has changed.
+ */
+export function refreshSources(queryClient: QueryClient): Promise<void> {
+  return queryClient.invalidateQueries({ queryKey: sourcesKey, exact: true })
 }
 
 const switcherSourcesKey = ["source-switcher"]

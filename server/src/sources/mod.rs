@@ -18,6 +18,7 @@ use crate::error::AppError;
 use crate::extract;
 use crate::identifier::readable_id;
 use crate::source_groups::SourceGroup;
+use crate::word_triage;
 
 mod page_images;
 mod store;
@@ -72,6 +73,9 @@ struct ListedSource {
     opening_page: Option<i32>,
     /// The source group it belongs to, if any.
     group: Option<SourceGroup>,
+    /// The words that wait for the learner to decide on them; 0 for other types than
+    /// word triage.
+    words_to_triage: i64,
     cards: cards::CardCounts,
 }
 
@@ -220,12 +224,20 @@ async fn list(_: ReadDecks, DbConn(mut conn): DbConn) -> Result<Json<Vec<ListedS
     let mut sources = store::list(&mut conn).await?;
     // By code point, so the order never depends on the database's collation.
     sources.sort_by(|(a, _), (b, _)| a.id.cmp(&b.id));
-    let mut counts = cards::count_by_source(&mut conn).await?;
+    let mut card_counts = cards::count_by_source(&mut conn).await?;
+    let word_counts = word_triage::count_by_source(&mut conn).await?;
     let listed = sources
         .into_iter()
         .map(|(mut source, group)| ListedSource {
             // A source without cards is not among the counts.
-            cards: counts.remove(&source.id).unwrap_or_default(),
+            cards: card_counts.remove(&source.id).unwrap_or_default(),
+            // A source added again with another type may still have words, but no page
+            // to decide on them.
+            words_to_triage: word_counts
+                .get(&source.id)
+                .copied()
+                .filter(|_| takes_word_lists(&source))
+                .unwrap_or_default(),
             opening_page: opening_page(&source),
             source_type: source.source_type.take().unwrap_or_default(),
             source: source.into(),

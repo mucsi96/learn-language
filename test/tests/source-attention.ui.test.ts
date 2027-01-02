@@ -1,8 +1,9 @@
 import type { Page } from "@playwright/test";
 import { expectLeftToRight, expectNoSidewaysScrolling, tableColumns } from "../app.ts";
 import { createVocabularyCard } from "../cards.ts";
-import { createCard, createSource } from "../db.ts";
+import { createCard, createSource, createWaitingWords } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
+import { createWordTriageA1, toTriageLink } from "../word-triage.ts";
 
 const sourcesTable = (page: Page) => page.getByRole("table", { name: "Sources", exact: true });
 const cardsTable = (page: Page) => page.getByRole("table", { name: "Cards", exact: true });
@@ -158,6 +159,44 @@ test("counts only the source's own cards", async ({ page }) => {
 
   await expect(attentionCounts(page, "CKAD Prep")).toHaveText(["1 flagged"]);
   await expect(attentionCounts(page, "Docker Basics")).toHaveText(["1 unhealthy"]);
+});
+
+test("words to triage come first", async ({ page }) => {
+  await createWordTriageA1();
+  await createWaitingWords("word-triage-a1", [{ word: "sehen" }, { word: "denken" }]);
+  await createVocabularyCard({
+    ...haus,
+    id: "haus-haz",
+    gender: "NEUTER",
+    sourceId: "word-triage-a1",
+    readiness: "DRAFT",
+    flagged: true,
+  });
+  await createSource(goetheA1);
+
+  await page.goto("/sources");
+
+  const counts = attentionCounts(page, "Word Triage A1");
+  await expect(counts).toHaveText(["2 to triage", "1 flagged", "1 draft"]);
+  await expectLeftToRight(counts);
+  await expectAllClear(page, "Goethe A1");
+
+  await attentionSwitch(page).click();
+
+  await expect.poll(() => listedNames(page)).toEqual(["Word Triage A1"]);
+});
+
+test("words to triage alone need attention", async ({ page }) => {
+  await createWordTriageA1();
+  await createWaitingWords("word-triage-a1", [{ word: "sehen" }]);
+  await page.goto("/sources");
+
+  await attentionSwitch(page).click();
+
+  await expect(attentionSwitch(page)).toBeChecked();
+  await expect(attentionCounts(page, "Word Triage A1")).toHaveText(["1 to triage"]);
+  await expect(toTriageLink(page, "Word Triage A1", 1)).toBeVisible();
+  await expect(sourcesTable(page).getByText("All clear")).toHaveCount(0);
 });
 
 test("every count opens its own view with the cards it counts", async ({ page }) => {
