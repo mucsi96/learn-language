@@ -63,6 +63,8 @@ export function useTriage({
     decisions.filter((made) => made.status === status).length
   const isSaving = countOf("saving") > 0
   const unsavedCount = countOf("failed")
+  const countAs = (decision: Decision) =>
+    decisions.filter((made) => made.decision === decision).length
 
   function decide({ id: wordId }: WaitingWord, decision: Decision) {
     dispatch({ type: "decided", wordId, decision })
@@ -100,7 +102,8 @@ export function useTriage({
   return {
     /** The words without a decision, the next one first. */
     wordsLeft,
-    knownCount: decisions.filter(({ decision }) => decision === "KNOWN").length,
+    knownCount: countAs("KNOWN"),
+    newCardCount: countAs("LEARN"),
     /** The share of decided words in all, in whole percent. */
     progress: Math.round(
       (100 * decisions.length) / (decisions.length + wordsLeft.length)

@@ -1,6 +1,6 @@
 // Word triage sources and their Import Words page, which shows the word to decide on next or takes a word list.
 import type { Locator, Page } from "@playwright/test";
-import { createSource } from "./db.ts";
+import { createSource, enableModels } from "./db.ts";
 import { openActions } from "./source-pages.ts";
 
 /** Adds a word triage source at the level A1, by default in no source group. */
@@ -9,6 +9,9 @@ export const createWordTriage = (id: string, name: string, groupId: string | nul
 
 /** Adds the word triage source "Word Triage A1" with the identifier word-triage-a1. */
 export const createWordTriageA1 = () => createWordTriage("word-triage-a1", "Word Triage A1");
+
+/** Makes "gpt-5.6-sol" the only enabled and primary model of Translation. */
+export const enableTranslation = () => enableModels([{ model: "gpt-5.6-sol", task: "TRANSLATION", primary: true }]);
 
 /** The address of the Import Words page of the source with the identifier `id`. */
 export const wordsPage = (id: string) => `/sources/${id}/words`;
@@ -33,9 +36,12 @@ export const remaining = (page: Page, count: number) => page.getByText(`Remainin
 
 /** The number of words decided as known since the page was opened. */
 export const known = (page: Page, count: number) => page.getByText(`Known: ${count}`, { exact: true });
+/** The number of words decided as ones to learn since the page was opened. */
+export const newCards = (page: Page, count: number) => page.getByText(`New cards: ${count}`, { exact: true });
 /** How many of all decided and remaining words are decided, in percent. */
 export const progress = (page: Page) => page.getByRole("progressbar", { name: "Triage progress", exact: true });
 export const knowButton = (page: Page) => page.getByRole("button", { name: "I know this word", exact: true });
+export const learnButton = (page: Page) => page.getByRole("button", { name: "Add as new card", exact: true });
 
 export const savingDecisions = (page: Page) => page.getByText("Saving decisions…", { exact: true });
 export const allSaved = (page: Page) => page.getByText("All decisions saved", { exact: true });
@@ -63,8 +69,9 @@ export const wordsAreBack = (page: Page) =>
 /** The heading that follows the last decision. */
 export const completeHeading = (page: Page) => subheading(page, "Triage complete");
 /** The sum of the decisions below that heading. */
-export const markedAsKnown = (page: Page, count: number) =>
-  page.getByText(`Marked as known: ${count}`, { exact: true });
+export const decided = (page: Page, { known, drafts }: { known: number; drafts: number }) =>
+  page.getByText(`Marked as known: ${known} · Draft cards created: ${drafts}`, { exact: true });
+export const reviewDraftsLink = (page: Page) => page.getByRole("link", { name: "Review draft cards", exact: true });
 export const importAnotherButton = (page: Page) =>
   page.getByRole("button", { name: "Import another list", exact: true });
 

@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { answerDrafts } from "../ai.ts";
 import { goWithinApp, holdBack } from "../app.ts";
 import { cardIds, createWaitingWords, knownWords, waitingWords } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
@@ -7,16 +8,19 @@ import {
   backToSources,
   completeHeading,
   createWordTriageA1,
+  decided,
   decisionsUrl,
   dropHeading,
+  enableTranslation,
   failDecision,
   failures,
   importAnotherButton,
   knowButton,
   known,
+  learnButton,
   loadingWords,
   mainHeading,
-  markedAsKnown,
+  newCards,
   pickWordList,
   progress,
   remaining,
@@ -57,17 +61,28 @@ function watchDecisions(page: Page): string[] {
 }
 
 test("counts the decisions", async ({ page }) => {
+  await enableTranslation();
+  await answerDrafts({ hungarian: { denken: "gondolkodni" } });
   await openWithWords(page, [sehen, denken, geschichte, film]);
 
   await expect(known(page, 0)).toBeVisible();
+  await expect(newCards(page, 0)).toBeVisible();
   await expect(remaining(page, 4)).toBeVisible();
   await expect(progress(page)).toHaveAttribute("aria-valuenow", "0");
 
   await knowButton(page).click();
 
   await expect(known(page, 1)).toBeVisible();
+  await expect(newCards(page, 0)).toBeVisible();
   await expect(remaining(page, 3)).toBeVisible();
   await expect(progress(page)).toHaveAttribute("aria-valuenow", "25");
+
+  await learnButton(page).click();
+
+  await expect(known(page, 1)).toBeVisible();
+  await expect(newCards(page, 1)).toBeVisible();
+  await expect(remaining(page, 2)).toBeVisible();
+  await expect(progress(page)).toHaveAttribute("aria-valuenow", "50");
 });
 
 test("saves one decision after another", async ({ page }) => {
@@ -202,7 +217,7 @@ test("words of failed decisions come back", async ({ page }) => {
   await knowButton(page).click();
 
   await expect(completeHeading(page)).toBeVisible();
-  await expect(markedAsKnown(page, 3)).toBeVisible();
+  await expect(decided(page, { known: 3, drafts: 0 })).toBeVisible();
   await expect(allSaved(page)).toBeVisible();
 });
 
@@ -248,6 +263,7 @@ test("another list can be asked for again after a failure", async ({ page }) => 
 });
 
 test("a word is decided once", async ({ page, context }) => {
+  await enableTranslation();
   await openWithWords(page, [sehen]);
   const secondTab = await context.newPage();
   await secondTab.goto(wordsPage("word-triage-a1"));
@@ -255,7 +271,7 @@ test("a word is decided once", async ({ page, context }) => {
   await knowButton(page).click();
   await expect(allSaved(page)).toBeVisible();
 
-  await knowButton(secondTab).click();
+  await learnButton(secondTab).click();
 
   await expect(unsaved(secondTab, 1)).toBeVisible();
   expect(await cardIds("word-triage-a1")).toEqual([]);

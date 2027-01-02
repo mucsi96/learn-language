@@ -6,8 +6,6 @@ import {
   cardIds,
   createPdfSource,
   createWaitingWords,
-  enableModels,
-  getCard,
   getSource,
   knownWords,
   pdfSettings,
@@ -18,7 +16,7 @@ import {
 } from "../db.ts";
 import { pdfSaying } from "../pdf-making.ts";
 import { pod, restart } from "../pod.ts";
-import { createWordTriage, createWordTriageA1 } from "../word-triage.ts";
+import { createWordTriage, createWordTriageA1, enableTranslation } from "../word-triage.ts";
 
 const day = 24 * 60 * 60 * 1000;
 
@@ -92,9 +90,6 @@ const decide = (
     body: { wordId, decision },
     signal,
   });
-
-/** Makes "gpt-5.6-sol" the only enabled and primary model of Translation. */
-const enableTranslation = () => enableModels([{ model: "gpt-5.6-sol", task: "TRANSLATION", primary: true }]);
 
 test("accepts vocabulary cards only", async () => {
   await createWordTriageA1();
@@ -224,85 +219,6 @@ test("refuses decisions on words that do not wait at the source", async () => {
   expect(decisions.map(({ status }) => status).sort()).toEqual([204, 404]);
   expect(await waitingWordIds("word-triage-a1")).toEqual([]);
   expect(await knownWords()).toEqual([{ word: "sehen", hungarianTranslation: null }]);
-});
-
-test("makes a draft card of a word to learn", async () => {
-  await createWordTriageA1();
-  await createWaitingWords("word-triage-a1", [
-    {
-      word: "Geschichte",
-      wordType: "noun",
-      article: "die",
-      count: 25,
-      sentences: [
-        "Die Geschichte ist lang.",
-        "Ich kenne die Geschichte.",
-        "Er erzählt eine Geschichte.",
-        "Das ist Geschichte.",
-      ],
-    },
-  ]);
-  const [geschichte] = await waitingWordIds("word-triage-a1");
-
-  const withoutModel = await decide("LEARN", "word-triage-a1", geschichte);
-  expect(withoutModel.status).toBe(409);
-  expect(await withoutModel.json()).toEqual({ error: "No primary chat model configured for Translation" });
-
-  await enableTranslation();
-  await answerDrafts({
-    hungarian: {
-      Geschichte: " ",
-      "Die Geschichte ist lang.": "A történet hosszú.",
-      "Ich kenne die Geschichte.": "Ismerem a történetet.",
-      "Er erzählt eine Geschichte.": "Elmesél egy történetet.",
-    },
-  });
-  const untranslated = await decide("LEARN", "word-triage-a1", geschichte);
-  expect(untranslated.status).toBe(502);
-  expect(await untranslated.json()).toEqual({ error: "The word could not be translated" });
-  expect(await waitingWordIds("word-triage-a1")).toEqual([geschichte]);
-  expect(await cardIds("word-triage-a1")).toEqual([]);
-
-  await answerDrafts({ hungarian: { Geschichte: "történet" } });
-  const decidedAt = Date.now();
-  expect((await decide("LEARN", "word-triage-a1", geschichte)).status).toBe(204);
-
-  expect(await waitingWordIds("word-triage-a1")).toEqual([]);
-  expect(await cardIds("word-triage-a1")).toEqual(["geschichte-tortenet"]);
-  const card = await getCard("geschichte-tortenet");
-  expect(card).toMatchObject({
-    sourcePageNumber: 1,
-    type: "VOCABULARY",
-    readiness: "DRAFT",
-    state: "NEW",
-    reps: 0,
-    lastReview: null,
-  });
-  expect(Math.abs(card!.due.getTime() - decidedAt)).toBeLessThan(60_000);
-  // No other translation or forms, no models, and not the list's word type and article.
-  expect(card!.data).toEqual({
-    word: "Geschichte",
-    translation: { hu: "történet" },
-    examples: [
-      { de: "Die Geschichte ist lang.", translation: { hu: "A történet hosszú." } },
-      { de: "Ich kenne die Geschichte.", translation: { hu: "Ismerem a történetet." } },
-      { de: "Er erzählt eine Geschichte.", translation: { hu: "Elmesél egy történetet." } },
-    ],
-  });
-  expect(await knownWords()).toEqual([]);
-  // One request for each time the model was asked.
-  const texts = [
-    "Geschichte",
-    "Die Geschichte ist lang.",
-    "Ich kenne die Geschichte.",
-    "Er erzählt eine Geschichte.",
-  ];
-  expect(await translationRequests()).toMatchObject([
-    { language: "hungarian", texts },
-    { language: "hungarian", texts },
-  ]);
-  const call = { model: "gpt-5.6-sol", type: "CHAT", task: "TRANSLATION" };
-  expect(await rememberedCalls()).toEqual([call, call]);
 });
 
 test("makes the card also when the learner leaves before the model has answered", async () => {

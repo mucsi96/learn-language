@@ -1,4 +1,6 @@
-import { Button } from "@/components/ui/button"
+import { cardsPagePath } from "@/cards/api"
+import { AppLink } from "@/components/nav-link"
+import { Button, buttonVariants } from "@/components/ui/button"
 import {
   Empty,
   EmptyContent,
@@ -26,28 +28,45 @@ export function TriageDeck(props: Parameters<typeof useTriage>[0]) {
         <>
           <div className="flex flex-wrap justify-between gap-x-4 gap-y-1 text-sm text-muted-foreground tabular-nums">
             <p>Known: {triage.knownCount}</p>
+            <p>New cards: {triage.newCardCount}</p>
             <p>Remaining: {triage.wordsLeft.length}</p>
           </div>
           <Progress aria-label="Triage progress" value={triage.progress} />
           <NextWord word={next} />
-          <Button
-            aria-label="I know this word"
-            className="self-center"
-            onClick={() => triage.decide(next, "KNOWN")}
-          >
-            I know this
-          </Button>
+          <div className="flex flex-wrap justify-center gap-3">
+            <Button
+              variant="outline"
+              aria-label="I know this word"
+              onClick={() => triage.decide(next, "KNOWN")}
+            >
+              I know this
+            </Button>
+            <Button
+              aria-label="Add as new card"
+              onClick={() => triage.decide(next, "LEARN")}
+            >
+              Learn it
+            </Button>
+          </div>
         </>
       ) : (
         <Empty>
           <EmptyHeader>
             <EmptyTitle>Triage complete</EmptyTitle>
             <EmptyDescription>
-              Marked as known: {triage.knownCount}
+              Marked as known: {triage.knownCount} · Draft cards created:{" "}
+              {triage.newCardCount}
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
+            <AppLink
+              href={cardsPagePath(props.sourceId, "draft")}
+              className={buttonVariants()}
+            >
+              Review draft cards
+            </AppLink>
             <Button
+              variant="outline"
               disabled={triage.isImportingAnother}
               // So that the focus stays.
               focusableWhenDisabled
