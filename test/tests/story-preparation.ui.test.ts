@@ -20,8 +20,11 @@ import {
 } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { billingAlert, billingReason, billingRefusals, openAiRefusal } from "../provider-billing.ts";
+import { openActionsMenu } from "../source-pages.ts";
 import {
+  addCollection,
   backToStories,
+  chooseStories,
   createDeutschLernen,
   createOtherStories,
   createPreparedStory,
@@ -420,11 +423,11 @@ test("stories of two collections stay apart", async ({ page }) => {
     title: "Brezel",
     words: [foundWords[0]],
   });
-  await createOtherStories();
   await storeGutesHaus();
   await enableGptForStories();
-  await page.goto(storiesPage("other-stories"));
 
+  await addCollection(page, "Other stories", "other-stories/");
+  await chooseStories(await openActionsMenu(page, "Other stories"));
   await storyLink(page, "Ein gutes Haus").click();
 
   await expectHausAndSehen(page);

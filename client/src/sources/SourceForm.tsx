@@ -22,13 +22,14 @@ import {
 import { cardTypeOrder, cardTypes, type CardType } from "@/cards/card-import"
 import { useLearningPartners } from "@/learning-partners/api"
 import { useSourceGroups } from "@/source-groups/api"
-import type {
-  AiLanguage,
-  FormatType,
-  LanguageLevel,
-  NewCardIntroduction,
-  SourceChanges,
-  SourceType,
+import {
+  isCollectionPath,
+  type AiLanguage,
+  type FormatType,
+  type LanguageLevel,
+  type NewCardIntroduction,
+  type SourceChanges,
+  type SourceType,
 } from "./api"
 import { CollectionFolderField } from "./CollectionFolderField"
 import { FormatTypeField } from "./FormatTypeField"
@@ -84,12 +85,16 @@ const sourceTypes: Record<SourceType, { label: string; content?: string }> = {
   },
 }
 
-/** What a new source is made of: its type, with the chosen file of a PDF source. */
+/**
+ * What a new source is made of: its type, with the chosen file of a PDF source
+ * or the folder of an audio collection.
+ */
 export type NewSourceContent =
   | { sourceType: "PDF"; pdf: File }
   | { sourceType: "IMAGES" }
   | { sourceType: "JSON" }
   | { sourceType: "WORD_TRIAGE" }
+  | { sourceType: "AUDIO_COLLECTION"; collectionPath: string }
 
 /** The types a new source can have, as the form offers them. */
 const newSourceTypes: NewSourceContent["sourceType"][] = [
@@ -97,7 +102,13 @@ const newSourceTypes: NewSourceContent["sourceType"][] = [
   "IMAGES",
   "JSON",
   "WORD_TRIAGE",
+  "AUDIO_COLLECTION",
 ]
+
+/** Whether sources of the type hold vocabulary cards only, as word lists and stories make no others. */
+function hasVocabularyOnly(type: SourceType | null): boolean {
+  return type === "WORD_TRIAGE" || type === "AUDIO_COLLECTION"
+}
 
 /** What the form starts with; unset fields are `null`. */
 export type SourceFormValues = {
@@ -186,6 +197,9 @@ export function SourceForm({
   const offeredSourceTypes =
     initial.sourceType === null ? newSourceTypes : [initial.sourceType]
   const [pdf, setPdf] = useState<File | null>(null)
+  const [collectionFolder, setCollectionFolder] = useState(
+    initial.collectionFolder
+  )
   const [formatType, setFormatType] = useState(initial.formatType)
   const [startPageText, setStartPageText] = useState(initial.startPage)
   const [aiLanguage, setAiLanguage] = useState(initial.aiLanguage)
@@ -220,9 +234,10 @@ export function SourceForm({
   const newCardLimit = parsePositive(newCardLimitText)
   const isPdf = sourceType === "PDF"
   const isAudioCollection = sourceType === "AUDIO_COLLECTION"
-  // Word lists and stories make vocabulary cards only.
-  const hasFixedCardTypes = sourceType === "WORD_TRIAGE" || isAudioCollection
-  const content = isNew ? newSourceContent(sourceType, pdf) : null
+  const hasFixedCardTypes = hasVocabularyOnly(sourceType)
+  const content = isNew
+    ? newSourceContent(sourceType, pdf, collectionFolder)
+    : null
   const hasPages = isPdf || sourceType === "IMAGES"
   const needsFormatType = hasPages && checkedCardTypes.has("VOCABULARY")
   const startPage = isPdf ? parsePositive(startPageText) : undefined
@@ -239,7 +254,7 @@ export function SourceForm({
 
   function chooseSourceType(type: SourceType) {
     setSourceType(type)
-    if (type === "WORD_TRIAGE") {
+    if (hasVocabularyOnly(type)) {
       // Stays chosen when the learner changes to another type.
       setCheckedCardTypes(new Set(["VOCABULARY"]))
     }
@@ -377,7 +392,10 @@ export function SourceForm({
               </RadioGroup>
             </FieldSet>
             {isAudioCollection && (
-              <CollectionFolderField folder={initial.collectionFolder} />
+              <CollectionFolderField
+                folder={collectionFolder}
+                onFolderChange={isNew ? setCollectionFolder : undefined}
+              />
             )}
             {needsFormatType && (
               <FormatTypeField
@@ -538,12 +556,13 @@ export function SourceForm({
 }
 
 /**
- * The content of a new source, or `null` while it is not complete. A PDF chosen
- * before another type was is no part of it.
+ * The content of a new source, or `null` while it is not complete. A PDF or a
+ * folder given before another type was chosen is no part of it.
  */
 function newSourceContent(
   sourceType: SourceType | null,
-  pdf: File | null
+  pdf: File | null,
+  collectionFolder: string
 ): NewSourceContent | null {
   switch (sourceType) {
     case "PDF":
@@ -552,6 +571,10 @@ function newSourceContent(
     case "JSON":
     case "WORD_TRIAGE":
       return { sourceType }
+    case "AUDIO_COLLECTION":
+      return isCollectionPath(collectionFolder)
+        ? { sourceType, collectionPath: collectionFolder }
+        : null
     default:
       return null
   }

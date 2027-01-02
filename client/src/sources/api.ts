@@ -121,6 +121,7 @@ type PageSettings = {
 export type NewSource = SourceSettings &
   (
     | { sourceType: "JSON" | "WORD_TRIAGE" }
+    | { sourceType: "AUDIO_COLLECTION"; collectionPath: string }
     | ({ sourceType: "PDF"; fileName: string } & Partial<PageSettings>)
     | ({ sourceType: "IMAGES" } & Partial<Pick<PageSettings, "formatType">>)
   )
@@ -183,6 +184,15 @@ export async function rememberOpeningPage(
     )
   )
   void queryClient.invalidateQueries({ queryKey: switcherSourcesKey })
+}
+
+/**
+ * Whether an audio collection can have the folder: one or more folder names,
+ * each followed by "/". A name has only lower-case letters a-z and digits, in
+ * parts joined by single hyphens.
+ */
+export function isCollectionPath(folder: string): boolean {
+  return /^([a-z0-9]+(-[a-z0-9]+)*\/)+$/.test(folder)
 }
 
 /** Whether a source can get the file: PDFs are told by the ending of their name. */

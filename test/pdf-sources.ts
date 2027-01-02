@@ -125,6 +125,17 @@ export async function addImageCollection(page: Page, source: NewImageCollection)
   await create(page);
 }
 
+/** Loads the Sources page and deletes the source named `name`. Waits until it is no longer listed. */
+export async function deleteSource(page: Page, name: string): Promise<void> {
+  const menu = await openActions(page, name);
+  await menu.getByRole("menuitem", { name: "Delete", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Confirmation", exact: true })
+    .getByRole("button", { name: "Yes", exact: true })
+    .click();
+  await expect(page.getByRole("button", { name: `Actions for ${name}`, exact: true })).toHaveCount(0);
+}
+
 /** Chooses "Edit" in the actions menu of the source named `name` and waits until the dialog shows its settings. */
 async function chooseEdit(page: Page, menu: Locator, name: string): Promise<void> {
   await menu.getByRole("menuitem", { name: "Edit", exact: true }).click();

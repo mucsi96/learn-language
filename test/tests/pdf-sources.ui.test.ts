@@ -91,11 +91,12 @@ test("creates a PDF source", async ({ page }) => {
 test("the options follow the source type", async ({ page }) => {
   await openAdd(page);
 
-  await expect(sourceTypes(page)).toHaveCount(4);
+  await expect(sourceTypes(page)).toHaveCount(5);
   await expect(sourceTypes(page).nth(0)).toHaveAccessibleName("PDF Document");
   await expect(sourceTypes(page).nth(1)).toHaveAccessibleName("Image Collection");
   await expect(sourceTypes(page).nth(2)).toHaveAccessibleName("JSON");
   await expect(sourceTypes(page).nth(3)).toHaveAccessibleName("Word Triage");
+  await expect(sourceTypes(page).nth(4)).toHaveAccessibleName("Audio Collection");
 
   await sourceType(page, "PDF Document").check();
 

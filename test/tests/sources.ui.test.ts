@@ -1374,6 +1374,10 @@ const introductionSettings = {
     }),
 };
 
+/** Scrolls `field` to the middle of its dialog: as little scrolling as needed can leave a fraction of a pixel cut off. */
+const scrollToMiddle = (field: Locator) =>
+  field.evaluate((element) => element.scrollIntoView({ block: "center" }));
+
 for (const screen of [
   { width: 1280, height: 1000 },
   { width: 390, height: 844 },
@@ -1409,6 +1413,30 @@ for (const screen of [
 
     await expect(introductionSelect(page)).toHaveText(previewInTable);
     await expectNoSidewaysScrolling(page);
+  });
+
+  test(`every new source type offers the introduction: ${screen.width} by ${screen.height}`, async ({ page }) => {
+    await page.setViewportSize(screen);
+    await openSourcesPage(page);
+
+    for (const type of ["PDF Document", "Image Collection", "JSON", "Word Triage", "Audio Collection"]) {
+      await addSourceButton(page).click();
+      await dialog(page).getByRole("radio", { name: type, exact: true }).check();
+      await scrollToMiddle(introductionSelect(page));
+
+      await expect(introductionSelect(page)).toBeInViewport({ ratio: 1 });
+      await expect(introductionSelect(page)).toHaveText(startImmediately);
+
+      await introductionSelect(page).click();
+      const preview = page.getByRole("option", { name: previewInTable, exact: true });
+      await expect(preview).toBeInViewport({ ratio: 1 });
+      await preview.click();
+
+      await expect(introductionSelect(page)).toHaveText(previewInTable);
+
+      await cancelButton(page).click();
+      await expect(dialog(page)).toHaveCount(0);
+    }
   });
 
   test(`the preview can be turned off again: ${screen.width} by ${screen.height}`, async ({ page }) => {
@@ -1449,8 +1477,7 @@ for (const screen of [
       await openSourcesPage(page);
       await openEdit(page, "Introduction settings");
       await expect(editSourceTypeRadios(page)).toHaveAccessibleName(type);
-      // To the middle: as little scrolling as needed can leave a fraction of a pixel cut off.
-      await editIntroductionSelect(page).evaluate((select) => select.scrollIntoView({ block: "center" }));
+      await scrollToMiddle(editIntroductionSelect(page));
 
       await expect(editIntroductionSelect(page)).toBeInViewport({ ratio: 1 });
       await expect(editIntroductionSelect(page)).toHaveText(previewInTable);
