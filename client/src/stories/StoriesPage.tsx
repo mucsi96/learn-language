@@ -20,6 +20,7 @@ import {
   type ListedStory,
   type StoryStatus,
 } from "./api"
+import { ReadingFailed } from "./ReadingFailed"
 import { StoriesFrame } from "./StoriesFrame"
 
 const statusTexts: Record<StoryStatus, string> = {
@@ -67,7 +68,14 @@ export function StoriesPage({ sourceId }: { sourceId: string }) {
         />
       )
     }
-    if (!stories) return <DiscoveryFailed onRetry={readAgain} />
+    if (!stories) {
+      return (
+        <ReadingFailed
+          message="Content discovery failed. Please retry."
+          onRetry={readAgain}
+        />
+      )
+    }
     const level = source.data?.languageLevel || "Unavailable"
     return (
       <StoryTable
@@ -115,17 +123,6 @@ export function StoriesPage({ sourceId }: { sourceId: string }) {
         {content()}
       </section>
     </StoriesFrame>
-  )
-}
-
-function DiscoveryFailed({ onRetry }: { onRetry: () => void }) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg bg-destructive-soft px-4 py-2 text-sm text-destructive-soft-foreground">
-      <p role="alert">Content discovery failed. Please retry.</p>
-      <Button variant="secondary" size="sm" onClick={onRetry}>
-        Retry
-      </Button>
-    </div>
   )
 }
 

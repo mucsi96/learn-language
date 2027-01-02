@@ -27,6 +27,7 @@ import { ownPagePath } from "@/sources/own-page"
 import { SourceListSwitcher } from "@/sources/SourceListSwitcher"
 import { SourcesPage } from "@/sources/SourcesPage"
 import { StoriesPage } from "@/stories/StoriesPage"
+import { StoryPage } from "@/stories/StoryPage"
 import { usePomodoro } from "@/study/pomodoro"
 import { PomodoroAlert } from "@/study/PomodoroAlert"
 import { PomodoroEntries } from "@/study/PomodoroEntries"
@@ -188,6 +189,17 @@ function page(
   if (storiesPageOf !== null) {
     return <StoriesPage key={storiesPageOf} sourceId={storiesPageOf} />
   }
+  const storyPageOf = storyIn(pathname)
+  if (storyPageOf !== null) {
+    const { sourceId, storyId } = storyPageOf
+    return (
+      <StoryPage
+        key={`${sourceId}/${storyId}`}
+        sourceId={sourceId}
+        storyId={storyId}
+      />
+    )
+  }
   const sourcePage = sourcePageIn(pathname)
   if (sourcePage !== null) {
     const { sourceId, page } = sourcePage
@@ -245,6 +257,20 @@ function cardIn(pathname: string): { sourceId: string; cardId: string } | null {
     pathname
   )
   return segments && { sourceId: segments[0], cardId: segments[1] }
+}
+
+/**
+ * The story whose page `/sources/<sourceId>/stories/<storyId>` the path is, or
+ * `null` when it is not that page or an identifier is not validly encoded.
+ */
+function storyIn(
+  pathname: string
+): { sourceId: string; storyId: string } | null {
+  const segments = decodedSegments(
+    /^\/sources\/([^/]*)\/stories\/([^/]+)$/,
+    pathname
+  )
+  return segments && { sourceId: segments[0], storyId: segments[1] }
 }
 
 /**

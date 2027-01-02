@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { tableColumns, tableData } from "../app.ts";
 import { createVocabularyCard } from "../cards.ts";
-import { createPdfSource, createStory, rememberedCalls, storedStories } from "../db.ts";
+import { createPdfSource, createStory, rememberCalls, rememberedCalls, storedStories } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { pdfSaying } from "../pdf-making.ts";
 import { restart } from "../pod.ts";
@@ -11,6 +11,7 @@ import {
   contentLink,
   createDeutschLernen,
   createOtherStories,
+  createPreparedStory,
   deutschLernen,
   discovering,
   discoveryFailed,
@@ -23,6 +24,7 @@ import {
   storyLinks,
   storyTable,
   storyText,
+  storyWords,
 } from "../stories.ts";
 import {
   holdStorage,
@@ -230,6 +232,47 @@ test("leads to the other pages", async ({ page }) => {
 
   await expect(page).toHaveURL("/sources");
   await expect(page.getByRole("heading", { level: 1, name: "Sources", exact: true })).toBeVisible();
+});
+
+test("follows the folder without losing what was prepared", async ({ page }) => {
+  const stories = [
+    ...deutschLernenStory("007-neue-geschichte", "Neue Geschichte"),
+    ...deutschLernenStory("209-brezel", "Brezel"),
+    ...deutschLernenStory("294-zwillinge", "Zwillinge"),
+  ];
+  const { id, collectionPath } = deutschLernen;
+  await createDeutschLernen();
+  await storeFiles(...stories);
+  await createPreparedStory({ collectionPath, folder: "209-brezel", title: "Brezel" });
+  await rememberCalls([{ model: "gpt-5.5", task: "EXTRACTION" }]);
+  await page.goto(storiesPage(id));
+  await expect(storyLinks(page)).toHaveText(["Neue Geschichte", "Brezel", "Zwillinge"]);
+  const address = (await storyLink(page, "Brezel").getAttribute("href"))!;
+
+  await storeFiles(...deutschLernenStory("209-brezel", "Frische Brezel"));
+  await removeFolder(`${collectionPath}294-zwillinge/`);
+  await page.reload();
+
+  await expect(storyLinks(page)).toHaveText(["Neue Geschichte", "Frische Brezel"]);
+  await expect(storyLink(page, "Frische Brezel")).toHaveAttribute("href", address);
+
+  await removeFolder(collectionPath);
+  await page.reload();
+
+  await expect(storyTable(page)).toBeVisible();
+  await expect(storyLinks(page)).toHaveCount(0);
+  await expect(discoveryFailed(page)).toHaveCount(0);
+
+  await storeFiles(...stories);
+  await page.reload();
+
+  await expect(storyLinks(page)).toHaveText(["Neue Geschichte", "Brezel", "Zwillinge"]);
+
+  await storyLink(page, "Brezel").click();
+
+  await expect(storyWords(page).getByText("Haus", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(address);
+  expect(await rememberedCalls()).toEqual([{ model: "gpt-5.5", type: "CHAT", task: "EXTRACTION" }]);
 });
 
 test("finds a new story when refreshing", async ({ page }) => {

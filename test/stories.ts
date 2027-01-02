@@ -1,6 +1,6 @@
-// Audio collections and their Stories page, which lists the stories in the collection's folder.
+// Audio collections, their Stories page, which lists the stories in the collection's folder, and the pages of the stories.
 import type { Page } from "@playwright/test";
-import { createSource, type SourceRow } from "./db.ts";
+import { createSource, createStory, type SourceRow, type StoredStory, type StoryWord } from "./db.ts";
 
 /** Adds an audio collection at the level A2. */
 const createCollection = (source: Pick<SourceRow, "id" | "name" | "collectionPath"> & Partial<SourceRow>) =>
@@ -24,11 +24,31 @@ export const deutschLernen = {
 
 export const createDeutschLernen = () => createCollection(deutschLernen);
 
+/** What is told in every story of `storyText`. */
+export const transcript = "Wir sehen ein Haus. Wir sehen ein Haus.";
+
 /** The text of a story with the title `title`. */
-export const storyText = (title: string) => `${title}\n\nWir sehen ein Haus. Wir sehen ein Haus.`;
+export const storyText = (title: string) => `${title}\n\n${transcript}`;
+
+const sentences = ["Wir sehen ein Haus."];
+/** The words found in `transcript`, in the order of the story. */
+const foundWords: StoryWord[] = [
+  { lemma: "sehen", wordType: "VERB", article: null, forms: ["sieht"], sentences, spellings: ["sehen"] },
+  { lemma: "Haus", wordType: "NOUN", article: "das", forms: ["die Häuser"], sentences, spellings: ["Haus"] },
+];
+
+/** Remembers a story as prepared, by default with `transcript` and the words "sehen" and "Haus". Returns its identifier. */
+export const createPreparedStory = ({
+  words = foundWords,
+  ...story
+}: Omit<StoredStory, "status"> & { words?: StoryWord[] }) =>
+  createStory({ ...story, status: "prepared", preparation: { transcript, words } });
 
 /** The address of the Stories page of the source with the identifier `id`. */
 export const storiesPage = (id: string) => `/sources/${id}/stories`;
+
+/** The address of the page of the story `storyId` at the source `sourceId`. */
+export const storyPage = (sourceId: string, storyId: string) => `${storiesPage(sourceId)}/${storyId}`;
 
 export const storyTable = (page: Page) => page.getByRole("table", { name: "Source content", exact: true });
 export const storyLinks = (page: Page) => storyTable(page).getByRole("link");
@@ -45,6 +65,17 @@ export const discovering = (page: Page) => page.getByRole("status", { name: "Dis
 export const discoveryFailed = (page: Page) =>
   page.getByRole("alert").filter({ hasText: /^Content discovery failed\. Please retry\.$/ });
 export const retry = (page: Page) => page.getByRole("button", { name: "Retry", exact: true });
+
+/** The heading of a story on its page. */
+export const storyHeading = (page: Page, title: string) =>
+  page.getByRole("heading", { level: 2, name: title, exact: true });
+export const backToStories = (page: Page) => page.getByRole("link", { name: "Back to Stories", exact: true });
+export const transcriptUsed = (page: Page) => page.getByText("Transcript used", { exact: true });
+/** The words a story's page lists, each with its sentences. */
+export const storyWords = (page: Page) =>
+  page.getByRole("list", { name: "Story vocabulary", exact: true }).getByRole("listitem");
+export const notRetrieved = (page: Page) =>
+  page.getByRole("alert").filter({ hasText: /^Content could not be retrieved\.$/ });
 
 /** The notification of a failure, which begins with "An error occurred.". */
 export const failureNotification = (page: Page) =>

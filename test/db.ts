@@ -655,13 +655,39 @@ export async function getSource(id: string): Promise<StoredSource | undefined> {
  */
 export type StoredStory = { collectionPath: string; folder: string; title: string; status: string };
 
-/** Remembers a story as one that was listed before and is as far as `status` says. */
-export async function createStory({ collectionPath, folder, title, status }: StoredStory): Promise<void> {
+/** A word found in a story, as it is remembered. */
+export type StoryWord = {
+  lemma: string;
+  /** `NOUN`, `VERB`, `ADJECTIVE`, `ADVERB`, `EXPRESSION` or `OTHER`. */
+  wordType: string;
+  /** `null` for all but nouns. */
+  article: string | null;
+  forms: string[];
+  sentences: string[];
+  spellings: string[];
+};
+
+/** What was prepared for a story: its text without the title, and the words found in it. */
+export type StoryPreparation = { transcript: string; words: StoryWord[] };
+
+/**
+ * Remembers a story as one that was listed before and is as far as `status` says, with what was prepared for it, if
+ * anything. Returns its identifier.
+ */
+export async function createStory({
+  collectionPath,
+  folder,
+  title,
+  status,
+  preparation = null,
+}: StoredStory & { preparation?: StoryPreparation | null }): Promise<string> {
+  const id = randomUUID();
   await pool.query(
-    `INSERT INTO learn_language.content_items (id, collection_path, external_id, descriptor, status)
-     VALUES ($1, $2, $3, jsonb_build_object('title', $4::text), $5)`,
-    [randomUUID(), collectionPath, folder, title, status],
+    `INSERT INTO learn_language.content_items (id, collection_path, external_id, descriptor, status, preparation)
+     VALUES ($1, $2, $3, jsonb_build_object('title', $4::text), $5, $6)`,
+    [id, collectionPath, folder, title, status, preparation],
   );
+  return id;
 }
 
 /** Every story the product remembers, by its collection's folder and its own. */

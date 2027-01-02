@@ -20,7 +20,9 @@ use storage::StorageError;
 pub use storage::{StorageSettings, StoryStorage, TIMEOUT};
 
 pub fn routes() -> Router<AppState> {
-    Router::new().route("/stories", get(list))
+    Router::new()
+        .route("/stories", get(list))
+        .route("/stories/{id}", get(read))
 }
 
 impl From<StorageError> for AppError {
@@ -51,6 +53,33 @@ struct ListedStory {
     status: String,
 }
 
+/// What was prepared for a story, as its page shows it.
+#[derive(Deserialize, Serialize)]
+struct Preparation {
+    /// The story's text without its title.
+    transcript: String,
+    /// The words found, in no particular order.
+    words: Vec<Word>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct Word {
+    lemma: String,
+    /// Those of the story it was found in.
+    sentences: Vec<String>,
+}
+
+/// A story as its page shows it.
+#[derive(Serialize)]
+struct Story {
+    id: Uuid,
+    title: String,
+    status: String,
+    /// None until the story is prepared.
+    #[serde(flatten)]
+    preparation: Option<Preparation>,
+}
+
 /// The stories that are in the collection's folder now, in no particular order.
 async fn list(
     _: ReadDecks,
@@ -79,4 +108,28 @@ async fn list(
         })
         .collect();
     Ok(Json(listed))
+}
+
+/// A story of the collection as it is remembered, which doesn't need the storage.
+async fn read(
+    _: ReadDecks,
+    DbConn(mut conn): DbConn,
+    extract::Path(id): extract::Path<Uuid>,
+    extract::Query(StoriesQuery { source_id }): extract::Query<StoriesQuery>,
+) -> Result<Json<Story>, AppError> {
+    let collection = sources::collection_path(&mut conn, &source_id).await?;
+    let story = store::find(&mut conn, &collection, id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let preparation = story
+        .preparation
+        .map(serde_json::from_value)
+        .transpose()
+        .map_err(AppError::internal)?;
+    Ok(Json(Story {
+        id,
+        title: story.title,
+        status: story.status,
+        preparation,
+    }))
 }
