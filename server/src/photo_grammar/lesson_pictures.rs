@@ -4,7 +4,7 @@
 use std::io::Cursor;
 
 use image::imageops::FilterType;
-use image::{DynamicImage, GrayImage, ImageFormat};
+use image::{DynamicImage, GrayImage, ImageFormat, Luma, imageops};
 
 use crate::ai::Picture;
 use crate::picture_file::{self, Unusable};
@@ -22,12 +22,51 @@ impl From<Unusable> for Unreadable {
     }
 }
 
-/// The pictures to send of the photo in `file`.
+/// The pictures to send of the photo in `file`: two for an open book, the left page
+/// first, and otherwise one.
 pub fn of(file: &[u8]) -> Result<Vec<Picture>, Unreadable> {
     let photo = picture_file::on_white(picture_file::decode(file)?);
-    // Made smaller first, as that blends the shades of neighbouring pixels.
-    let page = black_and_white(fitted(photo.into_luma8()));
-    Ok(vec![encode(&page)?])
+    pages(photo.into_luma8())
+        .into_iter()
+        // Made smaller first, as that blends the shades of neighbouring pixels.
+        .map(|page| encode(&black_and_white(fitted(page))))
+        .collect()
+}
+
+/// The pages on the photo, from left to right.
+fn pages(photo: GrayImage) -> Vec<GrayImage> {
+    let Some(fold) = fold(&photo) else {
+        return vec![photo];
+    };
+    let (width, height) = photo.dimensions();
+    [(0, fold), (fold, width - fold)]
+        .map(|(left, width)| imageops::crop_imm(&photo, left, 0, width, height).to_image())
+        .into()
+}
+
+/// The column at which an open book is cut into its two pages: the middle of the dark
+/// columns around the darkest one near the middle of the photo. `None` when the photo is
+/// not wide enough for two pages or none of these columns is clearly dark.
+fn fold(photo: &GrayImage) -> Option<u32> {
+    let (width, height) = photo.dimensions();
+    // At least 1.2 times as wide as high.
+    if u64::from(width) * 5 < u64::from(height) * 6 {
+        return None;
+    }
+    let mut columns = vec![0_u64; width as usize];
+    for (x, _, &Luma([shade])) in photo.enumerate_pixels() {
+        columns[x as usize] += u64::from(shade);
+    }
+    let all_shades: u64 = columns.iter().sum();
+    // Less than 80 percent as bright as the photo on average.
+    let is_dark = |&x: &usize| columns[x] * u64::from(width) * 5 < all_shades * 4;
+    // Between 35 and 65 percent of the width.
+    let middle = (columns.len() * 35).div_ceil(100)..columns.len() * 65 / 100;
+    let darkest = middle.clone().min_by_key(|&x| columns[x]).filter(is_dark)?;
+    let dark_before = (middle.start..darkest).rev().take_while(is_dark).count();
+    let dark_after = (darkest + 1..middle.end).take_while(is_dark).count();
+    let (start, end) = (darkest - dark_before, darkest + 1 + dark_after);
+    u32::try_from(start.midpoint(end)).ok()
 }
 
 /// The page made smaller in its proportions until it fits, never larger.
@@ -90,7 +129,9 @@ fn encode(page: &GrayImage) -> Result<Picture, Unreadable> {
 
 #[cfg(test)]
 mod tests {
-    use image::{Luma, RgbaImage};
+    use std::ops::Range;
+
+    use image::RgbaImage;
 
     use super::*;
 
@@ -103,17 +144,30 @@ mod tests {
         file
     }
 
+    /// The pictures that are sent of the photo in `file`.
+    fn all_sent(file: &[u8]) -> Vec<GrayImage> {
+        let decoded = |picture: Picture| {
+            assert_eq!(picture.content_type, "image/png");
+            match image::load_from_memory(&picture.data).unwrap() {
+                DynamicImage::ImageLuma8(page) => page,
+                other => panic!("not grey: {:?}", other.color()),
+            }
+        };
+        of(file).unwrap().into_iter().map(decoded).collect()
+    }
+
+    /// The pictures that are sent of the photo in `file`, which have to be `N`.
+    fn pages_sent<const N: usize>(file: &[u8]) -> [GrayImage; N] {
+        all_sent(file)
+            .try_into()
+            .map_err(|pages: Vec<_>| pages.len())
+            .unwrap()
+    }
+
     /// The only picture that is sent of the photo in `file`.
     fn sent(file: &[u8]) -> GrayImage {
-        let pictures = of(file).unwrap();
-        let [picture] = pictures.as_slice() else {
-            panic!("{} pictures", pictures.len());
-        };
-        assert_eq!(picture.content_type, "image/png");
-        match image::load_from_memory(&picture.data).unwrap() {
-            DynamicImage::ImageLuma8(page) => page,
-            other => panic!("not grey: {:?}", other.color()),
-        }
+        let [page] = pages_sent(file);
+        page
     }
 
     #[test]
@@ -177,6 +231,90 @@ mod tests {
         assert!(sent.iter().all(|shade| [0, 255].contains(shade)));
         assert!(sent.contains(&0));
         assert!(sent.contains(&255));
+    }
+
+    #[test]
+    fn a_wide_photo_is_cut_at_a_dark_line_near_its_middle() {
+        type Line = (Range<u32>, u8);
+        // The size of a photo of shade 200, its line with its shade, and the widths of
+        // the pictures.
+        let cases: [((u32, u32), Line, &[u32]); 13] = [
+            ((200, 100), (98..102, 0), &[100, 100]),
+            // At least 1.2 times as wide as high.
+            ((120, 100), (59..61, 0), &[60, 60]),
+            ((119, 100), (59..61, 0), &[119]),
+            ((100, 200), (49..51, 0), &[100]),
+            // Between 35 and 65 percent of the width.
+            ((200, 100), (68..70, 0), &[200]),
+            ((200, 100), (70..72, 0), &[71, 129]),
+            ((200, 100), (128..130, 0), &[129, 71]),
+            ((200, 100), (130..132, 0), &[200]),
+            // Less than 80 percent as bright as the average, which is just below 200.
+            ((200, 100), (100..101, 159), &[100, 100]),
+            ((200, 100), (100..101, 160), &[200]),
+            // Without a line.
+            ((200, 100), (0..0, 0), &[200]),
+            // No picture is empty, however few pixels there are.
+            ((2, 1), (0..1, 0), &[2]),
+            ((5, 1), (2..3, 0), &[2, 3]),
+        ];
+        for ((width, height), (line, shade), expected) in cases {
+            let photo = GrayImage::from_fn(width, height, |x, _| {
+                Luma([if line.contains(&x) { shade } else { 200 }])
+            });
+            let widths: Vec<_> = all_sent(&png_of(photo))
+                .iter()
+                .map(GrayImage::width)
+                .collect();
+            assert_eq!(widths, expected, "{width}x{height}, {line:?} of {shade}");
+        }
+    }
+
+    #[test]
+    fn the_cut_is_in_the_middle_of_the_shadow_around_the_fold() {
+        let photo = GrayImage::from_fn(200, 100, |x, _| {
+            Luma([match x {
+                92 => 20,
+                90..110 => 120,
+                _ => 200,
+            }])
+        });
+
+        let [left, right] = pages_sent(&png_of(photo));
+
+        assert_eq!((left.width(), right.width()), (100, 100));
+    }
+
+    #[test]
+    fn each_facing_page_is_made_smaller_on_its_own() {
+        let photo = GrayImage::from_fn(2400, 1200, |x, _| {
+            Luma([if (1190..1210).contains(&x) { 0 } else { 255 }])
+        });
+
+        let [left, right] = pages_sent(&png_of(photo));
+
+        assert_eq!(left.dimensions(), (1024, 1024));
+        assert_eq!(right.dimensions(), (1024, 1024));
+    }
+
+    #[test]
+    fn each_facing_page_is_parted_by_its_own_shades() {
+        // The print on the right page is lighter than the paper of the left one.
+        let photo = GrayImage::from_fn(200, 100, |x, _| {
+            Luma([match x {
+                0..60 => 100,
+                60..99 => 170,
+                99..101 => 0,
+                101..140 => 250,
+                _ => 180,
+            }])
+        });
+
+        let [left, right] = pages_sent(&png_of(photo));
+
+        let shades = |page: &GrayImage, columns: [u32; 2]| columns.map(|x| page[(x, 50)].0[0]);
+        assert_eq!(shades(&left, [10, 80]), [0, 255]);
+        assert_eq!(shades(&right, [20, 90]), [255, 0]);
     }
 
     #[test]

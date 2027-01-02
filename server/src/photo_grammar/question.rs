@@ -31,12 +31,21 @@ pub struct Exercise {
 }
 
 /// Asks what the lesson on the `pictures` teaches, which is expected to be for learners
-/// at this `level`.
+/// at this `level`. Two pictures are the facing pages of an open book.
 pub fn lesson_question(pictures: Vec<Picture>, level: LanguageLevel) -> Question {
     let level = level.as_str();
+    let shown = match pictures.as_slice() {
+        [_, _] => {
+            "The two pictures show facing pages of a book for learners of German with a grammar \
+             lesson, the left one first. Treat them as one lesson."
+        }
+        _ => {
+            "The picture shows a page with a grammar lesson from a book or a worksheet for \
+             learners of German."
+        }
+    };
     let prompt = format!(
-        "The picture shows a page with a grammar lesson from a book or a worksheet for learners of \
-         German. Describe what the lesson teaches, so that new exercises can be written for it \
+        "{shown} Describe what the lesson teaches, so that new exercises can be written for it \
          without seeing the page.\n\
          \n\
          \"title\": a short German title that names the single grammar focus of the lesson.\n\
