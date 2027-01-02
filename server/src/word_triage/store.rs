@@ -1,4 +1,5 @@
 use chrono::{NaiveDateTime, TimeDelta};
+use diesel::dsl::count;
 use diesel::{
     AnyJsonExpressionMethods, BoolExpressionMethods, ExpressionMethods, Insertable,
     NullableExpressionMethods, OptionalExtension, QueryDsl, Queryable, TextExpressionMethods,
@@ -34,15 +35,38 @@ pub struct WaitingWord {
     sentence: Option<String>,
 }
 
+/// Words that wait, at whichever source, and have not expired.
+#[diesel::dsl::auto_type]
+fn still_waits(now: NaiveDateTime) -> _ {
+    let pending: &'static str = PENDING;
+    let expired: NaiveDateTime = now - WAITING_TIME;
+    word_import_candidates::status
+        .eq(pending)
+        .and(word_import_candidates::created_at.gt(expired))
+}
+
 /// Words that wait at the source `source_id` and have not expired.
 #[diesel::dsl::auto_type]
 fn waits_at<'a>(source_id: &'a str, now: NaiveDateTime) -> _ {
-    let pending: &'static str = PENDING;
-    let expired: NaiveDateTime = now - WAITING_TIME;
-    word_import_candidates::source_id
-        .eq(source_id)
-        .and(word_import_candidates::status.eq(pending))
-        .and(word_import_candidates::created_at.gt(expired))
+    let waits: still_waits = still_waits(now);
+    word_import_candidates::source_id.eq(source_id).and(waits)
+}
+
+/// How many words wait at every source that has any, by the source's identifier, in no
+/// particular order.
+pub async fn count_by_source(
+    conn: &mut AsyncPgConnection,
+    now: NaiveDateTime,
+) -> diesel::QueryResult<Vec<(String, i64)>> {
+    word_import_candidates::table
+        .filter(still_waits(now))
+        .group_by(word_import_candidates::source_id)
+        .select((
+            word_import_candidates::source_id,
+            count(word_import_candidates::id),
+        ))
+        .load(conn)
+        .await
 }
 
 /// The words that wait at the source `source_id`, the next one first: the most frequent

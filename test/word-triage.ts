@@ -25,6 +25,15 @@ export async function openImportWords(page: Page, name: string): Promise<void> {
   await chooseImportWords(await openActions(page, name));
 }
 
+/** The row of the source named `name` on the Sources page. */
+export const sourceRow = (page: Page, name: string) =>
+  page.getByRole("table", { name: "Sources", exact: true }).getByRole("row", { name });
+/** The link "<count> to triage" in that row. */
+export const toTriageLink = (page: Page, name: string, count: number) =>
+  sourceRow(page, name)
+    .getByRole("link", { name: `${name}: ${count} words to triage`, exact: true })
+    .filter({ hasText: new RegExp(`^${count} to triage$`) });
+
 /** The name of the source, which the page shows below its main heading. */
 export const sourceName = (page: Page, name: string) => page.getByRole("main").getByText(name, { exact: true });
 export const backToSources = (page: Page) => page.getByRole("link", { name: "Back to sources", exact: true });

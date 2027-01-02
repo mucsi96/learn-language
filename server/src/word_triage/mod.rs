@@ -1,6 +1,7 @@
 //! The words of uploaded word lists, which wait at a word triage source for the learner
 //! to decide on them.
 
+use std::collections::HashMap;
 use std::time::Duration;
 
 use axum::extract::DefaultBodyLimit;
@@ -54,6 +55,15 @@ pub async fn delete_expired_words(pool: DbPool) {
 async fn delete_expired(pool: &DbPool) -> Result<usize, AppError> {
     let mut conn = pool.get().await?;
     Ok(store::delete_expired(&mut conn, Utc::now().naive_utc()).await?)
+}
+
+/// How many words wait for the learner at every source that has any, by the source's
+/// identifier.
+pub(crate) async fn count_by_source(
+    conn: &mut AsyncPgConnection,
+) -> diesel::QueryResult<HashMap<String, i64>> {
+    let counts = store::count_by_source(conn, Utc::now().naive_utc()).await?;
+    Ok(counts.into_iter().collect())
 }
 
 #[derive(Deserialize)]
