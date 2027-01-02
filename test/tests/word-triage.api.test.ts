@@ -53,7 +53,7 @@ const addWordTriage = (name: string, changed: Record<string, unknown> = {}) =>
 const changeWordTriageA1 = (changed: Record<string, unknown>) =>
   sendFromApp("PUT", "source?id=word-triage-a1", { body: { ...settings, name: "Word Triage A1", ...changed } });
 
-/** Asks which word is next at the source `sourceId` and how many wait there. */
+/** Asks for the words that wait at the source `sourceId`. */
 const findWords = (sourceId: string, token?: string | Promise<string>) =>
   sendFromApp("GET", `word-triage?${new URLSearchParams({ sourceId })}`, { token });
 
@@ -179,7 +179,15 @@ test("sorts out lists uploaded at the same time one after another", async () => 
   expect(uploads.map(({ status }) => status)).toEqual([200, 200, 200]);
   const waiting = await waitingWords("word-triage-a1");
   expect(waiting).toHaveLength(2000);
-  const queue = { remaining: 2000, next: { lemma: waiting[1999].word, sentence: null } };
+  // Uploaded with the rarest word first, and answered with the most frequent one first.
+  const queue = waiting.toReversed().map(({ word, count }) => ({
+    id: expect.any(Number),
+    lemma: word,
+    article: null,
+    wordType: null,
+    count,
+    sentence: null,
+  }));
   const allNew = { summary: { inFile: 2000, toTriage: 2000, known: 0, withCards: 0, duplicates: 0 }, queue };
   const nothingNew = { summary: { inFile: 2000, toTriage: 0, known: 0, withCards: 0, duplicates: 2000 }, queue };
   const answers = await Promise.all(uploads.map((upload) => upload.json()));
@@ -191,18 +199,33 @@ test("sorts out lists uploaded at the same time one after another", async () => 
 test("deletes expired words when the service starts", { timeout: 30_000 }, async () => {
   await createWordTriage("roman", "Roman");
   await createWordTriage("serie", "Serie");
-  const sehen = { word: "sehen", count: 39, sentences: ["Ich kann dich sehen.", "Wir sehen uns."] };
-  await createWaitingWords("roman", [sehen], new Date(Date.now() - 13 * day));
+  const geschichte = {
+    word: "Geschichte",
+    wordType: "noun",
+    article: "die",
+    count: 25,
+    sentences: ["Die Geschichte ist lang.", "Ich kenne die Geschichte."],
+  };
+  await createWaitingWords("roman", [geschichte], new Date(Date.now() - 13 * day));
   await createWaitingWords("serie", [{ word: "denken" }], new Date(Date.now() - 15 * day));
-  const waiting = { remaining: 1, next: { lemma: "sehen", sentence: "Ich kann dich sehen." } };
+  const waiting = [
+    {
+      id: expect.any(Number),
+      lemma: "Geschichte",
+      article: "die",
+      wordType: "noun",
+      count: 25,
+      sentence: "Die Geschichte ist lang.",
+    },
+  ];
   expect(await (await findWords("roman")).json()).toEqual(waiting);
   // Expired words count no longer, also before they are deleted.
-  expect(await (await findWords("serie")).json()).toEqual({ remaining: 0, next: null });
+  expect(await (await findWords("serie")).json()).toEqual([]);
 
   await restart("server");
 
   // Deleted in the background, so the service can answer before.
   await expect.poll(() => waitingWords("serie")).toEqual([]);
-  expect(await waitingWords("roman")).toEqual([{ ...sehen, wordType: null, article: null }]);
+  expect(await waitingWords("roman")).toEqual([geschichte]);
   expect(await (await findWords("roman")).json()).toEqual(waiting);
 });
