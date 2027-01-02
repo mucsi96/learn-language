@@ -26,6 +26,12 @@ export const generatingCards = (page: Page) =>
   banner(page).getByRole("status", { name: "Generating cards", exact: true });
 /** Why creating sentences from the photo or discarding it has failed. */
 export const photoError = (page: Page) => banner(page).getByRole("alert");
+/** Why no sentences can be created from the photo for now. */
+export const otherCardTypeConfirmed = (page: Page) =>
+  banner(page).getByText(
+    "Areas are confirmed for another card type. Reload the page to create grammar cards.",
+    { exact: true },
+  );
 /** The button that makes cards for the new sentences, unlike the one in the banner, whose name also begins with "Create". */
 export const createCardsButton = (page: Page) => page.getByRole("button", { name: /^Create \d+ Cards$/ });
 

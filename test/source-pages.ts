@@ -7,6 +7,23 @@ export const loadingPage = (page: Page) => page.getByRole("status", { name: "Loa
 
 /** The choice of the kind of cards made from the page, for sources that have several. */
 export const cardTypeChoice = (page: Page) => page.getByRole("combobox", { name: "Card type", exact: true });
+
+/** Checks that the choice "Card type" shows `cardType`. */
+export const expectChosen = (page: Page, cardType: string) =>
+  expect(cardTypeChoice(page).getByRole("option", { selected: true })).toHaveText(cardType);
+
+/** Checks that the choice "Card type" shows `cardType` and cannot be changed. */
+export async function expectLocked(page: Page, cardType: string): Promise<void> {
+  await expectChosen(page, cardType);
+  await expect(cardTypeChoice(page)).toBeDisabled();
+}
+
+/** Checks that the choice "Card type" shows `cardType` and can be changed. */
+export async function expectUnlocked(page: Page, cardType: string): Promise<void> {
+  await expectChosen(page, cardType);
+  await expect(cardTypeChoice(page)).toBeEnabled();
+}
+
 /** The choice of the source's PDF, whose value is a file name. */
 export const documentChoice = (page: Page) => page.getByRole("combobox", { name: "Document", exact: true });
 export const previousPage = (page: Page) => page.getByRole("link", { name: "Previous page", exact: true });

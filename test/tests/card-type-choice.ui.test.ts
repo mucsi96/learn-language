@@ -43,7 +43,10 @@ import { openAiRefusal } from "../provider-billing.ts";
 import {
   cardTypeChoice,
   documentChoice,
+  expectChosen,
+  expectLocked,
   expectPageOf,
+  expectUnlocked,
   goToPagesOf,
   nextPage,
   openPages,
@@ -60,26 +63,10 @@ const chooseVocabulary = (page: Page) => cardTypeChoice(page).selectOption("Voca
 const chooseSpeech = (page: Page) => cardTypeChoice(page).selectOption("Speech");
 const chooseGrammar = (page: Page) => cardTypeChoice(page).selectOption("Grammar");
 
-/** Checks that the choice shows `cardType`. */
-const expectChosen = (page: Page, cardType: string) =>
-  expect(cardTypeChoice(page).getByRole("option", { selected: true })).toHaveText(cardType);
-
 const expectVocabularyChosen = (page: Page) => expectChosen(page, "Vocabulary");
 
 /** Checks that the choice is there and shows none of the card types. */
 const expectNothingChosen = (page: Page) => expect(cardTypeChoice(page)).toHaveValue("");
-
-/** Checks that the choice shows `cardType` and cannot be changed. */
-async function expectLocked(page: Page, cardType = "Vocabulary"): Promise<void> {
-  await expectChosen(page, cardType);
-  await expect(cardTypeChoice(page)).toBeDisabled();
-}
-
-/** Checks that the choice still shows "Vocabulary" and can be changed. */
-async function expectUnlocked(page: Page): Promise<void> {
-  await expectVocabularyChosen(page);
-  await expect(cardTypeChoice(page)).toBeEnabled();
-}
 
 /** Opens page 9 of "Multi A1", chooses "Vocabulary" and has "aber" found and translated there. */
 async function findAber(page: Page): Promise<void> {
@@ -202,7 +189,7 @@ test("confirming needs a card type", async ({ page }) => {
 
   await expect(pageText(page, "aber")).toHaveAccessibleDescription(noCard);
   await expect(createButton(page)).toHaveText("Create 1 Cards");
-  await expectLocked(page);
+  await expectLocked(page, "Vocabulary");
 });
 
 test("Speech can be chosen without Vocabulary", async ({ page }) => {
@@ -321,28 +308,28 @@ test("is locked on all pages while words are being found", async ({ page }) => {
   await chooseVocabulary(page);
   await dragAround(page, "aber");
   await expect(selectedArea(page, 1)).toBeVisible();
-  await expectUnlocked(page);
+  await expectUnlocked(page, "Vocabulary");
 
   await confirmSelection(page).click();
 
   await expect(loadingRegions(page)).toBeVisible();
-  await expectLocked(page);
+  await expectLocked(page, "Vocabulary");
 
   await nextPage(page).click();
 
   await expect(pageText(page, "Seite 10")).toBeVisible();
-  await expectLocked(page);
+  await expectLocked(page, "Vocabulary");
 });
 
 test("cancelling unlocks it", async ({ page }) => {
   await findAber(page);
-  await expectLocked(page);
+  await expectLocked(page, "Vocabulary");
   await dragAround(page, "der Absender");
 
   await cancelSelection(page).click();
 
   await expect(extractedRegions(page)).toHaveCount(0);
-  await expectUnlocked(page);
+  await expectUnlocked(page, "Vocabulary");
 });
 
 test("a failure unlocks it", async ({ page }) => {
@@ -354,7 +341,7 @@ test("a failure unlocks it", async ({ page }) => {
   await confirmAround(page, "aber");
 
   await expect(notifications(page)).toHaveText(/^An error occurred\./);
-  await expectUnlocked(page);
+  await expectUnlocked(page, "Vocabulary");
 });
 
 test("stays locked after creating cards until the app is reloaded", async ({ page }) => {
@@ -378,7 +365,7 @@ test("stays locked after creating cards until the app is reloaded", async ({ pag
 
   expect(await cardIds("multi-a1")).toEqual(["aber-de"]);
   expect((await getCard("aber-de"))?.type).toBe("VOCABULARY");
-  await expectLocked(page);
+  await expectLocked(page, "Vocabulary");
 
   await page.reload();
 
@@ -492,7 +479,7 @@ test("Vocabulary counts as chosen for words found before", async ({ page }) => {
 
   await addGrammarAndReturn(page);
 
-  await expectLocked(page);
+  await expectLocked(page, "Vocabulary");
   await expect(pageText(page, "aber")).toHaveAccessibleDescription(noCard);
   await expect(createButton(page)).toHaveText("Create 1 Cards");
 });
@@ -505,7 +492,7 @@ test("Vocabulary counts as chosen for areas selected before", async ({ page }) =
 
   await addGrammarAndReturn(page);
 
-  await expectUnlocked(page);
+  await expectUnlocked(page, "Vocabulary");
   await expect(selectedArea(page, 1)).toBeVisible();
   await expect(confirmSelection(page)).toBeEnabled();
 });
@@ -577,6 +564,6 @@ test("taking Speech away keeps the areas selected and forgets the choice", async
 
   await setSpeechAndReturn(page, true);
 
-  await expectUnlocked(page);
+  await expectUnlocked(page, "Vocabulary");
   await expect(selectedArea(page, 1)).toBeVisible();
 });

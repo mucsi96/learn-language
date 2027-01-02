@@ -43,6 +43,7 @@ export function useCardMaking(
     confirmed,
     newWords,
     cardType,
+    isCardTypeLocked,
     isFinding,
     photoSentences,
     chooseCardType,
@@ -83,8 +84,7 @@ export function useCardMaking(
       ? {
           offered: cardTypes,
           chosen: cardType,
-          // The words in these areas were found for cards of this type.
-          isLocked: confirmed.length > 0,
+          isLocked: isCardTypeLocked,
           onChoose: chooseCardType,
         }
       : null,

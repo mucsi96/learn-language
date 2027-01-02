@@ -1,10 +1,22 @@
 // Sentences written for the lesson on a photo on their way to grammar cards.
 import type { Page } from "@playwright/test";
-import { answerDrafts, answerExercises, answerLesson, answerSentences, type Exercise, findNoSpeakers } from "../ai.ts";
-import { createGrammarCard } from "../cards.ts";
+import {
+  answerDrafts,
+  answerExercises,
+  answerLesson,
+  answerSentences,
+  type Exercise,
+  findNoSpeakers,
+  holdAnswers,
+  refuseWork,
+  releaseAnswers,
+} from "../ai.ts";
+import { closeProgress, createGrammarCard } from "../cards.ts";
 import {
   cardIds,
   createGrammarTopic,
+  createImageCollection,
+  createPendingPhoto,
   createSource,
   createSourceGroup,
   enableForEveryTask,
@@ -14,12 +26,31 @@ import {
 import { chips, chooseFor, extractedItems } from "../extracted-items.ts";
 import { expect, test } from "../fixtures.ts";
 import { createGrammarCards } from "../grammar-topic-choice.ts";
-import { cancelSelection, createButton, extractedRegions, selectedArea } from "../page-areas.ts";
-import { confirmOnPicture, dragOnPicture } from "../page-image-areas.ts";
+import { cancelSelection, createButton, extractedRegions, findTranslated, selectedArea } from "../page-areas.ts";
+import { confirmOnPicture, dragOnPicture, openArbeitsblatt } from "../page-image-areas.ts";
 import { deleteImage, dropZone } from "../page-images.ts";
-import { banner, createCardsButton, createFromPhoto, createPhotoGrammarA1, page1Of } from "../photo-grammar.ts";
+import {
+  banner,
+  createCardsButton,
+  createFromPhoto,
+  createPhotoGrammarA1,
+  discardPhoto,
+  generatingCards,
+  lektion,
+  otherCardTypeConfirmed,
+  page1Of,
+  photoError,
+} from "../photo-grammar.ts";
 import { redPicture } from "../pictures.ts";
-import { nextPage, pageField } from "../source-pages.ts";
+import { openAiRefusal } from "../provider-billing.ts";
+import {
+  cardTypeChoice,
+  expectLocked,
+  expectUnlocked,
+  nextPage,
+  pageField,
+  previousPage,
+} from "../source-pages.ts";
 
 const grammarA1 = page1Of("grammar-a1");
 const muede = { sentence: "Heute [bin] ich müde." };
@@ -47,6 +78,18 @@ async function findPacoInArea(page: Page): Promise<void> {
   await page.goto(grammarA1);
   await confirmOnPicture(page);
   await expect(createCardsButton(page)).toHaveText("Create 1 Cards");
+}
+
+/** Adds "Arbeitsblatt" for vocabulary and grammar, with `images` as its pages, at which a photo waits. */
+async function createPhotoArbeitsblatt(...images: PageImageFile[]): Promise<void> {
+  await createImageCollection({
+    id: "arbeitsblatt",
+    name: "Arbeitsblatt",
+    cardTypes: "VOCABULARY,GRAMMAR",
+    images,
+    groupId: null,
+  });
+  await createPendingPhoto({ sourceId: "arbeitsblatt", ...lektion });
 }
 
 /** Lets models complete grammar cards for the sentences above, and adds the topic "Verbs" for them. */
@@ -216,4 +259,73 @@ test("a card is from the page shown", async ({ page }) => {
     sourcePageNumber: 2,
     data: { examples: [{ de: muede.sentence }], hint: "sein" },
   });
+});
+
+test("Grammar is chosen and locked until the cards are there", async ({ page }) => {
+  await prepareCompleting();
+  await answerLesson();
+  await answerExercises([muede]);
+  await holdAnswers("exercises");
+  await createPhotoArbeitsblatt();
+  await page.goto(page1Of("arbeitsblatt"));
+  await cardTypeChoice(page).selectOption("Vocabulary");
+  await expectUnlocked(page, "Vocabulary");
+
+  await createFromPhoto(page).click();
+
+  await expect(generatingCards(page)).toBeVisible();
+  await expectLocked(page, "Grammar");
+
+  await nextPage(page).click();
+
+  await expect(pageField(page)).toHaveValue("2");
+  await expectLocked(page, "Grammar");
+  await previousPage(page).click();
+  await expect(pageField(page)).toHaveValue("1");
+
+  await releaseAnswers("exercises");
+
+  await expect(createCardsButton(page)).toHaveText("Create 1 Cards");
+  await expectLocked(page, "Grammar");
+
+  await createGrammarCards(page, "Verbs", "1 / 1");
+  await closeProgress(page);
+
+  expect(await cardIds("arbeitsblatt")).toEqual([muedeId]);
+  expect((await getCard(muedeId))?.type).toBe("GRAMMAR");
+  await expectUnlocked(page, "Grammar");
+});
+
+test("a failure unlocks the card type", async ({ page }) => {
+  await refuseWork("lesson", openAiRefusal(400, "invalid_request_error", null, "Invalid input"));
+  await createPhotoArbeitsblatt();
+  await page.goto(page1Of("arbeitsblatt"));
+  await expect(cardTypeChoice(page)).toHaveValue("");
+
+  await createFromPhoto(page).click();
+
+  await expect(photoError(page)).toBeVisible();
+  await expectUnlocked(page, "Grammar");
+});
+
+test("areas confirmed for vocabulary keep the photo waiting", async ({ page }) => {
+  await findTranslated({ "das Lied": "dal" });
+  await createPhotoArbeitsblatt(eins);
+  await openArbeitsblatt(page);
+  await cardTypeChoice(page).selectOption("Vocabulary");
+
+  await confirmOnPicture(page);
+
+  await expect(createCardsButton(page)).toHaveText("Create 1 Cards");
+  await expect(otherCardTypeConfirmed(page)).toBeVisible();
+  await expect(createFromPhoto(page)).toBeDisabled();
+  await expect(createFromPhoto(page)).toHaveAccessibleDescription(
+    "Areas are confirmed for another card type. Reload the page to create grammar cards.",
+  );
+  await expect(discardPhoto(page)).toBeEnabled();
+
+  await page.reload();
+
+  await expect(createFromPhoto(page)).toBeEnabled();
+  await expect(otherCardTypeConfirmed(page)).toHaveCount(0);
 });
