@@ -12,7 +12,9 @@ import {
   dropHeading,
   knowButton,
   known,
+  learnButton,
   mainHeading,
+  newCards,
   pickWordList,
   problems,
   progress,
@@ -211,7 +213,12 @@ test("the first in the alphabet comes first among equally frequent words", async
   await expect(subheading(page, "bauen")).toBeVisible();
   await expect(remaining(page, 3)).toBeVisible();
   // Only the source's name and the counts, and no sentence.
-  await expect(page.getByRole("main").getByRole("paragraph")).toHaveText(["Word Triage A1", "Known: 0", "Remaining: 3"]);
+  await expect(page.getByRole("main").getByRole("paragraph")).toHaveText([
+    "Word Triage A1",
+    "Known: 0",
+    "New cards: 0",
+    "Remaining: 3",
+  ]);
 });
 
 test("shows that the words are being uploaded", async ({ page }) => {
@@ -313,9 +320,11 @@ test.describe("on a phone", () => {
       subheading(page, word),
       page.getByText(sentence, { exact: true }),
       known(page, 0),
+      newCards(page, 0),
       remaining(page, 1),
       progress(page),
       knowButton(page),
+      learnButton(page),
     ]);
     await expectNoSidewaysScrolling(page);
   });

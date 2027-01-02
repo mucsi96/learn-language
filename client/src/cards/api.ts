@@ -84,6 +84,24 @@ export function useCards(sourceId: string) {
   })
 }
 
+/**
+ * Has the cards of the source read again where they are shown or counted, after
+ * something else added to them. A list on screen stays until the new one is there.
+ */
+export async function refreshAddedCards(
+  queryClient: QueryClient,
+  sourceId: string
+): Promise<void> {
+  const cardsKey = ["cards", sourceId]
+  // Forgotten, so the Cards page never shows the outdated list first.
+  queryClient.removeQueries({ queryKey: cardsKey, type: "inactive" })
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: cardsKey }),
+    // The Sources page and the source's own page count its cards.
+    queryClient.invalidateQueries({ queryKey: ["sources"] }),
+  ])
+}
+
 /** The address of a source's Cards page, showing the view. */
 export function cardsPagePath(
   sourceId: string,

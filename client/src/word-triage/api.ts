@@ -5,6 +5,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query"
 import { toast } from "sonner"
+import { refreshAddedCards } from "@/cards/api"
 import { refreshKnownWords } from "@/known-words/api"
 import { fetchApi } from "@/lib/api"
 import { notice } from "@/lib/notice"
@@ -24,8 +25,8 @@ export type WaitingWord = {
   sentence: string | null
 }
 
-/** What the learner decides about a waiting word: they know it already. */
-export type Decision = "KNOWN"
+/** What the learner decides about a waiting word: they know it already, or want a card of it. */
+export type Decision = "KNOWN" | "LEARN"
 
 /** What became of the words of an uploaded list; each counts once. */
 export type UploadSummary = {
@@ -120,9 +121,10 @@ export function useSaveDecision(sourceId: string) {
           body: JSON.stringify(decided),
         }
       ),
-    onSuccess: () => {
+    onSuccess: (_, { decision }) => {
       // Not awaited, so the next decision is saved meanwhile.
-      void refreshKnownWords(queryClient)
+      if (decision === "KNOWN") void refreshKnownWords(queryClient)
+      else void refreshAddedCards(queryClient, sourceId)
     },
   })
 }
