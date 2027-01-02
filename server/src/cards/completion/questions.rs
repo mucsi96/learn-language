@@ -286,13 +286,39 @@ pub fn read_translations(language: Language, count: usize, text: &str) -> Option
     if translations.len() != count {
         return None;
     }
-    translations
-        .iter()
-        .map(|translation| {
-            let translation = translation.as_str()?.trim();
-            (!translation.is_empty()).then(|| translation.to_owned())
-        })
-        .collect()
+    translations.iter().map(given_translation).collect()
+}
+
+/// An answered translation without surrounding spaces, or none when it is blank.
+fn given_translation(translation: &Value) -> Option<String> {
+    let translation = translation.as_str()?.trim();
+    (!translation.is_empty()).then(|| translation.to_owned())
+}
+
+/// A German word in Hungarian, with its examples as far as they were translated.
+#[derive(Debug, PartialEq)]
+pub(crate) struct WordTranslation {
+    pub word: String,
+    /// One for each example, in their order.
+    pub examples: Vec<Option<String>>,
+}
+
+/// The Hungarian translations in the answered `text` of a word and then its
+/// `example_count` examples. `None` without one of the word. With any other number
+/// of translations than texts no example gets one, as they could be mixed up.
+pub fn read_word_translation(example_count: usize, text: &str) -> Option<WordTranslation> {
+    let answer: Value = serde_json::from_str(text).ok()?;
+    let (word, examples) = answer[Language::Hungarian.property()]
+        .as_array()?
+        .split_first()?;
+    Some(WordTranslation {
+        word: given_translation(word)?,
+        examples: if examples.len() == example_count {
+            examples.iter().map(given_translation).collect()
+        } else {
+            vec![None; example_count]
+        },
+    })
 }
 
 #[cfg(test)]
@@ -383,6 +409,64 @@ mod tests {
             let expected =
                 translations.map(|texts| texts.iter().map(ToString::to_string).collect());
             assert_eq!(read_translations(language, count, text), expected, "{text}");
+        }
+    }
+
+    #[test]
+    fn reads_a_word_without_the_translations_of_its_examples() {
+        type Expected<'a> = Option<(&'a str, &'a [Option<&'a str>])>;
+        let cases: [(usize, &str, Expected); 14] = [
+            (0, r#"{ "hungarian": [" menni\n"] }"#, Some(("menni", &[]))),
+            (
+                2,
+                r#"{ "hungarian": ["menni", " Megyek. ", "Mész."] }"#,
+                Some(("menni", &[Some("Megyek."), Some("Mész.")])),
+            ),
+            // A blank one is none, and the others stay with their examples.
+            (
+                2,
+                r#"{ "hungarian": ["menni", " ", "Mész."] }"#,
+                Some(("menni", &[None, Some("Mész.")])),
+            ),
+            (
+                2,
+                r#"{ "hungarian": ["menni", "Megyek.", null] }"#,
+                Some(("menni", &[Some("Megyek."), None])),
+            ),
+            // With too few or too many, nobody knows which example each belongs to.
+            (
+                2,
+                r#"{ "hungarian": ["menni", "Mész."] }"#,
+                Some(("menni", &[None, None])),
+            ),
+            (
+                1,
+                r#"{ "hungarian": ["menni", "Megyek.", "Mész."] }"#,
+                Some(("menni", &[None])),
+            ),
+            (1, r#"{ "hungarian": ["menni"] }"#, Some(("menni", &[None]))),
+            (
+                0,
+                r#"{ "hungarian": ["menni", "Megyek."] }"#,
+                Some(("menni", &[])),
+            ),
+            (1, r#"{ "hungarian": [" ", "Megyek."] }"#, None),
+            (1, r#"{ "hungarian": [null, "Megyek."] }"#, None),
+            (0, r#"{ "hungarian": [] }"#, None),
+            (0, r#"{ "hungarian": "menni" }"#, None),
+            (0, r#"{ "english": ["go"] }"#, None),
+            (0, "menni", None),
+        ];
+        for (example_count, text, expected) in cases {
+            let expected = expected.map(|(word, examples)| WordTranslation {
+                word: word.into(),
+                examples: examples.iter().map(|text| text.map(String::from)).collect(),
+            });
+            assert_eq!(
+                read_word_translation(example_count, text),
+                expected,
+                "{text}"
+            );
         }
     }
 }

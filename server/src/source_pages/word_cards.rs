@@ -99,7 +99,7 @@ impl WordInput {
             translation.word,
             forms,
             examples,
-            models,
+            Some(models),
         )
     }
 }

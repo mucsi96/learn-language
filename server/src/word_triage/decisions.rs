@@ -1,15 +1,25 @@
 //! What the learner decides about a waiting word.
 
+use axum::extract::State;
 use axum::http::StatusCode;
 use chrono::Utc;
 use diesel_async::{AsyncConnection, AsyncPgConnection};
 use serde::Deserialize;
 
 use super::{WordsQuery, require_word_triage, store};
+use crate::ai::AiClient;
 use crate::auth::CreateDeck;
-use crate::db::DbConn;
+use crate::cards::{self, ExampleSentence, NewCard, WordTranslation};
+use crate::chat_model_settings::{self, ChatTask};
+use crate::db::{DbConn, DbPool};
 use crate::error::AppError;
 use crate::{extract, known_words, sources};
+
+/// How many of a word's sentences become examples of its card.
+const MAX_EXAMPLES: usize = 3;
+
+/// The page the cards are from: a word list has no others.
+const CARD_PAGE: i32 = 1;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -23,12 +33,16 @@ pub struct DecisionInput {
 enum Decision {
     /// The learner knows the word already.
     Known,
+    /// The learner wants a card of the word.
+    Learn,
 }
 
 /// Saves a decision on a word that waits at the source. The word waits no longer then.
 pub async fn decide(
     _: CreateDeck,
     DbConn(mut conn): DbConn,
+    State(pool): State<DbPool>,
+    State(ai): State<AiClient>,
     extract::Query(WordsQuery { source_id }): extract::Query<WordsQuery>,
     extract::Json(DecisionInput { word_id, decision }): extract::Json<DecisionInput>,
 ) -> Result<StatusCode, AppError> {
@@ -40,8 +54,63 @@ pub async fn decide(
             })
             .await?;
         }
+        Decision::Learn => {
+            // `learn` takes its connections itself, as it keeps none while the model thinks.
+            drop(conn);
+            // In a task of its own: when the learner leaves, this handler is dropped, but
+            // the translation is paid for all the same, so it is logged and used.
+            tokio::spawn(async move { learn(&ai, &pool, &source_id, word_id).await }).await??;
+        }
     }
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Has the primary model of Translation translate the word `word_id`, which waits at the
+/// source `source_id`, and makes a draft card of it there. A card that exists stays as it
+/// is, and the word is decided all the same.
+async fn learn(
+    ai: &AiClient,
+    pool: &DbPool,
+    source_id: &str,
+    word_id: i32,
+) -> Result<(), AppError> {
+    // The connection goes back to the pool before the model is asked.
+    let (word, sentences, model) = {
+        let mut conn = pool.get().await?;
+        require_word_triage(sources::is_word_triage(&mut conn, source_id).await?)?;
+        let (word, sentences) = store::find(&mut conn, source_id, word_id, Utc::now().naive_utc())
+            .await?
+            .ok_or(AppError::NotFound)?;
+        let mut sentences: Vec<String> =
+            serde_json::from_value(sentences).map_err(AppError::internal)?;
+        sentences.truncate(MAX_EXAMPLES);
+        let model = chat_model_settings::primary_model(&mut conn, ChatTask::Translation)
+            .await?
+            .ok_or(AppError::Conflict(cards::NO_TRANSLATION_MODEL.into()))?;
+        (word, sentences, model)
+    };
+    let WordTranslation {
+        word: hungarian,
+        examples,
+    } = cards::primary_hungarian_translation(ai, pool, model, &word, &sentences)
+        .await
+        .map_err(|source| AppError::failed_ai_work("The word could not be translated", source))?;
+    let examples = sentences
+        .into_iter()
+        .zip(examples)
+        .map(|(german, hungarian)| ExampleSentence { german, hungarian })
+        .collect();
+    let forms = Vec::new();
+    let card = NewCard::found_word(source_id, CARD_PAGE, word, hungarian, forms, examples, None)
+        .map_err(|problem| AppError::Invalid(problem.into()))?;
+    let mut conn = pool.get().await?;
+    conn.transaction(async |conn| {
+        // Another decision may have taken the word while the model was thinking.
+        take_word(conn, source_id, word_id).await?;
+        cards::store::add(conn, &[card], Utc::now().naive_utc()).await?;
+        Ok(())
+    })
+    .await
 }
 
 /// Ends the waiting of the word `word_id` at the source `source_id` and returns the word;

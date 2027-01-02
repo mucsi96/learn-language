@@ -1,12 +1,17 @@
 // The server's own checks of word triage sources: requests the app never sends.
 import { expect, test } from "vitest";
+import { aiRequests, answerDrafts, holdAnswers, releaseAnswers, translationRequests } from "../ai.ts";
 import { getAccessToken, getReaderAccessToken } from "../auth.ts";
 import {
+  cardIds,
   createPdfSource,
   createWaitingWords,
+  enableModels,
+  getCard,
   getSource,
   knownWords,
   pdfSettings,
+  rememberedCalls,
   sourceIds,
   waitingWordIds,
   waitingWords,
@@ -21,7 +26,11 @@ const day = 24 * 60 * 60 * 1000;
 const sendFromApp = async (
   method: "GET" | "POST" | "PUT",
   path: string,
-  { token = getAccessToken(), body }: { token?: string | Promise<string>; body?: unknown } = {},
+  {
+    token = getAccessToken(),
+    body,
+    signal,
+  }: { token?: string | Promise<string>; body?: unknown; signal?: AbortSignal } = {},
 ) =>
   fetch(`${pod.baseUrl}/api/${path}`, {
     method,
@@ -34,6 +43,7 @@ const sendFromApp = async (
       origin: pod.baseUrl,
     },
     body: JSON.stringify(body),
+    signal,
   });
 
 /** What both source dialogs send for a word triage source. */
@@ -70,12 +80,21 @@ const uploadWords = (
     body: words.map((word) => ({ ...word, sentences: [] })),
   });
 
-/** Asks to decide at the source `sourceId` that the word `wordId` is known. */
-const decideKnown = (sourceId: string, wordId: number, token?: string | Promise<string>) =>
+/** Asks to decide on the word `wordId` at the source `sourceId`, until `signal` ends the waiting for the answer. */
+const decide = (
+  decision: "KNOWN" | "LEARN",
+  sourceId: string,
+  wordId: number,
+  { token, signal }: { token?: string | Promise<string>; signal?: AbortSignal } = {},
+) =>
   sendFromApp("POST", `word-triage/decisions?${new URLSearchParams({ sourceId })}`, {
     token,
-    body: { wordId, decision: "KNOWN" },
+    body: { wordId, decision },
+    signal,
   });
+
+/** Makes "gpt-5.6-sol" the only enabled and primary model of Translation. */
+const enableTranslation = () => enableModels([{ model: "gpt-5.6-sol", task: "TRANSLATION", primary: true }]);
 
 test("accepts vocabulary cards only", async () => {
   await createWordTriageA1();
@@ -135,7 +154,8 @@ test("refuses sources that are not for word triage", async () => {
   for (const ofPdf of [
     await findWords("goethe-a1"),
     await uploadWords("goethe-a1", sehen),
-    await decideKnown("goethe-a1", 1),
+    await decide("KNOWN", "goethe-a1", 1),
+    await decide("LEARN", "goethe-a1", 1),
   ]) {
     expect(ofPdf.status).toBe(400);
     expect(await ofPdf.json()).toEqual({ error: "Only a word triage source can import words" });
@@ -145,7 +165,8 @@ test("refuses sources that are not for word triage", async () => {
   for (const unknown of [
     await findWords("no-such-source"),
     await uploadWords("no-such-source", sehen),
-    await decideKnown("no-such-source", 1),
+    await decide("KNOWN", "no-such-source", 1),
+    await decide("LEARN", "no-such-source", 1),
   ]) {
     expect(unknown.status).toBe(404);
     expect(await unknown.json()).toEqual({ error: "Not found" });
@@ -153,27 +174,39 @@ test("refuses sources that are not for word triage", async () => {
 });
 
 test("refuses decisions without permission to create decks", async () => {
+  await enableTranslation();
+  await answerDrafts({ hungarian: { sehen: "látni" } });
   await createWordTriageA1();
   await createWaitingWords("word-triage-a1", [{ word: "sehen", count: 39 }]);
   const [sehen] = await waitingWordIds("word-triage-a1");
 
-  const refused = await decideKnown("word-triage-a1", sehen, getReaderAccessToken());
-
-  expect(refused.status).toBe(403);
-  expect(await refused.json()).toEqual({ error: "Forbidden" });
+  for (const decision of ["KNOWN", "LEARN"] as const) {
+    const refused = await decide(decision, "word-triage-a1", sehen, { token: getReaderAccessToken() });
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toEqual({ error: "Forbidden" });
+  }
   expect(await waitingWordIds("word-triage-a1")).toEqual([sehen]);
+  expect(await cardIds("word-triage-a1")).toEqual([]);
   expect(await knownWords()).toEqual([]);
+  expect(await aiRequests()).toEqual([]);
+  expect(await rememberedCalls()).toEqual([]);
 });
 
 test("refuses decisions on words that do not wait at the source", async () => {
+  await enableTranslation();
   await createWordTriageA1();
   await createWordTriage("serie", "Serie");
   await createWaitingWords("word-triage-a1", [{ word: "sehen", count: 39 }]);
   const [sehen] = await waitingWordIds("word-triage-a1");
 
-  for (const refused of [await decideKnown("serie", sehen), await decideKnown("word-triage-a1", sehen + 1)]) {
-    expect(refused.status).toBe(404);
-    expect(await refused.json()).toEqual({ error: "Not found" });
+  for (const decision of ["KNOWN", "LEARN"] as const) {
+    for (const refused of [
+      await decide(decision, "serie", sehen),
+      await decide(decision, "word-triage-a1", sehen + 1),
+    ]) {
+      expect(refused.status).toBe(404);
+      expect(await refused.json()).toEqual({ error: "Not found" });
+    }
   }
   expect(await waitingWordIds("word-triage-a1")).toEqual([sehen]);
   expect(await knownWords()).toEqual([]);
@@ -181,13 +214,115 @@ test("refuses decisions on words that do not wait at the source", async () => {
   // An expired word waits no longer, also before it is deleted.
   await createWaitingWords("serie", [{ word: "denken" }], new Date(Date.now() - 15 * day));
   const [denken] = await waitingWordIds("serie");
-  expect((await decideKnown("serie", denken)).status).toBe(404);
+  expect((await decide("KNOWN", "serie", denken)).status).toBe(404);
+  expect((await decide("LEARN", "serie", denken)).status).toBe(404);
+  // No model was asked about a word that does not wait.
+  expect(await aiRequests()).toEqual([]);
 
   // Where it waits, the word is decided, and only once.
-  const decisions = await Promise.all([1, 2].map(() => decideKnown("word-triage-a1", sehen)));
+  const decisions = await Promise.all([1, 2].map(() => decide("KNOWN", "word-triage-a1", sehen)));
   expect(decisions.map(({ status }) => status).sort()).toEqual([204, 404]);
   expect(await waitingWordIds("word-triage-a1")).toEqual([]);
   expect(await knownWords()).toEqual([{ word: "sehen", hungarianTranslation: null }]);
+});
+
+test("makes a draft card of a word to learn", async () => {
+  await createWordTriageA1();
+  await createWaitingWords("word-triage-a1", [
+    {
+      word: "Geschichte",
+      wordType: "noun",
+      article: "die",
+      count: 25,
+      sentences: [
+        "Die Geschichte ist lang.",
+        "Ich kenne die Geschichte.",
+        "Er erzählt eine Geschichte.",
+        "Das ist Geschichte.",
+      ],
+    },
+  ]);
+  const [geschichte] = await waitingWordIds("word-triage-a1");
+
+  const withoutModel = await decide("LEARN", "word-triage-a1", geschichte);
+  expect(withoutModel.status).toBe(409);
+  expect(await withoutModel.json()).toEqual({ error: "No primary chat model configured for Translation" });
+
+  await enableTranslation();
+  await answerDrafts({
+    hungarian: {
+      Geschichte: " ",
+      "Die Geschichte ist lang.": "A történet hosszú.",
+      "Ich kenne die Geschichte.": "Ismerem a történetet.",
+      "Er erzählt eine Geschichte.": "Elmesél egy történetet.",
+    },
+  });
+  const untranslated = await decide("LEARN", "word-triage-a1", geschichte);
+  expect(untranslated.status).toBe(502);
+  expect(await untranslated.json()).toEqual({ error: "The word could not be translated" });
+  expect(await waitingWordIds("word-triage-a1")).toEqual([geschichte]);
+  expect(await cardIds("word-triage-a1")).toEqual([]);
+
+  await answerDrafts({ hungarian: { Geschichte: "történet" } });
+  const decidedAt = Date.now();
+  expect((await decide("LEARN", "word-triage-a1", geschichte)).status).toBe(204);
+
+  expect(await waitingWordIds("word-triage-a1")).toEqual([]);
+  expect(await cardIds("word-triage-a1")).toEqual(["geschichte-tortenet"]);
+  const card = await getCard("geschichte-tortenet");
+  expect(card).toMatchObject({
+    sourcePageNumber: 1,
+    type: "VOCABULARY",
+    readiness: "DRAFT",
+    state: "NEW",
+    reps: 0,
+    lastReview: null,
+  });
+  expect(Math.abs(card!.due.getTime() - decidedAt)).toBeLessThan(60_000);
+  // No other translation or forms, no models, and not the list's word type and article.
+  expect(card!.data).toEqual({
+    word: "Geschichte",
+    translation: { hu: "történet" },
+    examples: [
+      { de: "Die Geschichte ist lang.", translation: { hu: "A történet hosszú." } },
+      { de: "Ich kenne die Geschichte.", translation: { hu: "Ismerem a történetet." } },
+      { de: "Er erzählt eine Geschichte.", translation: { hu: "Elmesél egy történetet." } },
+    ],
+  });
+  expect(await knownWords()).toEqual([]);
+  // One request for each time the model was asked.
+  const texts = [
+    "Geschichte",
+    "Die Geschichte ist lang.",
+    "Ich kenne die Geschichte.",
+    "Er erzählt eine Geschichte.",
+  ];
+  expect(await translationRequests()).toMatchObject([
+    { language: "hungarian", texts },
+    { language: "hungarian", texts },
+  ]);
+  const call = { model: "gpt-5.6-sol", type: "CHAT", task: "TRANSLATION" };
+  expect(await rememberedCalls()).toEqual([call, call]);
+});
+
+test("makes the card also when the learner leaves before the model has answered", async () => {
+  await enableTranslation();
+  await answerDrafts({ hungarian: { denken: "gondolkodni" } });
+  await createWordTriageA1();
+  await createWaitingWords("word-triage-a1", [{ word: "denken", count: 29 }]);
+  const [denken] = await waitingWordIds("word-triage-a1");
+  await holdAnswers("denken");
+  const leaving = new AbortController();
+
+  const decision = decide("LEARN", "word-triage-a1", denken, { signal: leaving.signal });
+  await expect.poll(translationRequests).toHaveLength(1);
+  leaving.abort();
+  await expect(decision).rejects.toThrow();
+  await releaseAnswers("denken");
+
+  await expect.poll(() => cardIds("word-triage-a1")).toEqual(["denken-gondolkodni"]);
+  expect(await waitingWordIds("word-triage-a1")).toEqual([]);
+  expect(await rememberedCalls()).toHaveLength(1);
 });
 
 test("refuses to upload nothing", async () => {
