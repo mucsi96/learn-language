@@ -1,5 +1,6 @@
-//! Prepares a story: reads its text and has the primary model of Extraction find the words
-//! in it that are worth learning. It goes on whether or not anybody waits for it.
+//! Prepares a story: reads its text, unless that is kept from before, and has the primary
+//! model of Extraction find the words in it that are worth learning. It goes on whether or
+//! not anybody waits for it.
 
 use std::time::Duration;
 
@@ -129,12 +130,28 @@ async fn find_words(
     let model = chat_model_settings::primary_model(&mut *pool.get().await?, task)
         .await?
         .ok_or(PreparationError::NoPrimaryModel)?;
-    let text = storage.text(collection, &claim.folder).await?;
-    let transcript = storage::transcript(&text, &claim.title)?;
-    let question = question::question(transcript);
+    let transcript = match &claim.transcript {
+        Some(kept) => kept.clone(),
+        None => read_transcript(pool, storage, collection, claim).await?,
+    };
+    let question = question::question(&transcript);
     let found =
         chat_answers::logged_answer(ai, pool, model, task, &question, vocabulary::read_words)
             .await?;
-    let words = vocabulary::usable_words(found, transcript)?;
+    let words = vocabulary::usable_words(found, &transcript)?;
     Ok(json!({ "transcript": transcript, "words": words }))
+}
+
+/// The text of the claimed story without the title, read from the storage and then kept, so
+/// that the story never needs the storage again.
+async fn read_transcript(
+    pool: &DbPool,
+    storage: &StoryStorage,
+    collection: &CollectionPath,
+    claim: &Claim,
+) -> Result<String, PreparationError> {
+    let text = storage.text(collection, &claim.folder).await?;
+    let transcript = storage::transcript(&text, &claim.title)?;
+    store::keep_text(&mut *pool.get().await?, claim, transcript).await?;
+    Ok(transcript.to_owned())
 }

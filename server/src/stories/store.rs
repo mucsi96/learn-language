@@ -4,7 +4,8 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 use diesel::upsert::excluded;
 use diesel::{
-    AnyJsonExpressionMethods, BoolExpressionMethods, ExpressionMethods, OptionalExtension, QueryDsl,
+    AnyJsonExpressionMethods, BoolExpressionMethods, ExpressionMethods, NullableExpressionMethods,
+    OptionalExtension, QueryDsl,
 };
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 use serde_json::{Value, json};
@@ -86,7 +87,7 @@ pub struct RememberedStory {
     /// As it was last listed.
     pub title: String,
     pub status: String,
-    /// What was prepared; none until then.
+    /// What was prepared; none until the story is, even if its text is already kept.
     pub preparation: Option<Value>,
     /// Why preparing it failed, if it did.
     pub error: Option<String>,
@@ -121,8 +122,8 @@ pub async fn find(
     Ok(found.map(
         |(title, status, lease_until, preparation, error)| RememberedStory {
             title,
+            preparation: preparation.filter(|_| status == PREPARED),
             status: current_status(status, lease_until, Utc::now()),
-            preparation,
             error,
         },
     ))
@@ -136,6 +137,8 @@ pub struct Claim {
     pub folder: String,
     /// As it was last listed.
     pub title: String,
+    /// Its text without the title, if it was read before.
+    pub transcript: Option<String>,
 }
 
 /// Claims the story `id` in the folder of `collection` for preparing it within `lease`. None
@@ -146,12 +149,13 @@ pub async fn claim(
     id: Uuid,
     lease: Duration,
 ) -> diesel::QueryResult<Option<Claim>> {
+    type Row = (String, String, Option<String>);
     let now = Utc::now();
     let token = Uuid::new_v4();
     let is_interrupted = content_items::status
         .eq(PREPARING)
         .and(content_items::lease_until.le(now));
-    let claimed: Option<(String, String)> = diesel::update(content_items::table.find(id))
+    let claimed: Option<Row> = diesel::update(content_items::table.find(id))
         .filter(content_items::collection_path.eq(collection.as_str()))
         .filter(
             content_items::status
@@ -167,20 +171,40 @@ pub async fn claim(
         .returning((
             content_items::external_id,
             content_items::descriptor.retrieve_as_text("title"),
+            content_items::preparation
+                .retrieve_as_text("transcript")
+                .nullable(),
         ))
         .get_result(conn)
         .await
         .optional()?;
-    Ok(claimed.map(|(folder, title)| Claim {
+    Ok(claimed.map(|(folder, title, transcript)| Claim {
         id,
         token,
         folder,
         title,
+        transcript,
     }))
 }
 
+/// Keeps the text of the claimed story, without its title, for every later preparation.
+/// Nothing changes when somebody else has claimed the story since.
+pub async fn keep_text(
+    conn: &mut AsyncPgConnection,
+    claim: &Claim,
+    transcript: &str,
+) -> diesel::QueryResult<()> {
+    diesel::update(content_items::table.find(claim.id))
+        .filter(content_items::lease_token.eq(claim.token))
+        .set(content_items::preparation.eq(json!({ "transcript": transcript })))
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
 /// Remembers how preparing the claimed story ended: with what was prepared, or with the
-/// reason why it failed. Nothing changes when somebody else has claimed it since.
+/// reason why it failed, which leaves the text that is kept. Nothing changes when somebody
+/// else has claimed it since.
 pub async fn finish(
     conn: &mut AsyncPgConnection,
     claim: &Claim,
@@ -194,7 +218,8 @@ pub async fn finish(
         .filter(content_items::lease_token.eq(claim.token))
         .set((
             content_items::status.eq(status),
-            content_items::preparation.eq(preparation),
+            // None changes nothing.
+            preparation.map(|preparation| content_items::preparation.eq(preparation)),
             content_items::error.eq(error),
             content_items::lease_token.eq(None::<Uuid>),
             content_items::lease_until.eq(None::<DateTime<Utc>>),

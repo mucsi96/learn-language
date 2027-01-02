@@ -1,5 +1,5 @@
 // Audio collections, their Stories page, which lists the stories in the collection's folder, and the pages of the stories.
-import type { Locator, Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { answerVocabulary } from "./ai.ts";
 import { chooseOption } from "./app.ts";
 import { createSource, createStory, enableModels, type SourceRow, type StoredStory, type StoryWord } from "./db.ts";
@@ -53,6 +53,16 @@ export const storyText = (title: string) => `${title}\n\n${transcript}`;
 export const storeGutesHaus = () =>
   storeFiles(...storyFiles("other-stories/209-brezel/", storyText("Ein gutes Haus")));
 
+/** Makes `text` the whole text of the story "Brezel", with its title. */
+export const storeBrezel = (text: string) =>
+  storeFiles(...storyFiles(`${deutschLernen.collectionPath}209-brezel/`, text));
+
+/** Adds "Deutsch lernen durch Hören A1–A2" with the story "Brezel", which tells `text` and was never prepared. */
+export async function createBrezel(text = transcript): Promise<void> {
+  await createDeutschLernen();
+  await storeBrezel(`Brezel\n\n${text}`);
+}
+
 const sentences = ["Wir sehen ein Haus."];
 /** The words found in `transcript`, in the order of the story. */
 export const foundWords: StoryWord[] = [
@@ -95,6 +105,12 @@ export const storyLinks = (page: Page) => storyTable(page).getByRole("link");
 export const storyLink = (page: Page, title: string) =>
   storyTable(page).getByRole("link", { name: title, exact: true });
 
+/** Opens "Brezel" from the Stories page of its source. */
+export async function openBrezel(page: Page): Promise<void> {
+  await page.goto(storiesPage(deutschLernen.id));
+  await storyLink(page, "Brezel").click();
+}
+
 export const searchContent = (page: Page) => page.getByRole("searchbox", { name: "Search content", exact: true });
 /** The link `name` above the heading of the pages about a source's stories. */
 export const contentLink = (page: Page, name: string) =>
@@ -114,6 +130,11 @@ export const transcriptUsed = (page: Page) => page.getByText("Transcript used", 
 /** The words a story's page lists, each with its sentences. */
 export const storyWords = (page: Page) =>
   page.getByRole("list", { name: "Story vocabulary", exact: true }).getByRole("listitem");
+/** Checks that exactly the words "Haus" and "sehen" are shown, each with its sentence. */
+export const expectHausAndSehen = (page: Page) =>
+  expect(storyWords(page)).toHaveText(["Haus Wir sehen ein Haus.", "sehen Wir sehen ein Haus."], {
+    useInnerText: true,
+  });
 /** The status a story's page shows while the story is being prepared. */
 export const preparing = (page: Page) =>
   page.getByRole("status", { name: "Preparing transcript and vocabulary", exact: true });
