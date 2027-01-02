@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query"
 import { toast } from "sonner"
 import { fetchApi, fetchFound } from "@/lib/api"
 import { notice } from "@/lib/notice"
@@ -40,6 +45,17 @@ export function usePendingPhoto(sourceId: string, enabled: boolean) {
 }
 
 /**
+ * Has `usePendingPhoto` ask again which photo waits at the source, and waits for the
+ * answer. A request under way may have been answered before the change, and the first
+ * one would otherwise be waited for instead of asking again.
+ */
+async function refreshPendingPhoto(queryClient: QueryClient, sourceId: string) {
+  const filters = { queryKey: pendingPhotoKey(sourceId) }
+  await queryClient.cancelQueries(filters)
+  await queryClient.invalidateQueries(filters)
+}
+
+/**
  * Has the photo wait for the learner at the source, in place of the one before,
  * and tells the learner so. It has succeeded once `usePendingPhoto` has asked
  * again which photo waits.
@@ -59,9 +75,7 @@ export function useCapturePhoto(sourceId: string) {
         "Photo ready - open this source on your computer to create cards",
         { ...notice, action: { ...notice.action, label: "OK" } }
       )
-      return queryClient.invalidateQueries({
-        queryKey: pendingPhotoKey(sourceId),
-      })
+      return refreshPendingPhoto(queryClient, sourceId)
     },
   })
 }
@@ -75,8 +89,7 @@ export function useDiscardPhoto(sourceId: string) {
   return useMutation({
     mutationFn: () =>
       fetchApi<void>(pendingPhotoUrl(sourceId), { method: "DELETE" }),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: pendingPhotoKey(sourceId) }),
+    onSuccess: () => refreshPendingPhoto(queryClient, sourceId),
   })
 }
 
@@ -102,7 +115,7 @@ export function useCreateSentences(sourceId: string) {
     onSuccess: async () => {
       void refreshBillingIssues(queryClient)
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: pendingPhotoKey(sourceId) }),
+        refreshPendingPhoto(queryClient, sourceId),
         refreshSourceCards(queryClient, sourceId),
       ])
     },

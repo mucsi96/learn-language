@@ -169,8 +169,9 @@ function reduceSource(areas: SourceAreas, action: SourceAction): SourceAreas {
     case "sentencesWritten":
       return {
         ...areas,
+        // In place of the sentences of an earlier photo.
         confirmed: [
-          ...confirmed,
+          ...confirmed.filter(({ fromPhoto }) => !fromPhoto),
           {
             id: action.id,
             cardType: "GRAMMAR",

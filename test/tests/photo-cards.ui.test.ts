@@ -4,8 +4,6 @@ import {
   answerDrafts,
   answerExercises,
   answerLesson,
-  answerSentences,
-  type Exercise,
   findNoSpeakers,
   holdAnswers,
   refuseWork,
@@ -35,11 +33,13 @@ import {
   createFromPhoto,
   createPhotoGrammarA1,
   discardPhoto,
+  findInArea,
   generatingCards,
   lektion,
   otherCardTypeConfirmed,
   page1Of,
   photoError,
+  writeFromPhoto,
 } from "../photo-grammar.ts";
 import { redPicture } from "../pictures.ts";
 import { openAiRefusal } from "../provider-billing.ts";
@@ -62,23 +62,6 @@ const hundId = "6d5c1bddb35bee17";
 const pacoId = "2e0cf999eb6089b8";
 
 const eins: PageImageFile = { fileName: "eins.png", data: redPicture.png };
-
-/** Has `exercises` written from the photo that waits at "Grammar A1", whose page 1 is open. */
-async function writeFromPhoto(page: Page, ...exercises: Exercise[]): Promise<void> {
-  await answerLesson();
-  await answerExercises(exercises);
-  await createFromPhoto(page).click();
-  await expect(banner(page)).toHaveCount(0);
-}
-
-/** Opens page 1 of "Grammar A1" with "eins.png" and has "Das [ist] Paco." found in an area of it. */
-async function findPacoInArea(page: Page): Promise<void> {
-  await answerSentences([paco.sentence]);
-  await createPhotoGrammarA1({ images: [eins] });
-  await page.goto(grammarA1);
-  await confirmOnPicture(page);
-  await expect(createCardsButton(page)).toHaveText("Create 1 Cards");
-}
 
 /** Adds "Arbeitsblatt" for vocabulary and grammar, with `images` as its pages, at which a photo waits. */
 async function createPhotoArbeitsblatt(...images: PageImageFile[]): Promise<void> {
@@ -200,7 +183,7 @@ test("an ignored sentence gets no card", async ({ page }) => {
 });
 
 test("counts together with sentences found in an area", async ({ page }) => {
-  await findPacoInArea(page);
+  await findInArea(page, paco.sentence);
 
   await writeFromPhoto(page, muede, paco);
 
@@ -228,7 +211,7 @@ test("cancelling a selection keeps the sentences", async ({ page }) => {
 });
 
 test("deleting an image keeps the sentences of the photo", async ({ page }) => {
-  await findPacoInArea(page);
+  await findInArea(page, paco.sentence);
   await writeFromPhoto(page, muede);
   await expect(chips(page)).toHaveText([paco.sentence, muede.sentence]);
   await expect(extractedRegions(page)).toHaveCount(1);
@@ -242,7 +225,7 @@ test("deleting an image keeps the sentences of the photo", async ({ page }) => {
 
 test("a card is from the page shown", async ({ page }) => {
   await prepareCompleting();
-  await findPacoInArea(page);
+  await findInArea(page, paco.sentence);
   await writeFromPhoto(page, { ...paco, hint: "sein" }, { ...muede, hint: "sein" });
   await nextPage(page).click();
   await expect(pageField(page)).toHaveValue("2");

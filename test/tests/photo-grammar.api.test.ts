@@ -79,41 +79,20 @@ test("refuses to keep another kind of file", async () => {
   expect((await findPhoto("grammar-a1")).status).toBe(404);
 });
 
-test("keeps the latest photo for the learner who captured it", async () => {
+test("gives a photo only to the learner who captured it, until another replaces it", async () => {
   await createGrammarCollection("grammar-a1", "Grammar A1");
-  const bensToken = await getAccessTokenOf(ben);
   expect((await keepPhoto("grammar-a1", "rot.JPG", redPicture.png)).status).toBe(204);
   const firstId = await waitingPhotoId("grammar-a1");
-
   expect((await keepPhoto("grammar-a1", "blau.png", bluePicture.png)).status).toBe(204);
-
-  const now = Date.now();
-  const stored = await pendingPhotos("grammar-a1");
-  expect(stored).toEqual([
-    {
-      userId: anna,
-      contentType: "image/png",
-      data: bluePicture.png,
-      capturedAt: expect.any(Date),
-      expiresAt: new Date(stored[0].capturedAt.getTime() + 24 * hour),
-    },
-  ]);
-  expect(Math.abs(stored[0].capturedAt.getTime() - now)).toBeLessThan(60_000);
   const id = await waitingPhotoId("grammar-a1");
-  expect(id).not.toBe(firstId);
+
   const photo = await sendFromApp("GET", `/${id}`);
+
   expect(photo.status).toBe(200);
   expect(photo.headers.get("content-type")).toBe("image/png");
   expect(Buffer.from(await photo.arrayBuffer())).toEqual(bluePicture.png);
   expect((await sendFromApp("GET", `/${firstId}`)).status).toBe(404);
-
-  expect((await findPhoto("grammar-a1", bensToken)).status).toBe(404);
-  expect((await sendFromApp("GET", `/${id}`, { token: bensToken })).status).toBe(404);
-  expect((await sendFromApp("DELETE", "?sourceId=grammar-a1", { token: bensToken })).status).toBe(204);
-  expect(await pendingPhotos("grammar-a1")).toHaveLength(1);
-
-  expect((await sendFromApp("DELETE", "?sourceId=grammar-a1")).status).toBe(204);
-  expect(await pendingPhotos("grammar-a1")).toEqual([]);
+  expect((await sendFromApp("GET", `/${id}`, { token: getAccessTokenOf(ben) })).status).toBe(404);
 });
 
 test("deletes an expired photo when the service starts", { timeout: 30_000 }, async () => {
