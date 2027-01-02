@@ -23,6 +23,17 @@ export async function capturePhoto(page: Page, photo: PageImageFile): Promise<vo
   await (await choosing).setFiles(asUpload(photo));
 }
 
+/** Lets requests to capture (`PUT`) or to discard (`DELETE`) a photo fail until the returned function is called. */
+export async function failPhotoRequests(page: Page, method: "PUT" | "DELETE"): Promise<() => Promise<void>> {
+  const url = "**/api/pending-photo?*";
+  await page.route(url, (route) =>
+    route.request().method() === method
+      ? route.fulfill({ status: 503, json: { error: "Service unavailable" } })
+      : route.fallback(),
+  );
+  return () => page.unroute(url);
+}
+
 export const banner = (page: Page) =>
   page.getByRole("region", { name: "Pending photo for grammar cards", exact: true });
 export const photo = (page: Page) =>

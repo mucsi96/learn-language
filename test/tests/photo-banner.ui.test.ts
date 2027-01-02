@@ -1,5 +1,5 @@
 // The banner for a photo of a grammar lesson that waits at an image collection.
-import type { Locator, Page } from "@playwright/test";
+import type { Locator } from "@playwright/test";
 import {
   edges,
   expectNoSidewaysScrolling,
@@ -18,6 +18,7 @@ import {
   createPhotoGrammarA1,
   discardPhoto,
   expectNoPhotoAt,
+  failPhotoRequests,
   howManyCards,
   lektion,
   page1Of,
@@ -35,17 +36,6 @@ async function expectAbove(upper: Locator, lower: Locator): Promise<void> {
   await expect(upper).toBeVisible();
   await expect(lower).toBeVisible();
   await expect.poll(async () => (await edges(upper)).bottom <= (await edges(lower)).top).toBe(true);
-}
-
-/** Lets requests to discard a photo fail until the returned function is called. */
-async function failDiscarding(page: Page): Promise<() => Promise<void>> {
-  const url = "**/api/pending-photo?*";
-  await page.route(url, (route) =>
-    route.request().method() === "DELETE"
-      ? route.fulfill({ status: 503, json: { error: "Service unavailable" } })
-      : route.fallback(),
-  );
-  return () => page.unroute(url);
 }
 
 test("shows the photo on every page", async ({ page }) => {
@@ -141,7 +131,7 @@ test("a failed discarding can be tried again", async ({ page }) => {
   await createPhotoGrammarA1();
   await page.goto(grammarA1);
   await expect(photo(page)).toBeVisible();
-  const letDiscardingSucceed = await failDiscarding(page);
+  const letDiscardingSucceed = await failPhotoRequests(page, "DELETE");
 
   await discardPhoto(page).click();
 
