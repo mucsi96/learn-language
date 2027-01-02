@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { toast } from "sonner"
 import { fetchApi } from "@/lib/api"
+import { notice } from "@/lib/notice"
 import type { ListedWord } from "./word-list"
 
 /** The words that wait at a word triage source for the learner to decide on. */
@@ -46,7 +48,8 @@ export function useWordQueue(sourceId: string, enabled: boolean) {
 
 /**
  * Uploads the words of a list to the source `sourceId`, after which
- * `useWordQueue` has those that are left to decide on, too.
+ * `useWordQueue` has those that are left to decide on, too. A failure is told
+ * even when the page has been left.
  */
 export function useUploadWords(sourceId: string) {
   const queryClient = useQueryClient()
@@ -67,6 +70,9 @@ export function useUploadWords(sourceId: string) {
       // A read still under way may answer with the words from before.
       await queryClient.cancelQueries({ queryKey })
       queryClient.setQueryData<WordQueue>(queryKey, queue)
+    },
+    onError: () => {
+      toast.error("Could not stage the word list", notice)
     },
   })
 }
