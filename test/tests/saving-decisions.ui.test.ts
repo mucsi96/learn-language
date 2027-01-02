@@ -1,23 +1,30 @@
 import type { Page } from "@playwright/test";
 import { goWithinApp, holdBack } from "../app.ts";
-import { createWaitingWords, knownWords, waitingWords } from "../db.ts";
+import { cardIds, createWaitingWords, knownWords, waitingWords } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import {
   allSaved,
   backToSources,
+  completeHeading,
   createWordTriageA1,
   decisionsUrl,
+  dropHeading,
   failDecision,
   failures,
+  importAnotherButton,
   knowButton,
   known,
   loadingWords,
   mainHeading,
+  markedAsKnown,
+  pickWordList,
   progress,
   remaining,
   savingDecisions,
+  sourceName,
   subheading,
   unsaved,
+  wordsAreBack,
   wordsPage,
 } from "../word-triage.ts";
 
@@ -111,6 +118,8 @@ test("waits for decisions still being saved when the page is opened again", asyn
   await knowButton(page).click();
   await backToSources(page).click();
   await expect(mainHeading(page, "Sources")).toBeVisible();
+  // Within a few milliseconds, faster than any learner, the app would still have the words from before.
+  await expect(sourceName(page, "Word Triage A1")).toBeVisible();
 
   await goWithinApp(page, wordsPage("word-triage-a1"));
 
@@ -142,4 +151,118 @@ test("a failed decision is asked again after a reload", async ({ page }) => {
   await expect(remaining(page, 2)).toBeVisible();
   await expect(unsaved(page, 1)).toHaveCount(0);
   expect(await knownWords()).toEqual([]);
+});
+
+test("a decision that fails keeps the word", async ({ page }) => {
+  await createWordTriageA1();
+  await page.goto(wordsPage("word-triage-a1"));
+  await failDecision(page);
+
+  await pickWordList(page, [
+    { lemma: "sehen", count: 39, word_type: "verb", sentences: ["Ich kann dich sehen.", "Wir sehen den Film."] },
+    { lemma: "denken", count: 29, word_type: "verb", sentences: ["Wir denken an dich."] },
+    { lemma: "Geschichte", count: 25, word_type: "noun", article: "die", sentences: ["Die Geschichte ist lang."] },
+  ]);
+  await knowButton(page).click();
+
+  await expect(subheading(page, "denken")).toBeVisible();
+  await expect(unsaved(page, 1)).toBeVisible();
+  await expect(failures(page)).toHaveText(/^An error occurred\.\s*Service unavailable$/);
+
+  await knowButton(page).click();
+  await knowButton(page).click();
+
+  await expect(completeHeading(page)).toBeVisible();
+  await expect(savingDecisions(page)).toHaveCount(0);
+  await expect(unsaved(page, 1)).toBeVisible();
+  await expect(allSaved(page)).toHaveCount(0);
+
+  await importAnotherButton(page).click();
+
+  await expect(subheading(page, "sehen")).toBeVisible();
+  expect((await waitingWords("word-triage-a1")).map(({ word }) => word)).toEqual(["sehen"]);
+  expect(await rememberedWords()).toEqual(["denken", "geschichte"]);
+});
+
+test("words of failed decisions come back", async ({ page }) => {
+  await openWithWords(page, [sehen, denken, geschichte]);
+  await failDecision(page);
+  await knowButton(page).click();
+  await knowButton(page).click();
+  await knowButton(page).click();
+
+  await importAnotherButton(page).click();
+
+  await expect(wordsAreBack(page)).toBeVisible();
+  await expect(subheading(page, "sehen")).toBeVisible();
+  await expect(known(page, 2)).toBeVisible();
+  await expect(remaining(page, 1)).toBeVisible();
+  await expect(unsaved(page, 1)).toHaveCount(0);
+
+  await knowButton(page).click();
+
+  await expect(completeHeading(page)).toBeVisible();
+  await expect(markedAsKnown(page, 3)).toBeVisible();
+  await expect(allSaved(page)).toBeVisible();
+});
+
+test("another list waits for the last save", async ({ page }) => {
+  await openWithWords(page, [sehen]);
+  const answer = await holdBack(page, decisionsUrl);
+  await knowButton(page).click();
+
+  await importAnotherButton(page).click();
+
+  await expect(importAnotherButton(page)).toBeDisabled();
+  await expect(completeHeading(page)).toBeVisible();
+
+  // As if they were uploaded in another tab meanwhile.
+  await createWaitingWords("word-triage-a1", [denken]);
+  answer();
+
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText("denken");
+  await expect(known(page, 0)).toBeVisible();
+  await expect(remaining(page, 1)).toBeVisible();
+  await expect(wordsAreBack(page)).toHaveCount(0);
+});
+
+test("another list can be asked for again after a failure", async ({ page }) => {
+  await openWithWords(page, [sehen]);
+  await knowButton(page).click();
+  await expect(allSaved(page)).toBeVisible();
+  await page.route(
+    "**/api/word-triage?*",
+    (route) => route.fulfill({ status: 503, json: { error: "Service unavailable" } }),
+    { times: 1 },
+  );
+
+  await importAnotherButton(page).click();
+
+  await expect(failures(page)).toHaveText(/^An error occurred\.\s*Service unavailable$/);
+  await expect(completeHeading(page)).toBeVisible();
+  await expect(importAnotherButton(page)).toBeEnabled();
+
+  await importAnotherButton(page).click();
+
+  await expect(dropHeading(page)).toBeVisible();
+});
+
+test("a word is decided once", async ({ page, context }) => {
+  await openWithWords(page, [sehen]);
+  const secondTab = await context.newPage();
+  await secondTab.goto(wordsPage("word-triage-a1"));
+  await expect(subheading(secondTab, "sehen")).toBeVisible();
+  await knowButton(page).click();
+  await expect(allSaved(page)).toBeVisible();
+
+  await knowButton(secondTab).click();
+
+  await expect(unsaved(secondTab, 1)).toBeVisible();
+  expect(await cardIds("word-triage-a1")).toEqual([]);
+  expect(await rememberedWords()).toEqual(["sehen"]);
+
+  await importAnotherButton(secondTab).click();
+
+  await expect(dropHeading(secondTab)).toBeVisible();
+  await expect(wordsAreBack(secondTab)).toBeVisible();
 });

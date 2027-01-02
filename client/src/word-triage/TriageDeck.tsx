@@ -1,26 +1,23 @@
 import { Button } from "@/components/ui/button"
 import {
   Empty,
+  EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyTitle,
 } from "@/components/ui/empty"
 import { Progress } from "@/components/ui/progress"
+import { Spinner } from "@/components/ui/spinner"
 import type { WaitingWord } from "./api"
 import { useTriage } from "./triage"
 
 /**
  * Takes the learner through `words`, which wait at the source `sourceId`, one by
- * one, and sums up the decisions after the last one.
+ * one, and sums up the decisions after the last one. From there the learner goes
+ * on to another list, for which the words are read again.
  */
-export function TriageDeck({
-  sourceId,
-  words,
-}: {
-  sourceId: string
-  words: WaitingWord[]
-}) {
-  const triage = useTriage(sourceId, words)
+export function TriageDeck(props: Parameters<typeof useTriage>[0]) {
+  const triage = useTriage(props)
   const next = triage.wordsLeft.at(0)
 
   return (
@@ -49,6 +46,20 @@ export function TriageDeck({
               Marked as known: {triage.knownCount}
             </EmptyDescription>
           </EmptyHeader>
+          <EmptyContent>
+            <Button
+              disabled={triage.isImportingAnother}
+              // So that the focus stays.
+              focusableWhenDisabled
+              className="aria-disabled:opacity-50"
+              onClick={triage.importAnother}
+            >
+              {triage.isImportingAnother && (
+                <Spinner data-icon="inline-start" aria-hidden />
+              )}
+              Import another list
+            </Button>
+          </EmptyContent>
         </Empty>
       )}
       <SaveState {...triage} />

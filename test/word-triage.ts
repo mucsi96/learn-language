@@ -51,15 +51,22 @@ export const failDecision = (page: Page) =>
     times: 1,
   });
 
+const notifications = (page: Page) => page.getByRole("region", { name: /^Notifications/ }).getByRole("listitem");
 /** The app's notifications that something failed. */
-export const failures = (page: Page) =>
-  page
-    .getByRole("region", { name: /^Notifications/ })
-    .getByRole("listitem")
-    .filter({ hasText: /^An error occurred\./ });
+export const failures = (page: Page) => notifications(page).filter({ hasText: /^An error occurred\./ });
+/** The notification that words are shown again, as deciding on them was not saved. */
+export const wordsAreBack = (page: Page) =>
+  notifications(page).filter({
+    hasText: "Some decisions were not saved. The words still waiting are back in the deck.",
+  });
 
 /** The heading that follows the last decision. */
 export const completeHeading = (page: Page) => subheading(page, "Triage complete");
+/** The sum of the decisions below that heading. */
+export const markedAsKnown = (page: Page, count: number) =>
+  page.getByText(`Marked as known: ${count}`, { exact: true });
+export const importAnotherButton = (page: Page) =>
+  page.getByRole("button", { name: "Import another list", exact: true });
 
 /** The heading of the area for a word list, which shows while no words wait. */
 export const dropHeading = (page: Page) => subheading(page, "Drop a word list");
