@@ -32,7 +32,11 @@ export function TriageDeck(props: Parameters<typeof useTriage>[0]) {
             <p>Remaining: {triage.wordsLeft.length}</p>
           </div>
           <Progress aria-label="Triage progress" value={triage.progress} />
-          <WordCard word={next} follow={follow} />
+          <WordCard
+            word={next}
+            follow={follow}
+            onDecide={(decision) => triage.decide(next, decision)}
+          />
           <div className="flex flex-wrap justify-center gap-3">
             <Button
               variant="outline"

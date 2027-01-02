@@ -1,18 +1,33 @@
 import type { Locator, Page } from "@playwright/test";
+import { answerDrafts } from "../ai.ts";
 import { edges, expectNoSidewaysScrolling, expectWithinScreenWidth, themeColor } from "../app.ts";
-import { createWaitingWords, type WaitingWord, waitingWords } from "../db.ts";
+import {
+  cardIds,
+  createWaitingWords,
+  getCard,
+  knownWords,
+  type WaitingWord,
+  waitingWords,
+} from "../db.ts";
 import { expect, test } from "../fixtures.ts";
+import { dragWithFinger } from "../page-areas.ts";
 import {
   allSaved,
+  completeHeading,
   createWordTriageA1,
+  dragCard,
+  enableTranslation,
   flashcard,
   knowButton,
   known,
   learnButton,
   newCards,
   pickWordList,
+  placeOnCard,
   remaining,
   subheading,
+  swipe,
+  swipeHint,
   wordsPage,
 } from "../word-triage.ts";
 
@@ -177,6 +192,83 @@ test("the stack behind the card gets smaller", async ({ page }) => {
   await expectStack(page, "Geschichte", []);
 });
 
+test("swiping decides", async ({ page }) => {
+  await enableTranslation();
+  await answerDrafts({ hungarian: { denken: "gondolkodni" } });
+  await openWithWords(page, [
+    { word: "sehen", count: 39 },
+    { word: "denken", count: 29 },
+    { word: "Geschichte", count: 25 },
+  ]);
+  const { x } = await placeOnCard(page);
+
+  await dragCard(page, -150);
+
+  await expect(swipeHint(page, "Known")).toBeVisible();
+  await expect(swipeHint(page, "Learn")).toHaveCount(0);
+  await expect.poll(async () => (await placeOnCard(page)).x).toBeCloseTo(x - 150, 0);
+  await expect(subheading(page, "sehen")).toBeVisible();
+  await expect(known(page, 0)).toBeVisible();
+
+  await page.mouse.up();
+
+  await expect(subheading(page, "denken")).toBeVisible();
+  await expect(known(page, 1)).toBeVisible();
+  await expect(swipeHint(page, "Known")).toHaveCount(0);
+  await expect(flashcard(page)).toHaveAttribute("aria-pressed", "false");
+
+  await dragCard(page, 150);
+
+  await expect(swipeHint(page, "Learn")).toBeVisible();
+  await expect(swipeHint(page, "Known")).toHaveCount(0);
+  await expect(subheading(page, "denken")).toBeVisible();
+
+  await page.mouse.up();
+
+  await expect(subheading(page, "Geschichte")).toBeVisible();
+  await expect(newCards(page, 1)).toBeVisible();
+  await expect(swipeHint(page, "Learn")).toHaveCount(0);
+  await expect(allSaved(page)).toBeVisible();
+  expect(await knownWords()).toEqual([{ word: "sehen", hungarianTranslation: null }]);
+  expect(await cardIds("word-triage-a1")).toEqual(["denken-gondolkodni"]);
+  expect(await getCard("denken-gondolkodni")).toMatchObject({ readiness: "DRAFT" });
+});
+
+test("letting go too early decides nothing", async ({ page }) => {
+  await openWithWords(page, [{ word: "Geschichte", count: 25, article: "die" }]);
+  const { x } = await placeOnCard(page);
+
+  await dragCard(page, -60);
+  await expect(swipeHint(page, "Known")).toBeVisible();
+  await page.mouse.up();
+
+  await expect(swipeHint(page, "Known")).toHaveCount(0);
+  await expect.poll(async () => (await placeOnCard(page)).x).toBeCloseTo(x, 0);
+  await expect(subheading(page, "Geschichte")).toBeVisible();
+  await expect(known(page, 0)).toBeVisible();
+  await expect(remaining(page, 1)).toBeVisible();
+
+  await dragCard(page, 150, 5);
+  await expect(swipeHint(page, "Learn")).toHaveCount(0);
+  await page.mouse.up();
+
+  await expect(newCards(page, 0)).toBeVisible();
+  await expect(subheading(page, "Geschichte")).toBeVisible();
+  await expect(subheading(page, "die Geschichte")).toHaveCount(0);
+
+  // Never further away than a tap of an unsteady hand.
+  await swipe(page, 5);
+
+  await expect(subheading(page, "die Geschichte")).toBeVisible();
+  await expect(remaining(page, 1)).toBeVisible();
+
+  // The keyboard turns the card also right after a drag.
+  await swipe(page, 60);
+  await page.keyboard.press("Space");
+
+  await expect(subheading(page, "Geschichte")).toBeVisible();
+});
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
@@ -220,8 +312,32 @@ test.describe("on a phone", () => {
 
     await expect.poll(() => endIsInView(sentence)).toBe(true);
     await expectNoSidewaysScrolling(page);
+
+    await page.mouse.wheel(0, -10_000);
+    await expect(subheading(page, `die ${word}`)).toBeInViewport({ ratio: 1 });
+    await dragCard(page, 100);
+    await expect(swipeHint(page, "Learn")).toBeVisible();
+    await expectNoSidewaysScrolling(page);
+    await page.mouse.up();
+    await expect(swipeHint(page, "Learn")).toHaveCount(0);
+
+    const start = await placeOnCard(page);
+    await dragWithFinger(page, start, { x: start.x, y: start.y - 150 });
+
+    await expect.poll(async () => (await placeOnCard(page)).y).toBeLessThan(start.y - 50);
     await expect(subheading(page, `die ${word}`)).toBeVisible();
     await expect(remaining(page, 1)).toBeVisible();
+  });
+
+  test("swiping with a finger decides", async ({ page }) => {
+    await openWithWords(page, [{ word: "sehen", count: 39 }]);
+    const start = await placeOnCard(page);
+
+    await dragWithFinger(page, start, { x: start.x - 150, y: start.y });
+
+    await expect(completeHeading(page)).toBeVisible();
+    await expect(allSaved(page)).toBeVisible();
+    expect(await knownWords()).toEqual([{ word: "sehen", hungarianTranslation: null }]);
   });
 
   test("the next word is in view after scrolling", async ({ page }) => {

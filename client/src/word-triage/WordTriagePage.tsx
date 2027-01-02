@@ -78,7 +78,9 @@ export function WordTriagePage({ sourceId }: { sourceId: string }) {
   }
 
   return (
-    <section className="flex flex-col gap-6">
+    // As wide as the screen on a phone, where it cuts off a flashcard that is
+    // dragged to the side instead of making the page wider.
+    <section className="-mx-6 flex flex-col gap-6 overflow-x-clip px-6">
       <title>{pageTitle("Word Triage")}</title>
       <AppLink
         href="/sources"
