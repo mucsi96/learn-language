@@ -83,12 +83,14 @@ export type NewSourceContent =
   | { sourceType: "PDF"; pdf: File }
   | { sourceType: "IMAGES" }
   | { sourceType: "JSON" }
+  | { sourceType: "WORD_TRIAGE" }
 
 /** The types a new source can have, as the form offers them. */
 const newSourceTypes: NewSourceContent["sourceType"][] = [
   "PDF",
   "IMAGES",
   "JSON",
+  "WORD_TRIAGE",
 ]
 
 /** What the form starts with; unset fields are `null`. */
@@ -225,6 +227,14 @@ export function SourceForm({
     startPage !== "invalid" &&
     (!needsFormatType || formatType !== null)
 
+  function chooseSourceType(type: SourceType) {
+    setSourceType(type)
+    if (type === "WORD_TRIAGE") {
+      // Stays chosen when the learner changes to another type.
+      setCheckedCardTypes(new Set(["VOCABULARY"]))
+    }
+  }
+
   function setCardType(type: CardType, checked: boolean) {
     setCheckedCardTypes((types) => {
       const next = new Set(types)
@@ -329,7 +339,7 @@ export function SourceForm({
                 aria-labelledby={`${id}-type`}
                 value={sourceType}
                 disabled={!isNew}
-                onValueChange={(value) => setSourceType(value as SourceType)}
+                onValueChange={(value) => chooseSourceType(value as SourceType)}
               >
                 {offeredSourceTypes.map((type) => (
                   <Field
@@ -516,6 +526,7 @@ function newSourceContent(
       return pdf && { sourceType, pdf }
     case "IMAGES":
     case "JSON":
+    case "WORD_TRIAGE":
       return { sourceType }
     default:
       return null

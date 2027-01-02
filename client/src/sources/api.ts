@@ -112,7 +112,7 @@ type PageSettings = {
  */
 export type NewSource = SourceSettings &
   (
-    | { sourceType: "JSON" }
+    | { sourceType: "JSON" | "WORD_TRIAGE" }
     | ({ sourceType: "PDF"; fileName: string } & Partial<PageSettings>)
     | ({ sourceType: "IMAGES" } & Partial<Pick<PageSettings, "formatType">>)
   )
