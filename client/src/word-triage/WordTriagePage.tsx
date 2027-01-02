@@ -17,8 +17,8 @@ import type { ListedWord } from "./word-list"
 import { WordListDropzone } from "./WordListDropzone"
 
 /**
- * The Import Words page of a source: the words to decide on, or when none waits
- * a place to upload a word list.
+ * The Import Words page of a source: its triage, until that is finished, or a place
+ * to upload a word list.
  */
 export function WordTriagePage({ sourceId }: { sourceId: string }) {
   const source = useSource(sourceId)
@@ -44,11 +44,15 @@ export function WordTriagePage({ sourceId }: { sourceId: string }) {
   function content(): ReactNode {
     if (source.data && !isWordTriage) return <NotAvailable />
     if (queue.data) {
-      if (queue.data.length) {
+      const { waiting, known, newCards } = queue.data
+      if (waiting.length > 0 || known + newCards > 0) {
         return (
           <TriageDeck
+            // A queue read again counts the decisions made before, so the deck
+            // must forget them at the same moment.
+            key={queue.dataUpdatedAt}
             sourceId={sourceId}
-            words={queue.data}
+            queue={queue.data}
             // The summary of the list before would seem to be about the next one.
             onFinished={upload.reset}
           />

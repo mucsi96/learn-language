@@ -72,9 +72,9 @@ export async function swipe(page: Page, offset: number): Promise<void> {
 
 export const remaining = (page: Page, count: number) => page.getByText(`Remaining: ${count}`, { exact: true });
 
-/** The number of words decided as known since the page was opened. */
+/** The number of words decided as known in the triage. */
 export const known = (page: Page, count: number) => page.getByText(`Known: ${count}`, { exact: true });
-/** The number of words decided as ones to learn since the page was opened. */
+/** The number of words decided as ones to learn in the triage. */
 export const newCards = (page: Page, count: number) => page.getByText(`New cards: ${count}`, { exact: true });
 /** How many of all decided and remaining words are decided, in percent. */
 export const progress = (page: Page) => page.getByRole("progressbar", { name: "Triage progress", exact: true });

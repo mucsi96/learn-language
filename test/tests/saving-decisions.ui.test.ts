@@ -146,7 +146,7 @@ test("waits for decisions still being saved when the page is opened again", asyn
 
   // Never a word that was decided already.
   await expect(page.getByRole("heading", { level: 2 })).toHaveText("Geschichte");
-  await expect(known(page, 0)).toBeVisible();
+  await expect(known(page, 2)).toBeVisible();
   await expect(remaining(page, 1)).toBeVisible();
 });
 

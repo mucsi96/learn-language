@@ -7,7 +7,7 @@ use chrono::Utc;
 use diesel_async::{AsyncConnection, AsyncPgConnection};
 use serde::Deserialize;
 
-use super::{WaitingWord, WordsQuery, require_word_triage, store};
+use super::{Queue, WordsQuery, require_word_triage, store};
 use crate::ai::AiClient;
 use crate::auth::CreateDeck;
 use crate::cards::{self, ExampleSentence, NewCard, WordTranslation};
@@ -29,16 +29,27 @@ pub struct DecisionInput {
     decision: Decision,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-enum Decision {
+pub enum Decision {
     /// The learner knows the word already.
     Known,
     /// The learner wants a card of the word.
     Learn,
 }
 
-/// Saves a decision on a word that waits at the source. The word waits no longer then.
+impl Decision {
+    /// As the app sends it, and the status of a word decided so.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Known => "KNOWN",
+            Self::Learn => "LEARN",
+        }
+    }
+}
+
+/// Saves a decision on a word that waits at the source. The word waits no longer then, but
+/// the decision is remembered until the triage is finished.
 pub async fn decide(
     _: CreateDeck,
     DbConn(mut conn): DbConn,
@@ -50,7 +61,7 @@ pub async fn decide(
     match decision {
         Decision::Known => {
             conn.transaction(async |conn| {
-                let word = take_word(conn, &source_id, word_id).await?;
+                let word = settle_word(conn, &source_id, word_id, decision).await?;
                 known_words::add_word_alone(conn, &word).await
             })
             .await?;
@@ -67,18 +78,18 @@ pub async fn decide(
 }
 
 /// Finishes the triage of a source: its decisions are forgotten, but not the known words
-/// and cards they led to. Answers the words that still wait, the next one first.
+/// and cards they led to. Answers the queue, as words may still wait.
 pub async fn finish(
     _: CreateDeck,
     DbConn(mut conn): DbConn,
     extract::Query(WordsQuery { source_id }): extract::Query<WordsQuery>,
-) -> Result<Json<Vec<WaitingWord>>, AppError> {
+) -> Result<Json<Queue>, AppError> {
     let queue = conn
         .transaction(async |conn| {
             require_word_triage(sources::lock_word_triage(conn, &source_id).await?)?;
             store::delete_decided(conn, &source_id).await?;
             // The time only now: the lock may have been waited for.
-            let queue = store::waiting(conn, &source_id, Utc::now().naive_utc()).await?;
+            let queue = store::queue(conn, &source_id, Utc::now().naive_utc()).await?;
             Ok::<_, AppError>(queue)
         })
         .await?;
@@ -125,26 +136,28 @@ async fn learn(
         .map_err(|problem| AppError::Invalid(problem.into()))?;
     let mut conn = pool.get().await?;
     conn.transaction(async |conn| {
-        // Another decision may have taken the word while the model was thinking.
-        take_word(conn, source_id, word_id).await?;
+        // Another decision may have been made while the model was thinking.
+        settle_word(conn, source_id, word_id, Decision::Learn).await?;
         cards::store::add(conn, &[card], Utc::now().naive_utc()).await?;
         Ok(())
     })
     .await
 }
 
-/// Ends the waiting of the word `word_id` at the source `source_id` and returns the word;
-/// call it inside a transaction. Of several decisions on one word only the first finds it.
-async fn take_word(
+/// Ends the waiting of the word `word_id` at the source `source_id` with the `decision` and
+/// returns the word; call it inside a transaction. Of several decisions on one word only the
+/// first finds it waiting.
+async fn settle_word(
     conn: &mut AsyncPgConnection,
     source_id: &str,
     word_id: i32,
+    decision: Decision,
 ) -> Result<String, AppError> {
     // Uploads and deleting the source lock it first, too, so none of them blocks another
     // for good.
     require_word_triage(sources::lock_word_triage(conn, source_id).await?)?;
     // The time only now: the lock may have been waited for.
-    store::take(conn, source_id, word_id, Utc::now().naive_utc())
+    store::decide(conn, source_id, word_id, decision, Utc::now().naive_utc())
         .await?
         .ok_or(AppError::NotFound)
 }

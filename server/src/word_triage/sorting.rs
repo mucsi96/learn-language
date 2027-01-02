@@ -15,17 +15,17 @@ pub struct SortedWords {
     pub duplicates: usize,
 }
 
-/// Sorts out the `words` of a list: the learner's `known` words, those that are
-/// `waiting` at the source already, and those with a card among `card_ids`, the
+/// Sorts out the `words` of a list: the learner's `known` words, those that are `in_triage`
+/// at the source already, waiting or decided, and those with a card among `card_ids`, the
 /// identifiers of the cards that count. Upper and lower case make no difference.
 pub fn sort_out(
     words: Vec<Word>,
     known: &[String],
-    waiting: &[String],
+    in_triage: &[String],
     card_ids: &[String],
 ) -> SortedWords {
     let known = compared_all(known);
-    let waiting = compared_all(waiting);
+    let in_triage = compared_all(in_triage);
     let card_beginnings: HashSet<&str> = card_ids.iter().flat_map(|id| beginnings(id)).collect();
     let mut seen = HashSet::new();
     let mut sorted = SortedWords {
@@ -41,7 +41,7 @@ pub fn sort_out(
             sorted.duplicates += 1;
         } else if known.contains(&compared) {
             sorted.known += 1;
-        } else if waiting.contains(&compared) {
+        } else if in_triage.contains(&compared) {
             sorted.duplicates += 1;
         } else if card_beginnings.contains(cards::word_id_prefix(&word.lemma).as_str()) {
             sorted.with_cards += 1;

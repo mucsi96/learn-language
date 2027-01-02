@@ -1110,24 +1110,25 @@ export async function waitingWordIds(sourceId: string): Promise<number[]> {
 export type DecidedWord = { word: string; decision: "KNOWN" | "LEARN" };
 
 /**
- * Makes the product remember decisions on words uploaded just now at the source `sourceId`. A decision has added no known
- * word unless given. The known words themselves are not added.
+ * Makes the product remember decisions at the source `sourceId` on words uploaded at `uploadedAt`, by default just now. A
+ * decision has added no known word unless given. The known words themselves are not added.
  */
 export async function createDecidedWords(
   sourceId: string,
   words: (DecidedWord & { knownWordCreated?: boolean })[],
+  uploadedAt = new Date(),
 ): Promise<void> {
   for (const { word, decision, knownWordCreated = false } of words) {
     await pool.query(
       `INSERT INTO learn_language.word_import_candidates
          (source_id, lemma, occurrence_count, examples, status, known_word_created, created_at)
-       VALUES ($1, $2, 1, '[]', $3, $4, now() AT TIME ZONE 'UTC')`,
-      [sourceId, word, decision, decision === "KNOWN" ? knownWordCreated : null],
+       VALUES ($1, $2, 1, '[]', $3, $4, $5::timestamptz AT TIME ZONE 'UTC')`,
+      [sourceId, word, decision, decision === "KNOWN" ? knownWordCreated : null, uploadedAt],
     );
   }
 }
 
-/** The decisions remembered at the source `sourceId`, in the order their words were uploaded. */
+/** The decisions stored at the source `sourceId`, also expired ones, in the order their words were uploaded. */
 export async function decidedWords(sourceId: string): Promise<DecidedWord[]> {
   const { rows } = await pool.query<DecidedWord>(
     `SELECT lemma AS word, status AS decision

@@ -66,22 +66,6 @@ test("triages a word list into known words and draft cards", async ({ page }) =>
   expect(await waitingWords("word-triage-a1")).toEqual([]);
 });
 
-test("goes on after a reload", async ({ page }) => {
-  await createWordTriageA1();
-  await createWaitingWords("word-triage-a1", [
-    { word: "sehen", count: 39 },
-    { word: "denken", count: 29 },
-  ]);
-  await page.goto(wordsPage("word-triage-a1"));
-
-  await knowButton(page).click();
-  await expect(allSaved(page)).toBeVisible();
-  await page.reload();
-
-  await expect(subheading(page, "denken")).toBeVisible();
-  await expect(remaining(page, 1)).toBeVisible();
-});
-
 test("a known noun is added without its article", async ({ page }) => {
   await createWordTriageA1();
   await createWaitingWords("word-triage-a1", [{ word: "Geschichte", count: 25, article: "die" }]);
@@ -145,8 +129,9 @@ test("sums up after the last word", async ({ page }) => {
 
   await page.goto(wordsPage("word-triage-a1"));
 
-  await expect(dropHeading(page)).toBeVisible();
-  await expect(completeHeading(page)).toHaveCount(0);
+  await expect(completeHeading(page)).toBeVisible();
+  await expect(decided(page, { known: 1, drafts: 1 })).toBeVisible();
+  await expect(dropHeading(page)).toHaveCount(0);
 });
 
 test("takes a second list", async ({ page }) => {
@@ -175,20 +160,22 @@ test("takes a second list", async ({ page }) => {
   await expect(remaining(page, 1)).toBeVisible();
 });
 
-test("a word decided before can wait again", async ({ page }) => {
+test("a word decided before can wait again", async ({ page, context }) => {
   await createWordTriageA1();
   await createWaitingWords("word-triage-a1", [{ word: "sehen", count: 39 }]);
   await page.goto(wordsPage("word-triage-a1"));
   await knowButton(page).click();
+  await expect(completeHeading(page)).toBeVisible();
   await expect(allSaved(page)).toBeVisible();
-  await page.goto("/settings/known-words");
-  await page
+  const secondTab = await context.newPage();
+  await secondTab.goto("/settings/known-words");
+  await secondTab
     .getByRole("row", { name: /^sehen/ })
     .getByRole("button", { name: "Delete word", exact: true })
     .click();
-  await expect(page.getByRole("heading", { name: "Known Words (0)", exact: true })).toBeVisible();
+  await expect(secondTab.getByRole("heading", { name: "Known Words (0)", exact: true })).toBeVisible();
 
-  await page.goto(wordsPage("word-triage-a1"));
+  await importAnotherButton(page).click();
   await pickWordList(page, [{ lemma: "sehen", count: 39, sentences: [] }]);
 
   await expect(summary(page, { inFile: 1, toTriage: 1 })).toBeVisible();
