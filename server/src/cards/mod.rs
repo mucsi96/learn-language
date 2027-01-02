@@ -685,6 +685,11 @@ pub(crate) struct FoundBy {
 }
 
 impl NewCard {
+    /// The identifier it is added with.
+    pub(crate) fn id(&self) -> &str {
+        &self.id
+    }
+
     /// The vocabulary card `id` of a `word` looked up in a book, with the
     /// `example` the reader got. It belongs to the source whatever card types
     /// that one holds.
